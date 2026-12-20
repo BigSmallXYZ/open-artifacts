@@ -1,0 +1,1354 @@
+/**
+ * Marketplaces on this computer: `open-artifacts marketplace add | list | update | remove`, `types search`,
+ * `types install <slug>@<marketplace>`, and the `marketplaces*` routes of the home page's gallery.
+ *
+ * A marketplace is an index file (`marketplace.json`, protocol `marketplace.ts`) in a GitHub repository, at an
+ * `https://` address, or in a folder of this computer. Its entries are folders beside it, folders of another GitHub
+ * repository, or packed types at an address. `marketplace.lock.json` beside the index, when there is one, lists each
+ * entry's manifest fields and files (with their sha256): a list then takes one read, and an install fetches exactly the
+ * files it lists and checks each. Without a lock each entry's `artifact-type.json` is read.
+ *
+ * GitHub is read through its API and raw files, never as a whole repository's archive: the commit a branch or tag
+ * names now (`GET {api}/repos/<o>/<r>/commits/<ref>`), the files at that commit (`{raw}/<o>/<r>/<commit>/<path>`), and,
+ * for an entry without a lock, the list of files (`GET {api}/repos/<o>/<r>/git/trees/<commit>?recursive=1`).
+ * `OPEN_ARTIFACTS_GITHUB_API` and `OPEN_ARTIFACTS_GITHUB_RAW` move both (tests point them at this computer).
+ *
+ * Everything a marketplace sends is someone else's: fetched over `https://` only (plain `http://` only from this
+ * computer), without cookies or credentials, with limits on size and time; its words are cut and kept as plain text.
+ * What was read is kept under `<OPEN_ARTIFACTS_HOME>/marketplaces/<name>/` (its entries, its state, the pictures the
+ * gallery asked for), so the gallery and quickstart read it without the network. Nothing here is read by itself:
+ * only when the person adds, updates or opens a marketplace, searches it, or installs from it.
+ *
+ * Adding a marketplace does not trust it: an entry becomes a package (a zip of its files, the folder named by its slug)
+ * and goes through the same preview, checks and confirm as any `types install`.
+ */
+
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import {
+  BUILTIN_TYPE_IDS,
+  LIBRARY_ROUTES,
+  MARKETPLACE_ALT_DIR,
+  MARKETPLACE_FILE,
+  MARKETPLACE_LIMITS,
+  MARKETPLACE_LOCK_FILE,
+  MARKETPLACE_NAME,
+  MARKETPLACE_NOTICE,
+  OFFICIAL_MARKETPLACE,
+  OpenArtifactsError,
+  PREVIEW_EXTENSIONS,
+  TYPE_ID,
+  TYPE_PACKAGE_LIMITS,
+  adoptLegacyManifest,
+  entryKey,
+  galleryOf,
+  inputsOf,
+  isLoopbackHostName,
+  isTemplateManifest,
+  marketplaceInstallSource,
+  marketplaceSourceText,
+  networkOrigins,
+  packagePathProblem,
+  parseEntryKey,
+  parseMarketplaceSource,
+  readStaticDeclaration,
+  startPromptsOf,
+  templateBases,
+  type ArtifactTypeManifest,
+  type GalleryEntry,
+  type InstalledTypeEntry,
+  type ManifestAuthor,
+  type MarketplaceAddResponse,
+  type MarketplaceEntriesResponse,
+  type MarketplaceEntryRef,
+  type MarketplaceErrorCode,
+  type MarketplaceIndex,
+  type MarketplaceLock,
+  type MarketplaceLockEntry,
+  type MarketplaceLockFile,
+  type MarketplaceSearchResponse,
+  type MarketplaceSetting,
+  type MarketplaceSource,
+  type MarketplacesResponse,
+  type MarketplaceView,
+  type OpenArtifactsSettings,
+  type TypeScope,
+} from '@openartifactsai/protocol';
+import { checkTypePackage, type CheckedTypePackage } from '@openartifactsai/server-sdk/type-package';
+import { unpackZipFile, zipBytes } from '@openartifactsai/server-sdk/zip';
+import { expandHome, files, readJson, writeFileAtomic, writeJson } from './paths.ts';
+import { loadSettings, saveSettings } from './settings.ts';
+import { packageFolderEntries } from './type-authoring.ts';
+import { listingDigest, packageDigest } from './type-changes.ts';
+import { PACKAGE_DOWNLOAD_MAX, fetchTypePackage, installedIndex, siteTypeStanding } from './type-packages.ts';
+
+// ---- where GitHub is, limits ----------------------------------------------------------------------------------------
+
+/** GitHub's API, or `OPEN_ARTIFACTS_GITHUB_API`. */
+export const githubApi = (): string => (process.env.OPEN_ARTIFACTS_GITHUB_API || 'https://api.github.com').replace(/\/+$/, '');
+/** GitHub's raw files, or `OPEN_ARTIFACTS_GITHUB_RAW`. */
+export const githubRaw = (): string => (process.env.OPEN_ARTIFACTS_GITHUB_RAW || 'https://raw.githubusercontent.com').replace(/\/+$/, '');
+
+/** How long one request to a marketplace may take, the body included, ms. */
+export const MARKETPLACE_FETCH_MS = 30_000;
+/** An entry's `artifact-type.json`, at most. */
+const MANIFEST_BYTES = 256 * 1024;
+/** An entry's `index.html`, read (never run) for the capabilities its declaration names. */
+const PAGE_BYTES = 4 * 1024 * 1024;
+/** GitHub's list of a commit's files (for an entry without a lock). */
+const TREE_BYTES = 16 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
+/** Files of an entry fetched at once. */
+const FETCHES_AT_ONCE = 4;
+/** The date every file of a package made from an entry carries: the same files make the same bytes. */
+const PACKED_AT = new Date(Date.UTC(2020, 0, 1));
+/** At most this many entries in quickstart's `available`. */
+export const AVAILABLE_MAX = 3;
+
+/** What quickstart says beside `available`. */
+export const AVAILABLE_NOTE =
+  'No installed type fits, but these marketplace entries might. To use one, ask the person to install it from the gallery on the home page (or with open-artifacts types install <entry> in their own terminal); you cannot install it.';
+
+// ---- someone else's words -------------------------------------------------------------------------------------------
+
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+
+/** Someone else's words as plain text: no control or direction characters, spaces collapsed, cut to `max`. */
+export function plain(value: unknown, max: number): string {
+  if (typeof value !== 'string') return '';
+  const text = value.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** An `https://` address (no user or password), or null. */
+function httpsUrl(value: unknown, max = 500): string | null {
+  if (typeof value !== 'string' || value.length > max) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function authorOf(value: unknown): ManifestAuthor | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const name = plain(v.name, 80);
+  if (!name) return null;
+  const url = httpsUrl(v.url);
+  return { name, ...(url ? { url } : {}) };
+}
+
+const sha256 = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
+
+/** A marketplace's failure: its stable code beside the words ({@link MarketplaceErrorCode}). */
+function failure(code: MarketplaceErrorCode, message: string, fix?: string): OpenArtifactsError {
+  return new OpenArtifactsError(code, message, { ...(fix ? { fix } : {}), status: code === 'not_found' ? 404 : code === 'conflict' ? 409 : code === 'unreachable' || code === 'timeout' ? 502 : 400 });
+}
+
+/** A file larger than it may be (or than its lock lists): an `invalid` failure that says so. */
+function tooLarge(message: string): OpenArtifactsError {
+  return Object.assign(failure('invalid', message), { tooLarge: true });
+}
+
+/** The {@link MarketplaceErrorCode} of any error. */
+function codeOf(error: unknown): MarketplaceErrorCode {
+  const code = (error as { code?: unknown })?.code;
+  if (code === 'unreachable' || code === 'timeout' || code === 'not_found' || code === 'invalid' || code === 'conflict') return code;
+  if (code === 'download_failed') return 'unreachable';
+  if (code === 'too_large' || code === 'bad_archive' || code === 'invalid_argument' || code === 'checksum_mismatch') return 'invalid';
+  return 'error';
+}
+
+const messageOf = (error: unknown): string => String((error as Error)?.message ?? error);
+
+// ---- fetching -------------------------------------------------------------------------------------------------------
+
+function allowedUrl(address: string): URL {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    throw new OpenArtifactsError('invalid_argument', `${address} is not an address.`);
+  }
+  if (url.username || url.password) throw new OpenArtifactsError('invalid_argument', `${address} carries a user name or password: a marketplace is read without credentials.`);
+  if (url.protocol === 'https:') return url;
+  if (url.protocol === 'http:' && isLoopbackHostName(url.hostname)) return url;
+  throw new OpenArtifactsError('invalid_argument', `${address}: a marketplace is read over https:// (plain http:// only from this computer).`);
+}
+
+/**
+ * The bytes at `address`, or null when it answers 404 or 410: `https:` only (plain `http:` only to this computer),
+ * redirects followed only to the same scheme, no cookies or credentials, at most `maxBytes`, and
+ * {@link MARKETPLACE_FETCH_MS} for all of it.
+ */
+export async function fetchLimited(address: string, o: { maxBytes: number; accept?: string; timeoutMs?: number }): Promise<Buffer | null> {
+  const timeoutMs = o.timeoutMs ?? MARKETPLACE_FETCH_MS;
+  const signal = AbortSignal.timeout(timeoutMs);
+  let url = allowedUrl(address);
+  const scheme = url.protocol;
+  try {
+    for (let hop = 0; ; hop++) {
+      const response = await fetch(url.href, { redirect: 'manual', credentials: 'omit', signal, headers: { accept: o.accept ?? '*/*' } });
+      if (response.status >= 300 && response.status < 400) {
+        void response.body?.cancel().catch(() => undefined);
+        const location = response.headers.get('location');
+        if (!location || hop >= MAX_REDIRECTS) throw failure('unreachable', `${address} answered with a redirect (${response.status}) that is not followed.`);
+        const next = allowedUrl(new URL(location, url).href);
+        if (next.protocol !== scheme) throw failure('unreachable', `${address} redirects to ${next.protocol}//: a marketplace is read with the scheme it was asked for.`);
+        url = next;
+        continue;
+      }
+      if (response.status === 404 || response.status === 410) {
+        void response.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        const limited = response.status === 403 || response.status === 429;
+        throw failure('unreachable', `${address} answered ${response.status}${limited ? ' (GitHub limits how often a computer may ask without signing in: try again later)' : ''}.`);
+      }
+      const declared = Number(response.headers.get('content-length'));
+      if (Number.isFinite(declared) && declared > o.maxBytes) {
+        void response.body?.cancel().catch(() => undefined);
+        throw tooLarge(`${address} is ${declared} bytes, more than ${o.maxBytes}.`);
+      }
+      if (!response.body) return Buffer.alloc(0);
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > o.maxBytes) {
+          void reader.cancel().catch(() => undefined);
+          throw tooLarge(`${address} sent more than ${o.maxBytes} bytes.`);
+        }
+        chunks.push(value);
+      }
+      return Buffer.concat(chunks);
+    }
+  } catch (error) {
+    if (error instanceof OpenArtifactsError) throw error;
+    const name = (error as Error)?.name;
+    if (name === 'TimeoutError' || name === 'AbortError') throw failure('timeout', `${address} did not answer within ${timeoutMs / 1000} s.`);
+    throw failure('unreachable', `${address} could not be reached (${(error as Error)?.cause ? String(((error as Error).cause as Error)?.message ?? (error as Error).cause) : messageOf(error)}).`);
+  }
+}
+
+const parseJson = (bytes: Buffer, where: string): unknown => {
+  try {
+    return JSON.parse(bytes.toString('utf8')) as unknown;
+  } catch (error) {
+    throw failure('invalid', `${where} is not JSON (${messageOf(error)}).`);
+  }
+};
+
+// ---- places: where a marketplace's files are ------------------------------------------------------------------------
+
+/** One file a place lists: its path under the folder asked for, its size, and whether it is a plain file. */
+interface Listed {
+  path: string;
+  size: number;
+  kind: 'file' | 'other';
+}
+
+/** Where a marketplace's (or an entry's) files are: read one, list a folder's. */
+export interface Place {
+  /** The commit it is read at (GitHub), or null. */
+  commit: string | null;
+  /** A file under its root, or null when it is not there. */
+  read(path: string, maxBytes: number): Promise<Buffer | null>;
+  /** The files under `folder` (`''`: its root), paths relative to it; null when the place cannot list (an address). */
+  list(folder: string): Promise<Listed[] | null>;
+  /** Where `path` is, in messages. */
+  where(path: string): string;
+}
+
+const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/** The commit `ref` names now in a GitHub repository (its default branch's head without one). */
+export async function githubCommit(repo: string, ref: string | undefined): Promise<string> {
+  if (!REPO.test(repo)) throw failure('invalid', `${repo} is not a GitHub repository (owner/name).`);
+  const named = ref || 'HEAD';
+  const bytes = await fetchLimited(`${githubApi()}/repos/${repo}/commits/${encodePath(named)}`, { maxBytes: 4096, accept: 'application/vnd.github.sha' });
+  if (bytes === null) throw failure('not_found', `GitHub has no ${repo}${ref ? ` at ${ref}` : ''} (or it is private: a marketplace is read without signing in).`);
+  const commit = bytes.toString('utf8').trim().toLowerCase();
+  if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit)) throw failure('invalid', `GitHub did not answer a commit for ${repo} at ${named}.`);
+  return commit;
+}
+
+/** A GitHub repository's files at `commit`, under `root` (a folder of it, or the whole repository). */
+export function githubPlace(repo: string, commit: string, root?: string): Place {
+  const base = root ? `${root.replace(/^\/+|\/+$/g, '')}/` : '';
+  let tree: Promise<Array<{ path: string; type: string; mode: string; size: number }>> | null = null;
+  const fetchTree = async (): Promise<Array<{ path: string; type: string; mode: string; size: number }>> => {
+    const where = `the files of ${repo} at ${commit.slice(0, 12)}`;
+    const bytes = await fetchLimited(`${githubApi()}/repos/${repo}/git/trees/${commit}?recursive=1`, { maxBytes: TREE_BYTES, accept: 'application/vnd.github+json' });
+    if (bytes === null) throw failure('not_found', `GitHub has no list of ${where}.`);
+    const body = parseJson(bytes, where);
+    if (!isObject(body) || !Array.isArray(body.tree)) throw failure('invalid', `GitHub's list of ${where} is not a tree.`);
+    if (body.truncated === true) {
+      throw failure('invalid', `${repo} has too many files for GitHub to list at once.`, 'Its publisher adds marketplace.lock.json (open-artifacts marketplace build): then each entry lists its own files.');
+    }
+    return body.tree.filter(isObject).map((t) => ({ path: String(t.path ?? ''), type: String(t.type ?? ''), mode: String(t.mode ?? ''), size: Number(t.size ?? 0) || 0 }));
+  };
+  return {
+    commit,
+    read: (path, maxBytes) => fetchLimited(`${githubRaw()}/${repo}/${commit}/${encodePath(base + path)}`, { maxBytes }),
+    list: async (folder) => {
+      tree ??= fetchTree();
+      const prefix = `${base}${folder ? `${folder.replace(/\/+$/, '')}/` : ''}`;
+      return (await tree)
+        .filter((t) => t.path.startsWith(prefix) && t.type !== 'tree')
+        .map((t) => ({ path: t.path.slice(prefix.length), size: t.size, kind: t.type === 'blob' && t.mode !== '120000' ? ('file' as const) : ('other' as const) }));
+    },
+    where: (path) => `${repo}/${base}${path} at ${commit.slice(0, 12)}`,
+  };
+}
+
+/** The path of `rel` inside `root`, or null when it would leave it (a `..`, or a link that leads out). */
+function insideFolder(root: string, rel: string): string | null {
+  const full = resolve(root, ...rel.split('/').filter(Boolean));
+  const back = relative(root, full);
+  if (back === '..' || back.startsWith(`..${sep}`) || isAbsolute(back)) return null;
+  try {
+    const real = realpathSync(full);
+    const realRoot = realpathSync(root);
+    const r = relative(realRoot, real);
+    if (r === '..' || r.startsWith(`..${sep}`) || isAbsolute(r)) return null;
+  } catch {
+    // Not there: the read says so.
+  }
+  return full;
+}
+
+/** A folder of this computer. A link in it is not followed: it is listed as one, and refused when read. */
+export function directoryPlace(root: string): Place {
+  return {
+    commit: null,
+    read: async (path, maxBytes) => {
+      const file = insideFolder(root, path);
+      if (!file) return null;
+      let st;
+      try {
+        st = lstatSync(file);
+      } catch {
+        return null;
+      }
+      if (st.isSymbolicLink()) throw failure('invalid', `${file} is a link: a marketplace's files are plain files.`);
+      if (!st.isFile()) return null;
+      if (st.size > maxBytes) throw tooLarge(`${file} is ${st.size} bytes, more than ${maxBytes}.`);
+      return readFileSync(file);
+    },
+    list: async (folder) => {
+      const dir = insideFolder(root, folder);
+      if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) return null;
+      return packageFolderEntries(dir)
+        .filter((e) => e.kind !== 'dir')
+        .map((e) => ({ path: e.path, size: e.size, kind: e.kind === 'file' ? ('file' as const) : ('other' as const) }));
+    },
+    where: (path) => join(root, ...path.split('/').filter(Boolean)),
+  };
+}
+
+/** The folder of an index at an address: files are read relative to it; it cannot be listed. */
+function urlPlace(indexUrl: string): Place {
+  return {
+    commit: null,
+    read: (path, maxBytes) => fetchLimited(new URL(encodePath(path), indexUrl).href, { maxBytes }),
+    list: async () => null,
+    where: (path) => new URL(encodePath(path), indexUrl).href,
+  };
+}
+
+/** A place under a folder of another. */
+function subPlace(place: Place, folder: string): Place {
+  const pre = folder ? `${folder.replace(/\/+$/, '')}/` : '';
+  return {
+    commit: place.commit,
+    read: (path, maxBytes) => place.read(pre + path, maxBytes),
+    list: (sub) => place.list(pre + sub),
+    where: (path) => place.where(pre + path),
+  };
+}
+
+// ---- the index and the lock -----------------------------------------------------------------------------------------
+
+/** Where an entry is: a folder of the marketplace, a folder of another GitHub repository, or a package at an address. */
+export type EntryWhere =
+  | { kind: 'folder'; folder: string }
+  | { kind: 'github'; repo: string; path: string; ref?: string }
+  | { kind: 'package'; url: string; sha256: string };
+
+/** An index's entry as written, checked, or null. */
+function entryRefOf(raw: unknown): MarketplaceEntryRef | null {
+  if (!isObject(raw)) return null;
+  if (typeof raw.package === 'string') {
+    if (typeof raw.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(raw.sha256)) return null;
+    return { package: raw.package, sha256: raw.sha256.toLowerCase() };
+  }
+  if (typeof raw.source === 'string' && raw.source.trim() && raw.source.length <= 500) {
+    return { source: raw.source.trim(), ...(typeof raw.ref === 'string' && raw.ref.trim() ? { ref: raw.ref.trim().slice(0, 200) } : {}) };
+  }
+  return null;
+}
+
+/** The entry as one line, in messages. */
+export const refText = (ref: MarketplaceEntryRef): string => ('package' in ref ? ref.package : `${ref.source}${ref.ref ? `#${ref.ref}` : ''}`);
+const sameRef = (a: MarketplaceEntryRef, b: MarketplaceEntryRef): boolean => JSON.stringify(entryRefOf(a)) === JSON.stringify(entryRefOf(b));
+
+/** Where `ref` is ({@link EntryWhere}), or why it cannot be read. */
+export function entryWhere(ref: MarketplaceEntryRef): EntryWhere {
+  if ('package' in ref) {
+    allowedUrl(ref.package);
+    return { kind: 'package', url: ref.package, sha256: ref.sha256 };
+  }
+  if (ref.source.startsWith('github:')) {
+    const parsed = parseMarketplaceSource(ref.source);
+    if (!parsed || parsed.source !== 'github' || !parsed.path) throw failure('invalid', `${ref.source} is not a folder of a GitHub repository (github:owner/repo/path/to/type).`);
+    const pinned = ref.ref ?? parsed.ref;
+    return { kind: 'github', repo: parsed.repo, path: parsed.path, ...(pinned ? { ref: pinned } : {}) };
+  }
+  const folder = ref.source.replace(/^\.\/+/, '').replace(/\/+$/, '');
+  const bad = folder ? packagePathProblem(folder) : 'nothing';
+  if (bad) throw failure('invalid', `${ref.source} is not a folder inside the marketplace (it has ${bad}).`);
+  return { kind: 'folder', folder };
+}
+
+/** `marketplace.json` read and checked: its name, its words cut, its entries (each checked; what is not an entry is left out). */
+export function parseIndex(bytes: Buffer, where: string): { index: MarketplaceIndex; notes: string[] } {
+  const raw = parseJson(bytes, where);
+  if (!isObject(raw)) throw failure('invalid', `${where} is not a JSON object.`);
+  if (raw.schema !== 1) throw failure('invalid', `${where} is not a marketplace index this runtime reads ("schema": 1).`);
+  const name = typeof raw.name === 'string' ? raw.name : '';
+  if (!MARKETPLACE_NAME.test(name)) throw failure('invalid', `${where}: "name" must be lower-case letters, digits and "-" (at most 40), not ${JSON.stringify(raw.name)}.`);
+  if (!Array.isArray(raw.entries)) throw failure('invalid', `${where} has no "entries" list.`);
+  if (raw.entries.length > MARKETPLACE_LIMITS.entries) throw failure('invalid', `${where} lists ${raw.entries.length} entries: a marketplace has at most ${MARKETPLACE_LIMITS.entries}.`);
+  const notes: string[] = [];
+  const entries: MarketplaceEntryRef[] = [];
+  raw.entries.forEach((item, i) => {
+    const ref = entryRefOf(item);
+    if (ref) entries.push(ref);
+    else notes.push(`entries[${i}] is not an entry ({ "source": "./folder" } or { "package": "https://…", "sha256": "…" }): left out.`);
+  });
+  const title = plain(raw.title, MARKETPLACE_LIMITS.title);
+  const description = plain(raw.description, MARKETPLACE_LIMITS.description);
+  const owner = authorOf(raw.owner);
+  return { index: { schema: 1, name, ...(title ? { title } : {}), ...(description ? { description } : {}), ...(owner ? { owner } : {}), entries }, notes };
+}
+
+/** An entry's files as a lock lists them, checked; null when any is not a file a package may hold. */
+function lockFilesOf(raw: unknown): MarketplaceLockFile[] | null {
+  if (!Array.isArray(raw) || raw.length > TYPE_PACKAGE_LIMITS.files) return null;
+  const out: MarketplaceLockFile[] = [];
+  for (const f of raw) {
+    if (!isObject(f) || typeof f.path !== 'string' || packagePathProblem(f.path)) return null;
+    const size = Number(f.size);
+    if (!Number.isInteger(size) || size < 0 || size > TYPE_PACKAGE_LIMITS.fileBytes) return null;
+    if (typeof f.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(f.sha256)) return null;
+    out.push({ path: f.path, size, sha256: f.sha256.toLowerCase() });
+  }
+  return out;
+}
+
+/**
+ * One entry as a card shows it, from its manifest (`raw`, anyone's JSON: every field checked, words cut), the
+ * capabilities its page declares, and its files when they are known (`paths`; `files` and `digest` for the lock).
+ * The same shape whether a lock said it or the entry's folder did ({@link MarketplaceLockEntry}).
+ */
+export function lockEntryOf(
+  ref: MarketplaceEntryRef,
+  raw: unknown,
+  o: { capabilities: readonly string[]; paths: readonly string[] | null; files?: MarketplaceLockFile[]; digest?: string },
+): MarketplaceLockEntry {
+  if (!isObject(raw)) throw failure('invalid', 'Its artifact-type.json is not a JSON object.');
+  const m = adoptLegacyManifest(raw as ArtifactTypeManifest & Record<string, unknown>);
+  const slug = typeof m.slug === 'string' ? m.slug : '';
+  if (!TYPE_ID.test(slug)) throw failure('invalid', `Its "slug" ${JSON.stringify(m.slug)} is not a type id.`);
+  const uid = typeof m.uid === 'string' ? m.uid.trim() : '';
+  if (!uid || uid.length > 100) throw failure('invalid', `${slug} has no "uid".`);
+  const name = plain(m.name, MARKETPLACE_LIMITS.title);
+  const version = plain(m.version, 40);
+  if (!name || !version) throw failure('invalid', `${slug} has no "name" or "version".`);
+  const has = (path: string): boolean => !packagePathProblem(path) && (o.paths === null || o.paths.includes(path));
+  const g = galleryOf(m);
+  const iconFile = typeof m.icon === 'object' && m.icon && typeof m.icon.file === 'string' ? m.icon.file : null;
+  const icon = iconFile && has(iconFile) ? iconFile : o.paths?.includes('icon.svg') ? 'icon.svg' : null;
+  const license = plain(m.license, 60);
+  const homepage = httpsUrl(m.homepage);
+  const author = authorOf(m.author);
+  const when = plain(m.when, MARKETPLACE_LIMITS.description);
+  return {
+    ref,
+    slug,
+    uid,
+    name,
+    version,
+    description: plain(m.description, MARKETPLACE_LIMITS.description),
+    base: isTemplateManifest(m) ? templateBases(m) : null,
+    intents: (Array.isArray(m.intents) ? m.intents : []).map((i) => plain(i, 80)).filter(Boolean).slice(0, 20),
+    ...(when ? { when } : {}),
+    gallery: {
+      ...(g.title ? { title: g.title } : {}),
+      ...(g.summary ? { summary: g.summary } : {}),
+      ...(g.category ? { category: g.category } : {}),
+      tags: g.tags,
+      preview: g.preview.filter((p) => has(p) && PREVIEW_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext))),
+      needs: g.needs,
+      related: g.related,
+      ...(g.series ? { series: g.series } : {}),
+    },
+    ...(author ? { author } : {}),
+    ...(license ? { license } : {}),
+    ...(homepage ? { homepage } : {}),
+    icon,
+    inputs: inputsOf(m),
+    templates: startPromptsOf(m),
+    capabilities: [...new Set(o.capabilities.filter((c) => typeof c === 'string' && c.length <= 80))].slice(0, 50),
+    network: networkOrigins(m),
+    ...(o.files ? { files: o.files } : {}),
+    ...(o.digest ? { digest: o.digest } : {}),
+  };
+}
+
+/** One entry of a lock read back: checked as if its manifest said it (a lock is anyone's file too). */
+function lockedEntryOf(raw: unknown): MarketplaceLockEntry | null {
+  if (!isObject(raw)) return null;
+  const ref = entryRefOf(raw.ref);
+  if (!ref) return null;
+  const listed = raw.files === undefined ? undefined : lockFilesOf(raw.files);
+  if (listed === null) return null;
+  const digest = typeof raw.digest === 'string' && /^[0-9a-f]{64}$/i.test(raw.digest) ? raw.digest.toLowerCase() : undefined;
+  if (listed && digest && listingDigest(listed) !== digest) return null;
+  const icon = typeof raw.icon === 'string' ? raw.icon : null;
+  const manifest = {
+    slug: raw.slug,
+    uid: raw.uid,
+    name: raw.name,
+    version: raw.version,
+    description: raw.description,
+    ...(Array.isArray(raw.base) ? { base: raw.base } : {}),
+    intents: raw.intents,
+    when: raw.when,
+    gallery: raw.gallery,
+    author: raw.author,
+    license: raw.license,
+    homepage: raw.homepage,
+    ...(icon ? { icon: { file: icon } } : {}),
+    inputs: raw.inputs,
+    templates: raw.templates,
+    openArtifacts: { network: raw.network },
+  };
+  try {
+    return lockEntryOf(ref, manifest, {
+      capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.filter((c): c is string => typeof c === 'string') : [],
+      paths: listed ? listed.map((f) => f.path) : null,
+      ...(listed ? { files: listed } : {}),
+      ...(digest ? { digest } : {}),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** `marketplace.lock.json` read and checked against its index's name; entries that do not check are left out (noted). */
+export function parseLock(bytes: Buffer, name: string, where: string): { lock: MarketplaceLock; notes: string[] } {
+  const raw = parseJson(bytes, where);
+  if (!isObject(raw) || raw.schema !== 1 || !Array.isArray(raw.entries)) throw failure('invalid', `${where} is not a marketplace lock ("schema": 1, "entries").`);
+  if (raw.name !== name) throw failure('invalid', `${where} is the lock of ${JSON.stringify(raw.name)}, not of ${name}.`);
+  const notes: string[] = [];
+  const entries: MarketplaceLockEntry[] = [];
+  raw.entries.slice(0, MARKETPLACE_LIMITS.entries).forEach((item, i) => {
+    const entry = lockedEntryOf(item);
+    if (entry) entries.push(entry);
+    else notes.push(`${where}: entries[${i}] does not check (a field, a file or its digest): read from its folder instead.`);
+  });
+  return { lock: { schema: 1, name, entries }, notes };
+}
+
+/** The capabilities an `index.html` declares, read as literal data (never run); none without a declaration. */
+export function declaredCapabilities(html: Buffer | null): string[] {
+  if (!html) return [];
+  try {
+    const decl = readStaticDeclaration(html.toString('utf8'));
+    return decl ? Object.keys(decl.capabilities) : [];
+  } catch {
+    return [];
+  }
+}
+
+// ---- packages -------------------------------------------------------------------------------------------------------
+
+/** A package entry fetched (as `types install <address>` fetches one) and checked against the sha256 its index gives. */
+export async function loadPackageEntry(where: Extract<EntryWhere, { kind: 'package' }>): Promise<{ bytes: Uint8Array; pkg: CheckedTypePackage }> {
+  const bytes = await fetchTypePackage(where.url, { maxBytes: PACKAGE_DOWNLOAD_MAX });
+  const got = sha256(bytes);
+  if (got !== where.sha256) throw new OpenArtifactsError('checksum_mismatch', `${where.url} is not the package its marketplace lists: its sha256 is ${got}, not ${where.sha256}.`);
+  return { bytes, pkg: await checkTypePackage(bytes, where.url) };
+}
+
+/** A package's files as a place. */
+function packagePlace(bytes: Uint8Array, pkg: CheckedTypePackage, label: string): Place {
+  return {
+    commit: null,
+    read: async (path, maxBytes) => {
+      const item = pkg.files.find((f) => f.path === path);
+      if (!item) return null;
+      if (item.entry.size > maxBytes) throw tooLarge(`${path} of ${label} is ${item.entry.size} bytes, more than ${maxBytes}.`);
+      return unpackZipFile(bytes, item);
+    },
+    list: async () => pkg.files.map((f) => ({ path: f.path, size: f.entry.size, kind: 'file' as const })),
+    where: (path) => `${label}: ${path}`,
+  };
+}
+
+// ---- the cache ------------------------------------------------------------------------------------------------------
+
+/** One entry as kept: the lock's fields, and where it is in the marketplace (a folder of it, when it is one). */
+export interface CachedEntry extends MarketplaceLockEntry {
+  folder?: string;
+}
+
+/** A marketplace as last read: its index's words, the commit or digest, its entries. */
+export interface CachedRead {
+  name: string;
+  /** {@link marketplaceSourceText} of the source it was read from: a cache of another source is not this one's. */
+  sourceText: string;
+  title: string | null;
+  description: string | null;
+  owner: ManifestAuthor | null;
+  /** The commit (GitHub) or the first 12 hex of the index's (and lock's) sha256. */
+  at: string;
+  readAt: string;
+  /** Read from its lock. */
+  locked: boolean;
+  entries: CachedEntry[];
+  /** Entries left out, and why. */
+  notes: string[];
+}
+
+/** The state of a marketplace's last read: when, and its failure if it failed. */
+interface CachedState {
+  sourceText: string;
+  readAt: string;
+  error: string | null;
+  code: MarketplaceErrorCode | null;
+}
+
+const cacheDir = (name: string): string => join(files.marketplaces(), name);
+const readFile = (name: string): string => join(cacheDir(name), 'read.json');
+const stateFile = (name: string): string => join(cacheDir(name), 'state.json');
+const imagesDir = (name: string): string => join(cacheDir(name), 'images');
+
+/** What `name` was last read as from `source`, or null (never read, or read from another source). */
+export function cachedRead(name: string, source: MarketplaceSource): CachedRead | null {
+  if (!MARKETPLACE_NAME.test(name)) return null;
+  const read = readJson<CachedRead | null>(readFile(name), null);
+  if (!read || typeof read !== 'object' || read.sourceText !== marketplaceSourceText(source) || !Array.isArray(read.entries)) return null;
+  return read;
+}
+
+function cachedState(name: string, source: MarketplaceSource): CachedState | null {
+  const state = readJson<CachedState | null>(stateFile(name), null);
+  return state && state.sourceText === marketplaceSourceText(source) ? state : null;
+}
+
+// ---- reading a marketplace ------------------------------------------------------------------------------------------
+
+/** A marketplace's index, lock and files, read now. */
+export interface FetchedMarketplace {
+  index: MarketplaceIndex;
+  lock: MarketplaceLock | null;
+  place: Place;
+  at: string;
+  notes: string[];
+}
+
+/** The place of a marketplace's source, and where its index is looked for. */
+async function placeOf(source: MarketplaceSource): Promise<{ place: Place; indexAt: string[] }> {
+  if (source.source === 'github') {
+    const commit = await githubCommit(source.repo, source.ref);
+    return { place: githubPlace(source.repo, commit, source.path), indexAt: ['', `${MARKETPLACE_ALT_DIR}/`] };
+  }
+  if (source.source === 'directory') {
+    const root = resolve(expandHome(source.path));
+    if (!existsSync(root) || !statSync(root).isDirectory()) throw failure('not_found', `${root} is not a folder.`);
+    return { place: directoryPlace(root), indexAt: ['', `${MARKETPLACE_ALT_DIR}/`] };
+  }
+  allowedUrl(source.url);
+  return { place: urlPlace(source.url), indexAt: [] };
+}
+
+/** Reads a marketplace's index and its lock now ({@link FetchedMarketplace}). */
+export async function fetchMarketplace(source: MarketplaceSource): Promise<FetchedMarketplace> {
+  const { place, indexAt } = await placeOf(source);
+  let indexBytes: Buffer | null = null;
+  let lockBytes: Buffer | null = null;
+  let where = '';
+  if (source.source === 'url') {
+    where = source.url;
+    indexBytes = await fetchLimited(source.url, { maxBytes: MARKETPLACE_LIMITS.indexBytes, accept: 'application/json' });
+    if (indexBytes !== null) lockBytes = await place.read(MARKETPLACE_LOCK_FILE, MARKETPLACE_LIMITS.indexBytes);
+  } else {
+    for (const dir of indexAt) {
+      indexBytes = await place.read(`${dir}${MARKETPLACE_FILE}`, MARKETPLACE_LIMITS.indexBytes);
+      if (indexBytes === null) continue;
+      where = place.where(`${dir}${MARKETPLACE_FILE}`);
+      lockBytes = await place.read(`${dir}${MARKETPLACE_LOCK_FILE}`, MARKETPLACE_LIMITS.indexBytes);
+      break;
+    }
+  }
+  if (indexBytes === null) {
+    throw failure('not_found', `${marketplaceSourceText(source)} has no ${MARKETPLACE_FILE}${source.source === 'url' ? '' : ` (nor ${MARKETPLACE_ALT_DIR}/${MARKETPLACE_FILE})`}.`);
+  }
+  const { index, notes } = parseIndex(indexBytes, where);
+  let lock: MarketplaceLock | null = null;
+  if (lockBytes !== null) {
+    try {
+      const read = parseLock(lockBytes, index.name, where.replace(MARKETPLACE_FILE, MARKETPLACE_LOCK_FILE));
+      lock = read.lock;
+      notes.push(...read.notes);
+    } catch (error) {
+      notes.push(`${messageOf(error)} Its entries are read one by one.`);
+    }
+  }
+  const at = place.commit ?? sha256(Buffer.concat([indexBytes, lockBytes ?? Buffer.alloc(0)])).slice(0, 12);
+  return { index, lock, place, at, notes };
+}
+
+/** One entry read from where it is (no lock, or the lock does not list it). */
+async function readEntry(ref: MarketplaceEntryRef, place: Place): Promise<CachedEntry> {
+  const where = entryWhere(ref);
+  if (where.kind === 'package') {
+    const { bytes, pkg } = await loadPackageEntry(where);
+    return lockEntryOf(ref, pkg.manifest, { capabilities: pkg.capabilities, paths: pkg.files.map((f) => f.path), digest: await packageDigest(bytes, pkg.files) });
+  }
+  const at = where.kind === 'github' ? githubPlace(where.repo, await githubCommit(where.repo, where.ref), where.path) : subPlace(place, where.folder);
+  const manifest = await at.read('artifact-type.json', MANIFEST_BYTES);
+  if (manifest === null) throw failure('not_found', `${at.where('artifact-type.json')} is not there.`);
+  const listed = await at.list('');
+  const entry = lockEntryOf(ref, parseJson(manifest, at.where('artifact-type.json')), {
+    capabilities: declaredCapabilities(await at.read('index.html', PAGE_BYTES)),
+    paths: listed ? listed.filter((f) => f.kind === 'file').map((f) => f.path) : null,
+  });
+  return where.kind === 'folder' ? { ...entry, folder: where.folder } : entry;
+}
+
+/** All the entries of a fetched marketplace: from its lock where it lists them, else read one by one (failures noted). */
+async function entriesOf(fetched: FetchedMarketplace): Promise<{ entries: CachedEntry[]; notes: string[]; locked: boolean }> {
+  const notes = [...fetched.notes];
+  const entries: CachedEntry[] = [];
+  let fromLock = 0;
+  for (const ref of fetched.index.entries) {
+    const locked = fetched.lock?.entries.find((e) => sameRef(e.ref, ref));
+    try {
+      if (locked) {
+        const where = entryWhere(ref);
+        entries.push(where.kind === 'folder' ? { ...locked, ref, folder: where.folder } : { ...locked, ref });
+        fromLock++;
+      } else entries.push(await readEntry(ref, fetched.place));
+    } catch (error) {
+      notes.push(`${refText(ref)}: ${messageOf(error)}`);
+    }
+  }
+  // One slug, one entry: `<slug>@<marketplace>` names one thing.
+  const seen = new Set<string>();
+  const unique = entries.filter((e) => {
+    if (seen.has(e.slug)) {
+      notes.push(`${refText(e.ref)}: another entry is ${e.slug} already; left out.`);
+      return false;
+    }
+    if (BUILTIN_TYPE_IDS.includes(e.slug)) {
+      notes.push(`${refText(e.ref)}: ${e.slug} is a built-in type's id; left out.`);
+      return false;
+    }
+    seen.add(e.slug);
+    return true;
+  });
+  return { entries: unique, notes, locked: fetched.index.entries.length > 0 && fromLock === fetched.index.entries.length };
+}
+
+// ---- settings -------------------------------------------------------------------------------------------------------
+
+/** A stored setting, when it is one (a source of a kind this runtime reads). */
+function settingOf(value: unknown): MarketplaceSetting | null {
+  if (!isObject(value) || !isObject(value.source)) return null;
+  const s = value.source;
+  let source: MarketplaceSource | null = null;
+  if (s.source === 'github' && typeof s.repo === 'string' && REPO.test(s.repo)) {
+    source = { source: 'github', repo: s.repo, ...(typeof s.path === 'string' && s.path ? { path: s.path } : {}), ...(typeof s.ref === 'string' && s.ref ? { ref: s.ref } : {}) };
+  } else if (s.source === 'url' && typeof s.url === 'string') source = { source: 'url', url: s.url };
+  else if (s.source === 'directory' && typeof s.path === 'string' && s.path) source = { source: 'directory', path: s.path };
+  if (!source) return null;
+  return { source, ...(typeof value.addedAt === 'string' ? { addedAt: value.addedAt } : {}) };
+}
+
+/** The marketplaces `settings` names, each with its setting (those whose setting is not one are left out). */
+export function configuredMarketplaces(settings: Pick<OpenArtifactsSettings, 'marketplaces'>): Array<{ name: string; setting: MarketplaceSetting }> {
+  const all = isObject(settings.marketplaces) ? settings.marketplaces : {};
+  const out: Array<{ name: string; setting: MarketplaceSetting }> = [];
+  for (const [name, value] of Object.entries(all)) {
+    const setting = MARKETPLACE_NAME.test(name) ? settingOf(value) : null;
+    if (setting) out.push({ name, setting });
+  }
+  return out;
+}
+
+/**
+ * Whether `source` may be used here: always, unless `allowedMarketplaces` is set; then only a source it names as
+ * {@link marketplaceSourceText} writes it (a GitHub one with or without its `#ref`).
+ */
+export function marketplaceAllowed(settings: Pick<OpenArtifactsSettings, 'allowedMarketplaces'>, source: MarketplaceSource): boolean {
+  const list = settings.allowedMarketplaces;
+  if (!Array.isArray(list)) return true;
+  const text = marketplaceSourceText(source);
+  const bare = source.source === 'github' ? marketplaceSourceText({ ...source, ref: undefined } as MarketplaceSource) : text;
+  return list.some((item) => typeof item === 'string' && (item.trim() === text || item.trim() === bare));
+}
+
+/** The official marketplace: its name and its repository's folder ({@link OFFICIAL_MARKETPLACE}), whatever the ref. */
+export function isOfficial(name: string, source: MarketplaceSource): boolean {
+  const official = OFFICIAL_MARKETPLACE.source as Extract<MarketplaceSource, { source: 'github' }>;
+  return name === OFFICIAL_MARKETPLACE.name && source.source === 'github' && source.repo.toLowerCase() === official.repo && (source.path ?? '') === (official.path ?? '');
+}
+
+// ---- quickstart ------------------------------------------------------------------------------------------------------
+
+/** One entry quickstart names when no installed type fits (`available`). */
+export interface AvailableEntry {
+  entry: string;
+  name: string;
+  summary: string;
+  base: string[] | null;
+  marketplace: string;
+  official: boolean;
+}
+
+/**
+ * quickstart's fields for entries it found (none: nothing): `available`, the note that only the person installs one,
+ * and the notice that their words are their publishers'.
+ */
+export function availableFields(available: readonly AvailableEntry[]): { available?: AvailableEntry[]; available_note?: string; marketplace_notice?: string } {
+  return available.length ? { available: [...available], available_note: AVAILABLE_NOTE, marketplace_notice: MARKETPLACE_NOTICE } : {};
+}
+
+/** What quickstart's scoring reads of a type (`tools.ts`): an entry reads as one. */
+export interface ScoredFields {
+  id: string;
+  title: string;
+  description: string;
+  when: string | null;
+  intents: string[];
+}
+
+// ---- the marketplaces of this computer ------------------------------------------------------------------------------
+
+/** A type of this computer, as standing is decided against it ({@link siteTypeStanding}). */
+type LocalType = { id: string; uid: string | null; scope: TypeScope; version: string | null };
+
+/** An entry fetched and made into a package: what `types.preview { entry }` previews and stages. */
+export interface EntryPackage {
+  bytes: Uint8Array;
+  /** `<marketplace>:<slug>@<at>` ({@link marketplaceInstallSource}). */
+  source: string;
+  marketplace: NonNullable<InstalledTypeEntry['marketplace']>;
+  sourceText: string;
+  official: boolean;
+  uid: string;
+}
+
+/**
+ * The marketplaces of this computer (see the module comment). `settings` reads the settings in effect (default: from
+ * disk); `changed` is called once they were written; `locals` lists the types of this computer, for how each entry
+ * stands here.
+ */
+export class Marketplaces {
+  private readonly reading = new Map<string, Promise<CachedRead>>();
+
+  private readonly o: { settings?: () => OpenArtifactsSettings; changed?: () => void; locals?: () => LocalType[] };
+
+  constructor(o: { settings?: () => OpenArtifactsSettings; changed?: () => void; locals?: () => LocalType[] } = {}) {
+    this.o = o;
+  }
+
+  private settings(): OpenArtifactsSettings {
+    return this.o.settings?.() ?? loadSettings();
+  }
+
+  /** `name`'s setting, refused when it is not added here or not allowed. */
+  private setting(name: string): MarketplaceSetting {
+    const found = configuredMarketplaces(this.settings()).find((m) => m.name === name);
+    if (!found) throw failure('not_found', `No marketplace ${name} here.`, 'open-artifacts marketplace list shows them; open-artifacts marketplace add <source> adds one.');
+    if (!marketplaceAllowed(this.settings(), found.setting.source)) {
+      throw new OpenArtifactsError('not_granted', `This computer's settings allow only the marketplaces in allowedMarketplaces: ${name} (${marketplaceSourceText(found.setting.source)}) is not one.`, { status: 403 });
+    }
+    return found.setting;
+  }
+
+  /** One marketplace as the gallery lists it. */
+  view(name: string, setting: MarketplaceSetting): MarketplaceView {
+    const read = cachedRead(name, setting.source);
+    const state = cachedState(name, setting.source);
+    const allowed = marketplaceAllowed(this.settings(), setting.source);
+    return {
+      name,
+      title: read?.title ?? null,
+      description: read?.description ?? null,
+      owner: read?.owner ?? null,
+      source: setting.source,
+      sourceText: marketplaceSourceText(setting.source),
+      official: isOfficial(name, setting.source),
+      at: read?.at ?? null,
+      readAt: state?.readAt ?? read?.readAt ?? null,
+      entries: read ? read.entries.length : null,
+      error: !allowed ? "This computer's settings allow only the marketplaces in allowedMarketplaces: this one is not read." : (state?.error ?? null),
+      code: !allowed ? 'error' : (state?.code ?? null),
+    };
+  }
+
+  /** `GET marketplaces`. */
+  list(): MarketplacesResponse {
+    return { marketplaces: configuredMarketplaces(this.settings()).map(({ name, setting }) => this.view(name, setting)), notice: MARKETPLACE_NOTICE };
+  }
+
+  /**
+   * Reads `name` now and keeps what it read. A failure is kept as its state (the entries read before stay) and thrown.
+   * Two reads of one marketplace at once share one.
+   */
+  async refresh(name: string, fetched?: FetchedMarketplace): Promise<CachedRead> {
+    const setting = this.setting(name);
+    const running = this.reading.get(name);
+    if (running) return running;
+    const work = this.read(name, setting.source, fetched).finally(() => this.reading.delete(name));
+    this.reading.set(name, work);
+    return work;
+  }
+
+  /** Reads `name` (or keeps `fetched`, what `add` read of it a moment ago) and keeps it. */
+  private async read(name: string, source: MarketplaceSource, already?: FetchedMarketplace): Promise<CachedRead> {
+    const sourceText = marketplaceSourceText(source);
+    const readAt = new Date().toISOString();
+    try {
+      const fetched = already ?? (await fetchMarketplace(source));
+      const { entries, notes, locked } = await entriesOf(fetched);
+      const read: CachedRead = {
+        name,
+        sourceText,
+        title: fetched.index.title ?? null,
+        description: fetched.index.description ?? null,
+        owner: fetched.index.owner ?? null,
+        at: fetched.at,
+        readAt,
+        locked,
+        entries,
+        notes: notes.map((n) => plain(n, 400)).slice(0, 100),
+      };
+      writeJson(readFile(name), read);
+      writeJson(stateFile(name), { sourceText, readAt, error: null, code: null } satisfies CachedState);
+      return read;
+    } catch (error) {
+      writeJson(stateFile(name), { sourceText, readAt, error: plain(messageOf(error), 500), code: codeOf(error) } satisfies CachedState);
+      throw error;
+    }
+  }
+
+  /** What `name` was read as last, or a read now when it never was. */
+  private async current(name: string): Promise<CachedRead> {
+    return cachedRead(name, this.setting(name).source) ?? (await this.refresh(name));
+  }
+
+  /**
+   * `marketplace add <source> [--as <name>]`: reads it (it must have an index), names it (`as`, else its index's name),
+   * and adds it to the settings. A source added already is read again; a name another source has is a conflict; the
+   * official name is the official marketplace's only; `allowedMarketplaces` decides what may be added.
+   */
+  async add(input: string, o: { as?: string | null } = {}): Promise<MarketplaceAddResponse> {
+    const source = parseMarketplaceSource(input);
+    if (!source) {
+      throw new OpenArtifactsError('invalid_argument', `${JSON.stringify(input)} is not a marketplace: give owner/repo[/path][#ref], an https:// address of its marketplace.json, or a folder.`);
+    }
+    if (source.source === 'directory') {
+      const path = expandHome(source.path);
+      if (!isAbsolute(path)) throw new OpenArtifactsError('invalid_argument', `${source.path}: a folder is given as an absolute path.`);
+      source.path = resolve(path);
+    }
+    if (source.source === 'url') allowedUrl(source.url);
+    const settings = this.settings();
+    if (!marketplaceAllowed(settings, source)) {
+      const allowed = (settings.allowedMarketplaces ?? []).join(', ') || 'none';
+      throw new OpenArtifactsError('not_granted', `This computer's settings allow only the marketplaces in allowedMarketplaces (${allowed}): ${marketplaceSourceText(source)} is not one.`, {
+        status: 403,
+        fix: "Ask whoever manages this computer's settings.json to add it to allowedMarketplaces.",
+      });
+    }
+    const configured = configuredMarketplaces(settings);
+    const same = configured.find((m) => marketplaceSourceText(m.setting.source) === marketplaceSourceText(source));
+    if (same && o.as && o.as !== same.name) {
+      throw failure('conflict', `${marketplaceSourceText(source)} is added already, as ${same.name}.`, `Remove it first (open-artifacts marketplace remove ${same.name}) to add it under another name.`);
+    }
+    if (same) return this.answer(same.name, await this.refresh(same.name));
+    const fetched = await fetchMarketplace(source);
+    const name = o.as || fetched.index.name;
+    if (!MARKETPLACE_NAME.test(name)) throw new OpenArtifactsError('invalid_argument', `${JSON.stringify(name)} cannot name a marketplace: lower-case letters, digits and "-", at most 40.`);
+    if (name === OFFICIAL_MARKETPLACE.name && !isOfficial(name, source)) {
+      throw failure('conflict', `${OFFICIAL_MARKETPLACE.name} is the official marketplace's name: ${marketplaceSourceText(source)} is not it.`, `Add it under another name: open-artifacts marketplace add ${input} --as <name>.`);
+    }
+    const taken = configured.find((m) => m.name === name);
+    if (taken) {
+      throw failure('conflict', `A marketplace named ${name} is added already (${marketplaceSourceText(taken.setting.source)}).`, `Add this one under another name: open-artifacts marketplace add ${input} --as <name>.`);
+    }
+    const all = isObject(settings.marketplaces) ? settings.marketplaces : {};
+    saveSettings({ marketplaces: { ...all, [name]: { source, addedAt: new Date().toISOString() } } });
+    this.o.changed?.();
+    rmSync(cacheDir(name), { recursive: true, force: true });
+    return this.answer(name, await this.refresh(name, fetched));
+  }
+
+  private answer(name: string, read: CachedRead): MarketplaceAddResponse & { notes?: string[] } {
+    const setting = this.setting(name);
+    return { marketplace: this.view(name, setting), entries: read.entries.length, ...(read.notes.length ? { notes: read.notes } : {}) };
+  }
+
+  /** `marketplace remove <name>`: out of the settings, its cache gone. The types installed from it stay (named in the answer). */
+  remove(name: string): { removed: string; installed: string[] } {
+    const settings = this.settings();
+    const all = isObject(settings.marketplaces) ? { ...settings.marketplaces } : {};
+    if (!Object.hasOwn(all, name)) throw failure('not_found', `No marketplace ${name} here.`, 'open-artifacts marketplace list shows them.');
+    delete all[name];
+    saveSettings({ marketplaces: all });
+    this.o.changed?.();
+    rmSync(cacheDir(name), { recursive: true, force: true });
+    const installed = Object.values(installedIndex().types)
+      .filter((e) => e.marketplace?.name === name)
+      .map((e) => e.id);
+    return { removed: name, installed };
+  }
+
+  /**
+   * `marketplace update [name]`: reads it (or every one) again. Installed types do not change. One that fails is said
+   * in its view (and, for one named, thrown).
+   */
+  async update(name?: string | null): Promise<MarketplaceAddResponse | MarketplacesResponse> {
+    if (name) return this.answer(name, await this.refresh(name));
+    const settings = this.settings();
+    for (const m of configuredMarketplaces(settings)) {
+      if (!marketplaceAllowed(settings, m.setting.source)) continue;
+      await this.refresh(m.name).catch(() => undefined);
+    }
+    return this.list();
+  }
+
+  /** How an entry stands here, by its digest (or a package's sha256), as a connected site's types do. */
+  private standing(entry: CachedEntry, locals: readonly LocalType[], installed: Readonly<Record<string, InstalledTypeEntry>>): Pick<GalleryEntry, 'standing' | 'local'> {
+    const packageSha = 'package' in entry.ref ? entry.ref.sha256 : '';
+    const byDigest = !!entry.digest;
+    const index = byDigest ? Object.fromEntries(Object.entries(installed).map(([id, e]) => [id, { ...e, sha256: e.digest ?? '' }])) : installed;
+    const { standing, local } = siteTypeStanding({ id: entry.slug, uid: entry.uid, sha256: entry.digest ?? packageSha }, locals, index);
+    return { standing, local: local ? { id: local.id, version: local.version, scope: local.scope, ...(local.installedFrom ? { installedFrom: local.installedFrom } : {}) } : null };
+  }
+
+  private galleryEntry(name: string, entry: CachedEntry, locals: readonly LocalType[], installed: Readonly<Record<string, InstalledTypeEntry>>): GalleryEntry {
+    const image = (path: string): string => `${LIBRARY_ROUTES.marketplacesImage}?name=${encodeURIComponent(name)}&slug=${encodeURIComponent(entry.slug)}&path=${encodeURIComponent(path)}`;
+    const g = entry.gallery;
+    return {
+      key: entryKey(entry.slug, name),
+      marketplace: name,
+      slug: entry.slug,
+      uid: entry.uid,
+      name: entry.name,
+      version: entry.version,
+      description: entry.description,
+      title: g.title ?? null,
+      summary: g.summary ?? null,
+      category: g.category ?? null,
+      tags: g.tags,
+      needs: g.needs,
+      related: g.related,
+      series: g.series ?? null,
+      base: entry.base,
+      author: entry.author ?? null,
+      license: entry.license ?? null,
+      homepage: entry.homepage ?? null,
+      inputs: entry.inputs,
+      templates: entry.templates,
+      capabilities: entry.capabilities,
+      network: entry.network,
+      preview: g.preview.map(image),
+      icon: entry.icon ? image(entry.icon) : null,
+      ...this.standing(entry, locals, installed),
+    };
+  }
+
+  /** `GET marketplaces.entries?name=[&refresh=1]`: what was read last (read now when never, or `refresh`). */
+  async entries(name: string, refresh: boolean): Promise<MarketplaceEntriesResponse & { notes?: string[] }> {
+    const setting = this.setting(name);
+    let read = cachedRead(name, setting.source);
+    if (refresh || !read) {
+      try {
+        read = await this.refresh(name);
+      } catch {
+        // Its view says why; the entries read before (if any) are still listed.
+      }
+    }
+    const locals = this.o.locals?.() ?? [];
+    const installed = installedIndex().types;
+    return {
+      marketplace: this.view(name, setting),
+      entries: read ? read.entries.map((e) => this.galleryEntry(name, e, locals, installed)) : [],
+      notice: MARKETPLACE_NOTICE,
+      ...(read?.notes.length ? { notes: read.notes } : {}),
+    };
+  }
+
+  /** Every marketplace that may be used here, with what it was last read as (null: never read). */
+  private reads(): Array<{ name: string; setting: MarketplaceSetting; read: CachedRead | null }> {
+    const settings = this.settings();
+    return configuredMarketplaces(settings)
+      .filter((m) => marketplaceAllowed(settings, m.setting.source))
+      .map((m) => ({ ...m, read: cachedRead(m.name, m.setting.source) }));
+  }
+
+  /**
+   * `GET marketplaces.search?q=` and `types search`: the entries of every marketplace, as last read, that match `q`
+   * (every word somewhere in its slug, name, title, summary, description, tags, category or intents), best first.
+   * No network: a marketplace never read is named in `unread`.
+   */
+  search(q: string): MarketplaceSearchResponse {
+    const locals = this.o.locals?.() ?? [];
+    const installed = installedIndex().types;
+    const want = q.trim().toLowerCase();
+    const terms = want.split(/\s+/).filter(Boolean);
+    const unread: string[] = [];
+    const found: Array<{ score: number; official: boolean; entry: GalleryEntry }> = [];
+    for (const { name, setting, read } of this.reads()) {
+      if (!read) {
+        unread.push(name);
+        continue;
+      }
+      for (const e of read.entries) {
+        const score = searchScore(e, want, terms);
+        if (want && score === 0) continue;
+        found.push({ score, official: isOfficial(name, setting.source), entry: this.galleryEntry(name, e, locals, installed) });
+      }
+    }
+    found.sort((a, b) => b.score - a.score || Number(b.official) - Number(a.official) || a.entry.key.localeCompare(b.entry.key));
+    return { entries: found.map((f) => f.entry), unread, notice: MARKETPLACE_NOTICE };
+  }
+
+  /**
+   * quickstart's `available`: when no installed type fits, the entries of the marketplaces as last read (never the
+   * network) that `score` (quickstart's own) finds, best first, the official marketplace first on a tie; at most
+   * {@link AVAILABLE_MAX}. An entry whose uid is a type here already is left out.
+   */
+  available(score: (t: ScoredFields) => number, here: ReadonlySet<string>): AvailableEntry[] {
+    const found: Array<{ s: number; item: AvailableEntry }> = [];
+    for (const { name, setting, read } of this.reads()) {
+      if (!read) continue;
+      const official = isOfficial(name, setting.source);
+      for (const e of read.entries) {
+        if (here.has(e.uid)) continue;
+        const s = score({ id: e.slug, title: e.gallery.title || e.name, description: `${e.description} ${e.gallery.summary ?? ''}`.trim(), when: e.when ?? null, intents: e.intents });
+        if (s <= 0) continue;
+        found.push({ s, item: { entry: entryKey(e.slug, name), name: e.name, summary: e.gallery.summary || e.description, base: e.base, marketplace: name, official } });
+      }
+    }
+    found.sort((a, b) => b.s - a.s || Number(b.item.official) - Number(a.item.official) || a.item.entry.localeCompare(b.item.entry));
+    return found.slice(0, AVAILABLE_MAX).map((f) => f.item);
+  }
+
+  /** The files of an entry, wherever they are: the marketplace's own folder, another repository, or its package. */
+  private async entryPlace(name: string, read: CachedRead, entry: CachedEntry): Promise<{ place: Place; packaged?: { bytes: Uint8Array; pkg: CheckedTypePackage } }> {
+    const where = entryWhere(entry.ref);
+    if (where.kind === 'package') {
+      const loaded = await loadPackageEntry(where);
+      return { place: packagePlace(loaded.bytes, loaded.pkg, where.url), packaged: loaded };
+    }
+    // Another repository's folder: at the commit its ref names now (a tag, or a commit, keeps it where it was).
+    if (where.kind === 'github') return { place: githubPlace(where.repo, await githubCommit(where.repo, where.ref), where.path) };
+    // A folder of the marketplace itself: at the commit it was read at, so the files are the ones its lock lists.
+    const source = this.setting(name).source;
+    if (source.source === 'github') return { place: subPlace(githubPlace(source.repo, read.at, source.path), where.folder) };
+    if (source.source === 'directory') return { place: subPlace(directoryPlace(resolve(expandHome(source.path))), where.folder) };
+    return { place: subPlace(urlPlace(source.url), where.folder) };
+  }
+
+  /**
+   * An entry made into a package, for `types.preview { entry }` (then `types.install`, as any package): a folder's
+   * files fetched one by one (each checked against the size and sha256 its lock lists, and the whole against its
+   * digest) and zipped under its slug; a package fetched and checked against its sha256. `fresh` reads the marketplace
+   * again first (an update); otherwise what it was last read as (what the gallery showed).
+   */
+  async entryPackage(key: string, o: { fresh?: boolean } = {}): Promise<EntryPackage> {
+    const parsed = parseEntryKey(key);
+    if (!parsed) throw new OpenArtifactsError('invalid_argument', `${JSON.stringify(key)} is not an entry: <slug>@<marketplace>, as open-artifacts types search lists them.`);
+    const { slug, marketplace: name } = parsed;
+    const setting = this.setting(name);
+    const read = o.fresh ? await this.refresh(name) : await this.current(name);
+    const entry = read.entries.find((e) => e.slug === slug);
+    if (!entry) {
+      throw failure('not_found', `${name} has no entry ${slug}${o.fresh ? '' : ' (as last read)'}.`, `open-artifacts types search ${slug} lists what the marketplaces have; open-artifacts marketplace update ${name} reads it again.`);
+    }
+    const { place, packaged } = await this.entryPlace(name, read, entry);
+    let bytes: Uint8Array;
+    let digest: string;
+    if (packaged) {
+      bytes = packaged.bytes;
+      digest = entry.digest ?? (await packageDigest(packaged.bytes, packaged.pkg.files));
+    } else {
+      const made = await packEntry(place, entry);
+      bytes = made.bytes;
+      digest = made.digest;
+    }
+    const source = setting.source;
+    const at = source.source === 'github' ? read.at : 'package' in entry.ref ? entry.ref.sha256.slice(0, 12) : digest.slice(0, 12);
+    return {
+      bytes,
+      source: marketplaceInstallSource(name, slug, at),
+      marketplace: { name, slug, at },
+      sourceText: marketplaceSourceText(source),
+      official: isOfficial(name, source),
+      uid: entry.uid,
+    };
+  }
+
+  /**
+   * `GET marketplaces.image?name=&slug=&path=`: one of an entry's pictures (a preview or its icon, nothing else of it),
+   * fetched once and kept: at most {@link MARKETPLACE_LIMITS.imageBytes}, a PNG, JPEG, WebP, GIF or SVG by its name and
+   * by its first bytes, checked against its sha256 when the lock lists it.
+   */
+  async image(name: string, slug: string, path: string): Promise<{ type: string; bytes: Buffer }> {
+    const setting = this.setting(name);
+    const read = cachedRead(name, setting.source);
+    const entry = read?.entries.find((e) => e.slug === slug);
+    if (!read || !entry || !(entry.gallery.preview.includes(path) || entry.icon === path)) throw failure('not_found', `${name} lists no picture ${path} for ${slug}.`);
+    const type = imageTypeOf(path);
+    if (!type) throw failure('invalid', `${path} is not a picture (.png, .jpg, .webp, .gif or .svg).`);
+    const key = sha256(`${read.at}\0${entry.digest ?? entry.version}\0${slug}\0${path}`);
+    const cached = join(imagesDir(name), `${key}.bin`);
+    if (existsSync(cached)) return { type, bytes: readFileSync(cached) };
+    const { place } = await this.entryPlace(name, read, entry);
+    const bytes = await place.read(path, MARKETPLACE_LIMITS.imageBytes);
+    if (bytes === null) throw failure('not_found', `${place.where(path)} is not there.`);
+    const listed = entry.files?.find((f) => f.path === path);
+    if (listed && sha256(bytes) !== listed.sha256) throw new OpenArtifactsError('checksum_mismatch', `${place.where(path)} is not the picture its marketplace's lock lists.`);
+    if (!looksLike(type, bytes)) throw failure('invalid', `${place.where(path)} is not the ${type} its name says.`);
+    writeFileAtomic(cached, bytes);
+    return { type, bytes };
+  }
+}
+
+/** How well an entry matches a search: 0 when a word is nowhere in it. */
+function searchScore(e: CachedEntry, want: string, terms: readonly string[]): number {
+  if (!want) return 1;
+  const fields: Array<[string, number]> = [
+    [e.slug, 4],
+    [e.name, 4],
+    [e.gallery.title ?? '', 3],
+    [e.intents.join(' '), 3],
+    [e.gallery.tags.join(' '), 2],
+    [e.gallery.category ?? '', 2],
+    [e.gallery.summary ?? '', 1],
+    [e.description, 1],
+    [e.when ?? '', 1],
+  ];
+  let score = 0;
+  for (const term of terms) {
+    let hit = 0;
+    for (const [text, weight] of fields) if (text.toLowerCase().includes(term)) hit += weight;
+    if (!hit) return 0;
+    score += hit;
+  }
+  if (e.slug.toLowerCase() === want || e.name.toLowerCase() === want) score += 20;
+  return score;
+}
+
+/** The picture type of a path, by its extension, or null. */
+function imageTypeOf(path: string): string | null {
+  const ext = path.toLowerCase().slice(path.lastIndexOf('.'));
+  return ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' } as Record<string, string>)[ext] ?? null;
+}
+
+/** Whether the first bytes are of `type` (a file named .png that is HTML is not served as a picture). */
+function looksLike(type: string, b: Buffer): boolean {
+  const at = (offset: number, ...bytes: number[]): boolean => bytes.every((x, i) => b[offset + i] === x);
+  switch (type) {
+    case 'image/png':
+      return at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    case 'image/jpeg':
+      return at(0, 0xff, 0xd8, 0xff);
+    case 'image/gif':
+      return at(0, 0x47, 0x49, 0x46, 0x38);
+    case 'image/webp':
+      return at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50);
+    case 'image/svg+xml': {
+      const head = b.subarray(0, 4096).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+      return head.startsWith('<') && /<svg[\s>]/i.test(b.toString('utf8'));
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Fetches an entry's files from `place` and zips them under its slug: the lock's list (each file's size and sha256
+ * checked, then the whole against its digest), or, without one, what the place lists (a link refused). The limits of a
+ * package hold before anything is fetched.
+ */
+async function packEntry(place: Place, entry: CachedEntry): Promise<{ bytes: Uint8Array; digest: string }> {
+  let list: Array<{ path: string; size: number; sha256?: string }>;
+  if (entry.files) list = entry.files;
+  else {
+    const listed = await place.list('');
+    if (listed === null) {
+      throw failure('invalid', `${entry.slug}'s files cannot be listed at an address without a lock.`, "Its publisher adds marketplace.lock.json beside the marketplace's index (open-artifacts marketplace build).");
+    }
+    const link = listed.find((f) => f.kind !== 'file');
+    if (link) throw failure('invalid', `${place.where(link.path)} is a link or not a plain file: a type to share has plain files only.`);
+    list = listed;
+  }
+  if (!list.length) throw failure('invalid', `${entry.slug} has no files.`);
+  if (list.length > TYPE_PACKAGE_LIMITS.files) throw failure('invalid', `${entry.slug} has ${list.length} files: a type to share has at most ${TYPE_PACKAGE_LIMITS.files}.`);
+  const total = list.reduce((n, f) => n + f.size, 0);
+  if (total > TYPE_PACKAGE_LIMITS.totalBytes) throw failure('invalid', `${entry.slug} is ${total} bytes: a type to share is at most ${TYPE_PACKAGE_LIMITS.totalBytes}.`);
+  const got: Array<{ path: string; data: Buffer }> = new Array(list.length);
+  let next = 0;
+  let sum = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const i = next++;
+      if (i >= list.length) return;
+      const f = list[i]!;
+      const bad = packagePathProblem(f.path);
+      if (bad) throw failure('invalid', `${f.path}: a type to share has no path with ${bad}.`);
+      const mismatch = (): OpenArtifactsError =>
+        new OpenArtifactsError('checksum_mismatch', `${place.where(f.path)} is not the file its marketplace's lock lists (size or sha256): nothing was installed.`, {
+          fix: 'Its publisher runs open-artifacts marketplace build again; then open-artifacts marketplace update reads the new lock.',
+        });
+      // A file larger than its lock lists is not read past that: it is not the file.
+      const data = await place.read(f.path, f.sha256 ? f.size : TYPE_PACKAGE_LIMITS.fileBytes).catch((error: unknown) => {
+        throw f.sha256 && (error as { tooLarge?: boolean }).tooLarge ? mismatch() : error;
+      });
+      if (data === null) throw failure('not_found', `${place.where(f.path)} is not there.`);
+      if (f.sha256 && (data.length !== f.size || sha256(data) !== f.sha256)) throw mismatch();
+      sum += data.length;
+      if (sum > TYPE_PACKAGE_LIMITS.totalBytes) throw failure('invalid', `${entry.slug} is more than ${TYPE_PACKAGE_LIMITS.totalBytes} bytes: a type to share is at most that.`);
+      got[i] = { path: f.path, data };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(FETCHES_AT_ONCE, list.length) }, worker));
+  const digest = listingDigest(got.map((f) => ({ path: f.path, sha256: sha256(f.data) })));
+  if (entry.digest && entry.digest !== digest) {
+    throw new OpenArtifactsError('checksum_mismatch', `${entry.slug}'s files are not the ones its marketplace's lock lists (their digest differs): nothing was installed.`, {
+      fix: 'Its publisher runs open-artifacts marketplace build again; then open-artifacts marketplace update reads the new lock.',
+    });
+  }
+  const bytes = await zipBytes(got.map((f) => ({ name: `${entry.slug}/${f.path}`, file: '', data: f.data, size: f.data.length, mode: 0o644, mtime: PACKED_AT })));
+  return { bytes, digest };
+}

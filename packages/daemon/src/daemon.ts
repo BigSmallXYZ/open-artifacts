@@ -114,6 +114,7 @@ import {
   type TypesProject,
   type TypesResponse,
   type TypesSitesResponse,
+  type TypeScope,
   type WakePayload,
   THIRD_PARTY_NOTICE,
   type ConfigSetRequest,
@@ -196,6 +197,7 @@ import {
   installedIndex,
   siteTypeStanding,
 } from './type-packages.ts';
+import { Marketplaces } from './marketplaces.ts';
 import { RuntimeManager } from './runtime.ts';
 import { daemonChangelog } from './changelog.ts';
 import { remoteArchiveBytes, remoteErrorBody } from './remote-archive.ts';
@@ -665,6 +667,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   /** Install-time cloud presets (environment, `preset.json`), read once at construction. */
   private readonly preset: CloudPreset;
   readonly types: TypeRegistry;
+  /** The marketplaces the gallery lists types from (`marketplaces.ts`): read only when asked, kept for later. */
+  readonly marketplaces: Marketplaces;
   readonly store: ArtifactStore;
   /** The library's folders (`folders.json`): how the person organizes the library. */
   readonly folders: FolderStore;
@@ -772,6 +776,12 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     this.logFile = files.daemonLog();
     const log = (line: string): void => this.log(line);
     this.types = new TypeRegistry(() => this.settings, options.builtinTypesDir !== undefined ? { builtinDir: options.builtinTypesDir } : {});
+    this.marketplaces = new Marketplaces({
+      // Read from the file each time: an `allowedMarketplaces` written there by hand is in effect at once.
+      settings: () => loadSettings(this.preset),
+      changed: () => (this.settings = loadSettings(this.preset)),
+      locals: () => this.localTypes(),
+    });
     this.workspaceFoldersOnly = options.workspaceFoldersOnly === true;
     this.store = new ArtifactStore(this.workspaceFoldersOnly);
     this.folders = new FolderStore(this.store);
@@ -1049,6 +1059,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       },
       created: (record) => this.folderShares.created(record),
       descriptionOf: (record) => this.pageMetaOf(record)?.description ?? null,
+      // quickstart's `available`: what the marketplaces were last read as, never the network.
+      available: (score) => this.marketplaces.available(score, new Set(this.localTypes().map((t) => t.uid).filter((u): u is string => !!u))),
       snapshotLink: (record) => this.shares.snapshotLink(record),
       // The library page, or the home page when this build has none.
       homeUrl: () => `${this.origin}${existsSync(join(this.homeDir, 'library', 'index.html')) ? LIBRARY_PATH : '/'}`,
@@ -2664,6 +2676,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         // types.update {id} without sha256: a preview of what its recorded source holds now.
         if (name === R.typesUpdate && typeof body.sha256 !== 'string') {
           const recorded = updateSource(id!);
+          // A type installed from a marketplace: that marketplace read again (not what was kept of it), then the entry.
+          if (recorded.marketplace) return sendJson(res, 200, await this.entryPreview(`${recorded.marketplace.slug}@${recorded.marketplace.name}`, id, { fresh: true }));
           // A type installed from a site's type page is read again from there, as it was installed.
           const fromSite = await this.sitePackage(recorded.source);
           if (fromSite) return sendJson(res, 200, await this.stagedPreview(fromSite.bytes, fromSite.source, id, fromSite.site));
@@ -2678,7 +2692,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (name === R.typesUpdate && pkg.preview.id !== id) throw new OpenArtifactsError('invalid_argument', `That package installs ${pkg.preview.id}, not ${id}.`);
         // Its folder is about to be replaced: the server working in it ends first (the next open starts the new one).
         await this.servers.release(pkg.preview.id);
-        const installed = await installTypePackage(pkg, expectUid ? { expectUid } : {});
+        const installed = await installTypePackage(pkg, { ...(expectUid ? { expectUid } : {}), ...(staged.marketplace ? { marketplace: staged.marketplace } : {}) });
         unstagePackage(hash);
         this.log(`audit: ${name === R.typesUpdate ? 'updated' : installed.replaced ? 'installed again' : 'installed'} the type ${installed.id} ${installed.version} (uid ${installed.uid}, sha256 ${installed.sha256}) from ${installed.source} at ${installed.dir}, asked by ${this.askedBy(req, name)}`);
         changed();
@@ -2710,6 +2724,97 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         this.log(`audit: uninstalled the type ${out.id} (${out.dir}), asked by ${this.askedBy(req, name)}`);
         changed();
         return sendJson(res, 200, out);
+      }
+    }
+  }
+
+  /**
+   * A marketplace entry (`<slug>@<marketplace>`) made into a package and previewed as any other, its bytes staged with
+   * the entry it came from (so the install records it in `types.json`). The package must be the type the marketplace
+   * lists (its uid). `fresh`: the marketplace read again first (an update).
+   */
+  private async entryPreview(entry: string, as: string | null, o: { fresh?: boolean } = {}): Promise<TypePackagePreview> {
+    const got = await this.marketplaces.entryPackage(entry, o);
+    const pkg = await readTypePackage(got.bytes, got.source, { as, registry: this.types });
+    if (pkg.preview.uid !== got.uid) {
+      throw new OpenArtifactsError('type_mismatch', `${entry} is listed as uid ${got.uid}, but its files are another type (uid ${pkg.preview.uid}): it is not installed.`);
+    }
+    stagePackage(got.bytes, got.source, { marketplace: got.marketplace });
+    return { ...pkg.preview, marketplace: { ...got.marketplace, sourceText: got.sourceText, official: got.official } };
+  }
+
+  /** The types of this computer (every root, shadowed ones too, and the projects it knows): how an entry stands is read against them. */
+  private localTypes(): Array<{ id: string; uid: string | null; scope: TypeScope; version: string | null }> {
+    return [
+      ...this.types.list(undefined, { includeShadowed: true }),
+      ...this.projectTypes().flatMap((p) => p.types.map((t) => ({ id: t.id, uid: t.uid ?? null, scope: t.scope, version: t.version }))),
+    ];
+  }
+
+  /**
+   * The `marketplaces*` routes (`marketplaces.ts`). Like `types.*`, from the command line or this daemon's own pages
+   * only; adding, removing and reading a marketplace again are the person's, refused inside an agent's session. The
+   * reads (the list, entries, search, a picture) are not: they change nothing, and their answers carry the notice that
+   * the words are their publishers'.
+   */
+  private async marketplacesCall(req: IncomingMessage, res: ServerResponse, name: string, url: URL, get: boolean): Promise<void> {
+    const R = LIBRARY_ROUTES;
+    const writes: string[] = [R.marketplacesAdd, R.marketplacesRemove, R.marketplacesUpdate];
+    const write = writes.includes(name);
+    if (write === get) {
+      req.resume();
+      throw new OpenArtifactsError('invalid_argument', `${name} is a ${write ? 'POST' : 'read (GET)'}.`, { status: 405 });
+    }
+    const refusal =
+      this.originRefusal(req, name) ??
+      (write && req.headers['x-open-artifacts-agent'] ? 'Adding, removing and reading a marketplace again are for the person to decide: they use the gallery on the home page, or run open-artifacts marketplace in their own terminal.' : null);
+    if (refusal) {
+      req.resume();
+      return sendJson(res, 403, { code: 'not_granted', message: refusal });
+    }
+    const query = (key: string): string => url.searchParams.get(key) ?? '';
+    switch (name) {
+      case R.marketplaces:
+        return sendJson(res, 200, this.marketplaces.list());
+      case R.marketplacesEntries:
+        return sendJson(res, 200, await this.marketplaces.entries(query('name'), query('refresh') === '1'));
+      case R.marketplacesSearch:
+        return sendJson(res, 200, this.marketplaces.search(query('q')));
+      case R.marketplacesImage: {
+        const image = await this.marketplaces.image(query('name'), query('slug'), query('path'));
+        // `as=json`: for a host whose page is of another origin, the picture as a data: URL.
+        if (query('as') === 'json') return sendJson(res, 200, { type: image.type, dataUrl: `data:${image.type};base64,${image.bytes.toString('base64')}` });
+        // A picture only: an SVG is never a document here (no script runs, nothing loads).
+        res.writeHead(200, {
+          'Content-Type': image.type,
+          'Content-Length': image.bytes.length,
+          'Cache-Control': 'private, max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        });
+        res.end(req.method === 'HEAD' ? undefined : image.bytes);
+        return;
+      }
+      case R.marketplacesAdd:
+      case R.marketplacesRemove:
+      case R.marketplacesUpdate: {
+        const body = await readJsonBody<Record<string, unknown>>(req);
+        const asked = this.askedBy(req, name);
+        if (name === R.marketplacesAdd) {
+          if (typeof body.source !== 'string' || !body.source) throw new OpenArtifactsError('invalid_argument', 'source: the marketplace (owner/repo, an https:// address, or a folder as an absolute path).');
+          const added = await this.marketplaces.add(body.source, { as: typeof body.as === 'string' && body.as ? body.as : null });
+          this.log(`audit: added the marketplace ${added.marketplace.name} (${added.marketplace.sourceText}, ${added.entries} entries, at ${added.marketplace.at}), asked by ${asked}`);
+          return sendJson(res, 200, added);
+        }
+        if (name === R.marketplacesRemove) {
+          const removed = this.marketplaces.remove(String(body.name ?? ''));
+          this.log(`audit: removed the marketplace ${removed.removed}, asked by ${asked}`);
+          return sendJson(res, 200, removed);
+        }
+        const only = typeof body.name === 'string' && body.name ? body.name : null;
+        const updated = await this.marketplaces.update(only);
+        this.log(`audit: read the marketplace${only ? ` ${only}` : 's'} again, asked by ${asked}`);
+        return sendJson(res, 200, updated);
       }
     }
   }
@@ -2766,8 +2871,10 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     if (preview) {
       const as = typeof body.as === 'string' && body.as ? body.as : null;
       if (!bytes) {
+        // A marketplace entry, `<slug>@<marketplace>`: its files fetched and zipped as a package, then as any other.
+        if (typeof body.entry === 'string') return sendJson(res, 200, await this.entryPreview(body.entry, as));
         // Only an address: a page of this daemon has no business reading files by path.
-        if (typeof body.url !== 'string' || !isAddress(body.url)) throw new OpenArtifactsError('invalid_argument', 'Send the package (its bytes, or { name, data } in base64), or { url } with its https:// address.');
+        if (typeof body.url !== 'string' || !isAddress(body.url)) throw new OpenArtifactsError('invalid_argument', 'Send the package (its bytes, or { name, data } in base64), { url } with its https:// address, or { entry } (<slug>@<marketplace>).');
         const fromSite = await this.sitePackage(body.url);
         if (fromSite) return sendJson(res, 200, await this.stagedPreview(fromSite.bytes, fromSite.source, as, fromSite.site));
         return sendJson(res, 200, await this.stagedPreview(await fetchTypePackage(body.url), body.url, as));
@@ -3819,10 +3926,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const refusal = this.typesRefusal(req, name);
         if (refusal) return sendJson(res, 403, { code: 'not_granted', message: refusal });
         const lists = await this.link.siteTypeLists({ only: url.searchParams.get('remote') || null });
-        const locals = [
-          ...this.types.list(undefined, { includeShadowed: true }),
-          ...this.projectTypes().flatMap((p) => p.types.map((t) => ({ id: t.id, uid: t.uid ?? null, scope: t.scope, version: t.version }))),
-        ];
+        const locals = this.localTypes();
         const installed = installedIndex().types;
         const answer: TypesSitesResponse = {
           sites: lists.map((site) => ({ ...site, types: site.types.map((type) => ({ ...type, ...siteTypeStanding(type, locals, installed) })) })),
@@ -3860,6 +3964,14 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const answer: TypeServerRestartResult = { id, stopped };
         return sendJson(res, 200, answer);
       }
+      case R.marketplaces:
+      case R.marketplacesEntries:
+      case R.marketplacesSearch:
+      case R.marketplacesImage:
+      case R.marketplacesAdd:
+      case R.marketplacesRemove:
+      case R.marketplacesUpdate:
+        return this.marketplacesCall(req, res, name, url, get);
       case R.typesNew:
       case R.typesCheck:
       case R.typesFrom:

@@ -40,6 +40,7 @@ import { checkTypePackage } from '@openartifactsai/server-sdk/type-package';
 import { moveIntoPlace, unpackZip, zipBytes, ZipRefusal, type ArchiveEntry, type CheckedZipFile } from '@openartifactsai/server-sdk/zip';
 import { ensureDir, files, readJson, writeFileAtomic } from './paths.ts';
 import { checkType, packageFolderEntries } from './type-authoring.ts';
+import { folderFacts, packageDigest, typeChanges } from './type-changes.ts';
 import type { TypeInfo, TypeRegistry } from './types.ts';
 
 /** The most bytes `types install <url>` reads: a package's own limit and room for its zip headers. */
@@ -168,6 +169,9 @@ export async function readTypePackage(bytes: Uint8Array, source: string, o: { as
   const other = o.registry?.list(null, { includeShadowed: true }).find((t) => t.id === id && t.scope !== 'installed');
   if (other) warnings.push(`A ${other.scope} type ${id} (${other.dir}) wins over an installed one of the same id: this one stays hidden until it is gone.`);
   const skillText = pkg.skill?.text ?? null;
+  // What an update changes from the copy installed now (the capabilities, sites and SKILL.md the person agreed to).
+  const changes = known ? typeChanges(folderFacts(join(files.installedTypes(), id)), { manifest: pkg.manifest, capabilities: pkg.capabilities, network: pkg.network, skill: skillText }) : null;
+  const digest = await packageDigest(bytes, pkg.files);
   return {
     preview: {
       id,
@@ -183,6 +187,8 @@ export async function readTypePackage(bytes: Uint8Array, source: string, o: { as
       network: pkg.network,
       skill: skillText === null || !pkg.skill ? null : { path: `${pkg.top}/${pkg.skill.path}`, chars: skillText.length, lines: skillText.split('\n').length, text: skillText },
       replaces: known ? { version: known.version, source: known.source, sha256: known.sha256 } : null,
+      ...(changes ? { changes } : {}),
+      digest,
       warnings,
     },
     bytes,
@@ -210,11 +216,41 @@ export function previewText(p: TypePackagePreview): string {
         ]
       : []),
     ...(p.replaces ? [`  replaces:     ${p.replaces.version} from ${p.replaces.source}`] : []),
+    ...marketplaceLines(p),
     ...p.warnings.map((w) => `  note:         ${w}`),
     '  Its page runs in your browser, limited to the network above; nothing of it runs on this computer outside the page.',
     "  Its SKILL.md, title and description are the publisher's: agents are told they cannot grant permissions or widen a task.",
   ];
   return lines.join('\n');
+}
+
+/** At most this many of a SKILL.md's changed lines on the terminal; the preview carries more. */
+const CHANGED_LINES_SHOWN = 40;
+
+/**
+ * The preview's lines on where a marketplace entry comes from and, for an update, what changed since the install: the
+ * capabilities and sites added or taken away, and the SKILL.md's changed lines (the publisher's words, one per line).
+ */
+function marketplaceLines(p: TypePackagePreview): string[] {
+  const lines: string[] = [];
+  if (p.marketplace) {
+    lines.push(`  marketplace:  ${p.marketplace.name}${p.marketplace.official ? ' (official)' : ''}, ${plainLine(p.marketplace.sourceText)}: entry ${p.marketplace.slug} at ${p.marketplace.at}`);
+  }
+  const c = p.changes;
+  if (!c) return lines;
+  const both = (d: { added: string[]; removed: string[] }): string =>
+    d.added.length || d.removed.length ? [...d.added.map((x) => `+ ${x}`), ...d.removed.map((x) => `- ${x}`)].join(', ') : 'unchanged';
+  lines.push(`  changes:      capabilities ${both(c.capabilities)}`);
+  lines.push(`                network ${both(c.network)}`);
+  if (c.base) lines.push(`                base ${c.base.from.join(', ') || 'none'} -> ${c.base.to.join(', ') || 'none'}`);
+  if (!c.skill.changed) lines.push('                SKILL.md unchanged');
+  else {
+    const changed = c.skill.lines ?? [];
+    lines.push(`                SKILL.md changed (${changed.length} line${changed.length === 1 ? '' : 's'}):`);
+    for (const line of changed.slice(0, CHANGED_LINES_SHOWN)) lines.push(`                  ${plainLine(line)}`);
+    if (changed.length > CHANGED_LINES_SHOWN) lines.push(`                  … ${changed.length - CHANGED_LINES_SHOWN} more (the whole SKILL.md is at ${p.skill?.path ?? 'its path'})`);
+  }
+  return lines;
 }
 
 // ---- fetching a package ---------------------------------------------------------------------------------------------
@@ -327,7 +363,7 @@ export interface InstallResult extends InstalledTypeEntry {
  * installed type of the same id and uid is replaced: the old folder is moved aside first and removed after). A failure
  * leaves nothing behind. Records the source, version and sha256 in `types.json`.
  */
-export async function installTypePackage(pkg: ReadPackage, o: { expectUid?: string } = {}): Promise<InstallResult> {
+export async function installTypePackage(pkg: ReadPackage, o: { expectUid?: string; marketplace?: InstalledTypeEntry['marketplace'] } = {}): Promise<InstallResult> {
   const { preview } = pkg;
   if (o.expectUid && o.expectUid !== preview.uid) {
     throw new OpenArtifactsError('type_mismatch', `${preview.source} is now another type (uid ${preview.uid}, not ${o.expectUid}): it is not installed over ${preview.id}.`, {
@@ -376,6 +412,9 @@ export async function installTypePackage(pkg: ReadPackage, o: { expectUid?: stri
     sha256: preview.sha256,
     bytes: preview.bytes,
     installedAt: new Date().toISOString(),
+    ...(preview.digest ? { digest: preview.digest } : {}),
+    // From a marketplace entry: `types update` reads that marketplace again for it.
+    ...(o.marketplace ? { marketplace: o.marketplace } : {}),
   };
   const index = installedIndex();
   index.types[preview.id] = entry;
@@ -415,7 +454,7 @@ export function updateSource(id: string): InstalledTypeEntry {
  * Keeps the bytes of a package the home page previewed, by sha256, so the install the person confirms is of exactly
  * those bytes (never fetched again). Old ones are dropped after an hour.
  */
-export function stagePackage(bytes: Uint8Array, source: string): string {
+export function stagePackage(bytes: Uint8Array, source: string, from?: { marketplace?: InstalledTypeEntry['marketplace'] }): string {
   const dir = ensureDir(files.typesStaging());
   const now = Date.now();
   for (const name of readdirSync(dir)) {
@@ -427,19 +466,20 @@ export function stagePackage(bytes: Uint8Array, source: string): string {
   }
   const hash = sha256(bytes);
   writeFileSync(join(dir, `${hash}${TYPE_PACKAGE_EXTENSION}`), bytes);
-  writeFileSync(join(dir, `${hash}.json`), JSON.stringify({ source }));
+  writeFileSync(join(dir, `${hash}.json`), JSON.stringify({ source, ...(from?.marketplace ? { marketplace: from.marketplace } : {}) }));
   return hash;
 }
 
-/** The staged bytes and source of `hash`, or not_found. */
-export function stagedPackage(hash: string): { bytes: Uint8Array; source: string } {
+/** The staged bytes and source of `hash` (and the marketplace entry it was read from), or not_found. */
+export function stagedPackage(hash: string): { bytes: Uint8Array; source: string; marketplace?: InstalledTypeEntry['marketplace'] } {
   if (!/^[0-9a-f]{64}$/.test(hash)) throw refuse('sha256 is the hex digest the preview gave.');
   const dir = files.typesStaging();
   try {
     const bytes = readFileSync(join(dir, `${hash}${TYPE_PACKAGE_EXTENSION}`));
-    const { source } = JSON.parse(readFileSync(join(dir, `${hash}.json`), 'utf8')) as { source: string };
+    const { source, marketplace } = JSON.parse(readFileSync(join(dir, `${hash}.json`), 'utf8')) as { source: string; marketplace?: InstalledTypeEntry['marketplace'] };
     if (sha256(bytes) !== hash) throw new Error('changed');
-    return { bytes, source: String(source) };
+    const entry = marketplace && typeof marketplace === 'object' ? { name: String(marketplace.name), slug: String(marketplace.slug), at: String(marketplace.at) } : null;
+    return { bytes, source: String(source), ...(entry ? { marketplace: entry } : {}) };
   } catch {
     throw new OpenArtifactsError('not_found', 'That package is no longer waiting to be installed.', { fix: 'Choose it again.' });
   }

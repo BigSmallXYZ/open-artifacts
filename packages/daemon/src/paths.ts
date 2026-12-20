@@ -137,6 +137,8 @@ export const files = {
   typesIndex: (): string => join(openArtifactsHome(), 'types.json'),
   /** Packages read for an install the person has not confirmed yet (the home page's preview), by sha256. */
   typesStaging: (): string => join(openArtifactsHome(), 'types-staging'),
+  /** What each marketplace was last read as, a folder per name: its entries, its state and its pictures (`marketplaces.ts`). */
+  marketplaces: (): string => join(openArtifactsHome(), 'marketplaces'),
   /** The agent apps' plugins the `agents` command installed, as the marketplace folder they come from (`agent-apps/`). */
   agentPlugins: (): string => agentPluginsOf(openArtifactsHome()),
   /** What the `agents` command installed, and where (`installs.json`). */
