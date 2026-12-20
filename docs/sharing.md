@@ -578,10 +578,12 @@ open-artifacts import https://openartifacts.net/a/<id> --folder ./deck    # the 
   artifact again where a type with the uid it names is here: the type's `index.html` and `artifact-type/` are left out,
   and it follows the type from then on. Otherwise the copy is a page that keeps the type's page as it was shared, its
   marker's `flattenedFrom` names the type, and the copy's notes say which type it was and, when it was installed from an
-  address, the command to install it; install it and import the link again to have the type's artifact. Such a page
-  keeps the capabilities a copied page may have (its data, comments, who is viewing, …), not a model, connectors or
-  other sites.
-- `_artifact.json` is read, not kept as a file. The template it names stays in the copy's marker (`template`).
+  address, the command to install it; install it and import the link again to have the type's artifact. A type that is
+  here but turned off counts as not here: the copy is such a page, and its notes say to turn the type on
+  (`open-artifacts types enable <id>`, or **Settings → Types**) and import the link again. Such a page keeps the
+  capabilities a copied page may have (its data, comments, who is viewing, …), not a model, connectors or other sites.
+- `_artifact.json` is read, not kept as a file. The template it names stays with the copy, in its marker (`template`)
+  and in the library, as it does for a duplicate: the copy says which template it was made with.
 - It is refused when the owner turned copies off (`copy_not_allowed`), sharing stopped (`not_found`) or the share
   service took the share down (`removed`).
 - Making a copy needs no account and no sign-in. Only the requests themselves go to the service: no token, no cookie.

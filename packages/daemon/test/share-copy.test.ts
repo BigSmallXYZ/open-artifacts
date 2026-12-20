@@ -507,7 +507,33 @@ describe('a share that says where it came from (_artifact.json)', () => {
     assert.match(notes, /may reach https:\/\/api\.example\.com/);
   });
 
-  test('the template it was made with stays in the copy’s marker; a broken _artifact.json is a copy as always', async () => {
+  test('flattened from a type that is here but turned off: a page, saying how to turn the type on', async () => {
+    const off = await post(LIBRARY_ROUTES.typesDisable, { id: 'pollster' });
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    try {
+      const template = { slug: 'lunch-poll', uid: null, version: '1.0.0', source: 'local' };
+      const r = await importUrl(await share(flattened({ type: 'page', release: null, capabilities: { db: {} }, flattenedFrom: from(POLL_UID), template })));
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      assert.equal(r.body.type, 'page', 'not an artifact of the turned-off type');
+      const root = String(r.body.root);
+      assert.equal(readFileSync(join(root, 'index.html'), 'utf8'), POLL_PAGE, 'the type’s page, as it was shared');
+      const marker = markerOf(root);
+      assert.equal(marker.type, 'page');
+      assert.deepEqual(marker.flattenedFrom, from(POLL_UID));
+      assert.deepEqual(marker.template, template);
+      const notes = (r.body.notes as string[]).join('\n');
+      assert.match(notes, new RegExp(`the type pollster \\(uid ${POLL_UID}\\), which is turned off on this computer: the copy is a page`));
+      assert.match(notes, /Turn the type on \(open-artifacts types enable pollster, or Settings → Types\), then import the link again to have it as a pollster artifact\./);
+      assert.doesNotMatch(notes, /does not have|types install/);
+    } finally {
+      await post(LIBRARY_ROUTES.typesEnable, { id: 'pollster' });
+    }
+    // Turned on again, the same kind of share is a pollster artifact.
+    const again = await importUrl(await share(flattened({ type: 'page', release: null, capabilities: { db: {} }, flattenedFrom: from(POLL_UID) })));
+    assert.equal(again.body.type, 'pollster');
+  });
+
+  test('the template it was made with stays in the copy’s marker and its record; a broken _artifact.json is a copy as always', async () => {
     const template = { slug: 'menu-card', uid: null, version: '1.0.0', source: 'local' };
     const named = deck({ files: [...deck().files, { path: '_artifact.json', bytes: Buffer.from(JSON.stringify({ type: 'copyable', release: '1.0.0', template })) }] });
     const r = await importUrl(await share(named));
@@ -515,6 +541,14 @@ describe('a share that says where it came from (_artifact.json)', () => {
     const root = String(r.body.root);
     assert.ok(!existsSync(join(root, '_artifact.json')), 'not kept as a file');
     assert.deepEqual(markerOf(root).template, template);
+    // As a duplicate does: the record says which template it was made with, and so does what the library shows.
+    assert.deepEqual(daemon.store.get(String(r.body.id))?.template, template);
+    assert.equal(r.body.template?.slug, 'menu-card');
+    // A copy flattened from a type that is here, made with a template: the record keeps it too.
+    const restored = await importUrl(await share(flattened({ type: 'page', release: null, capabilities: { db: {} }, flattenedFrom: from(POLL_UID), template })));
+    assert.equal(restored.body.type, 'pollster');
+    assert.deepEqual(markerOf(String(restored.body.root)).template, template);
+    assert.deepEqual(daemon.store.get(String(restored.body.id))?.template, template);
     const broken = await importUrl(await share(deck({ files: [...deck().files, { path: '_artifact.json', bytes: Buffer.from('{not json') }] })));
     assert.equal(broken.status, 201, JSON.stringify(broken.body));
     const plain = markerOf(String(broken.body.root));

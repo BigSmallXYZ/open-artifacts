@@ -244,19 +244,23 @@ export function flattenedFacts(plan: SnapshotPlan, listing: SnapshotListing): We
 
 // ---- a copy of a share, made into an artifact again -----------------------------------------------------------------
 
-/** The type a copy of a flattened share becomes again here, by {@link ArtifactFlattenedFrom}: its id, or none. */
-export type CopyTypeFinder = (from: ArtifactFlattenedFrom) => { id: string } | null;
+/**
+ * The type a copy of a flattened share becomes again here, by {@link ArtifactFlattenedFrom}: its id, or none. `off`:
+ * the type is here but turned off in settings, so the copy is not its artifact (as if it were not here).
+ */
+export type CopyTypeFinder = (from: ArtifactFlattenedFrom) => { id: string; off?: true } | null;
 
 /**
  * Finds the type a copy of a flattened share is that type's artifact again with, as an import finds a type
  * (`readArtifactArchive`): one of the uid (the one of the same id first), or, for a type with no uid, the one of its
- * id; only a type with a page of its own.
+ * id; only a type with a page of its own. One turned off in settings is answered `off`.
  */
 export function copyTypeFinder(registry: Pick<TypeRegistry, 'list'>, workspace: string | null): CopyTypeFinder {
   return (from) => {
     const visible = registry.list(workspace);
     const type = from.uid ? (visible.find((t) => t.id === from.type && t.uid === from.uid) ?? visible.find((t) => t.uid === from.uid)) : visible.find((t) => t.id === from.type);
-    return type && isSiteKindType(type) ? { id: type.id } : null;
+    if (!type || !isSiteKindType(type)) return null;
+    return type.enabled === false ? { id: type.id, off: true } : { id: type.id };
   };
 }
 
@@ -291,9 +295,10 @@ function installHint(from: ArtifactFlattenedFrom): string {
 /**
  * How a copy of a share is made from its manifest's type and release and its `_artifact.json` (`origin`, `null` when
  * it has none). `_artifact.json` itself is never kept. With none, the marker names the manifest's type and release, as
- * always. Flattened from a type (a `page` whose origin names `flattenedFrom`): with that type here (`find`), the copy
- * is its artifact again, without the type's `index.html` and `artifact-type/`; else a page that keeps them, the
- * capabilities it may keep ({@link COPIED_PAGE_CAPABILITIES}), and notes on which type it was and where to get it.
+ * always. Flattened from a type (a `page` whose origin names `flattenedFrom`): with that type here and on (`find`), the
+ * copy is its artifact again, without the type's `index.html` and `artifact-type/`; else a page that keeps them, the
+ * capabilities it may keep ({@link COPIED_PAGE_CAPABILITIES}), and notes on which type it was and where to get it (or,
+ * when it is here but turned off, how to turn it on).
  */
 export function copyPlan(manifest: { type: string; type_release?: string | null }, origin: WebShareOrigin | null, find?: CopyTypeFinder): CopyPlan {
   const release = typeof manifest.type_release === 'string' && manifest.type_release ? manifest.type_release : null;
@@ -308,7 +313,7 @@ export function copyPlan(manifest: { type: string; type_release?: string | null 
     return { marker: { ...base, ...uid, ...template }, keep: notOrigin, notes: [], restored: null };
   }
   const found = find?.(from) ?? null;
-  if (found) {
+  if (found && !found.off) {
     return {
       marker: { type: found.id, ...(from.release ? { release: from.release } : {}), ...(from.uid ? { typeUid: from.uid, ...(from.source ? { typeSource: from.source } : {}) } : {}), ...template },
       keep: (folder) => notOrigin(folder) && !typePagePath(folder),
@@ -320,8 +325,11 @@ export function copyPlan(manifest: { type: string; type_release?: string | null 
   const capabilities = Object.fromEntries(Object.entries(origin.capabilities ?? {}).filter(([name]) => COPIED_PAGE_CAPABILITIES.includes(name)));
   const dropped = asked.filter((name) => !COPIED_PAGE_CAPABILITIES.includes(name)).map(said);
   const network = (from.network ?? []).map(said);
+  const which = `It was an artifact of the type ${said(from.type)}${from.uid ? ` (uid ${said(from.uid)})` : ''}`;
   const notes = [
-    `It was an artifact of the type ${said(from.type)}${from.uid ? ` (uid ${said(from.uid)})` : ''}, which this computer does not have: the copy is a page, with that type's page as it was when it was shared. ${installHint(from)}`,
+    found
+      ? `${which}, which is turned off on this computer: the copy is a page, with that type's page as it was when it was shared. Turn the type on (open-artifacts types enable ${found.id}, or Settings → Types), then import the link again to have it as a ${said(from.type)} artifact.`
+      : `${which}, which this computer does not have: the copy is a page, with that type's page as it was when it was shared. ${installHint(from)}`,
     ...(dropped.length ? [`Its type's page asked for ${dropped.join(', ')}, which a copied page does not get.`] : []),
     ...(network.length ? [`Its type's page may reach ${network.join(', ')}; the copied page reaches none of them.`] : []),
   ];
