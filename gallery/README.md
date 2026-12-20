@@ -52,9 +52,11 @@ lines say how), so it and the template's starter can be made again after a chang
 in one read. It is generated: after any change under `gallery/`, run `open-artifacts marketplace build gallery` and
 commit the result.
 
-## What gets in
+## What every template here meets
 
-A template is accepted when all of these hold:
+The gallery's templates are made by the project's maintainers; it takes no pull requests from outside for now. To
+suggest a template, [open an issue](https://github.com/openartifactsai/open-artifacts/issues/new/choose) saying what
+it would make and for whom. Every template here meets all of these:
 
 1. **It is a template.** It names a built-in `base` and ships no `scripts/` or `bin/`; JavaScript only inside
    `starter/`. Its `intents` are its own words, never a built-in type's id.
@@ -79,9 +81,9 @@ A template is accepted when all of these hold:
 The maintainers also read every template for quality: does it make something people would keep, and do its
 instructions produce that reliably?
 
-## Submitting a template
+## Adding a template
 
-Templates are added by pull request; a pull request for the gallery changes only `gallery/`.
+A change to the gallery changes only `gallery/`.
 
 1. Make the template and move its folder to `gallery/types/<slug>/`. `open-artifacts types new <slug> --base <type>`
    starts one from scratch; `open-artifacts types from <artifact> --as-template --id <slug>` makes one from an artifact
@@ -95,11 +97,11 @@ Templates are added by pull request; a pull request for the gallery changes only
    open-artifacts marketplace build gallery
    ```
 
-4. Open the pull request. The Gallery check (`.github/workflows/gallery.yml`) runs the first command for every
-   template, the built-in check for every example, and `open-artifacts marketplace build gallery --check`.
+4. The Gallery check (`.github/workflows/gallery.yml`) runs the first command for every template, the built-in check
+   for every example, and `open-artifacts marketplace build gallery --check`.
 
 To change a template, raise its `version` (`1.0.0` → `1.0.1` for a fix, `1.1.0` for something new), rebuild the lock
-and open a pull request the same way. People who installed it see that a new version is there; nothing updates by
+the same way. People who installed it see that a new version is there; nothing updates by
 itself.
 
 ## Taking something down

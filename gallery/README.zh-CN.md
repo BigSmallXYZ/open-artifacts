@@ -47,9 +47,10 @@ gallery/
 `marketplace.lock.json` 里有每个条目的清单字段和文件校验和，列出模板库只需要读一次。它是生成的：`gallery/` 下有任何改动，
 都运行 `open-artifacts marketplace build gallery`，把结果一起提交。
 
-## 收录标准
+## 这里的模板都满足什么
 
-同时满足下面几条才会收录：
+模板库里的模板由项目维护者制作，目前不接受外部的 pull request。想推荐一个模板，请
+[新建一个 issue](https://github.com/openartifactsai/open-artifacts/issues/new/choose)，说明它能做出什么、给谁用。这里的每个模板都满足下面几条：
 
 1. **是模板。** 写明内置的 `base`，不带 `scripts/` 或 `bin/`；JavaScript 只能出现在 `starter/` 里。`intents` 用自己的话写，
    不能是内置类型的 id。
@@ -70,9 +71,9 @@ gallery/
 
 维护者还会逐个看模板的质量：它做出来的东西是不是人们愿意留着用的，它的说明能不能稳定地做出这样的东西。
 
-## 提交模板
+## 添加模板
 
-模板通过 pull request 收录；给模板库的 pull request 只改 `gallery/` 下的文件。
+改动模板库时只改 `gallery/` 下的文件。
 
 1. 做好模板，把它的文件夹移到 `gallery/types/<slug>/`。`open-artifacts types new <slug> --base <type>` 从零开始做一个；
    `open-artifacts types from <artifact> --as-template --id <slug>` 用你做过的作品生成一个，
@@ -86,10 +87,10 @@ gallery/
    open-artifacts marketplace build gallery
    ```
 
-4. 发起 pull request。Gallery 检查（`.github/workflows/gallery.yml`）会对每个模板运行第一条命令，对每个示例运行内置
-   类型的检查，再运行 `open-artifacts marketplace build gallery --check`。
+4. Gallery 检查（`.github/workflows/gallery.yml`）会对每个模板运行第一条命令，对每个示例运行内置类型的检查，再运行
+   `open-artifacts marketplace build gallery --check`。
 
-修改模板时，提高它的 `version`（修问题 `1.0.0` → `1.0.1`，加功能 `1.1.0`），重新生成 lock，同样发 pull request。
+修改模板时，提高它的 `version`（修问题 `1.0.0` → `1.0.1`，加功能 `1.1.0`），重新生成 lock，同样走一遍上面的检查。
 装过它的人会看到有新版本，不会自动更新。
 
 ## 下架

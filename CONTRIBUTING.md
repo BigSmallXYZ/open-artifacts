@@ -9,9 +9,6 @@ instead.
 
 What Open Artifacts is and how to install it is in the [README](README.md).
 
-Templates for the gallery, the official marketplace, are the exception: they are proposed as pull requests that
-change only `gallery/`. What gets in and how to submit one is in [gallery/README.md](gallery/README.md).
-
 ## Opening an issue
 
 Use the [issue forms](https://github.com/openartifactsai/open-artifacts/issues/new/choose) to report a bug or request a feature.
