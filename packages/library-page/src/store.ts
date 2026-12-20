@@ -19,6 +19,7 @@ import {
   type FolderMovePreview,
   type FolderShareProgress,
   type FolderShareStatus,
+  type StartValues,
 } from '@openartifactsai/protocol';
 import { artifactActs, folderActs } from './access.ts';
 import type { PageApi, PendingWindow } from './api.ts';
@@ -211,8 +212,11 @@ export interface PageActions {
   open(artifact: PageArtifact, panel?: 'share'): Promise<void>;
   /** Opens an artifact at the Shell's share panel. */
   share(artifact: PageArtifact): Promise<void>;
-  /** A new session: empty, or one to make an artifact of a type (the host's {@link PageHost.create}). */
-  create(typeId?: string): void;
+  /**
+   * A new session: empty, or one to make an artifact of a type (the host's {@link PageHost.create}); `start`: what the
+   * type's start form was filled in with ({@link StartRequest}).
+   */
+  create(typeId?: string, start?: StartRequest): void;
   pin(artifact: PageArtifact, pinned: boolean): Promise<void>;
   /** Makes a design system the person's own default, or (`on: false`) stops it being theirs ({@link PageApi.designDefault}). */
   setDesignDefault(artifact: PageArtifact, on: boolean): Promise<void>;
@@ -299,6 +303,18 @@ export interface PageActions {
 /** The store's whole shape. */
 export type PageStore = PageState & PageActions;
 
+/**
+ * A template's start form, filled in (`components/StartDialog.tsx`): the base to make it as, the start prompt picked
+ * (a `templates[].id`), the values of its inputs, and the files the person added. The host makes the artifact with them
+ * (`artifacts.create`'s `base` and `start`); a host that cannot ignores what it cannot pass on.
+ */
+export interface StartRequest {
+  base?: string;
+  prompt?: string;
+  values?: StartValues;
+  files?: File[];
+}
+
 /** What the store needs from the app. */
 export interface PageHost {
   /** The app can start a session from here. */
@@ -307,7 +323,7 @@ export interface PageHost {
    * Starts a session: empty, or one to make an artifact of `type`. `into`: the library folder the page shows, where
    * the new artifact belongs (a host that makes the artifact itself files it there; one that cannot, ignores it).
    */
-  create(type?: { id: string; title: string }, into?: string | null): void;
+  create(type?: { id: string; title: string }, into?: string | null, start?: StartRequest): void;
   /** A folder's link, for its Copy link; none (or null) where the host has none. */
   folderLink?(id: string): string | null;
   /**
@@ -682,14 +698,15 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
 
       share: (artifact) => get().open(artifact, 'share'),
 
-      create(typeId) {
+      create(typeId, start) {
         if (!host.canCreate()) return;
         const at = api.folders ? get().folder : null;
         const here = at === null ? undefined : get().folders.find((f) => f.id === at);
         const into = here !== undefined && !here.can.includes('add_artifact') ? null : at;
         if (typeId === undefined) return into === null ? host.create() : host.create(undefined, into);
         const type = { id: typeId, title: get().types.find((tile) => tile.id === typeId)?.title || typeId };
-        if (into === null) host.create(type);
+        if (start) host.create(type, into, start);
+        else if (into === null) host.create(type);
         else host.create(type, into);
       },
 

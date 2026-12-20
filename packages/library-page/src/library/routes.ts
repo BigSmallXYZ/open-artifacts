@@ -2,7 +2,7 @@
  * The shapes the library page reads: what a host's routes answer with once they have asked the daemon's Library API
  * (shape.ts makes them). No Node or DOM code here, so both a host's server and the page can import it.
  */
-import type { ArtifactDesignDefault, ArtifactRole, FolderLimits, FolderMovePreview, FolderMovePreviewSite, FolderView, OwnerStatus } from '@openartifactsai/protocol';
+import type { ArtifactDesignDefault, ArtifactRole, FolderLimits, FolderMovePreview, FolderMovePreviewSite, FolderView, ManifestGallery, ManifestInput, ManifestTemplate, OwnerStatus, TypeScope } from '@openartifactsai/protocol';
 
 /** Whether version `a` is later than version `b` (`x.y.z`, a prerelease coming before its release). */
 export function isNewer(a: string, b: string): boolean {
@@ -125,6 +125,21 @@ export interface TypeTile {
   id: string;
   title: string;
   description: string;
+  /** Where it is installed (`builtin`, `user`, `project`, `extra`, `installed`); left out by a host that cannot say. */
+  scope?: TypeScope;
+  /** It has an icon (the daemon's `type.icon?id=`). */
+  icon?: boolean;
+  /**
+   * A template (a type with no page of its own): the built-in types its artifacts are, the first the default. Left out
+   * for any other type.
+   */
+  base?: string[];
+  /** What it asks for at its start, and its ready-made start requests: with either, a tile opens its start form. */
+  inputs?: ManifestInput[];
+  templates?: ManifestTemplate[];
+  /** What the gallery shows of it, and its one-line summary. */
+  gallery?: ManifestGallery;
+  summary?: string;
 }
 
 /** What the list route answers. */

@@ -80,7 +80,18 @@ export function importedView(a: Partial<ArtifactView> & { notes?: unknown }, har
 export function typeTiles(types: Partial<TypeView>[]): TypeTile[] {
   return types
     .filter((t) => typeof t.id === 'string' && t.enabled !== false && t.runnable !== false && !t.shadowedBy && !(t.problems?.length))
-    .map((t) => ({ id: t.id!, title: t.title || t.id!, description: t.description ?? '' }));
+    .map((t) => ({
+      id: t.id!,
+      title: t.title || t.id!,
+      description: t.description ?? '',
+      ...(t.scope ? { scope: t.scope } : {}),
+      ...(typeof t.icon === 'boolean' ? { icon: t.icon } : {}),
+      ...(t.base?.length ? { base: t.base } : {}),
+      ...(t.inputs?.length ? { inputs: t.inputs } : {}),
+      ...(t.templates?.length ? { templates: t.templates } : {}),
+      ...(t.gallery ? { gallery: t.gallery } : {}),
+      ...(t.summary ? { summary: t.summary } : {}),
+    }));
 }
 
 /** The list route's answer, from the Library API's artifacts and types. */
