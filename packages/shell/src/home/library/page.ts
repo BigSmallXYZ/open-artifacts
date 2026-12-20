@@ -197,6 +197,8 @@ export function daemonSettings(
       }
       return answer;
     },
+    // The gallery's pictures load from this daemon's own origin: the route itself is the `<img>`'s address.
+    imageUrl: (route) => `/api/open-artifacts.${route}`,
   };
 }
 
@@ -476,6 +478,29 @@ export function settingsOfHash(hash: string): string | null {
 export const hashOfSettings = (section: string | null): string =>
   section === null ? '' : section ? `#settings/${encodeURIComponent(section)}` : '#settings';
 
+/**
+ * The gallery (the Templates view) an address's hash names: `#templates` the view (`''`), `#templates/<card>` with
+ * that card's details open (`<slug>@<marketplace>`, what a link to an entry names); `#gallery` and `#gallery/<card>`,
+ * its first name, the same. Null for any other hash.
+ */
+export function galleryOfHash(hash: string): string | null {
+  const name = hash.replace(/^#/, '');
+  const prefix = ['templates', 'gallery'].find((p) => name === p || name.startsWith(`${p}/`));
+  if (prefix === undefined) return null;
+  const card = name.slice(prefix.length + 1);
+  try {
+    return decodeURIComponent(card);
+  } catch {
+    return '';
+  }
+}
+
+/** The hash for the gallery (`''`: no card open), always `#templates`; none for the library. */
+export const hashOfGallery = (card: string | null): string => (card === null ? '' : card ? `#templates/${encodeURIComponent(card)}` : '#templates');
+
+/** A hash of the page's own views (the settings, the gallery), not the library's. */
+const isViewHash = (hash: string): boolean => settingsOfHash(hash) !== null || galleryOfHash(hash) !== null;
+
 /** The page's address as {@link syncSettingsHash} reads and writes it (the browser's: {@link browserAddress}). */
 export interface SettingsAddress {
   /** The hash now, `#…` or `''`. */
@@ -491,48 +516,67 @@ export interface SettingsAddress {
   listen(changed: () => void): () => void;
 }
 
-/** The part of the page's store {@link syncSettingsHash} keeps in step (`@openartifactsai/library-page`'s). */
-export interface SettingsStore {
-  getState(): { settings: string | null; openSettings(section?: string): void; closeSettings(): void };
-  subscribe(listener: (state: { settings: string | null }, previous: { settings: string | null }) => void): () => void;
+/** The views of the page's store {@link syncSettingsHash} keeps in step. */
+interface ViewState {
+  settings: string | null;
+  /** The gallery (a store that has one): `''`, or the card whose details are open; null when not on screen. */
+  gallery?: string | null;
 }
 
+/** The part of the page's store {@link syncSettingsHash} keeps in step (`@openartifactsai/library-page`'s). */
+export interface SettingsStore {
+  getState(): ViewState & { openSettings(section?: string): void; closeSettings(): void; openGallery?(card?: string): void; closeGallery?(): void };
+  subscribe(listener: (state: ViewState, previous: ViewState) => void): () => void;
+}
+
+/** The hash the store's views want: the settings', the gallery's, or null for the library. */
+const hashOfView = (state: ViewState): string | null =>
+  state.settings !== null ? hashOfSettings(state.settings) : state.gallery !== undefined && state.gallery !== null ? hashOfGallery(state.gallery) : null;
+
 /**
- * Keeps the settings view and the address in step, both ways: `#settings/<id>` (and `#models`) opens that section, the
- * view's section shows in the hash, and opening the settings from the library adds a history entry, so the browser's
- * Back returns to the library. Closing them goes back over that entry (or, on an address that opened them, drops the
- * hash). Works at any path: only the hash changes. Returns a stop.
+ * Keeps the settings view and the gallery and the address in step, both ways: `#settings/<id>` (and `#models`) opens
+ * that section, `#templates` the gallery and `#templates/<card>` that card's details (`#gallery…` too, written as
+ * `#templates…`); the view's section (or the open card)
+ * shows in the hash, and opening either from the library adds a history entry, so the browser's Back returns to the
+ * library. Moving between them stays in that entry. Closing them goes back over that entry (or, on an address that
+ * opened them, drops the hash). Works at any path: only the hash changes. Returns a stop.
  */
 export function syncSettingsHash(store: SettingsStore, address: SettingsAddress): () => void {
-  // Gone back over the settings' entry: the address is the browser's to change until it says so.
+  // Gone back over the view's entry: the address is the browser's to change until it says so.
   let goingBack = false;
   const toAddress = () => {
     if (goingBack) return;
-    const want = store.getState().settings;
+    const next = hashOfView(store.getState());
     const hash = address.hash() === '#' ? '' : address.hash();
-    const shown = settingsOfHash(hash);
-    if (want === null) {
-      if (shown === null) return;
+    const shown = isViewHash(hash);
+    if (next === null) {
+      if (!shown) return;
       if (address.pushed()) {
         goingBack = true;
         address.back();
       } else address.replace('');
       return;
     }
-    const next = hashOfSettings(want);
     if (next === hash) return;
-    if (shown === null) address.push(next);
+    if (!shown) address.push(next);
     else address.replace(next);
   };
   const fromAddress = () => {
-    const asked = settingsOfHash(address.hash());
-    const { settings, openSettings, closeSettings } = store.getState();
-    if (asked === null) {
-      if (settings !== null) closeSettings();
-    } else if (asked !== settings) openSettings(asked || undefined);
+    const hash = address.hash();
+    const asked = settingsOfHash(hash);
+    const card = galleryOfHash(hash);
+    const state = store.getState();
+    if (asked !== null) {
+      if (asked !== state.settings) state.openSettings(asked || undefined);
+    } else if (card !== null && state.openGallery) {
+      if (card !== state.gallery) state.openGallery(card || undefined);
+    } else {
+      if (state.settings !== null) state.closeSettings();
+      if (state.gallery !== undefined && state.gallery !== null) state.closeGallery?.();
+    }
   };
   const unsubscribe = store.subscribe((state, previous) => {
-    if (state.settings !== previous.settings) toAddress();
+    if (state.settings !== previous.settings || state.gallery !== previous.gallery) toAddress();
   });
   const unlisten = address.listen(() => {
     if (goingBack) {
@@ -588,12 +632,12 @@ export const hashOfFolder = (id: string | null): string => (id === null ? '' : `
 
 export type { FolderStore };
 
-/** The daemon's page's address as a {@link FolderAddress}: `#folder/<id>`; the settings' hashes are not the library's. */
+/** The daemon's page's address as a {@link FolderAddress}: `#folder/<id>`; the settings' and the gallery's hashes are not the library's. */
 export function hashFolderAddress(address: SettingsAddress): FolderAddress {
   return {
     read: () => {
       const hash = address.hash() === '#' ? '' : address.hash();
-      return settingsOfHash(hash) !== null ? undefined : folderOfHash(hash);
+      return isViewHash(hash) ? undefined : folderOfHash(hash);
     },
     push: (folder) => address.push(hashOfFolder(folder)),
     replace: (folder) => address.replace(hashOfFolder(folder)),

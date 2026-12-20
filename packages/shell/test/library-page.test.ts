@@ -16,7 +16,9 @@ import {
   daemonSettings,
   dismissedAfterStatus,
   folderOfHash,
+  galleryOfHash,
   hashOfFolder,
+  hashOfGallery,
   hashOfSettings,
   libraryHost,
   runtimeCheckDue,
@@ -230,6 +232,11 @@ describe('library page: daemon API', () => {
       [{ running: '0.25.0', check: { at: '2026-12-07T00:00:00Z', available: '0.25.1' } }, true],
       [{ running: '0.25.0', policy: { update: 'auto', source: 'settings' } }, false],
     ]);
+  });
+
+  it("loads the gallery's pictures from the daemon's own origin: the route is the picture's address", () => {
+    const settings = daemonSettings(fakeFetch({}).fetcher);
+    assert.equal(settings.imageUrl!('marketplaces.image?name=team&slug=deck&path=preview%2F1.webp'), '/api/open-artifacts.marketplaces.image?name=team&slug=deck&path=preview%2F1.webp');
   });
 
   it("throws the daemon's words, and calls no route outside the table", async () => {
@@ -632,6 +639,79 @@ describe('library page: settings in the address', () => {
     stop();
     page.store.getState().openSettings('types');
     assert.deepEqual(browser.entries(), ['']);
+  });
+
+  /** The page's store with its gallery too. */
+  function fakeGalleryStore() {
+    let state = { settings: null as string | null, gallery: null as string | null };
+    const listeners = new Set<(next: typeof state, previous: typeof state) => void>();
+    const set = (next: Partial<typeof state>) => {
+      const previous = state;
+      state = { ...state, ...next };
+      for (const listener of listeners) listener(state, previous);
+    };
+    const store: SettingsStore = {
+      getState: () => ({
+        ...state,
+        openSettings: (section?: string) => set({ settings: section ?? '', gallery: null }),
+        closeSettings: () => set({ settings: null }),
+        openGallery: (card?: string) => set({ gallery: card ?? '', settings: null }),
+        closeGallery: () => set({ gallery: null }),
+      }),
+      subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
+    };
+    return { store, state: () => state };
+  }
+
+  it('reads #templates and #templates/<card>, and the first name #gallery; anything else is not the gallery', () => {
+    for (const p of ['templates', 'gallery']) {
+      assert.equal(galleryOfHash(`#${p}`), '');
+      assert.equal(galleryOfHash(`#${p}/`), '');
+      assert.equal(galleryOfHash(`#${p}/translate%40team`), 'translate@team');
+      assert.equal(galleryOfHash(`#${p}/translate@team`), 'translate@team');
+      assert.equal(galleryOfHash(`#${p}/%E0%A4%A`), '');
+    }
+    for (const hash of ['', '#', '#settings', '#galleryx', '#templatesx', '#folder/f1']) assert.equal(galleryOfHash(hash), null, hash);
+    assert.equal(hashOfGallery(null), '');
+    assert.equal(hashOfGallery(''), '#templates');
+    assert.equal(hashOfGallery('translate@team'), '#templates/translate%40team');
+    assert.equal(folderOfHash('#templates/translate%40team'), null);
+  });
+
+  it('the gallery: an entry from the library, its cards in that entry, Back returns to the library', () => {
+    const page = fakeGalleryStore();
+    const browser = fakeHistory();
+    syncSettingsHash(page.store, browser.address);
+    page.store.getState().openGallery!();
+    assert.deepEqual(browser.entries(), ['', '#templates']);
+    page.store.getState().openGallery!('translate@team');
+    assert.deepEqual(browser.entries(), ['', '#templates/translate%40team'], 'a card’s details add no entry');
+    page.store.getState().openSettings('types');
+    assert.deepEqual(browser.entries(), ['', '#settings/types'], 'nor does moving to the settings');
+    page.store.getState().openGallery!();
+    page.store.getState().closeGallery!();
+    assert.equal(browser.log.at(-1), 'back');
+    browser.settleBack();
+    assert.deepEqual([browser.at(), page.state().gallery, page.state().settings], ['', null, null]);
+  });
+
+  it('an address that names a card opens the gallery at it; the browser moves between the gallery and the settings', () => {
+    const page = fakeGalleryStore();
+    const browser = fakeHistory('#gallery/deck%40open-artifacts');
+    syncSettingsHash(page.store, browser.address);
+    assert.equal(page.state().gallery, 'deck@open-artifacts');
+    assert.equal(browser.entries().length, 1);
+    assert.equal(browser.at(), '#templates/deck%40open-artifacts', 'its first name is written as #templates');
+    browser.type('#settings/types');
+    assert.deepEqual([page.state().settings, page.state().gallery], ['types', null]);
+    browser.goBack();
+    assert.deepEqual([page.state().settings, page.state().gallery], [null, 'deck@open-artifacts']);
+    browser.type('#folder/f1');
+    assert.deepEqual([page.state().settings, page.state().gallery], [null, null]);
+    // A store without a gallery (a host that has none) leaves #templates as the library.
+    const plain = fakeStore();
+    syncSettingsHash(plain.store, fakeHistory('#templates').address);
+    assert.equal(plain.settings(), null);
   });
 
   it("the browser's address: the hash at the page's own path, the page's entries marked", () => {
