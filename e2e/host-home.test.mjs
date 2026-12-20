@@ -225,8 +225,11 @@ describe('cloud home page in Chrome', { skip: skip() }, () => {
     // Light again, and the cards' colour transitions over before the next picture.
     assert.ok(await page.waitFor("document.documentElement.dataset.theme === 'light'", 5000), 'not light again');
     await new Promise(resolve => setTimeout(resolve, 500));
-    // Narrow: the tools and tabs still fit.
+    // Narrow: the page lays itself out for a side panel, Upload and the account first in its bar, and fits.
     await page.cdp('Emulation.setDeviceMetricsOverride', { width: 420, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await page.waitFor("document.querySelector('[data-testid=open-artifacts-page]').dataset.narrow === 'true'", 5000), 'the page is not narrow at 420 px');
+    assert.equal(await page.evaluate("document.querySelector('[data-testid=narrow-bar] .oa-tools').firstElementChild.textContent.trim()"), 'Upload');
+    assert.ok(await page.evaluate("!!document.querySelector('[data-testid=narrow-bar] .oa-tools button[aria-label^=\"Account\"]') && !!document.querySelector('[data-testid=narrow-recent-row]')"), 'no account in the bar, or no Recent');
     assert.ok(await page.waitFor('document.documentElement.scrollWidth <= 420', 5000), 'the page overflows a narrow window');
     await shots(page, 'site-home-narrow.png');
     await page.cdp('Emulation.clearDeviceMetricsOverride');

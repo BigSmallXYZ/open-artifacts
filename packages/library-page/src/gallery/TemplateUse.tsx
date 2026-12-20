@@ -13,12 +13,15 @@
  *   files (whether they are the ones its marketplace lists) and its SKILL.md. Install only, or Install and use, which
  *   then starts as above. The details show the same confirmation (GalleryDetail.tsx) before their Install only.
  *
- * Installs stay the person's: these dialogs are the page's, never an agent's.
+ * Installs stay the person's: these dialogs are the page's, never an agent's. On a narrow page (a side panel) each
+ * takes the whole page: a bar with back and the name, what scrolls, and a footer with the button that goes on.
  */
 import type { TypePackagePreview } from '@openartifactsai/protocol';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SettingsApi } from '../api.ts';
 import { Dialog } from '../components/Dialog.tsx';
+import { PanelBar, useNarrow } from '../components/Panel.tsx';
+import { sentences } from '../narrow.ts';
 import { StartFields, useStartForm } from '../components/StartDialog.tsx';
 import { isKey, type Translate } from '../i18n.ts';
 import { errorCode } from '../library/routes.ts';
@@ -28,7 +31,7 @@ import { errorText, useSettings } from '../settings/shared.tsx';
 import { fileSizeText, startFormView } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { confirmFacts, entryTile, previewBody, type ConfirmFacts, type GalleryCard } from './logic.ts';
-import { basedOnText, builtinName, CardArt, filesText } from './TemplateCard.tsx';
+import { basedOnText, builtinName, CardArt, filesText, OfficialMark } from './TemplateCard.tsx';
 
 /** A stand-in for a value in a sentence of the page's words, where a node (bold text, a button) goes in its place. */
 export const hole = (i: number): string => `\u0001${i}\u0001`;
@@ -77,6 +80,7 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
   const startInstalled = usePage((s) => s.startInstalled);
   const templatesChanged = usePage((s) => s.templatesChanged);
   const openGallery = usePage((s) => s.openGallery);
+  const narrow = useNarrow();
   const view = useMemo(() => startFormView(entryTile(card.entry!), lang), [card, lang]);
   const form = useStartForm(view);
   const root = useRef<HTMLFormElement>(null);
@@ -100,7 +104,7 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
       installed.current = id;
       templatesChanged();
       onClose();
-      await startInstalled(id, { view, state: form.state });
+      await startInstalled(id, { view, state: form.state }, card);
     } catch (failure) {
       setError(t('couldNotInstall', { error: errorText(failure) }));
       setBusy(false);
@@ -114,8 +118,30 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
   const network = card.network.length ? t('template.bannerReaches', { list: card.network.join(', ') }) : t('template.bannerOffline');
   const capabilities = card.capabilities.length ? t('template.bannerCaps', { list: card.capabilities.join(', ') }) : t('template.bannerNoCaps');
 
+  const banner = (
+    <div className="oa-gstart-banner" data-testid="template-start-banner">
+      <Icon d={ICON.download} size={14} />
+      <span>
+        <Rich text={t('template.startBanner', { what: hole(0), network, capabilities })} nodes={[<b key="what" dir="auto">{what}</b>]} />{' '}
+        <button type="button" className="oa-glink" data-testid="template-start-details" onClick={() => openGallery(card.key)}>
+          {t('template.seeDetails')}
+        </button>
+      </span>
+    </div>
+  );
+  const failure = error && (
+    <SettingsNote tone="danger" data-testid="template-start-error">
+      {error}
+    </SettingsNote>
+  );
+  const submitButton = (
+    <button type="submit" className="oa-btn" data-primary="true" data-testid="template-start-submit" disabled={busy}>
+      {busy ? t('template.installing') : t('template.installAndStart')}
+    </button>
+  );
+
   return (
-    <Dialog label={title} onClose={onClose} wide testId="template-start-install">
+    <Dialog label={title} onClose={onClose} wide panel={narrow} testId="template-start-install">
       <form
         ref={root}
         className="oa-start oa-gstart"
@@ -126,41 +152,50 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
           void submit();
         }}
       >
-        <header className="oa-gstart-head">
-          <span className="oa-gstart-pic">
-            <CardArt card={card} size={18} />
-          </span>
-          <span className="oa-gstart-titles">
-            <h2 dir="auto">{title}</h2>
-            <span className="oa-gstart-line">{line}</span>
-          </span>
-        </header>
-        <div className="oa-start-body">
-          <div className="oa-gstart-banner" data-testid="template-start-banner">
-            <Icon d={ICON.download} size={14} />
-            <span>
-              <Rich text={t('template.startBanner', { what: hole(0), network, capabilities })} nodes={[<b key="what" dir="auto">{what}</b>]} />{' '}
-              <button type="button" className="oa-glink" data-testid="template-start-details" onClick={() => openGallery(card.key)}>
-                {t('template.seeDetails')}
+        {narrow ? (
+          <>
+            <PanelBar title={card.name} onBack={onClose} t={t} mark={<OfficialMark t={t} />} />
+            <div className="oa-pbody">
+              <div className="oa-ppic">
+                <CardArt card={card} size={40} />
+              </div>
+              <p className="oa-pline" data-testid="panel-line" dir="auto">
+                {sentences([card.summary, t('template.lineNotInstalled', { based: basedOnText(card.base, t) })])}
+              </p>
+              {banner}
+              {hasForm && <StartFields form={form} t={t} />}
+              {failure}
+            </div>
+            <footer className="oa-pfoot">
+              <p className="oa-start-note">{t('start.note')}</p>
+              {submitButton}
+            </footer>
+          </>
+        ) : (
+          <>
+            <header className="oa-gstart-head">
+              <span className="oa-gstart-pic">
+                <CardArt card={card} size={18} />
+              </span>
+              <span className="oa-gstart-titles">
+                <h2 dir="auto">{title}</h2>
+                <span className="oa-gstart-line">{line}</span>
+              </span>
+            </header>
+            <div className="oa-start-body">
+              {banner}
+              {hasForm && <StartFields form={form} t={t} />}
+            </div>
+            {failure}
+            <p className="oa-start-note">{t('start.note')}</p>
+            <div className="oa-dialog-actions">
+              <button type="button" className="oa-btn" onClick={onClose}>
+                {t('dialog.cancel')}
               </button>
-            </span>
-          </div>
-          {hasForm && <StartFields form={form} t={t} />}
-        </div>
-        {error && (
-          <SettingsNote tone="danger" data-testid="template-start-error">
-            {error}
-          </SettingsNote>
+              {submitButton}
+            </div>
+          </>
         )}
-        <p className="oa-start-note">{t('start.note')}</p>
-        <div className="oa-dialog-actions">
-          <button type="button" className="oa-btn" onClick={onClose}>
-            {t('dialog.cancel')}
-          </button>
-          <button type="submit" className="oa-btn" data-primary="true" data-testid="template-start-submit" disabled={busy}>
-            {busy ? t('template.installing') : t('template.installAndStart')}
-          </button>
-        </div>
       </form>
     </Dialog>
   );
@@ -205,6 +240,7 @@ export function TemplateConfirm({ card, marketTitle, initial, canUse, onCancel, 
   onInstalled(preview: TypePackagePreview, use: boolean): void;
 }) {
   const { api, t } = useSettings();
+  const narrow = useNarrow();
   const [read, setRead] = useState<Read>(() => (initial ? { status: 'ready', preview: initial } : { status: 'loading' }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -246,9 +282,9 @@ export function TemplateConfirm({ card, marketTitle, initial, canUse, onCancel, 
   const facts = read.status === 'ready' ? confirmFacts(read.preview, card, marketTitle) : null;
   const official = facts?.from.kind === 'marketplace' && facts.from.official;
   const makes = facts ? makesText(facts.base, t) : null;
-  return (
-    <div className="oa-gconfirm" data-testid="template-confirm" data-state={read.status}>
-      <h2 dir="auto">{t('template.confirmTitle', { name: facts?.name ?? card.name })}</h2>
+  const title = t('template.confirmTitle', { name: facts?.name ?? card.name });
+  const content = (
+    <>
       {facts && <FromLine facts={facts} t={t} />}
       {!official && (
         <div className="oa-gconfirm-warn" data-testid="template-confirm-unreviewed">
@@ -326,18 +362,41 @@ export function TemplateConfirm({ card, marketTitle, initial, canUse, onCancel, 
           {error}
         </SettingsNote>
       )}
+    </>
+  );
+  const installButton = (
+    <button type="button" className="oa-btn" data-testid="template-confirm-install" disabled={busy || read.status !== 'ready'} onClick={() => void install(false)}>
+      {t('gallery.install')}
+    </button>
+  );
+  const useButton = canUse && (
+    <button type="button" className="oa-btn" data-primary="true" data-testid="template-confirm-use" disabled={busy || read.status !== 'ready'} onClick={() => void install(true)}>
+      {busy ? t('template.installing') : t('template.installAndUse')}
+    </button>
+  );
+  if (narrow) {
+    // The whole panel: back cancels; the footer has the two ways on.
+    return (
+      <div className="oa-gconfirm" data-testid="template-confirm" data-state={read.status}>
+        <PanelBar title={title} onBack={onCancel} t={t} />
+        <div className="oa-pbody">{content}</div>
+        <footer className="oa-pfoot" data-buttons="row">
+          {installButton}
+          {useButton}
+        </footer>
+      </div>
+    );
+  }
+  return (
+    <div className="oa-gconfirm" data-testid="template-confirm" data-state={read.status}>
+      <h2 dir="auto">{title}</h2>
+      {content}
       <div className="oa-dialog-actions">
         <button type="button" className="oa-btn" data-testid="template-confirm-cancel" onClick={onCancel}>
           {t('dialog.cancel')}
         </button>
-        <button type="button" className="oa-btn" data-testid="template-confirm-install" disabled={busy || read.status !== 'ready'} onClick={() => void install(false)}>
-          {t('gallery.install')}
-        </button>
-        {canUse && (
-          <button type="button" className="oa-btn" data-primary="true" data-testid="template-confirm-use" disabled={busy || read.status !== 'ready'} onClick={() => void install(true)}>
-            {busy ? t('template.installing') : t('template.installAndUse')}
-          </button>
-        )}
+        {installButton}
+        {useButton}
       </div>
     </div>
   );
@@ -351,10 +410,11 @@ export function TemplateUseDialog({ canCreate }: { canCreate: boolean }) {
   const startInstalled = usePage((s) => s.startInstalled);
   const templatesChanged = usePage((s) => s.templatesChanged);
   const showToast = usePage((s) => s.showToast);
+  const narrow = useNarrow();
   if (!use) return null;
   if (use.step === 'start' && use.card.entry) return <InstallStart key={use.card.key} card={use.card} onClose={end} />;
   return (
-    <Dialog key={use.card.key} label={t('template.confirmTitle', { name: use.card.name })} onClose={end} wide testId="template-confirm-dialog">
+    <Dialog key={use.card.key} label={t('template.confirmTitle', { name: use.card.name })} onClose={end} wide panel={narrow} testId="template-confirm-dialog">
       <TemplateConfirm
         card={use.card}
         marketTitle={use.marketTitle}
@@ -363,7 +423,7 @@ export function TemplateUseDialog({ canCreate }: { canCreate: boolean }) {
         onInstalled={(preview, start) => {
           templatesChanged();
           end();
-          if (start) void startInstalled(preview.id);
+          if (start) void startInstalled(preview.id, undefined, use.card);
           else showToast(t('typeInstalled', { type: preview.name, version: preview.version }));
         }}
       />

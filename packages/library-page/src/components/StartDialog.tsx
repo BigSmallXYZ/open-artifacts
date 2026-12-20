@@ -8,6 +8,9 @@
  * form of an official template's install-and-start dialog (gallery/TemplateUse.tsx), drawn from the marketplace's
  * listing before the template is installed.
  *
+ * On a narrow page (a side panel) the form takes the whole page: back, the name (and Official for an official
+ * template's), its picture, what it is and what it is based on, the fields, then the note and Start at the foot.
+ *
  * Every word the type's publisher wrote (names, labels, placeholders, help, choices) is shown as text, cut to its limit
  * (start-form.ts): React puts it in as text, never as HTML. A `source` input is one box: type or paste text or an
  * address, or drop files on it (or pick them); a `files` input takes files only. The files become part of the artifact.
@@ -18,9 +21,13 @@ import type { StartRequest } from '../store.ts';
 import type { TypeTile } from '../library/routes.ts';
 import { usePageEnv } from '../env.tsx';
 import { isKey, type Translate } from '../i18n.ts';
-import { Icon, ICON, TypeIcon, typeStyle } from '../look.tsx';
+import { Doodle, Icon, ICON, TypeIcon, typeStyle } from '../look.tsx';
+import { usePage } from '../store.ts';
+import { basedOnText, CardArt, OfficialMark } from '../gallery/TemplateCard.tsx';
 import { fileSizeText, initialStartForm, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState, type StartFormView, type StartProblem } from '../start-form.ts';
 import { Dialog } from './Dialog.tsx';
+import { PanelBar, useNarrow } from './Panel.tsx';
+import { sentences } from '../narrow.ts';
 
 export interface StartDialogProps {
   tile: TypeTile;
@@ -132,6 +139,56 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
   const view = useMemo(() => startFormView(tile, lang), [tile, lang]);
   const form = useStartForm(view, initial);
   const root = useRef<HTMLFormElement>(null);
+  const narrow = useNarrow();
+  const card = usePage((s) => (s.startCard?.local?.id === tile.id || s.startCard?.id === tile.id ? s.startCard : null));
+  const submit = (
+    <button type="submit" className="oa-btn" data-primary="true" data-testid="start-submit">
+      {t('start.submit')}
+    </button>
+  );
+
+  if (narrow) {
+    const base = tile.base?.find((id) => id) ?? null;
+    const art = base ?? tile.id;
+    const line = sentences([view.about, tile.base?.length ? t('template.lineInstalled', { based: basedOnText(tile.base, t) }) : '']);
+    return (
+      <Dialog label={t('start.title', { name: view.name })} onClose={onClose} wide panel testId="start-dialog">
+        <form
+          ref={root}
+          className="oa-start"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (form.send(root.current)) onStart(startRequestOf(view, form.state));
+          }}
+        >
+          <PanelBar title={view.name} onBack={onClose} t={t} mark={card?.source.kind === 'marketplace' && card.source.official ? <OfficialMark t={t} /> : null} />
+          <div className="oa-pbody">
+            <div className="oa-ppic">
+              {card && card.images.length > 0 ? (
+                <CardArt card={card} size={40} />
+              ) : (
+                <span className="oa-ppic-art" style={typeStyle(art)}>
+                  <Doodle type={art} />
+                  <TypeIcon type={art} size={40} />
+                </span>
+              )}
+            </div>
+            {line && (
+              <p className="oa-pline" data-testid="panel-line" dir="auto">
+                {line}
+              </p>
+            )}
+            <StartFields form={form} t={t} />
+          </div>
+          <footer className="oa-pfoot">
+            <p className="oa-start-note">{t('start.note')}</p>
+            {submit}
+          </footer>
+        </form>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog label={t('start.title', { name: view.name })} onClose={onClose} wide testId="start-dialog">
@@ -159,9 +216,7 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
           <button type="button" className="oa-btn" onClick={onClose}>
             {t('dialog.cancel')}
           </button>
-          <button type="submit" className="oa-btn" data-primary="true" data-testid="start-submit">
-            {t('start.submit')}
-          </button>
+          {submit}
         </div>
       </form>
     </Dialog>

@@ -14,6 +14,7 @@
 import type { TypePackagePreview } from '@openartifactsai/protocol';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
+import { PanelBar, useNarrow } from '../components/Panel.tsx';
 import type { Translate } from '../i18n.ts';
 import { Icon, ICON } from '../look.tsx';
 import { SettingsButton, SettingsNote } from '../settings/primitives.tsx';
@@ -119,6 +120,8 @@ export function GalleryDetail({
   const startTemplate = usePage((s) => s.startTemplate);
   const startInstalled = usePage((s) => s.startInstalled);
   const showToast = usePage((s) => s.showToast);
+  // A narrow page (a side panel): the details, and each step past them, take the whole page.
+  const narrow = useNarrow();
   const offer = cardOffer(card);
   const flow = templateFlow(card);
   const official = card.source.kind === 'marketplace' && card.source.official;
@@ -229,7 +232,7 @@ export function GalleryDetail({
 
   if (confirming?.kind === 'template') {
     return (
-      <Dialog label={t('template.confirmTitle', { name: card.name })} onClose={onClose} wide testId="gallery-detail">
+      <Dialog label={t('template.confirmTitle', { name: card.name })} onClose={onClose} wide panel={narrow} testId="gallery-detail">
         <div className="oa-gdetail" data-gallery-detail={card.key} data-step="confirm">
           <TemplateConfirm
             card={card}
@@ -241,7 +244,7 @@ export function GalleryDetail({
               onDone();
               if (start) {
                 onClose();
-                void startInstalled(preview.id);
+                void startInstalled(preview.id, undefined, card);
               } else {
                 showToast(t('typeInstalled', { type: preview.name, version: preview.version }));
                 setConfirming(null);
@@ -255,21 +258,40 @@ export function GalleryDetail({
 
   if (confirming) {
     const title = confirming.mode === 'update' ? t('gallery.updateTitle') : t('gallery.confirmTitle');
+    const back = () => (setConfirming(null), setError(''));
+    const content = (
+      <>
+        <p>{t('installTypeCheck')}</p>
+        <Preview preview={confirming.preview} t={t} />
+        {error && <SettingsNote tone="danger">{error}</SettingsNote>}
+      </>
+    );
+    const go = (
+      <button type="button" className="oa-btn" data-primary="true" data-testid="type-install-confirm" disabled={busy} onClick={() => void confirm()}>
+        {confirming.mode === 'update' ? t('updateType') : t('installTypeAs', { id: confirming.preview.id })}
+      </button>
+    );
     return (
-      <Dialog label={title} onClose={onClose} wide testId="gallery-detail">
+      <Dialog label={title} onClose={onClose} wide panel={narrow} testId="gallery-detail">
         <div className="oa-gdetail" data-gallery-detail={card.key} data-step="confirm">
-          <h2>{title}</h2>
-          <p>{t('installTypeCheck')}</p>
-          <Preview preview={confirming.preview} t={t} />
-          {error && <SettingsNote tone="danger">{error}</SettingsNote>}
-          <div className="oa-dialog-actions">
-            <button type="button" className="oa-btn" data-testid="gallery-confirm-back" onClick={() => (setConfirming(null), setError(''))}>
-              {t('gallery.back')}
-            </button>
-            <button type="button" className="oa-btn" data-primary="true" data-testid="type-install-confirm" disabled={busy} onClick={() => void confirm()}>
-              {confirming.mode === 'update' ? t('updateType') : t('installTypeAs', { id: confirming.preview.id })}
-            </button>
-          </div>
+          {narrow ? (
+            <>
+              <PanelBar title={title} onBack={back} t={t} />
+              <div className="oa-pbody">{content}</div>
+              <footer className="oa-pfoot">{go}</footer>
+            </>
+          ) : (
+            <>
+              <h2>{title}</h2>
+              {content}
+              <div className="oa-dialog-actions">
+                <button type="button" className="oa-btn" data-testid="gallery-confirm-back" onClick={back}>
+                  {t('gallery.back')}
+                </button>
+                {go}
+              </div>
+            </>
+          )}
         </div>
       </Dialog>
     );
@@ -299,12 +321,58 @@ export function GalleryDetail({
   const files = card.files ?? (preview && preview.files > 0 ? { count: preview.files, bytes: preview.bytes } : null);
   const quiet = !card.network.length && !card.capabilities.length;
   const skillText = preview?.skill?.text ?? null;
+  const foot = (
+    <div className="oa-gdetail-foot">
+      <div className="oa-gdetail-actions">
+        {startable && (
+          <button type="button" className="oa-btn" data-primary="true" data-testid="gallery-start" disabled={busy} onClick={use}>
+            {t('gallery.start')}
+          </button>
+        )}
+        {offer === 'install' && (
+          <button type="button" className="oa-btn" data-testid="gallery-install" disabled={busy || (!official && skill.status === 'loading')} onClick={() => void installOnly()}>
+            {t('gallery.install')}
+          </button>
+        )}
+        {(offer === 'update' || offer === 'reinstall') && (
+          <button type="button" className="oa-btn" data-testid="gallery-update" disabled={busy} onClick={() => void ask()}>
+            <Icon d={ICON.refresh} size={14} />
+            {t('gallery.updateTo', { version: card.version ?? '' })}
+          </button>
+        )}
+        {offer === 'install-as' && (
+          <button type="button" className="oa-btn" data-primary="true" data-testid="gallery-install-as" disabled={busy || skill.status === 'loading' || !asId.trim()} onClick={() => void ask()}>
+            <Icon d={ICON.download} size={14} />
+            {t('gallery.installAs')}
+          </button>
+        )}
+        {card.site && (
+          <a href={card.site.page} target="_blank" rel="noopener noreferrer" data-testid="site-type-page" className="oa-set-ext">
+            <Icon d={ICON.external} size={12} />
+            {t('siteTypeOpenPage')}
+          </a>
+        )}
+      </div>
+      {!installed && offer === 'install' && (
+        <p className="oa-gdetail-note" data-testid="template-detail-files">
+          {t(official ? 'template.notInstalledStart' : 'template.notInstalledConfirm', {
+            files: files && files.count > 0 ? t('template.filesPart', { files: filesText(t, files.count), size: fileSizeText(files.bytes) }) : '',
+          })}
+        </p>
+      )}
+      {!official && <p className="oa-gdetail-note">{t('packageThirdParty')}</p>}
+    </div>
+  );
 
   return (
-    <Dialog label={card.name} onClose={onClose} wide testId="gallery-detail" className="oa-gdetail-dialog">
-      <button type="button" className="oa-gdetail-close" aria-label={t('gallery.close')} data-testid="gallery-detail-close" onClick={onClose}>
-        <Icon d={ICON.clear} size={14} />
-      </button>
+    <Dialog label={card.name} onClose={onClose} wide panel={narrow} testId="gallery-detail" className="oa-gdetail-dialog">
+      {narrow ? (
+        <PanelBar title={card.name} onBack={onClose} t={t} mark={official ? <OfficialMark t={t} /> : null} />
+      ) : (
+        <button type="button" className="oa-gdetail-close" aria-label={t('gallery.close')} data-testid="gallery-detail-close" onClick={onClose}>
+          <Icon d={ICON.clear} size={14} />
+        </button>
+      )}
       <div className="oa-gdetail" data-gallery-detail={card.key} data-standing={card.standing} data-step="info">
         <div className="oa-gdetail-media">
           {card.images.length > 0 ? (
@@ -318,10 +386,13 @@ export function GalleryDetail({
         <div className="oa-gdetail-info">
           <div className="oa-gdetail-head">
             <div className="oa-gdetail-title">
-              <h2 id={`${id}-name`} dir="auto">
-                {card.name}
-              </h2>
-              {official && <OfficialMark t={t} />}
+              {/* The bar names it on a narrow page. */}
+              {!narrow && (
+                <h2 id={`${id}-name`} dir="auto">
+                  {card.name}
+                </h2>
+              )}
+              {!narrow && official && <OfficialMark t={t} />}
               {card.standing !== 'new' && (
                 <span data-testid="gallery-detail-standing" className="oa-set-tag" data-tone={card.standing === 'update' ? 'accent' : card.standing === 'clash' ? 'warning' : 'success'}>
                   {card.standing === 'update' ? t('gallery.standing.update') : standingText(card, t)}
@@ -439,48 +510,10 @@ export function GalleryDetail({
             </div>
           )}
           {error && <SettingsNote tone="danger">{error}</SettingsNote>}
-          <div className="oa-gdetail-foot">
-            <div className="oa-gdetail-actions">
-              {startable && (
-                <button type="button" className="oa-btn" data-primary="true" data-testid="gallery-start" disabled={busy} onClick={use}>
-                  {t('gallery.start')}
-                </button>
-              )}
-              {offer === 'install' && (
-                <button type="button" className="oa-btn" data-testid="gallery-install" disabled={busy || (!official && skill.status === 'loading')} onClick={() => void installOnly()}>
-                  {t('gallery.install')}
-                </button>
-              )}
-              {(offer === 'update' || offer === 'reinstall') && (
-                <button type="button" className="oa-btn" data-testid="gallery-update" disabled={busy} onClick={() => void ask()}>
-                  <Icon d={ICON.refresh} size={14} />
-                  {t('gallery.updateTo', { version: card.version ?? '' })}
-                </button>
-              )}
-              {offer === 'install-as' && (
-                <button type="button" className="oa-btn" data-primary="true" data-testid="gallery-install-as" disabled={busy || skill.status === 'loading' || !asId.trim()} onClick={() => void ask()}>
-                  <Icon d={ICON.download} size={14} />
-                  {t('gallery.installAs')}
-                </button>
-              )}
-              {card.site && (
-                <a href={card.site.page} target="_blank" rel="noopener noreferrer" data-testid="site-type-page" className="oa-set-ext">
-                  <Icon d={ICON.external} size={12} />
-                  {t('siteTypeOpenPage')}
-                </a>
-              )}
-            </div>
-            {!installed && offer === 'install' && (
-              <p className="oa-gdetail-note" data-testid="template-detail-files">
-                {t(official ? 'template.notInstalledStart' : 'template.notInstalledConfirm', {
-                  files: files && files.count > 0 ? t('template.filesPart', { files: filesText(t, files.count), size: fileSizeText(files.bytes) }) : '',
-                })}
-              </p>
-            )}
-            {!official && <p className="oa-gdetail-note">{t('packageThirdParty')}</p>}
-          </div>
+          {!narrow && foot}
         </div>
       </div>
+      {narrow && <footer className="oa-pfoot oa-gdetail-pfoot">{foot}</footer>}
     </Dialog>
   );
 }

@@ -28,6 +28,18 @@
  * claude.ai, from its link. A link pasted on the page (not into a field) or dropped on it opens the dialog with the link
  * in it; the person still starts the copy.
  * A copy that left something out keeps the dialog open, saying what, until the person opens the copy.
+ *
+ * A page narrower than {@link NARROW_PAGE} pixels (its own width, as in an agent app's side panel) is laid out for it:
+ *
+ *   Open Artifacts                          [search] [settings]
+ *   New        [Docs] [Slides] [Sheets] [Design] More…
+ *   Official templates                      All templates ›
+ *   [picture] Talk brief  Official                       [Use]
+ *   Recent                                  All artifacts ›
+ *   ▣ Q1 roadmap   Whiteboard · 2 hours ago
+ *
+ * All artifacts › (and search) is the whole library with its folders, filter, layout and New; Templates and Settings
+ * open under a bar with back in place of the tabs; the template dialogs and the start form take the whole page.
  */
 import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DESIGN_SYSTEM_TYPE, folderChainIds, folderDesignSystemChoices } from '@openartifactsai/protocol';
@@ -42,7 +54,7 @@ import { ChangelogFooter, ChangelogView, closeChangelog, useChangelog, VersionBa
 import { UpdatePanel } from '../updates.tsx';
 import { SettingsView, type SettingsSectionEntry } from '../settings/SettingsView.tsx';
 import { GalleryView } from '../gallery/Gallery.tsx';
-import { HomeTemplates, useOfficialTemplates } from '../gallery/HomeTemplates.tsx';
+import { HomeTemplateRows, HomeTemplates, useOfficialTemplates } from '../gallery/HomeTemplates.tsx';
 import { TemplateUseDialog } from '../gallery/TemplateUse.tsx';
 import { tileRow, tileTitle } from '../gallery/logic.ts';
 import { Dialog } from './Dialog.tsx';
@@ -53,8 +65,10 @@ import { FolderStrips } from './FolderStrips.tsx';
 import { deleteBlocked, folderItemActs, folderItemMark } from '../folder-sharing.ts';
 import { artifactActs, folderAccess, folderActs, folderStatus, sharingKnown, type ListedIn } from '../access.ts';
 import { folderCells, folderHolds, folderIndex, folderLabel, folderTimes, listing, popupOn, type Entry, type HeldPopup, type Listing, type MoveSubject } from '../folders.ts';
-import { ago, useNow } from '../time.ts';
+import { ago, since, useNow } from '../time.ts';
 import { StartDialog } from './StartDialog.tsx';
+import { BACK_ICON, NarrowProvider, useNarrowBox } from './Panel.tsx';
+import { NARROW_PAGE, newChips, recentArtifacts } from '../narrow.ts';
 import { TemplateMenuItems, useTemplateDialogs } from './ArtifactTemplate.tsx';
 
 /** A type's name: the page's word for it, else the daemon's title. */
@@ -979,11 +993,13 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const here = current === undefined ? null : folderActs(current, { share: folderShare, links: folderLinks });
   /** A folder's page is on screen (the settings view is not). */
   const inFolder = hasFolders && folderAt !== null && !inView;
+  /** On a narrow page: the whole library is on screen (All artifacts ›, a search, a folder), not the home. */
+  const [allOpen, setAllOpen] = useState(false);
   // The heading and its tabs stay; what is under them starts at its top when the tab changes.
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
-  }, [inSettings, inGallery, folderAt]);
+  }, [inSettings, inGallery, folderAt, allOpen]);
   const {
     reload, watchEvents, watchThumbnails, setFilters, setQuery, setLayout, openDialog, closeDialog, open, create, begin, endStart, pin, rename, copyLink, share, remove,
     openFolder, openFolderDialog, closeFolderDialog, createFolder, renameFolder, pinFolder, removeFolder, move, copyFolderLink, shareFolder, confirmMove, cancelMove,
@@ -1013,6 +1029,10 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const importAnchor = useRef<HTMLElement | null>(null);
   const searchBox = useRef<HTMLInputElement>(null);
   const pageRef = useRef<HTMLElement>(null);
+  /** The page is narrow (a side panel): its home, and the library under a bar of its own ({@link NARROW_PAGE}). */
+  const narrow = useNarrowBox(pageRef);
+  const narrowHome = narrow && !inView && !inFolder && !allOpen;
+  const narrowAll = narrow && !inView && !inFolder && allOpen;
   const now = useNow();
   const changelogOpen = useChangelog().open;
   // A link pasted or dropped on the library opens the import dialog; not over the settings view or another dialog.
@@ -1053,10 +1073,28 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   // The host's own search entry: the box shows (the effect above focuses it), or takes the keyboard when it shows already.
   useEffect(() => {
     if (searchFocus === 0) return;
+    // A narrow page searches the whole library.
+    setAllOpen(true);
     setSearching(true);
     searchBox.current?.focus();
     searchBox.current?.select();
   }, [searchFocus]);
+  // A folder's page, or a search, is the library's: on a narrow page, its back goes to the whole library.
+  useEffect(() => {
+    if (inFolder || query) setAllOpen(true);
+  }, [inFolder, query]);
+  // On a narrow page the view changed (home, the library, Templates, Settings) from a control that is gone: the keyboard
+  // goes to the new view's title.
+  const narrowView = !narrow ? null : inSettings ? 'settings' : inGallery ? 'gallery' : inFolder ? 'folder' : allOpen ? 'all' : 'home';
+  const shownView = useRef(narrowView);
+  useEffect(() => {
+    const was = shownView.current;
+    shownView.current = narrowView;
+    if (was === narrowView || was === null || narrowView === null || narrowView === 'folder') return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && pageRef.current?.contains(active)) return;
+    pageRef.current?.querySelector<HTMLElement>('.oa-nbar h1')?.focus({ preventScroll: true });
+  }, [narrowView]);
 
   const counts = useMemo(() => countByType(artifacts), [artifacts]);
   const projects = useMemo(() => projectChoices(artifacts, t('time.locale')), [artifacts, t]);
@@ -1082,7 +1120,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [hasGallery, showTiles, inView]);
+  }, [hasGallery, showTiles, inView, narrow]);
   const rowTiles = useMemo(() => {
     if (!hasGallery) return tiles;
     const row = tileRow(tiles, artifacts, homeCards ? tileColumns : tileColumns - 1);
@@ -1357,6 +1395,85 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
 
   const toggle = (kind: 'filter' | 'create', anchor: HTMLElement) => setPopup((p) => (p?.kind === kind ? null : { kind, anchor }));
 
+  /** The search box, while a search is on (the heading's, or a narrow page's row under its bar). */
+  const searchField = (
+    <label className="oa-search">
+      <Icon d={ICON.search} size={14} />
+      <input
+        ref={searchBox}
+        type="search"
+        value={query}
+        placeholder={inFolder ? t('folder.search', { name: folderName }) : t('search')}
+        aria-label={inFolder ? t('folder.search', { name: folderName }) : t('search')}
+        onChange={(e) => setQuery(e.target.value)}
+        onBlur={() => {
+          if (!query) setSearching(false);
+        }}
+        onKeyDown={(e) => {
+          // An input method's Escape drops its candidate, not the search.
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === 'Escape') {
+            setQuery('');
+            setSearching(false);
+          }
+        }}
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label={t('search.clear')}
+          onClick={() => {
+            setQuery('');
+            searchBox.current?.focus();
+          }}
+        >
+          <Icon d={ICON.clear} size={12} />
+        </button>
+      )}
+    </label>
+  );
+  const searchTool = searchButton ? (
+    <button type="button" className="oa-tool" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
+      <Icon d={ICON.search} size={18} />
+    </button>
+  ) : null;
+  const filterTool = (
+    <button type="button" className="oa-tool" aria-label={t('filter.button')} title={t('filter.button')} aria-haspopup="menu" aria-expanded={popup?.kind === 'filter'} data-active={isFiltered(filters)} onClick={(e) => toggle('filter', e.currentTarget)}>
+      <Icon d={ICON.filter} size={18} />
+    </button>
+  );
+  const layoutTool = (
+    <button
+      type="button"
+      className="oa-tool"
+      aria-label={t(layout === 'grid' ? 'view.list' : 'view.grid')}
+      title={t(layout === 'grid' ? 'view.list' : 'view.grid')}
+      onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
+    >
+      <Icon d={layout === 'grid' ? ICON.list : ICON.grid} size={18} />
+    </button>
+  );
+  const newTool = (newArtifacts || canImport || newFolders) && createButton && (
+    <button
+      type="button"
+      className="oa-tool"
+      aria-label={t('create.new')}
+      title={t('create.new')}
+      aria-haspopup="menu"
+      aria-expanded={popup?.kind === 'create'}
+      {...(inFolder ? { 'data-label': 'true' } : {})}
+      onClick={(e) => toggle('create', e.currentTarget)}
+    >
+      <Icon d={ICON.plus} size={18} />
+      {inFolder && (
+        <>
+          <span className="oa-tool-text">{t('create.new')}</span>
+          <Icon d={ICON.caret} size={14} />
+        </>
+      )}
+    </button>
+  );
+
   /** The heading's tools: the host's own, then the library's while the library is on screen. */
   const tools = (
     <div className="oa-tools">
@@ -1369,84 +1486,187 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
               <span className="oa-tool-text">{t('folder.share')}</span>
             </button>
           )}
-          {searching || query ? (
-            <label className="oa-search">
-              <Icon d={ICON.search} size={14} />
-              <input
-                ref={searchBox}
-                type="search"
-                value={query}
-                placeholder={inFolder ? t('folder.search', { name: folderName }) : t('search')}
-                aria-label={inFolder ? t('folder.search', { name: folderName }) : t('search')}
-                onChange={(e) => setQuery(e.target.value)}
-                onBlur={() => {
-                  if (!query) setSearching(false);
-                }}
-                onKeyDown={(e) => {
-                  // An input method's Escape drops its candidate, not the search.
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  if (e.key === 'Escape') {
-                    setQuery('');
-                    setSearching(false);
-                  }
-                }}
-              />
-              {query && (
-                <button
-                  type="button"
-                  aria-label={t('search.clear')}
-                  onClick={() => {
-                    setQuery('');
-                    searchBox.current?.focus();
-                  }}
-                >
-                  <Icon d={ICON.clear} size={12} />
-                </button>
-              )}
-            </label>
-          ) : searchButton ? (
-            <button type="button" className="oa-tool" aria-label={t('search')} title={t('search')} onClick={() => setSearching(true)}>
-              <Icon d={ICON.search} size={18} />
-            </button>
-          ) : null}
-          <button type="button" className="oa-tool" aria-label={t('filter.button')} title={t('filter.button')} aria-haspopup="menu" aria-expanded={popup?.kind === 'filter'} data-active={isFiltered(filters)} onClick={(e) => toggle('filter', e.currentTarget)}>
-            <Icon d={ICON.filter} size={18} />
-          </button>
-          <button
-            type="button"
-            className="oa-tool"
-            aria-label={t(layout === 'grid' ? 'view.list' : 'view.grid')}
-            title={t(layout === 'grid' ? 'view.list' : 'view.grid')}
-            onClick={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
-          >
-            <Icon d={layout === 'grid' ? ICON.list : ICON.grid} size={18} />
-          </button>
-          {(newArtifacts || canImport || newFolders) && createButton && (
-            <button
-              type="button"
-              className="oa-tool"
-              aria-label={t('create.new')}
-              title={t('create.new')}
-              aria-haspopup="menu"
-              aria-expanded={popup?.kind === 'create'}
-              {...(inFolder ? { 'data-label': 'true' } : {})}
-              onClick={(e) => toggle('create', e.currentTarget)}
-            >
-              <Icon d={ICON.plus} size={18} />
-              {inFolder && (
-                <>
-                  <span className="oa-tool-text">{t('create.new')}</span>
-                  <Icon d={ICON.caret} size={14} />
-                </>
-              )}
-            </button>
-          )}
+          {searching || query ? searchField : searchTool}
+          {filterTool}
+          {layoutTool}
+          {newTool}
         </>
       )}
     </div>
   );
 
+  /** On a narrow page: what the New chips and the official templates' rows offer, and the artifacts changed last. */
+  const chips = useMemo(() => (narrow && canCreate ? newChips(tiles, artifacts) : []), [narrow, canCreate, tiles, artifacts]);
+  const recent = useMemo(() => (narrow ? recentArtifacts(artifacts) : []), [narrow, artifacts]);
+  /** The narrow home's New: with a type to start. */
+  const newSection = canCreate && tiles.length > 0;
+  /** Back from a narrow page's view: to the home from the library, out of Templates and Settings. */
+  const narrowBack = () => {
+    if (inSettings) return closeSettings();
+    if (inGallery) return closeGallery();
+    setAllOpen(false);
+    setSearching(false);
+    setQuery('');
+  };
+  /** A narrow page's bar: the home's title and tools, else back and what is on screen (the library's tools with it). */
+  const narrowBar = narrowHome ? (
+    <header className="oa-nbar" data-testid="narrow-bar">
+      <div className="oa-title">
+        <h1 tabIndex={-1}>{t('title')}</h1>
+        <VersionBadge />
+      </div>
+      <div className="oa-tools">
+        {headingTools}
+        {searchButton && (
+          <button
+            type="button"
+            className="oa-tool"
+            data-testid="narrow-search"
+            aria-label={t('search')}
+            title={t('search')}
+            onClick={() => {
+              setAllOpen(true);
+              setSearching(true);
+            }}
+          >
+            <Icon d={ICON.search} size={18} />
+          </button>
+        )}
+        {/* Templates, when neither the official templates nor New offer them. */}
+        {hasGallery && !homeCards && !newSection && (
+          <button type="button" className="oa-tool" data-testid="narrow-gallery" aria-label={t('tab.gallery')} title={t('tab.gallery')} onClick={() => openGallery()}>
+            <Icon d={ICON.types} size={18} />
+          </button>
+        )}
+        {settingsRoutes !== undefined && (
+          <button type="button" className="oa-tool" data-testid="narrow-settings" aria-label={t('settings')} title={t('settings')} onClick={() => openSettings()}>
+            <Icon d={ICON.gear} size={18} />
+          </button>
+        )}
+      </div>
+    </header>
+  ) : (
+    <header className="oa-nbar" data-testid="narrow-bar" data-back="true">
+      <button type="button" className="oa-tool" data-testid="narrow-back" aria-label={t('narrow.back')} title={t('narrow.back')} onClick={narrowBack}>
+        <Icon d={BACK_ICON} size={18} />
+      </button>
+      <h1 tabIndex={-1} data-testid="narrow-title">
+        {inSettings ? t('settings') : inGallery ? t('tab.gallery') : t('narrow.all')}
+      </h1>
+      {narrowAll && (
+        <div className="oa-tools">
+          {!(searching || query) && searchTool}
+          {filterTool}
+          {layoutTool}
+          {newTool}
+        </div>
+      )}
+    </header>
+  );
+  /** The narrow home: New, the official templates, and Recent, over the changelog's footer. */
+  const narrowHomeBody = (
+    <div className="oa-nhome" data-testid="narrow-home">
+      <UpdatePanel />
+      {newSection && (
+        <section className="oa-nsection" data-testid="narrow-new" aria-labelledby="oa-narrow-new-title">
+          <h2 id="oa-narrow-new-title" className="oa-nsection-title">
+            {t('create.heading')}
+          </h2>
+          <div className="oa-nchips">
+            {chips.map((tile) => (
+              <button key={tile.id} type="button" className="oa-nchip" data-testid="narrow-new-chip" data-type={tile.id} style={typeStyle(tile.id)} onClick={() => begin(tile.id)}>
+                <span className="oa-nchip-glyph">
+                  <TypeIcon type={tile.id} size={14} />
+                </span>
+                {typeLabel(t, tile.id, tileTitle(tile, locale))}
+              </button>
+            ))}
+            {hasGallery && !homeCards && (
+              <button type="button" className="oa-nchip" data-testid="narrow-browse" onClick={() => openGallery()}>
+                <span className="oa-nchip-glyph" data-plain="true">
+                  <Icon d={ICON.types} size={14} />
+                </span>
+                {t('tile.browse')}
+              </button>
+            )}
+            {(newArtifacts || canImport || newFolders) && (
+              <button
+                type="button"
+                className="oa-nchip"
+                data-more="true"
+                data-testid="narrow-new-more"
+                aria-haspopup="menu"
+                aria-expanded={popup?.kind === 'create'}
+                onClick={(e) => toggle('create', e.currentTarget)}
+              >
+                {t('narrow.more')}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+      {homeCards && <HomeTemplateRows cards={homeCards} title={official.title} t={t} canCreate={canCreate} />}
+      <section className="oa-nsection" data-testid="narrow-recent" aria-labelledby="oa-narrow-recent-title">
+        <div className="oa-nsection-head">
+          <h2 id="oa-narrow-recent-title" className="oa-nsection-title">
+            {t('narrow.recent')}
+          </h2>
+          <button type="button" className="oa-nlink" data-testid="narrow-all-open" onClick={() => setAllOpen(true)}>
+            {t('narrow.allLink')}
+          </button>
+        </div>
+        {status === 'loading' && artifacts.length === 0 ? (
+          <ul className="oa-nrecent oa-skeleton" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="oa-nrecent-skeleton" />
+            ))}
+          </ul>
+        ) : status === 'error' && artifacts.length === 0 ? (
+          <div className="oa-empty" role="alert">
+            <p>{t('load.error', { message: error })}</p>
+            <button type="button" className="oa-retry" onClick={() => void reload()}>
+              {t('load.retry')}
+            </button>
+          </div>
+        ) : recent.length === 0 ? (
+          <p className="oa-nrecent-empty">{t('empty.title')}</p>
+        ) : (
+          <ul className="oa-nrecent">
+            {recent.map((artifact) => {
+              const busy = opening === artifact.id;
+              return (
+                <li key={artifact.id}>
+                  <button
+                    type="button"
+                    className="oa-nrow"
+                    data-testid="narrow-recent-row"
+                    data-artifact={artifact.id}
+                    data-type={artifact.type}
+                    disabled={opening !== null}
+                    aria-busy={busy}
+                    style={typeStyle(artifact.type)}
+                    onClick={() => void open(artifact)}
+                  >
+                    <span className="oa-glyph">{busy ? <span className="oa-spinner" /> : <TypeIcon type={artifact.type} size={16} />}</span>
+                    <span className="oa-nrow-text">
+                      <span className="oa-nrow-name" dir="auto">
+                        {artifact.title}
+                      </span>
+                      <span className="oa-nrow-meta">{busy ? t('card.opening') : [typeLabel(t, artifact.type, artifact.typeTitle), since(artifact.updatedAt || artifact.openedAt, now, t)].filter(Boolean).join(' · ')}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+      <ChangelogFooter />
+    </div>
+  );
+
   return (
+    <NarrowProvider value={narrow}>
     <section
       ref={pageRef}
       className="oa-page"
@@ -1454,6 +1674,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
       data-testid="open-artifacts-page"
       data-theme={theme}
       data-platform={platform}
+      {...(narrow ? { 'data-narrow': 'true' } : {})}
       {...(drag.active ? { 'data-dragging': 'true' } : {})}
       // A dragged link may land (files are left to the host): its text is readable only once dropped.
       onDragOver={(event) => {
@@ -1472,7 +1693,12 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
     >
       <div className="oa-scroll" ref={scroller}>
         <div className="oa-content">
-          {inFolder ? (
+          {narrow && !inFolder ? (
+            <>
+              {narrowBar}
+              {narrowAll && (searching || query) && <div className="oa-nsearch">{searchField}</div>}
+            </>
+          ) : inFolder ? (
             current === undefined ? (
               foldersRead && status === 'ready' ? (
                 <div className="oa-empty oa-folder-missing" data-testid="folder-missing">
@@ -1552,10 +1778,12 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
             <SettingsView sections={settingsSections} canCreate={canCreate} gallery={hasGallery} />
           ) : inGallery ? (
             <GalleryView canCreate={canCreate} />
-          ) : inFolder && current === undefined ? null : (
+          ) : inFolder && current === undefined ? null : narrowHome ? (
+            narrowHomeBody
+          ) : (
             <>
-              {!inFolder && <UpdatePanel />}
-              {!inFolder && canCreate && tiles.length > 0 && (
+              {!inFolder && !narrow && <UpdatePanel />}
+              {!inFolder && !narrow && canCreate && tiles.length > 0 && (
                 <div ref={tilesBox} className="oa-tiles-box">
                   {tileGroups === undefined ? (
                     <>
@@ -1597,7 +1825,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
                   )}
                 </div>
               )}
-              {homeCards && <HomeTemplates cards={homeCards} title={official.title} t={t} canCreate={canCreate} />}
+              {homeCards && !narrow && <HomeTemplates cards={homeCards} title={official.title} t={t} canCreate={canCreate} />}
               {status === 'loading' && artifacts.length === 0 ? (
                 <ul className="oa-grid oa-skeleton" aria-hidden="true">
                   {[0, 1, 2].map((i) => (
@@ -1646,7 +1874,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
                   ))}
                 </ul>
               )}
-              {!inFolder && <ChangelogFooter />}
+              {!inFolder && !narrow && <ChangelogFooter />}
             </>
           )}
         </div>
@@ -1913,5 +2141,6 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
       {hasFolders && <DragPill pill={pill} />}
       <ToastBar />
     </section>
+    </NarrowProvider>
   );
 }

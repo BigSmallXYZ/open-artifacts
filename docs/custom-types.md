@@ -540,7 +540,9 @@ Installs, updates and marketplaces stay yours: these are the page's buttons, and
 
 **Start from an official template.** Under the **New** tiles, the home page shows a row of the official marketplace's
 templates (as many as fit) with **Browse all templates →**, which opens Templates. It shows only while the official
-marketplace is in your settings, could be read and lists something; otherwise it is not there at all.
+marketplace is in your settings, could be read and lists something; otherwise it is not there at all. In a side panel
+narrower than 600 pixels they are rows, under **Official templates** with **All templates ›**, and Templates' dialogs
+take the whole panel ([In a side panel](library.md#in-a-side-panel)).
 
 The **New** tiles on the library put your installed templates after the built-in types (the ones you used last first,
 one row at most), then **Browse templates…**, which opens Templates (left out while the row of official templates

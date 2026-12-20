@@ -251,7 +251,9 @@ Open Artifacts view. Under its title are three tabs: **Artifacts** (the library,
 at the end of the row), **Templates** (what the marketplaces and your connected sites offer, to install and start from:
 see [Templates on the home page](custom-types.md#templates-on-the-home-page)) and **Settings**. The Settings tab shows
 the settings in the same place, under the same title and tabs; the sections are listed on the left (a row of pills when
-the page is narrow, as in a side panel). The Artifacts tab, or the browser's Back, returns to the library.
+the page is narrow, as in a side panel). The Artifacts tab, or the browser's Back, returns to the library. Below 600
+pixels the page has no tabs: the settings button in its bar opens Settings under a bar whose **‹** comes back ([In a
+side panel](library.md#in-a-side-panel)).
 
 In the browser, Settings follows the [library's language](library.md). If your browser is set to Portuguese,
 open **Configurações** and choose a section such as **Compartilhamento** (Sharing) or **Acesso e limites** (Access & limits).

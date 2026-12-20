@@ -18,6 +18,7 @@
 import type { MarketplaceView } from '@openartifactsai/protocol';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
+import { PanelBar, useNarrow } from '../components/Panel.tsx';
 import type { Translate } from '../i18n.ts';
 import { Icon, ICON } from '../look.tsx';
 import { SettingsNote } from '../settings/primitives.tsx';
@@ -181,6 +182,8 @@ export function AddMarketplaceDialog({ markets, onClose, onAdded, onShow, onStal
 }) {
   const { api, t, lang } = useSettings();
   const openSettings = usePage((s) => s.openSettings);
+  // A narrow page (a side panel): the dialog takes the whole page, back closes it.
+  const narrow = useNarrow();
   const [address, setAddress] = useState('');
   const [read, setRead] = useState<AddRead>({ status: 'idle' });
   const [name, setName] = useState('');
@@ -265,15 +268,20 @@ export function AddMarketplaceDialog({ markets, onClose, onAdded, onShow, onStal
   );
 
   return (
-    <Dialog label={t('market.title')} onClose={onClose} wide className="oa-gadd-dialog" testId="gallery-add-dialog">
-      <header className="oa-gadd-top">
-        <h2>{t('market.title')}</h2>
-        <p>{t('market.about')}</p>
-        <button type="button" className="oa-gdetail-close" aria-label={t('gallery.close')} onClick={onClose}>
-          <Icon d={ICON.clear} size={16} />
-        </button>
-      </header>
+    <Dialog label={t('market.title')} onClose={onClose} wide panel={narrow} className="oa-gadd-dialog" testId="gallery-add-dialog">
+      {narrow ? (
+        <PanelBar title={t('market.title')} onBack={onClose} t={t} />
+      ) : (
+        <header className="oa-gadd-top">
+          <h2>{t('market.title')}</h2>
+          <p>{t('market.about')}</p>
+          <button type="button" className="oa-gdetail-close" aria-label={t('gallery.close')} onClick={onClose}>
+            <Icon d={ICON.clear} size={16} />
+          </button>
+        </header>
+      )}
       <div className="oa-gadd-body" data-testid="market-add" data-state={state}>
+        {narrow && <p className="oa-gadd-about">{t('market.about')}</p>}
         <div className="oa-gadd-field">
           <label htmlFor={`${ids}-source`} className="oa-gadd-label">
             {t('market.address')}
@@ -387,9 +395,12 @@ export function AddMarketplaceDialog({ markets, onClose, onAdded, onShow, onStal
         )}
       </div>
       <footer className="oa-gadd-foot">
-        <button type="button" className="oa-btn" data-testid="market-add-cancel" onClick={onClose}>
-          {t('dialog.cancel')}
-        </button>
+        {/* Back cancels on a narrow page. */}
+        {!narrow && (
+          <button type="button" className="oa-btn" data-testid="market-add-cancel" onClick={onClose}>
+            {t('dialog.cancel')}
+          </button>
+        )}
         <button type="button" className="oa-btn" data-primary="true" data-testid="market-add-submit" disabled={!preview || !!problem || adding} onClick={() => void add()}>
           {adding ? t('market.adding') : t('market.add')}
         </button>

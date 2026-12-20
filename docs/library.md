@@ -8,7 +8,8 @@ home page of a [site you run](hosting.md) are the same page. This guide covers *
 way to sort a long list of artifacts into places, on your computer and [on a site](#folders-on-a-site), where a folder
 can also be shared with other people. For the page's **Settings** tab see [Settings](settings.md#settings-on-the-home-page);
 for its **Templates** tab and the templates among the **New** tiles, see [Templates on the home
-page](custom-types.md#templates-on-the-home-page).
+page](custom-types.md#templates-on-the-home-page). In a narrow side panel the page lays itself out differently: see [In a
+side panel](#in-a-side-panel).
 
 In a browser, the library, Settings and the toolbar around each artifact follow the browser language.
 Portuguese (`pt`, including `pt-BR` and `pt-PT`) uses Brazilian Portuguese, Chinese (`zh`) uses Simplified Chinese,
@@ -55,6 +56,30 @@ while the official marketplace can be read; see [Templates on the home page](cus
 An artifact's card says, in **More actions**, which template it was made with. A page made with someone else's
 template runs restricted until you lift it there (**Lift restriction…**, which asks first). **Save as template…** keeps
 an artifact of a built-in type as a template of your own ([Make one](custom-types.md#make-one)).
+
+## In a side panel
+
+When the page is narrower than 600 pixels, as in an agent app's side panel, it lays itself out for the panel. It goes
+by its own width, so it changes back as soon as it is wider again.
+
+- **The bar:** **Open Artifacts**, search and settings. There are no tabs. Desktop has no search button there (its
+  sidebar has the search), and a site's home page keeps its own buttons.
+- **Make something new:** four built-in types as chips (the ones you make most, in their usual order; Docs, Slides,
+  Sheets and Design to begin with), and **More…**, which opens the whole **New** menu: every type and your installed
+  templates, and the rest of that menu where the page has it (a folder, Import from link).
+- **Official templates**, with **All templates ›**: the official marketplace's templates as rows, each with its
+  picture, its name, Official, one line and **Use**. They show when the wide page's row would: only while the official
+  marketplace can be read and lists something. When they do not show, **Browse templates…** sits with the chips (on a
+  page with Templates).
+- **Recent**, with **All artifacts ›**: the five artifacts changed last, each with its type and when. A row opens the
+  artifact as its card does.
+- **All artifacts ›** opens the whole library, with its folders, filters, layout and New, under a bar with **‹** (back).
+  Search in the bar opens it with the search box ready; back puts the search away. A folder's page has its path as on
+  the wide page, whose first step goes back to the library. Templates and Settings open under the same kind of bar.
+- **Templates' dialogs and the start form take the whole panel:** a template's details, **Use**'s install-and-start, a
+  third party's **Install …?**, **Add marketplace** and a type's start form. At the top **‹** and the name (with
+  Official for the official marketplace's); then the template's picture, its line and what it is based on ("Based on
+  Docs, installed." or "not installed yet."), the fields; at the foot the note and the main button. **‹** cancels.
 
 ## Make a folder
 

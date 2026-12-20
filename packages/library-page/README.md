@@ -316,12 +316,24 @@ page reads.
 
 ## Root attributes
 
-`ArtifactsPage` writes these on its root, `section.oa-page`, from its props:
+`ArtifactsPage` writes these on its root, `section.oa-page`, from its props and its own width:
 
 | Attribute | Prop | Effect |
 | --- | --- | --- |
 | `data-theme="dark"` | `theme` | The dark look of the type tiles and the type glyphs (cards and menus). Anything else is the light one. |
 | `data-platform="darwin"` | `platform` | Adds `--oa-page-top-clearance` above the heading, for a macOS window's title bar. |
+| `data-narrow="true"` | none: the page's own width, below 600 px (`NARROW_PAGE` in `src/narrow.ts`) | The layout for a side panel (below). |
+
+## A narrow page
+
+The page watches its own width (a `ResizeObserver` on its root), so a host needs no flag: below 600 pixels it lays
+itself out for a side panel, and back again when it is wider. The bar (`.oa-nbar`) has the title and the host's
+`headingTools`, search (with `searchButton`), and settings (with `PageEnv.settings`); under it New as chips with
+More… (the New menu), the official templates as rows (with `gallery`), and Recent. All artifacts ›, Templates and
+Settings open under a bar with back. `Dialog`'s `panel` makes a dialog fill `.oa-page` (it is drawn in place, so it
+covers the page's box, a host's slot included); the template dialogs and the start form set it on a narrow page and
+draw a bar with back and the name (`.oa-pbar`) and a footer (`.oa-pfoot`). The rules are `NARROW_CSS`, part of `PAGE_CSS`. Which
+four types the chips offer and what Recent lists are `newChips` and `recentArtifacts` in `src/narrow.ts`.
 
 Every class starts with `oa-` (the page; `oa-set-` in the settings view) or `oau-` (the update panel), so the CSS
 reaches nothing around the page.

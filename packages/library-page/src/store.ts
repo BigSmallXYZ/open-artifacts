@@ -151,6 +151,11 @@ export interface PageState {
    */
   startFill: StartFormState | null;
   /**
+   * The template card the start form came from (its Use, or its install), for its picture and marks in a narrow page;
+   * null for a tile's form.
+   */
+  startCard: GalleryCard | null;
+  /**
    * A template's Use under way, while its dialog is open ({@link PageActions.startTemplate}): `start`, the dialog that
    * installs an official template and starts it; `confirm`, what a third party's would install, to confirm first.
    */
@@ -260,9 +265,10 @@ export interface PageActions {
   /**
    * After a template's install: the library is read again until it lists the type, then it starts. `filled`: what its
    * form was filled in with before the install; when the installed type's form asks the same, the artifact is made
-   * with it at once, else its own form opens with the values that still apply. Without it, as {@link begin}.
+   * with it at once, else its own form opens with the values that still apply. Without it, as {@link begin}. `card`:
+   * the template's card, which its form shows ({@link PageState.startCard}).
    */
-  startInstalled(id: string, filled?: { view: StartFormView; state: StartFormState }): Promise<void>;
+  startInstalled(id: string, filled?: { view: StartFormView; state: StartFormState }, card?: GalleryCard): Promise<void>;
   /** A template dialog installed something: the cards read how they stand again. */
   templatesChanged(): void;
   pin(artifact: PageArtifact, pinned: boolean): Promise<void>;
@@ -658,6 +664,7 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
       opening: null,
       starting: null,
       startFill: null,
+      startCard: null,
       templateUse: null,
       templateChanges: 0,
       toast: null,
@@ -769,11 +776,11 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
 
       begin(typeId, fill) {
         const tile = get().types.find((t) => t.id === typeId);
-        if (tile && needsStartForm(tile)) set({ starting: tile, startFill: fill ?? null });
+        if (tile && needsStartForm(tile)) set({ starting: tile, startFill: fill ?? null, startCard: null });
         else get().create(typeId);
       },
 
-      endStart: () => set({ starting: null, startFill: null }),
+      endStart: () => set({ starting: null, startFill: null, startCard: null }),
 
       startTemplate(card, o) {
         const flow = templateFlow(card);
@@ -781,8 +788,10 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
         if (flow === 'begin') {
           const id = card.local!.id;
           // Installed a moment ago, before the library listed it: it is read again first.
-          if (get().types.some((tile) => tile.id === id)) get().begin(id);
-          else void get().startInstalled(id);
+          if (get().types.some((tile) => tile.id === id)) {
+            get().begin(id);
+            if (get().starting?.id === id) set({ startCard: card });
+          } else void get().startInstalled(id, undefined, card);
           return;
         }
         set({ templateUse: { card, step: flow === 'install-start' ? 'start' : 'confirm', marketTitle: o?.marketTitle ?? null }, menuFor: null });
@@ -792,7 +801,7 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
 
       templatesChanged: () => set({ templateChanges: get().templateChanges + 1 }),
 
-      async startInstalled(id, filled) {
+      async startInstalled(id, filled, card) {
         // A read under way may have started before the install: the next one lists it.
         let tile: TypeTile | undefined;
         for (let tries = 0; tries < 3 && !tile; tries++) {
@@ -800,12 +809,16 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
           tile = get().types.find((t) => t.id === id);
         }
         if (!tile) return filled ? get().create(id, startRequestOf(filled.view, filled.state)) : get().create(id);
-        if (!filled || !needsStartForm(tile)) return get().begin(id);
+        if (!filled || !needsStartForm(tile)) {
+          get().begin(id);
+          if (card && get().starting?.id === id) set({ startCard: card });
+          return;
+        }
         const view = startFormView(tile, t('time.locale'));
         const state = carryStartForm(filled.view, filled.state, view);
         // The form the person filled in is the installed type's: made with it now. Else its own form, as filled in as it can be.
         if (sameStartForm(filled.view, view) && Object.keys(startFormProblems(view, state)).length === 0) return get().create(id, startRequestOf(view, state));
-        set({ starting: tile, startFill: state });
+        set({ starting: tile, startFill: state, startCard: card ?? null });
       },
 
       create(typeId, start) {
