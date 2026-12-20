@@ -40,6 +40,14 @@ export function isLocal(card: Pick<ShareSiteView, 'site'>): boolean {
   return card.site.id === LOCAL_SITE;
 }
 
+/**
+ * Whether a site's card has a settings page (its gear): a share to stop (with a snapshot's switches), or an account to
+ * sign out of. This network's card has none: its Stop sharing stays in its footer.
+ */
+export function cardSettingsOffered(card: Pick<ShareSiteView, 'site' | 'target'>): boolean {
+  return !isLocal(card) && (!!card.target || accountLines(card.site).length > 0);
+}
+
 // ---- the way a card shares ------------------------------------------------------------------------------------------
 
 /**

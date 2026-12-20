@@ -154,6 +154,8 @@ export interface SharingState {
   signIns: Record<string, SiteSignIn>;
   confirm: ShareConfirm | null;
   add: AddSite;
+  /** The site whose card's settings page is open in the panel (its switches, the account, Stop sharing), or `null`. */
+  settings: string | null;
 }
 
 /** State of the Shell. */
@@ -282,7 +284,7 @@ export interface ShellActions {
 
 const EMPTY_SHARE: ShareState = { view: null, unsupported: false, error: '', exports: null, copied: null };
 const EMPTY_WEB_SHARE: WebShareState = { account: null, status: null, signIn: { step: 'idle' }, confirm: { step: 'closed' }, busy: null, error: '' };
-const EMPTY_SHARING: SharingState = { view: null, missing: false, open: {}, picked: {}, busy: null, errors: {}, actions: {}, notices: {}, signIns: {}, confirm: null, add: { step: 'closed' } };
+const EMPTY_SHARING: SharingState = { view: null, missing: false, open: {}, picked: {}, busy: null, errors: {}, actions: {}, notices: {}, signIns: {}, confirm: null, add: { step: 'closed' }, settings: null };
 const EMPTY_PUBLISH: PublishState = { remotes: null, cloud: null, missing: false, connect: { step: 'closed' }, busy: null, error: '', data: null };
 
 /** The Shell's store. */

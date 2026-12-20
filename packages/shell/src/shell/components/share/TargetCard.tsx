@@ -8,17 +8,21 @@
  *    computer can share there, the confirmation itself (opening the card goes straight to it; after Cancel, one
  *    sentence and Share… bring it back), and one line for what is locked (a paid feature, coming soon);
  * 3. shared: people with access, general access with the role picker, and one Copy link for the picked role (the link
- *    changed here, read-only, or managed on the site; turning it off and resetting it in its ⋯), and a notice when the
- *    site keeps a live share read-only (`locked`);
- * 4. the content (a snapshot's revision, a live share's sync and the earlier link that leads to it);
- * 5. the footer (Stop sharing, the accounts, Sign out).
+ *    changed here, read-only, or managed on the site; opening it, turning it off and resetting it in its ⋯), and a
+ *    notice when the site keeps a live share read-only (`locked`);
+ * 4. one line of how it keeps up (a snapshot's revision and Update now, a live share's sync and the earlier link that
+ *    leads to it).
+ *
+ * The rest is on the card's settings page, behind the gear in its row while it is open (./CardSettings.tsx): a
+ * snapshot's switches, who this computer is signed in as there, and Stop sharing. This network's card has no gear: its
+ * footer keeps Stop sharing.
  */
 
 import { SiteIcon } from '@openartifactsai/library-page';
 import { viewerInvite, type GeneralAccess, type ShareRole, type ShareSiteView, type SitePeopleKind, type SyncMode, type WebShareEnded } from '@openartifactsai/protocol';
-import { ChevronDown, ChevronRight, Globe, LoaderCircle, Lock, Network, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, Globe, LoaderCircle, Lock, Network, Settings, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { Button, cn } from '@openartifactsai/ui';
+import { Button, IconButton, cn } from '@openartifactsai/ui';
 import { RolePick } from '../../../components/CloudShare.tsx';
 import { accessRequest, peopleKindsOf } from '../../../lib/cloud.ts';
 import { locale, t } from '../../../lib/i18n.ts';
@@ -26,6 +30,7 @@ import { hostLabel } from '../../../lib/publish.ts';
 import {
   accessChoices,
   blocksOf,
+  cardSettingsOffered,
   cardSummary,
   currentAccess,
   editableView,
@@ -55,6 +60,7 @@ import {
   convertShare,
   copyNetworkLink,
   copySiteLink,
+  openCardSettings,
   openShareConfirm,
   openCard,
   pickSync,
@@ -262,6 +268,7 @@ function SharingBlocks({ card, sync }: { card: ShareSiteView; sync: SyncMode | n
           copy={copy}
           send={editable ? change : undefined}
           address={address ? { label: t('copyArtifactAddress'), url: address, which: `${site}:url` } : undefined}
+          open={address}
           note={signedIn && plan.role ? t('linksSignIn', { site: name }) : undefined}
         />
       ) : null}
@@ -372,7 +379,7 @@ function LockedNotice({ card }: { card: ShareSiteView }) {
 }
 
 /** A failure on the card, with what it offers: Upgrade, or signing in again. */
-function CardError({ card }: { card: ShareSiteView }) {
+export function CardError({ card }: { card: ShareSiteView }) {
   const site = card.site.id;
   const error = useShell((state) => state.sharing.errors[site] ?? '');
   const action = useShell((state) => state.sharing.actions[site] ?? null);
@@ -400,7 +407,7 @@ function CardError({ card }: { card: ShareSiteView }) {
 }
 
 /** What the last change did not do (`warnings`): said, not as an error. */
-function CardNotices({ site }: { site: string }) {
+export function CardNotices({ site }: { site: string }) {
   const notices = useShell((state) => state.sharing.notices[site] ?? null);
   if (!notices?.length) return null;
   return (
@@ -469,6 +476,8 @@ export function TargetCard({ card, enabled, ended }: { card: ShareSiteView; enab
       data-share-card={site}
       data-open={open ? 'true' : 'false'}
       data-shared={shared ? card.target!.sync : 'no'}
+      // Where the site has it (its Copy link and ⋯ give it; no row shows it any more).
+      data-share-address={shared ? (card.live?.view_url ?? card.target!.url ?? undefined) : undefined}
       aria-label={name}
       className={cn('mt-2 rounded-2xl border border-line', open ? 'px-3.5 pb-3.5' : 'px-3.5')}
     >
@@ -502,6 +511,15 @@ export function TargetCard({ card, enabled, ended }: { card: ShareSiteView; enab
             </span>
           </span>
         </button>
+        {open && cardSettingsOffered(card) ? (
+          <IconButton
+            label={t('cardSettings', { site: name })}
+            icon={<Settings className="size-4" />}
+            size="lg"
+            data-share-card-settings={site}
+            onClick={() => openCardSettings(site)}
+          />
+        ) : null}
         {invite && !open ? (
           <CopyButton primary which={`${site}:viewer`} url={invite} onCopy={() => void copySiteLink(`${site}:viewer`, invite)} />
         ) : null}
@@ -570,7 +588,7 @@ export function TargetCard({ card, enabled, ended }: { card: ShareSiteView; enab
           ) : null}
           <CardNotices site={site} />
           <CardError card={card} />
-          <CardFooter card={card} />
+          {local ? <CardFooter card={card} /> : null}
         </div>
       ) : null}
     </section>

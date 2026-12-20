@@ -236,7 +236,7 @@ open-artifacts folder share <id> --stop --site <site>
 - **Leaving something out.** `--exclude` keeps an artifact or a subfolder in the folder here and out of the folder's
   share on that site, from the next send.
 - **An artifact's own Share panel** names the shared folders it is in ("In the folder …", which opens the folder here).
-  One with no page of its own can be given one (the switch **Its own link**, or `open-artifacts share <id> --own-link
+  One with no page of its own can be given one (the switch **Its own link** on its card's settings page, or `open-artifacts share <id> --own-link
   on`), and one with its own link can stop only that link and stay in the folders (**Keep it in its folders** when
   stopping, or `open-artifacts share <id> --stop --keep-in-folders`). Stopping its share altogether (**Stop
   everywhere**) leaves it out of the folders' shares on that site from then on. See [An artifact in a shared

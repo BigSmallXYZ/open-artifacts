@@ -1,9 +1,9 @@
 /**
  * A card's one Copy link (components/CloudShare.tsx's `CopyFooter`), wired to the Shell: Copy link copies the link of
  * the role picked beside general access (lib/share-link.ts), or the address while nobody can join by link. Its ⋯ menu
- * holds what used to be a row per role: the address for people who already have access, turning the link off,
- * resetting it, and on this network the Tailscale link and a QR code for a phone to scan. While the picked role's link
- * is off, the button turns it on.
+ * holds what used to be a row per role: the address for people who already have access, opening it on the site,
+ * turning the link off, resetting it, and on this network the Tailscale link and a QR code for a phone to scan. While
+ * the picked role's link is off, the button turns it on.
  */
 
 import type { ShareView } from '@openartifactsai/protocol';
@@ -12,11 +12,11 @@ import { CopyFooter, linkItems, TurnOnButton } from '../../../../components/Clou
 import { t } from '../../../../lib/i18n.ts';
 import type { CopyPlan } from '../../../../lib/share-link.ts';
 import { copyShareLink, invitationAddress } from '../../../actions.ts';
-import { CopyButton, LayersContext, LINK_TITLE, type PanelMenuItem } from '../parts.tsx';
+import { CopyButton, LayersContext, LINK_TITLE, openTab, type PanelMenuItem } from '../parts.tsx';
 import type { ShareChange } from './People.tsx';
 import { QrCode } from './QrCode.tsx';
 
-export function LinkCopy({ plan, which, copy, send, address, network, label, note }: {
+export function LinkCopy({ plan, which, copy, send, address, open, network, label, note }: {
   plan: CopyPlan;
   /** The copy button's name, for Copied (what `copy` marks). */
   which: string;
@@ -24,8 +24,10 @@ export function LinkCopy({ plan, which, copy, send, address, network, label, not
   copy: (which: string, url: string) => void;
   /** Turns the picked role's link on or off, or resets it; absent where this panel does not change the links. */
   send?: ShareChange | undefined;
-  /** The address, offered in ⋯ while Copy link gives an invitation. */
+  /** The address, offered in ⋯ while Copy link gives something else (an invitation). */
   address?: { label: string; url: string; which: string } | undefined;
+  /** Where ⋯ → Open goes: the artifact on the site. */
+  open?: string | null | undefined;
   /** This network's view: the Tailscale link and a QR code, once the network is open. */
   network?: ShareView | undefined;
   /** Copy link's words (this network's, while it is closed: "Share on LAN and copy"). */
@@ -41,8 +43,9 @@ export function LinkCopy({ plan, which, copy, send, address, network, label, not
     plan,
     send,
     ask: layers.ask,
-    address: address ? { label: address.label, run: () => copy(address.which, address.url) } : undefined,
+    address: address && address.url !== plan.url ? { label: address.label, run: () => copy(address.which, address.url) } : undefined,
   });
+  if (open) items.splice(items[0]?.key === 'address' ? 1 : 0, 0, { key: 'open', label: t('pubOpen'), run: () => openTab(open) });
   const tailnet = role && on && network?.lan && network.tailnet ? network.tailnet.links[role] : undefined;
   if (tailnet) items.unshift({ key: 'tailnet', label: t('copyTailnet'), sub: t('copyTailnetNote', { address: network!.tailnet!.address }), run: () => void copyShareLink(role!, tailnet) });
   // Only an address another device can reach: none until the network is open and has one.

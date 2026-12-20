@@ -72,9 +72,14 @@ Open Artifacts icon for the official site. Other sites can supply their own icon
    with the site's terms and privacy policy. When the site cannot take it (too large, a type it does not show yet, out of
    quota) it says why and offers no Share button.
 4. **Shared.** The people, the general access with the role picker and one **Copy link** for the roles the site has
-   for that way ([above](#sending-an-address-or-an-invitation)), the link with **Open**, and for a snapshot **Update
-   now**, **Automatic updates** and **Allow copies**; then **Stop sharing** (it asks first).
-   The account row names who is signed in (for each way, when they differ), with Sign out and **Manage all shares**.
+   for that way ([above](#sending-an-address-or-an-invitation)); the ⋯ beside it also has **Open**, which opens it on
+   the site. Under it, one line of how it keeps up: for a snapshot when it was updated, with **Update now**; for live,
+   how the sync stands.
+5. **The card's settings.** An open site card has a gear in its row. It opens the card's settings in the panel, with
+   Back (or Escape): for a snapshot **Update automatically** and **Allow copies** (and **Its own link** in shared
+   folders), who is signed in there (for each way, when they differ) with **Manage all shares** and Sign out, and
+   **Stop sharing** (it asks first, then goes back to the card). This network's card has no gear: its **Stop sharing**
+   stays at its foot.
 
 This network's card, for a type that cannot be shared on the network yet, stays one row that says so ("Can't be shared
 on the network yet: Page stays on this computer"), with no Share. The people field takes only the kinds of people the
@@ -480,13 +485,13 @@ this address keeps working) and an agent's `delete` answer give that address too
 
 On that site's card in the Share panel:
 
-- A line under its address says **In the folder "…"** (and **and N more** when more than one shared folder there takes
-  it). On the home page in a browser it opens that folder in the library; in an app with its own way between artifacts
+- A line under its Copy link says **In the folder "…"** (and **and N more** when more than one shared folder there
+  takes it). On the home page in a browser it opens that folder in the library; in an app with its own way between artifacts
   it is words only.
-- A snapshot has the switch **Its own link**: on, it has a link of its own besides its place in its folders; off, it is
-  reached only through its folders. A live artifact has no such switch.
-- **Stop sharing** asks first. With a link of its own it offers **Stop everywhere** (its link stops and it leaves its
-  folders' shares there) or **Keep it in its folders** (only its own link stops). One reached only through its folders,
+- A snapshot has the switch **Its own link** on the card's settings page (its gear): on, it has a link of its own
+  besides its place in its folders; off, it is reached only through its folders. A live artifact has no such switch.
+- **Stop sharing**, on the same page, asks first. With a link of its own it offers **Stop everywhere** (its link stops and it leaves its
+  folders' shares there) or **Keep it in its folders** (only its own link stops, and the page stays open). One reached only through its folders,
   and a live one, offer **Stop everywhere** only, and say that it leaves its folders there too.
 
 Putting it in a folder, or taking it out, is the library's **Move to**: the Share panel has no folder picker.

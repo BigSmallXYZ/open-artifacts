@@ -194,6 +194,16 @@ export function openCard(site: string): void {
   confirmFirstShare(site);
 }
 
+/** Opens the settings page of `site`'s card in the panel (its switches, the account, Stop sharing). */
+export function openCardSettings(site: string): void {
+  useShell.getState().patchSharing({ settings: site });
+}
+
+/** Back from a card's settings page to the Share tab. */
+export function closeCardSettings(): void {
+  useShell.getState().patchSharing({ settings: null });
+}
+
 /** A card's row was clicked: opens it ({@link openCard}), or closes it and the confirmation it had open. */
 export function toggleCard(site: string): void {
   const { open, confirm } = useShell.getState().sharing;
@@ -221,7 +231,7 @@ export function sharingPanelClosed(): void {
   const { sharing } = useShell.getState();
   const signIns = Object.fromEntries(Object.entries(sharing.signIns).filter(([, flow]) => flow.step !== 'failed'));
   const add = sharing.add.step === 'code' || sharing.add.step === 'starting' ? sharing.add : { step: 'closed' as const };
-  useShell.getState().patchSharing({ confirm: null, errors: {}, actions: {}, notices: {}, signIns, add, open: {}, picked: {} });
+  useShell.getState().patchSharing({ confirm: null, errors: {}, actions: {}, notices: {}, signIns, add, open: {}, picked: {}, settings: null });
   sitesReadFresh = false;
 }
 

@@ -13,7 +13,9 @@
  * (./ShareDetails.tsx), which takes the tabs' place while it is open.
  *
  * On a site's own Shell, the title row has a gear for the owner (and a site admin): the sharing settings
- * (./share/CloudShareTab.tsx's `CloudSettings`) on a page of their own, with Back, in the tabs' place.
+ * (./share/CloudShareTab.tsx's `CloudSettings`) on a page of their own, with Back, in the tabs' place. On this
+ * computer, an open site card has its own gear in its row: that card's settings (./share/CardSettings.tsx), on such a
+ * page too.
  *
  * The Share button carries one mark: how many places the artifact is shared in, listed in its tooltip.
  *
@@ -29,7 +31,7 @@ import { Button, IconButton, Segmented, toast } from '@openartifactsai/ui';
 import { formatKind, type FormatKind } from '../../lib/format.ts';
 import { copyPlan } from '../../lib/share-link.ts';
 import { t } from '../../lib/i18n.ts';
-import { sharePlaces, type SharePlace } from '../../lib/share-targets.ts';
+import { cardSettingsOffered, sharePlaces, siteName, type SharePlace } from '../../lib/share-targets.ts';
 import { command, exportFormat, requestExports } from '../bridge.ts';
 import {
   checkWebShare,
@@ -46,11 +48,12 @@ import {
   webSharePanelClosed,
 } from '../actions.ts';
 import { useAgentName, useTitle } from '../hooks.ts';
-import { closeShareConfirm, refreshShares, refreshSitesOnce, sharesOffered, sharingPanelClosed } from '../share-actions.ts';
+import { closeCardSettings, closeShareConfirm, refreshShares, refreshSitesOnce, sharesOffered, sharingPanelClosed } from '../share-actions.ts';
 import { DetailsCard, DetailsEditor, useDetailsRights } from './ShareDetails.tsx';
 import { whyText } from '../labels.ts';
 import { exportEntries, hasExportTab, isShared, offersArchive } from '../model.ts';
 import { exportAllowed, useBoot, useShell } from '../store.ts';
+import { CardSettings } from './share/CardSettings.tsx';
 import { CloudSettings, CloudShareTab, hasCloudSettings } from './share/CloudShareTab.tsx';
 import { LanSharing, OlderShareTab } from './share/legacy.tsx';
 import { LinkCopy } from './share/blocks/Links.tsx';
@@ -361,6 +364,9 @@ export function SharePanel() {
   const artifact = useShell((state) => state.artifact);
   const report = useShell((state) => state.report);
   const missing = useShell((state) => state.sharing.missing);
+  // A site card's settings page, opened by the gear in its row.
+  const settingsCard = useShell((state) => (state.sharing.settings ? (state.sharing.view?.sites.find((card) => card.site.id === state.sharing.settings) ?? null) : null));
+  const sharesEnabled = useShell((state) => state.sharing.view?.enabled ?? false);
   const store = useShell.getState();
   const places = useSharePlaces();
   // A site's own Shell and a type server's own: one dot while it is shared, as before.
@@ -459,6 +465,7 @@ export function SharePanel() {
         if (menus.current.size || performance.now() - menuEscapedAt.current < 250) return;
         if (useShell.getState().shareDetails === 'all') return leaveDetails(false);
         if (settingsRef.current) return setSettings(false);
+        if (useShell.getState().sharing.settings) return closeCardSettings();
         break;
       case 'outside-press': {
         const target = details.event.target;
@@ -521,6 +528,15 @@ export function SharePanel() {
               <div className="min-h-0 overflow-auto overscroll-contain px-5 pb-5 pt-[18px]">
                 {details && rights ? (
                   <DetailsEditor only={details} rights={rights} onClose={() => store.closeShare()} onDone={leaveDetails} />
+                ) : tab === 'share' && settingsCard && cardSettingsOffered(settingsCard) ? (
+                  <>
+                    <div className="mb-1.5 flex items-center gap-3">
+                      <IconButton label={t('detailsBack')} icon={<ArrowLeft className="size-[18px]" />} size="lg" className="-ml-2" data-share-settings-back="" onClick={() => closeCardSettings()} />
+                      <h2 className="m-0 min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em]">{t('cardSettings', { site: siteName(settingsCard.site) })}</h2>
+                      <IconButton label={t('close')} icon={<X className="size-[18px]" />} size="lg" noTooltip onClick={() => store.closeShare()} />
+                    </div>
+                    <CardSettings card={settingsCard} enabled={sharesEnabled} />
+                  </>
                 ) : settings && cloudSettings && view?.cloud ? (
                   <>
                     <div className="mb-1.5 flex items-center gap-3">

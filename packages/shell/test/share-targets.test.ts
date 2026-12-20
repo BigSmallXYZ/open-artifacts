@@ -28,6 +28,7 @@ import {
   syncOptions,
   accessWords,
   accountLines,
+  cardSettingsOffered,
   convertText,
   failureAction,
   joinWords,
@@ -459,6 +460,14 @@ describe('a site that offers both ways', () => {
     assert.deepEqual(accountLines({ account: { name: 'Pat' }, accounts: { snapshot: { name: 'Pat' }, live: { name: 'Pat' } } }), [{ sync: null, name: 'Pat' }]);
     assert.deepEqual(accountLines({ account: { name: '', email: 'pat@example.com' } }), [{ sync: null, name: 'pat@example.com' }]);
     assert.deepEqual(accountLines({ account: null }), []);
+  });
+
+  it('gives a site card a settings page while it is shared or signed in, and the network card none', () => {
+    const out = site('official', { account: null });
+    assert.equal(cardSettingsOffered(card(out)), false);
+    assert.equal(cardSettingsOffered(card(site('official', { account: { name: 'Pat' } }))), true);
+    assert.equal(cardSettingsOffered(card(out, { target: snapshotTarget('official') })), true);
+    assert.equal(cardSettingsOffered(card(site('local', { account: { name: 'Pat' } }), { target: snapshotTarget('local') })), false);
   });
 });
 

@@ -7,12 +7,12 @@
 // went up with its folder and has none.
 //
 //  (a) The tide chart's card: "In the folder “Coast walk”" (the nearest) " and 1 more", which opens that folder on the
-//      home page (`/#folder/<id>`), and the switch "Its own link", on.
-//  (b) Stop sharing it asks "Stop everywhere" or "Keep it in its folders"; kept, it has no link of its own (the service
-//      says `folder`) and the card is still shared; the switch gives it one again.
-//  (c) The lighthouse, reached only through its folder: the switch is off, and Stop has one choice, saying it leaves
-//      its folders too.
-//  (d) In Chinese: the tide chart's card.
+//      home page (`/#folder/<id>`); on its settings page (the gear in its row) the switch "Its own link", on.
+//  (b) Stop sharing, on the settings page, asks "Stop everywhere" or "Keep it in its folders"; kept, it has no link of
+//      its own (the service says `folder`), the card is still shared and the page stays; the switch gives it one again.
+//  (c) The lighthouse, reached only through its folder: its address is inside the folder, the switch is off, and Stop
+//      has one choice, saying it leaves its folders too.
+//  (d) In Chinese: the tide chart's card and its settings page.
 //  (e) An open artifact's title menu moves it to a shared folder with Move only, then opens that folder.
 //
 // With OA_E2E_SHOTS=<folder>, pictures of the panel and title menu go there (names start `panel-` or `shell-`).
@@ -102,6 +102,15 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
   const body = page => page.evaluate('document.body.innerText');
   const text = (page, selector) => page.evaluate(`${q(selector)}?.textContent ?? null`);
   const click = (page, selector) => page.evaluate(`${q(selector)}.click()`);
+  /** The card's settings page (its switches, the account, Stop sharing), by the gear in its row; and Back. */
+  const openSettings = async page => {
+    await click(page, '[data-share-card-settings="official"]');
+    assert.ok(await page.waitFor(`!!${q('[data-share-card-settings-page="official"]')}`, 8000), await body(page));
+  };
+  const leaveSettings = async page => {
+    await click(page, '[data-share-settings-back]');
+    assert.ok(await page.waitFor(`!${q('[data-share-card-settings-page]')} && !!${q(inCard('official'))}`, 8000), await body(page));
+  };
 
   before(async () => {
     const tmp = tmpDir('shell-share-folders');
@@ -166,9 +175,13 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
       assert.ok(await page.waitFor(`!!${q(LINE)}`, 10000), await body(page));
       assert.equal(await text(page, LINE), 'In the folder “Coast walk” and 1 more');
       assert.equal(await page.evaluate(`${q('[data-share-folder]')}.getAttribute('href')`), `/#folder/${ctx.walk.id}`);
+      await panelShot(page, 'panel-folder-line.png');
+      assert.equal(await page.evaluate(`!!${q(OWN)}`), false, 'the switch is on the settings page, not the card');
+      await openSettings(page);
       assert.equal(await page.evaluate(`${q(OWN)}.dataset.on`), 'true');
       assert.match(await text(page, OWN), /^Its own link.*It has a link of its own/);
-      await panelShot(page, 'panel-folder-line.png');
+      await panelShot(page, 'panel-folder-settings.png');
+      await leaveSettings(page);
       // The folder on the home page.
       await click(page, '[data-share-folder]');
       assert.ok(await page.waitFor(`location.pathname === '/' && location.hash === ${J(`#folder/${ctx.walk.id}`)}`, 10000), await page.evaluate('location.href'));
@@ -182,6 +195,7 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
   it('(b) Stop: everywhere, or kept in its folders without a link of its own; the switch gives it one again', T, async () => {
     const page = await openPanel(ctx.tide);
     try {
+      await openSettings(page);
       await click(page, '[data-share-stop="official"]');
       assert.ok(await page.waitFor(`!!${q('[data-ask-alt]')}`, 5000), await body(page));
       assert.equal(await text(page, '[data-ask-ok]'), 'Stop everywhere');
@@ -191,12 +205,16 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
       await click(page, '[data-ask-alt]');
       assert.ok(await page.waitFor(`${q(OWN)}?.dataset.on === 'false'`, 15000), await body(page));
       assert.equal(visibility(ctx.tide), 'folder', 'the service keeps it in the folders only');
-      assert.equal(await page.evaluate(`${q(inCard('official'))}.dataset.shared`), 'snapshot', 'still shared');
+      assert.equal(await page.evaluate(`!!${q('[data-share-card-settings-page="official"]')}`), true, 'kept in its folders, the settings page stays');
+      assert.equal(await page.evaluate(`!!${q('[data-share-stop="official"]')}`), true, 'still shared: Stop sharing is still there');
       assert.match(await text(page, OWN), /Reached only through its folders\./);
       // Its own link again.
       await click(page, `${OWN} [role="switch"]`);
       assert.ok(await page.waitFor(`${q(OWN)}?.dataset.on === 'true'`, 15000), await body(page));
       assert.equal(visibility(ctx.tide), 'link');
+      // Back on the card: still shared.
+      await leaveSettings(page);
+      assert.equal(await page.evaluate(`${q(inCard('official'))}.dataset.shared`), 'snapshot', 'still shared');
       assert.deepEqual(page.problems, []);
     } finally {
       await page.close();
@@ -206,9 +224,11 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
   it('(c) reached only through its folder: the switch is off, and Stop has one choice that takes it out of them too', T, async () => {
     const page = await openPanel(ctx.light);
     try {
-      assert.ok(await page.waitFor(`${q(OWN)}?.dataset.on === 'false'`, 10000), await body(page));
+      assert.ok(await page.waitFor(`!!${q(LINE)}`, 10000), await body(page));
       assert.equal(await text(page, LINE), 'In the folder “Harbour guide”');
-      assert.match(await page.evaluate(`${q(inCard('official', '[data-share-url]'))}.textContent`), new RegExp(`/f/[^/]+/`), 'its address is inside the folder');
+      assert.match(await page.evaluate(`${q(inCard('official'))}.dataset.shareAddress`), new RegExp(`/f/[^/]+/`), 'its address is inside the folder');
+      await openSettings(page);
+      assert.ok(await page.waitFor(`${q(OWN)}?.dataset.on === 'false'`, 10000), await body(page));
       await click(page, '[data-share-stop="official"]');
       assert.ok(await page.waitFor(`!!${q('[data-ask-ok]')}`, 5000), await body(page));
       assert.equal(await page.evaluate(`!!${q('[data-ask-alt]')}`), false);
@@ -216,6 +236,9 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
       assert.match(await body(page), /It is reached only through its shared folders on Open Artifacts: stopping takes it out of them too\./);
       await click(page, '[data-ask-cancel]');
       assert.ok(await page.waitFor(`!${q('[data-ask-ok]')}`, 5000));
+      // Cancelled: the settings page stays, and back on the card it is still shared.
+      assert.equal(await page.evaluate(`!!${q('[data-share-card-settings-page="official"]')}`), true, 'Cancel left the settings page');
+      await leaveSettings(page);
       assert.equal(await page.evaluate(`${q(inCard('official'))}.dataset.shared`), 'snapshot');
       assert.deepEqual(page.problems, []);
     } finally {
@@ -230,8 +253,11 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
       assert.equal(await page.evaluate('navigator.language'), 'zh-CN');
       assert.ok(await page.waitFor(`!!${q(LINE)}`, 10000), await body(page));
       assert.equal(await text(page, LINE), '在文件夹「Coast walk」里（还有 1 个）');
-      assert.match(await text(page, OWN), /^独立链接/);
       await panelShot(page, 'panel-folder-line-zh.png');
+      await openSettings(page);
+      assert.match(await text(page, OWN), /^独立链接/);
+      assert.equal(await text(page, '[data-share-pop] h2'), 'Open Artifacts 设置');
+      await panelShot(page, 'panel-folder-settings-zh.png');
       assert.deepEqual(page.problems, []);
     } finally {
       await page.close();
