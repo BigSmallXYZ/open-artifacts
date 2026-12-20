@@ -201,7 +201,7 @@ import {
   installedIndex,
   siteTypeStanding,
 } from './type-packages.ts';
-import { Marketplaces } from './marketplaces.ts';
+import { marketplaceReason, Marketplaces } from './marketplaces.ts';
 import { RuntimeManager } from './runtime.ts';
 import { daemonChangelog } from './changelog.ts';
 import { remoteArchiveBytes, remoteErrorBody } from './remote-archive.ts';
@@ -2831,7 +2831,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       throw new OpenArtifactsError('type_mismatch', `${entry} is listed as uid ${got.uid}, but its files are another type (uid ${pkg.preview.uid}): it is not installed.`);
     }
     stagePackage(got.bytes, got.source, { marketplace: got.marketplace });
-    return { ...pkg.preview, marketplace: { ...got.marketplace, sourceText: got.sourceText, official: got.official } };
+    return { ...pkg.preview, marketplace: { ...got.marketplace, sourceText: got.sourceText, official: got.official, verified: got.verified } };
   }
 
   /** The types of this computer (every root, shadowed ones too, and the projects it knows): how an entry stands is read against them. */
@@ -2844,11 +2844,23 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
 
   /**
    * The `marketplaces*` routes (`marketplaces.ts`). Like `types.*`, from the command line or this daemon's own pages
-   * only; adding, removing and reading a marketplace again are the person's, refused inside an agent's session. The
-   * reads (the list, entries, search, a picture) are not: they change nothing, and their answers carry the notice that
-   * the words are their publishers'.
+   * only; adding, removing and reading a marketplace again are the person's, refused inside an agent's session, and so
+   * is `marketplaces.add { preview: true }`: it writes nothing, but it is the first step of the person's add (and reads
+   * any source given), not a read of what is here. The reads (the list, entries, search, a picture) are not refused:
+   * they change nothing, and their answers carry the notice that the words are their publishers'. A failure that says
+   * which thing was not there (`marketplaceReason`: `no_index`, `no_source`) answers it as `reason` beside its code.
    */
   private async marketplacesCall(req: IncomingMessage, res: ServerResponse, name: string, url: URL, get: boolean): Promise<void> {
+    try {
+      await this.marketplacesRoute(req, res, name, url, get);
+    } catch (error) {
+      const reason = marketplaceReason(error);
+      if (!reason || res.headersSent) throw error;
+      sendJson(res, statusOf(error), { ...errorBody(error), reason });
+    }
+  }
+
+  private async marketplacesRoute(req: IncomingMessage, res: ServerResponse, name: string, url: URL, get: boolean): Promise<void> {
     const R = LIBRARY_ROUTES;
     const writes: string[] = [R.marketplacesAdd, R.marketplacesRemove, R.marketplacesUpdate];
     const write = writes.includes(name);
@@ -2893,7 +2905,12 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const asked = this.askedBy(req, name);
         if (name === R.marketplacesAdd) {
           if (typeof body.source !== 'string' || !body.source) throw new OpenArtifactsError('invalid_argument', 'source: the marketplace (owner/repo, an https:// address, or a folder as an absolute path).');
-          const added = await this.marketplaces.add(body.source, { as: typeof body.as === 'string' && body.as ? body.as : null });
+          const as = typeof body.as === 'string' && body.as ? body.as : null;
+          // A preview asked in any other form than a boolean is not taken for an add.
+          if (body.preview !== undefined && typeof body.preview !== 'boolean') throw new OpenArtifactsError('invalid_argument', 'preview: true to read it without adding it, or left out.');
+          // Read only, to show the person what adding it would add: nothing is written, so nothing is logged as done.
+          if (body.preview === true) return sendJson(res, 200, await this.marketplaces.preview(body.source, { as }));
+          const added = await this.marketplaces.add(body.source, { as });
           this.log(`audit: added the marketplace ${added.marketplace.name} (${added.marketplace.sourceText}, ${added.entries} entries, at ${added.marketplace.at}), asked by ${asked}`);
           return sendJson(res, 200, added);
         }

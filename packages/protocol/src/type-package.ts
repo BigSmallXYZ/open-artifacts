@@ -114,8 +114,14 @@ export interface TypePackagePreview {
   changes?: TypeUpdateChanges;
   /** A template: its bases, and the files of its starter folder(s) that a new artifact starts with. */
   template?: { base: string[]; starter: string[] };
-  /** From a marketplace entry: the marketplace, the entry's slug, and the commit or digest it was read at. */
-  marketplace?: { name: string; slug: string; at: string; sourceText: string; official: boolean };
+  /**
+   * From a marketplace entry: the marketplace, the entry's slug, and the commit or digest it was read at. `verified`:
+   * the files fetched are the ones the marketplace lists for the entry: its lock's digest (or each file's size and
+   * sha256) for a folder, the sha256 its index gives for a package. False when the marketplace lists none (an entry read
+   * without a lock): its files are then only the ones its folder had when they were fetched. A mismatch is never a
+   * preview: it fails (`checksum_mismatch`).
+   */
+  marketplace?: { name: string; slug: string; at: string; sourceText: string; official: boolean; verified: boolean };
   /** Its content digest (as {@link InstalledTypeEntry.digest}). */
   digest?: string;
   /** Things worth knowing that do not stop the install (a local type of the same id that will hide it). */

@@ -1020,8 +1020,10 @@ export const LIBRARY_ROUTES = {
    * pictures (a preview or its icon), fetched by the daemon (https only, no cookies, at most 1 MiB) and kept; the page
    * never asks the marketplace's host itself. `marketplaces.add` (`POST {source, as?}`), `marketplaces.remove`
    * (`POST {name}`) and `marketplaces.update` (`POST {name?}`: read the index again; installed types do not change):
-   * the person's, refused inside an agent's session. An entry is installed with `types.preview { entry }` then
-   * `types.install { sha256 }`, as any package.
+   * the person's, refused inside an agent's session. `marketplaces.add {source, as?, preview: true}` reads it and
+   * answers what it would add ({@link MarketplaceAddPreview}), writing nothing; refused inside an agent's session too.
+   * A `not_found` from reading a source says which thing was not there as `reason` ({@link MarketplaceErrorReason}).
+   * An entry is installed with `types.preview { entry }` then `types.install { sha256 }`, as any package.
    */
   /**
    * `POST { id }`: the person lifts a page artifact's restriction ({@link ArtifactRecord.restricted}: "I have read this

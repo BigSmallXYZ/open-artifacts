@@ -10,8 +10,9 @@ import { after, before, describe, test } from 'node:test';
 import { digestListing, LIBRARY_ROUTES, MARKETPLACE_NOTICE, type DaemonState, type MarketplaceLock, type ToolCallResult } from '@openartifactsai/protocol';
 import { readDaemon } from '../src/client.ts';
 import { BOOT_PLACEHOLDER, startDaemon, type Daemon } from '../src/daemon.ts';
+import { checkTypePackage } from '@openartifactsai/server-sdk/type-package';
 import { marketplaceBuild } from '../src/marketplace-build.ts';
-import { lockEntryOf, Marketplaces } from '../src/marketplaces.ts';
+import { fetchLimited, lockEntryOf, Marketplaces } from '../src/marketplaces.ts';
 import { files } from '../src/paths.ts';
 import { loadSettings } from '../src/settings.ts';
 import { starterFiles } from '../src/type-authoring.ts';
@@ -52,6 +53,8 @@ class FakeGitHub {
   requests: Array<{ path: string; headers: IncomingHttpHeaders }> = [];
   private readonly refs = new Map<string, string>();
   private readonly snaps = new Map<string, string>();
+  /** Repositories there with no commit yet. */
+  readonly empty = new Set<string>();
   private n = 0;
   site: string | null = null;
 
@@ -65,7 +68,11 @@ class FakeGitHub {
         if (req.headers.accept !== 'application/vnd.github.sha') return send(415, 'sha only here');
         const ref = decodeURIComponent(m[2]!);
         const commit = this.refs.get(`${m[1]}#${ref}`) ?? (this.snaps.has(`${m[1]}@${ref}`) ? ref : null);
-        return commit ? send(200, commit, 'text/plain') : send(404, '{"message":"Not Found"}', 'application/json');
+        if (commit) return send(200, commit, 'text/plain');
+        // As GitHub: 422 for a ref a repository does not have, 409 for a repository with no commit yet, 404 for no repository.
+        if (this.empty.has(m[1]!)) return send(409, '{"message":"Git Repository is empty."}', 'application/json');
+        if ([...this.refs.keys()].some((k) => k.startsWith(`${m![1]}#`))) return send(422, `{"message":"No commit found for SHA: ${ref}"}`, 'application/json');
+        return send(404, '{"message":"Not Found"}', 'application/json');
       }
       m = /^\/api\/repos\/([^/]+\/[^/]+)\/git\/trees\/([0-9a-f]+)$/.exec(url.pathname);
       if (m) {
@@ -447,6 +454,7 @@ describe('reading a marketplace', () => {
     assert.equal(preview.body.id, 'kit');
     assert.match(preview.body.source, /^baoyu-local:kit@[0-9a-f]{12}$/);
     assert.equal(preview.body.marketplace.at, preview.body.digest.slice(0, 12));
+    assert.equal(preview.body.marketplace.verified, false, 'no lock: the marketplace lists no digest to check the files against');
   });
 });
 
@@ -599,10 +607,248 @@ describe('entries elsewhere', () => {
     const pkg = await installEntry('pkgkit@elsewhere');
     assert.equal(pkg.preview.source, `elsewhere:pkgkit@${packed.sha256.slice(0, 12)}`);
     assert.equal(pkg.preview.sha256, packed.sha256, 'the package as it was published');
+    assert.equal(pkg.preview.marketplace.verified, true, 'its sha256 is the one the index lists');
     const board = await installEntry('board@elsewhere');
     assert.equal(board.preview.digest, lock.entries[1]!.digest);
+    assert.equal(board.preview.marketplace.verified, true, "another repository's folder, checked against the lock's digest");
     assert.equal(typesIndex().board.marketplace.name, 'elsewhere');
     assert.equal(gh.count(new RegExp(`^/raw/someone/boards/${commit}/types/board/SKILL\\.md$`)), 2, 'read for the lock, then for the install');
+  });
+});
+
+// ---- an entry's files ----------------------------------------------------------------------------------------------
+
+describe("an entry's files: how many, how large", () => {
+  const plainFiles = (dir: string): string[] => walk(dir).filter((f) => f.type === 'blob').map((f) => f.path);
+  const totals = (dir: string) => {
+    const paths = plainFiles(dir);
+    return { count: paths.length, bytes: paths.reduce((n, p) => n + statSync(join(dir, ...p.split('/'))).size, 0) };
+  };
+
+  test("from the lock's files, each with its size", async () => {
+    const lock = JSON.parse(readFileSync(join(ghMarket, 'marketplace.lock.json'), 'utf8')) as MarketplaceLock;
+    const entries = (await get(R.marketplacesEntries, 'name=baoyu')).body.entries as Array<Record<string, any>>;
+    for (const slug of ['translate', 'zebra']) {
+      const locked = lock.entries.find((e) => e.slug === slug)!;
+      assert.deepEqual(entries.find((e) => e.slug === slug)!.files, { count: locked.files!.length, bytes: locked.files!.reduce((n, f) => n + f.size, 0) }, slug);
+    }
+    assert.deepEqual(totals(join(ghMarket, 'types', 'zebra')), entries.find((e) => e.slug === 'zebra')!.files, 'the folder as it is');
+  });
+
+  test("read without a lock: from GitHub's list of files, or the folder of this computer", async () => {
+    const brief = (await get(R.marketplacesEntries, 'name=briefs')).body.entries[0];
+    assert.deepEqual(brief.files, totals(join(authoring, 'nolock-repo', 'types', 'brief')));
+    const kit = (await get(R.marketplacesEntries, 'name=baoyu-local')).body.entries[0];
+    assert.equal(kit.key, 'kit@baoyu-local');
+    assert.deepEqual(kit.files, totals(join(authoring, 'same-name', 'kits', 'kit')));
+  });
+
+  test('a package read without a lock: the files in it', async () => {
+    const index = JSON.parse(readFileSync(join(authoring, 'elsewhere-market', 'marketplace.json'), 'utf8')) as { entries: Array<{ package?: string; sha256?: string }> };
+    const ref = index.entries.find((e) => e.package)!;
+    const dir = join(authoring, 'pkg-nolock');
+    writeIndex(dir, 'pkg-nolock', [ref]);
+    const preview = await post(R.marketplacesAdd, { source: dir, preview: true });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    const pkg = await checkTypePackage(readFileSync(join(authoring, 'elsewhere-site', basename(ref.package!))), 'pkgkit');
+    assert.deepEqual(preview.body.entries[0].files, { count: pkg.files.length, bytes: pkg.files.reduce((n, f) => n + f.entry.size, 0) });
+  });
+
+  test('null when nothing says: a lock entry without files, an index at an address without a lock, a cache from before', async () => {
+    const elsewhere = (await get(R.marketplacesEntries, 'name=elsewhere')).body.entries as Array<Record<string, any>>;
+    assert.deepEqual(elsewhere.map((e) => [e.slug, e.files]), [['pkgkit', null], ['board', null]]);
+
+    const site = join(authoring, 'nolock-site');
+    writeEntry(join(site, 'far', 'types', 'far'), { slug: 'far', uid: randomUUID(), skill: skillText('far') });
+    writeIndex(join(site, 'far'), 'far-away', [{ source: './types/far' }]);
+    gh.site = site;
+    const far = await post(R.marketplacesAdd, { source: `http://127.0.0.1:${gh.port}/site/far/marketplace.json`, preview: true });
+    assert.equal(far.status, 200, JSON.stringify(far.body));
+    assert.deepEqual([far.body.entries[0].key, far.body.added], ['far@far-away', null]);
+    assert.equal(far.body.entries[0].files, null, 'an address cannot be listed');
+
+    // What was kept before the sizes were: it still loads, without them.
+    const file = join(files.marketplaces(), 'briefs', 'read.json');
+    const kept = readFileSync(file, 'utf8');
+    try {
+      const old = JSON.parse(kept) as { entries: Array<Record<string, unknown>> };
+      for (const e of old.entries) delete e.listed;
+      writeFileSync(file, JSON.stringify(old));
+      const brief = (await get(R.marketplacesEntries, 'name=briefs')).body.entries[0];
+      assert.equal(brief.key, 'brief@briefs');
+      assert.equal(brief.files, null);
+    } finally {
+      writeFileSync(file, kept);
+    }
+  });
+});
+
+// ---- adding, read first ----------------------------------------------------------------------------------------------
+
+describe('marketplaces.add { preview: true }: read now, nothing written', () => {
+  const settingsText = (): string => readFileSync(files.settings(), 'utf8');
+  const cacheOf = (name: string): string => join(files.marketplaces(), name);
+
+  test('what adding it would add: its name, the marketplace as read now, its entries as the gallery lists them, no pictures', async () => {
+    const repo = join(authoring, 'preview-repo');
+    writeEntry(join(repo, 'types', 'poster'), {
+      slug: 'poster',
+      uid: randomUUID(),
+      skill: skillText('poster'),
+      preview: true,
+      extra: { summary: 'A poster.', inputs: [{ id: 'topic', label: 'Topic', type: 'text', required: true }], templates: [{ id: 'go', name: 'Go', prompt: 'A poster on {{topic}}.' }] },
+    });
+    writeIndex(repo, 'posters', [{ source: './types/poster' }], { title: 'Posters', description: 'Posters of Ann.', owner: { name: 'Ann' } });
+    await build(repo);
+    const commit = gh.push('ann/posters', 'main', repo);
+    const before = settingsText();
+    const asked = gh.requests.length;
+    const r = await post(R.marketplacesAdd, { source: 'ann/posters', preview: true });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const p = r.body;
+    assert.deepEqual([p.preview, p.name, p.added, p.nameTaken], [true, 'posters', null, null]);
+    assert.equal(p.marketplace.name, 'posters');
+    assert.equal(p.marketplace.title, 'Posters');
+    assert.equal(p.marketplace.owner.name, 'Ann');
+    assert.equal(p.marketplace.sourceText, 'ann/posters');
+    assert.equal(p.marketplace.official, false);
+    assert.equal(p.marketplace.at, commit, "this read's commit");
+    assert.match(p.marketplace.readAt, /^\d{4}-\d\d-\d\dT/);
+    assert.equal(p.marketplace.entries, 1);
+    assert.equal(p.marketplace.error, null);
+    const poster = p.entries[0];
+    assert.equal(poster.key, 'poster@posters');
+    assert.deepEqual([poster.preview, poster.icon], [[], null], 'no pictures before it is added');
+    assert.deepEqual([poster.inputs[0].id, poster.templates[0].id, poster.standing], ['topic', 'go', 'new']);
+    const locked = (JSON.parse(readFileSync(join(repo, 'marketplace.lock.json'), 'utf8')) as MarketplaceLock).entries[0]!;
+    assert.deepEqual(poster.files, { count: locked.files!.length, bytes: locked.files!.reduce((n, f) => n + f.size, 0) });
+    assert.ok(gh.requests.length > asked, 'read now');
+    assert.equal(settingsText(), before, 'no setting written');
+    assert.equal(existsSync(cacheOf('posters')), false, 'no cache written');
+    // The class, as the command line's daemon calls it: the same, and nothing written either.
+    const again = await new Marketplaces().preview('github:ann/posters');
+    assert.equal(again.name, 'posters');
+    assert.equal(again.entries.length, 1);
+    assert.equal(existsSync(cacheOf('posters')), false);
+    assert.equal(settingsText(), before);
+  });
+
+  test('a source added already: the name it has here, and nothing written', async () => {
+    const before = settingsText();
+    const kept = readFileSync(join(cacheOf('baoyu'), 'read.json'), 'utf8');
+    const r = await post(R.marketplacesAdd, { source: 'https://github.com/jim/templates/tree/main/gallery', preview: true });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.name, r.body.added, r.body.nameTaken], ['baoyu', 'baoyu', null]);
+    assert.deepEqual(r.body.entries.map((e: any) => e.key).sort(), ['translate@baoyu', 'zebra@baoyu']);
+    assert.equal(settingsText(), before);
+    assert.equal(readFileSync(join(cacheOf('baoyu'), 'read.json'), 'utf8'), kept, 'what was kept is not read again into it');
+  });
+
+  test('a name another marketplace has: which source has it, and a free name to suggest; as names it otherwise', async () => {
+    const local = join(authoring, 'preview-clash');
+    writeEntry(join(local, 'kits', 'clashkit'), { slug: 'clashkit', uid: randomUUID(), skill: skillText('clashkit') });
+    writeIndex(local, 'baoyu', [{ source: './kits/clashkit' }]);
+    const clash = await post(R.marketplacesAdd, { source: local, preview: true });
+    assert.equal(clash.status, 200, JSON.stringify(clash.body));
+    assert.deepEqual([clash.body.name, clash.body.added], ['baoyu', null]);
+    assert.deepEqual(clash.body.nameTaken, { by: 'jim/templates/gallery#main', suggestion: 'baoyu-2' });
+    assert.equal(clash.body.entries[0].key, 'clashkit@baoyu', 'listed under the name it would get');
+
+    // A GitHub source: its owner's name in the suggestion.
+    const repo = join(authoring, 'preview-clash-gh');
+    writeEntry(join(repo, 'kits', 'ghkit'), { slug: 'ghkit', uid: randomUUID(), skill: skillText('ghkit') });
+    writeIndex(repo, 'baoyu', [{ source: './kits/ghkit' }]);
+    gh.push('Ann_B/baoyu-kits', 'main', repo);
+    const byOwner = await post(R.marketplacesAdd, { source: 'Ann_B/baoyu-kits', preview: true });
+    assert.deepEqual(byOwner.body.nameTaken, { by: 'jim/templates/gallery#main', suggestion: 'baoyu-ann-b' });
+
+    // The official marketplace's name, from any other source (whether the official one is added or not).
+    writeIndex(local, 'open-artifacts', [{ source: './kits/clashkit' }]);
+    const official = await post(R.marketplacesAdd, { source: local, preview: true });
+    assert.deepEqual(official.body.nameTaken, { by: 'openartifactsai/open-artifacts-templates#main', suggestion: 'open-artifacts-2' });
+    assert.equal(official.body.marketplace.official, false);
+
+    const named = await post(R.marketplacesAdd, { source: local, as: 'clash-free', preview: true });
+    assert.deepEqual([named.body.name, named.body.nameTaken, named.body.entries[0].key], ['clash-free', null, 'clashkit@clash-free']);
+    assert.equal(savedSettings().marketplaces['clash-free'], undefined);
+    const bad = await post(R.marketplacesAdd, { source: local, as: 'Not A Name', preview: true });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, 'invalid_argument');
+  });
+
+  test('each failure tells what it is: its code, and for a not_found which thing is not there', async () => {
+    const before = settingsText();
+    const fail = async (source: string, status: number, code: string, reason?: string): Promise<void> => {
+      const r = await post(R.marketplacesAdd, { source, preview: true });
+      assert.equal(r.status, status, `${source}: ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.code, code, source);
+      assert.equal(r.body.reason, reason, source);
+      assert.ok(r.body.message, source);
+    };
+    // The repository (or folder, or address) is there, without an index.
+    const bare = join(authoring, 'bare-repo');
+    mkdirSync(bare, { recursive: true });
+    writeFileSync(join(bare, 'README.md'), '# Not a marketplace\n');
+    gh.push('ann/bare', 'main', bare);
+    await fail('ann/bare', 404, 'not_found', 'no_index');
+    await fail(bare, 404, 'not_found', 'no_index');
+    await fail(`http://127.0.0.1:${gh.port}/site/nothing-here/marketplace.json`, 404, 'not_found', 'no_index');
+    gh.empty.add('ann/empty');
+    await fail('ann/empty', 404, 'not_found', 'no_index');
+    // The repository is not there (or is private), nor the ref; the folder is not there.
+    await fail('ann/nobody-here', 404, 'not_found', 'no_source');
+    await fail('ann/bare#v9', 404, 'not_found', 'no_source');
+    await fail(join(authoring, 'no-such-folder'), 404, 'not_found', 'no_source');
+    // Nothing answers.
+    const closed = createServer();
+    await new Promise<void>((done) => closed.listen(0, '127.0.0.1', done));
+    const port = (closed.address() as { port: number }).port;
+    await new Promise<void>((done) => closed.close(() => done()));
+    await fail(`http://127.0.0.1:${port}/marketplace.json`, 502, 'unreachable');
+    // Not a marketplace index.
+    const notIndex = join(authoring, 'not-an-index');
+    mkdirSync(notIndex, { recursive: true });
+    writeFileSync(join(notIndex, 'marketplace.json'), JSON.stringify({ schema: 2, name: 'later', entries: [] }));
+    await fail(notIndex, 400, 'invalid');
+    writeFileSync(join(notIndex, 'marketplace.json'), 'not json');
+    await fail(notIndex, 400, 'invalid');
+    // Not a source; a preview asked as anything but a boolean (never taken for an add).
+    await fail('not a source!', 400, 'invalid_argument');
+    const odd = await post(R.marketplacesAdd, { source: 'ann/posters', preview: 'yes' });
+    assert.deepEqual([odd.status, odd.body.code], [400, 'invalid_argument']);
+    assert.equal(settingsText(), before, 'none of them wrote anything');
+    // An add says the same.
+    const added = await post(R.marketplacesAdd, { source: 'ann/bare' });
+    assert.deepEqual([added.status, added.body.code, added.body.reason], [404, 'not_found', 'no_index']);
+  });
+
+  test('a marketplace that does not answer in time: timeout', async () => {
+    const silent = createServer(() => undefined);
+    await new Promise<void>((done) => silent.listen(0, '127.0.0.1', done));
+    try {
+      const port = (silent.address() as { port: number }).port;
+      await assert.rejects(fetchLimited(`http://127.0.0.1:${port}/marketplace.json`, { maxBytes: 1024, timeoutMs: 200 }), (e: any) => e.code === 'timeout');
+    } finally {
+      silent.closeAllConnections();
+      silent.close();
+    }
+  });
+
+  test("this computer's settings do not allow it: not_granted, before anything is read", async () => {
+    const before = settingsText();
+    try {
+      writeFileSync(files.settings(), JSON.stringify({ ...savedSettings(), allowedMarketplaces: ['jim/templates/gallery'] }));
+      const asked = gh.requests.length;
+      const r = await post(R.marketplacesAdd, { source: 'ann/posters', preview: true });
+      assert.equal(r.status, 403, JSON.stringify(r.body));
+      assert.equal(r.body.code, 'not_granted');
+      assert.equal(r.body.reason, undefined);
+      assert.equal(gh.requests.length, asked);
+      const allowed = await post(R.marketplacesAdd, { source: 'jim/templates/gallery#main', preview: true });
+      assert.equal(allowed.status, 200, JSON.stringify(allowed.body));
+    } finally {
+      writeFileSync(files.settings(), before);
+    }
   });
 });
 
@@ -616,7 +862,7 @@ describe('types install <slug>@<marketplace>', () => {
     assert.equal(preview.id, 'translate');
     assert.equal(preview.uid, TRANSLATE_UID);
     assert.equal(preview.source, `baoyu:translate@${ghCommit}`);
-    assert.deepEqual(preview.marketplace, { name: 'baoyu', slug: 'translate', at: ghCommit, sourceText: 'jim/templates/gallery#main', official: false });
+    assert.deepEqual(preview.marketplace, { name: 'baoyu', slug: 'translate', at: ghCommit, sourceText: 'jim/templates/gallery#main', official: false, verified: true });
     assert.equal(preview.digest, locked.digest);
     assert.match(previewText(preview as never), /marketplace: {2}baoyu, jim\/templates\/gallery#main: entry translate at /);
     assert.equal(installed.id, 'translate');
@@ -817,9 +1063,10 @@ describe("quickstart's available", () => {
 describe("the person's to do", () => {
   const agent = (): Record<string, string> => ({ ...token(), 'X-Open-Artifacts-Client': 'cli', 'X-Open-Artifacts-Agent': 'claude-code%20session%20x' });
 
-  test("inside an agent's session, add, remove and update are refused; the reads are not", async () => {
+  test("inside an agent's session, add (a preview too), remove and update are refused; the reads are not", async () => {
     for (const [name, body] of [
       [R.marketplacesAdd, { source: 'jim/templates/gallery' }],
+      [R.marketplacesAdd, { source: 'jim/templates/gallery', preview: true }],
       [R.marketplacesRemove, { name: 'baoyu' }],
       [R.marketplacesUpdate, { name: 'baoyu' }],
     ] as const) {

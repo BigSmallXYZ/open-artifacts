@@ -459,6 +459,15 @@ describe('settings route', () => {
     assert.equal(seen[1]!.body.toString(), '{}');
   });
 
+  it("passes a marketplace failure's reason on with the daemon's code", async () => {
+    answers['/api/open-artifacts.marketplaces.add'] = () => ({ status: 404, json: { code: 'not_found', message: 'jim/x has no marketplace.json.', reason: 'no_index' } });
+    const { call } = routesWith(TOKEN);
+    const response = await ask(call, 'marketplaces.add', { body: { source: 'jim/x', preview: true } });
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'jim/x has no marketplace.json.', code: 'not_found', reason: 'no_index' });
+    assert.deepEqual(JSON.parse(seen[0]!.body.toString()), { source: 'jim/x', preview: true });
+  });
+
   it('forwards the sites routes of Settings → Sharing: the list (GET) and a change (POST)', async () => {
     answers['/api/open-artifacts.sites'] = () => ({ json: { enabled: true, sites: [], defaultSite: null, autoShare: 'manual' } });
     answers['/api/open-artifacts.sites.settings'] = (s) => ({ json: { got: JSON.parse(s.body.toString()) } });

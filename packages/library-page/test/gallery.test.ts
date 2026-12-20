@@ -9,14 +9,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LIBRARY_ROUTES, type GalleryEntry, type TypesSite, type TypeView } from '@openartifactsai/protocol';
+import { LIBRARY_ROUTES, TEMPLATE_LIMITS, type GalleryEntry, type TypesSite, type TypeView } from '@openartifactsai/protocol';
 import type { PageApi } from '../src/api.ts';
 import {
   addAnswerOf,
+  addFailureOf,
+  addPreviewOf,
   cardOffer,
   categoriesOf,
   categoryName,
   entriesAnswerOf,
+  entryTile,
+  filesOf,
   filterCards,
   galleryCards,
   galleryEntryOf,
@@ -36,8 +40,9 @@ import {
 import { GALLERY_EN, GALLERY_PT_BR, GALLERY_ZH } from '../src/gallery/words.ts';
 import { en, ptBR, zh } from '../src/i18n.ts';
 import { SETTINGS_ROUTES } from '../src/library/index.ts';
-import type { TypeTile } from '../src/library/routes.ts';
+import { RouteError, type TypeTile } from '../src/library/routes.ts';
 import { pageView } from '../src/library/shape.ts';
+import { startFormView } from '../src/start-form.ts';
 import { createPageStore, type PageHost } from '../src/store.ts';
 import { PAGE_CSS } from '../src/styles.ts';
 
@@ -141,6 +146,104 @@ describe('gallery: what the daemon answers, read as text', () => {
     assert.deepEqual(removeAnswerOf({ removed: 'team', installed: ['a', 9] }), { removed: 'team', installed: ['a'] });
   });
 
+  it('keeps what an entry asks for at its start, read as the protocol reads a manifest’s, cut to its limits', () => {
+    const inputs = [
+      { id: 'topic', label: 'x'.repeat(200), type: 'text', required: true, help: 'h'.repeat(500) },
+      { id: 'Bad Id', label: 'Not an input id', type: 'text' },
+      { id: 'tone', label: 'Tone', type: 'select', options: ['plain', 7, 'warm', ...Array.from({ length: 40 }, (_, i) => `o${i}`)] },
+      { id: 'topic', label: 'Twice', type: 'text' },
+      { id: 'kind', label: 'Kind', type: 'weird' },
+      'not an object',
+      ...Array.from({ length: 30 }, (_, i) => ({ id: `more${i}`, label: `More ${i}`, type: 'text' })),
+    ];
+    const templates = [{ id: 'go', name: 'n'.repeat(200), prompt: 'p'.repeat(5000) }, ...Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, name: `T${i}`, prompt: `Start ${i}.` }))];
+    const read = entry('brief', { inputs, templates });
+    assert.deepEqual(read.inputs.slice(0, 3).map((i) => i.id), ['topic', 'tone', 'kind']);
+    assert.ok(read.inputs.length <= TEMPLATE_LIMITS.inputs);
+    assert.equal(read.inputs[0]!.label.length, TEMPLATE_LIMITS.label);
+    assert.equal(read.inputs[0]!.help!.length, TEMPLATE_LIMITS.help);
+    assert.equal(read.inputs[0]!.required, true);
+    assert.equal(read.inputs[1]!.options!.length, TEMPLATE_LIMITS.options);
+    assert.deepEqual(read.inputs[1]!.options!.slice(0, 2), ['plain', 'warm']);
+    assert.equal(read.inputs[2]!.type, 'text', 'an unknown kind is text');
+    assert.equal(read.templates.length, TEMPLATE_LIMITS.templates);
+    assert.equal(read.templates[0]!.prompt.length, TEMPLATE_LIMITS.prompt);
+    assert.equal(read.templates[0]!.name.length, TEMPLATE_LIMITS.templateName);
+    const some = entry('some', { templates: [{ id: 'empty', name: 'No prompt', prompt: '  ' }, { id: 'ok', name: 'OK', prompt: 'Go.' }, 'nope'] });
+    assert.deepEqual(some.templates.map((t) => t.id), ['ok'], 'a start prompt without a prompt is left out');
+    for (const bad of [undefined, 'x', { id: 'a' }, null]) {
+      const none = entry('plain', { inputs: bad, templates: bad });
+      assert.deepEqual([none.inputs, none.templates], [[], []], String(bad));
+    }
+  });
+
+  it('keeps the words of its form in other languages, only for the inputs and start prompts it has', () => {
+    const read = entry('brief', {
+      inputs: [{ id: 'tone', label: 'Tone', type: 'select', options: ['plain', 'warm'] }],
+      templates: [{ id: 'go', name: 'Go', prompt: 'In a {{tone}} tone.' }],
+      i18n: {
+        'zh-CN': { name: '简报', inputs: { tone: { label: '语气', options: { plain: '平实', loud: '没有这个' } }, gone: { label: '没有这个输入' } }, templates: { go: { name: '开始' }, gone: { name: 'x' } } },
+        fr: { inputs: { tone: { label: 'Ton' } } },
+      },
+    });
+    assert.deepEqual(read.i18n, {
+      'zh-CN': { name: '简报', inputs: { tone: { label: '语气', options: { plain: '平实' } } }, templates: { go: { name: '开始' } } },
+      fr: { inputs: { tone: { label: 'Ton' } } },
+    });
+    // The form before the install draws from it, in the page's language.
+    const form = startFormView(entryTile(read), 'zh-CN');
+    assert.deepEqual([form.name, form.fields[0]!.label, form.fields[0]!.optionNames, form.prompts[0]!.name, form.bases], ['简报', '语气', { plain: '平实' }, '开始', ['slides']]);
+    assert.equal(startFormView(entryTile(read), 'en').fields[0]!.label, 'Tone');
+  });
+
+  it('keeps how many files an entry has and their size when the daemon says, never a 0 or a guess', () => {
+    assert.deepEqual(entry('a', { files: { count: 12, bytes: 34567 } }).files, { count: 12, bytes: 34567 });
+    assert.deepEqual(entry('a', { files: { count: 1, bytes: 0 } }).files, { count: 1, bytes: 0 });
+    for (const bad of [undefined, null, 'x', { count: 0, bytes: 10 }, { count: 2 }, { count: 2, bytes: -1 }, { count: 1.5, bytes: 10 }, { count: '3', bytes: 10 }, { count: 3, bytes: Infinity }]) {
+      assert.equal(entry('a', { files: bad }).files, null, JSON.stringify(bad));
+      assert.equal(filesOf(bad), null);
+    }
+  });
+
+  it('reads the preview of an add: the marketplace as read, its entries without pictures, added or a name taken', () => {
+    const view = { name: 'posters', source: { source: 'github', repo: 'ann/posters' }, sourceText: 'ann/posters', official: false, at: 'abc', readAt: '2026-12-20T00:00:00Z', entries: 2, error: null, code: null };
+    const read = addPreviewOf({
+      preview: true,
+      name: 'posters',
+      marketplace: view,
+      entries: [rawEntry('poster', { files: { count: 3, bytes: 900 }, inputs: [{ id: 'topic', label: 'Topic', type: 'text' }] }, 'posters'), rawEntry('stray', {}, 'other'), { key: 'bad' }],
+      added: null,
+      nameTaken: { by: 'jim/templates#main', suggestion: 'posters-ann' },
+      notes: ['one', 5],
+    })!;
+    assert.equal(read.name, 'posters');
+    assert.equal(read.marketplace.sourceText, 'ann/posters');
+    assert.deepEqual(read.entries.map((e) => e.key), ['poster@posters'], "another marketplace's entry is not this one's");
+    assert.deepEqual([read.entries[0]!.preview, read.entries[0]!.icon], [[], null], 'no pictures: it is not added yet');
+    assert.deepEqual(read.entries[0]!.files, { count: 3, bytes: 900 });
+    assert.equal(read.entries[0]!.inputs[0]!.id, 'topic');
+    assert.deepEqual(read.nameTaken, { by: 'jim/templates#main', suggestion: 'posters-ann' });
+    assert.equal(read.added, null);
+    assert.deepEqual(read.notes, ['one']);
+    const added = addPreviewOf({ preview: true, name: 'posters', marketplace: view, entries: [], added: 'posters', nameTaken: { by: 'x', suggestion: 'Bad Name' } })!;
+    assert.deepEqual([added.added, added.nameTaken, added.entries], ['posters', null, []]);
+    for (const bad of [null, 'x', { preview: false, name: 'posters', marketplace: view }, { preview: true, name: 'Bad Name', marketplace: view }, { preview: true, name: 'posters' }, { preview: true, name: 'other', marketplace: view }])
+      assert.equal(addPreviewOf(bad), null, JSON.stringify(bad));
+  });
+
+  it('tells the failures of an add apart, by the code and the reason the host passes on', () => {
+    const failure = (code: string, reason?: string) => new RouteError('words', code, reason ? { reason } : undefined);
+    assert.equal(addFailureOf(failure('not_found', 'no_index')), 'no_index');
+    assert.equal(addFailureOf(failure('not_found', 'no_source')), 'no_source');
+    assert.equal(addFailureOf(failure('not_found')), 'not_found', 'a host that does not pass the reason on');
+    assert.equal(addFailureOf(failure('not_found', 'odd')), 'not_found');
+    for (const code of ['unreachable', 'timeout', 'invalid', 'not_granted', 'conflict'] as const) assert.equal(addFailureOf(failure(code)), code);
+    assert.equal(addFailureOf(failure('invalid_argument')), 'bad_source');
+    assert.equal(addFailureOf(failure('server_failed')), 'error');
+    assert.equal(addFailureOf(new Error('plain')), 'error');
+    assert.equal(addFailureOf(Object.assign(new Error('a host error'), { code: 'not_found', reason: 'no_source' })), 'no_source');
+  });
+
   it('keeps an entry’s words in other languages, cut as its own', () => {
     const read = entry('translate', { i18n: { 'zh-CN': { name: '翻译', summary: '一句话', description: 'x'.repeat(2000), gallery: { tags: ['写作', 3] } }, 'not a tag!': { name: 'x' }, fr: 'nope' } });
     assert.deepEqual(Object.keys(read.i18n ?? {}), ['zh-CN']);
@@ -209,6 +312,16 @@ describe('gallery: cards', () => {
   it('a site’s type says who published it, what it may use and which sites it may reach', () => {
     const [card] = galleryCards({ markets: [], sites: [site('cloud', [siteType('survey')])], locals: [] });
     assert.deepEqual([card!.publisher, card!.capabilities, card!.network, card!.base, card!.category], ['Ana', ['fetch'], ['https://api.example.com'], null, 'other']);
+    assert.deepEqual([card!.inputs, card!.templates, card!.files], [[], [], null], 'a site lists none of these');
+  });
+
+  it('a card carries what its start asks and its files: an entry’s as listed, a type of this computer’s own inputs', () => {
+    const asks = { inputs: [{ id: 'topic', label: 'Topic', type: 'text' }], templates: [{ id: 'go', name: 'Go', prompt: 'On {{topic}}.' }] };
+    const [card] = galleryCards({ markets: [{ ...market('team'), entries: [entry('brief', { ...asks, files: { count: 4, bytes: 2048 } })] }], sites: [], locals: [] });
+    assert.deepEqual([card!.inputs.map((i) => i.id), card!.templates.map((t) => t.id), card!.files], [['topic'], ['go'], { count: 4, bytes: 2048 }]);
+    const mine = localCard(localType('mine', asks as Partial<TypeView>));
+    assert.deepEqual([mine.inputs.map((i) => i.id), mine.templates.map((t) => t.id), mine.files], [['topic'], ['go'], null]);
+    assert.deepEqual([localCard(localType('bare')).inputs, localCard(localType('bare')).templates], [[], []]);
   });
 
   it('a type of this computer’s shows in the page’s language too', () => {

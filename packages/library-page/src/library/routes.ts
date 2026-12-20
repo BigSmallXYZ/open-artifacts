@@ -191,12 +191,18 @@ export class RouteError extends Error {
   readonly preview: FolderMovePreview | undefined;
   /** The host's HTTP status, when the request went over HTTP. */
   readonly status: number | undefined;
-  constructor(message: string, code?: string, details?: { preview?: unknown; status?: number }) {
+  /**
+   * What the error body says beside its code, where the code alone does not tell two failures apart (`marketplaces.add`'s
+   * `not_found`: `no_index` or `no_source`). A host passes the error body's `reason` on as it is ({@link errorReason}).
+   */
+  readonly reason: string | undefined;
+  constructor(message: string, code?: string, details?: { preview?: unknown; status?: number; reason?: unknown }) {
     super(message);
     this.name = 'RouteError';
     this.code = code || undefined;
     this.status = details?.status;
     this.preview = movePreview(details?.preview);
+    this.reason = typeof details?.reason === 'string' && details.reason ? details.reason.slice(0, 64) : undefined;
   }
 }
 
@@ -204,6 +210,12 @@ export class RouteError extends Error {
 export function errorCode(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' ? code : '';
+}
+
+/** The reason a failure carries beside its code (a string `reason` on it, {@link RouteError.reason}); '' when it has none. */
+export function errorReason(error: unknown): string {
+  const reason = (error as { reason?: unknown } | null)?.reason;
+  return typeof reason === 'string' ? reason : '';
 }
 
 const count = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);

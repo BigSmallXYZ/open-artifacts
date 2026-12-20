@@ -16,8 +16,8 @@ async function call<T>(path: string, params: Record<string, string>, init: Reque
   const response = await fetch(routeUrl(path, params), init);
   const body = (await response.json().catch(() => ({}))) as T & { error?: unknown; code?: unknown };
   if (!response.ok) {
-    const preview = (body as { preview?: unknown }).preview;
-    throw new RouteError(typeof body.error === 'string' ? body.error : `HTTP ${response.status}`, typeof body.code === 'string' ? body.code : undefined, preview !== undefined ? { preview } : undefined);
+    const { preview, reason } = body as { preview?: unknown; reason?: unknown };
+    throw new RouteError(typeof body.error === 'string' ? body.error : `HTTP ${response.status}`, typeof body.code === 'string' ? body.code : undefined, { ...(preview !== undefined ? { preview } : {}), ...(reason !== undefined ? { reason } : {}) });
   }
   return body;
 }

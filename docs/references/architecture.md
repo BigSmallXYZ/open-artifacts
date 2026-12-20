@@ -1310,11 +1310,29 @@ when its controller is released, another replaces it or the page reloads.
   text is `plain()`. What was read goes to `<home>/marketplaces/<name>/read.json` (+ `state.json`, `images/`); the
   routes `marketplaces`, `.entries`, `.search`, `.image` read it (`originRefusal`; agents may), `.add`, `.remove`,
   `.update` are refused with `X-Open-Artifacts-Agent` (`PersonAct` `marketplace-*` in the CLI) and log `audit:`
-  lines. `GalleryEntry.standing` is `siteTypeStanding` with the digest in place of the sha256. `types.preview {entry:
+  lines. `marketplaces.add {source, as?, preview: true}` (`Marketplaces.preview`) runs the add's checks (`toAdd`:
+  the source's form, `allowedMarketplaces`), `fetchMarketplace` and `entriesOf`, and answers `MarketplaceAddPreview`
+  (`name`; `marketplace`, a `MarketplaceView` of this read; `entries` as `GalleryEntry` with `preview: []`, `icon:
+  null`; `added`, the name a source of the same `marketplaceSourceText` has; `nameTaken {by, suggestion}`, from
+  `nameHolder` (another source's name, or the official name for any other source) and `freeName` (`<name>-<owner>` for
+  GitHub, else `<name>-2`…); `notes`) without writing settings, `read.json`, `state.json` or pictures, and without an
+  `audit:` line; it is refused with `X-Open-Artifacts-Agent` like an add. A `not_found` from reading a source carries
+  `reason` (`MarketplaceErrorReason`, set by `missing()`): `no_index` (no `marketplace.json` at the folder, repository
+  path or address; GitHub's 409 for an empty repository) or `no_source` (GitHub's 404 for the repository, 422 for its
+  ref; a folder that is not there). `marketplacesCall` adds it to the error body (`marketplaceReason`); the page's
+  `RouteError.reason` keeps it (`libraryCall`, DSH's `DaemonError` and settings route; Desktop's bridge must pass it
+  on too) and `gallery/logic.ts`'s `addFailureOf` turns code and reason into the add dialog's case. The other cases
+  are the codes: `unreachable`, `timeout`, `invalid`, `not_granted`, `invalid_argument`. `GalleryEntry.files`
+  (`entryFiles`) is `{count, bytes}` from the lock's `files`, else from `CachedEntry.listed`, what a read without a
+  lock saw (plain files of GitHub's `git/trees`, of `directoryPlace`, or of a package entry), else null (a lock entry
+  without `files`, `urlPlace`, a `read.json` from before `listed`). `GalleryEntry.standing` is `siteTypeStanding`
+  with the digest in place of the sha256. `types.preview {entry:
   "<slug>@<market>"}` goes through `Marketplaces.entryPackage` (`packEntry`: the lock's files, each size + sha256
   checked, then the digest, zipped under the slug with fixed modes and dates; a `package` entry fetched and its sha256
-  checked), `readTypePackage`, a uid check, then `stagePackage(..., { marketplace })`, so `types.install` records
-  `marketplace {name, slug, at}` and `source` `<market>:<slug>@<at>`; `types.update` of such a type re-reads that
+  checked; any mismatch is a `checksum_mismatch`), `readTypePackage`, a uid check, then `stagePackage(..., {
+  marketplace })`, so `types.install` records `marketplace {name, slug, at}` and `source` `<market>:<slug>@<at>`; the
+  preview's `marketplace.verified` is true when those checks had something to check (a lock's digest or files, a
+  package's sha256) and false for a folder read without a lock. `types.update` of such a type re-reads that
   marketplace first. `marketplaces.image` serves only an entry's declared previews and icon (type by extension and
   magic bytes, sha256 against the lock, `nosniff`, a sandbox CSP; `as=json` a data URL). quickstart's `available`
   (`ToolsOptions.available`) scores cached entries with quickstart's own `score`, never the network. `marketplace
@@ -1324,7 +1342,12 @@ when its controller is released, another replaces it or the page reloads.
   marketplace on its own (a failure stays in that marketplace's tab, with Retry; one still reading after 8 s says it is
   slow, until the daemon's own time limit answers), and
   `types.sites` for the connected sites' tabs; `gallery/logic.ts` caps and flattens every publisher string (no HTML)
-  and picks the page language's words with `i18nFor`. Details read `types.preview {entry|url}` for the SKILL.md; Install
+  and picks the page language's words with `i18nFor`. `galleryEntryOf` keeps an entry's `inputs` and `templates` as
+  the protocol reads a manifest's (`inputsOf`, `startPromptsOf`, `TEMPLATE_LIMITS`), their `i18n` words
+  (`templateI18nOf`) and `files` (`filesOf`: a count of at least one, never 0); a `GalleryCard` carries `inputs`,
+  `templates` and `files` (a local type's own inputs, none for a site's type); `entryTile` makes an entry the tile
+  `startFormView` reads, for the form before an install. `addPreviewOf` reads the add preview (its entries only of
+  the name it gives, without pictures). Details read `types.preview {entry|url}` for the SKILL.md; Install
   and Update go through `types.preview`/`types.update {id}` then `types.install {sha256}`/`types.update {id, sha256}`,
   confirmed in the page's dialog (`Preview` and `Changes` of `settings/TypeDialogs.tsx`). Pictures come from
   `marketplaces.image`: an `<img>` address when the host gives `SettingsApi.imageUrl` (the daemon's same-origin page),

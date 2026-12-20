@@ -227,6 +227,18 @@ export function parseMarketplaceInstallSource(source: string): { marketplace: st
  */
 export type MarketplaceErrorCode = 'unreachable' | 'timeout' | 'not_found' | 'invalid' | 'conflict' | 'error';
 
+/**
+ * What a `not_found` from reading a marketplace's source was, where the code alone does not say: the error body's
+ * `reason` beside its `code` (`marketplaces.add`, with `preview` or without). `no_index`: the repository (at its ref),
+ * the folder or the address is there, but there is no `marketplace.json` in it (nor `.open-artifacts/marketplace.json`),
+ * or the address answers 404. `no_source`: the GitHub repository (or the ref) is not there, or it is private (a
+ * marketplace is read without signing in), or the folder is not there.
+ */
+export type MarketplaceErrorReason = 'no_index' | 'no_source';
+
+/** The values of {@link MarketplaceErrorReason}. */
+export const MARKETPLACE_ERROR_REASONS: readonly MarketplaceErrorReason[] = Object.freeze(['no_index', 'no_source']);
+
 /** One marketplace this computer knows (`GET /api/open-artifacts.marketplaces`). */
 export interface MarketplaceView {
   name: string;
@@ -282,6 +294,13 @@ export interface GalleryEntry {
   templates: ManifestTemplate[];
   capabilities: string[];
   network: string[];
+  /**
+   * How many files it has and their total size, when its marketplace or its folder listing says; null otherwise.
+   * From the lock's `files` (their `size`), else from the listing of its folder when it was read without a lock (GitHub's
+   * list of files, a folder of this computer) or from its package; never a guess (a lock entry without `files`, an index
+   * at an address without a lock: null).
+   */
+  files: { count: number; bytes: number } | null;
   /** `marketplaces.image` routes (relative to the Library API), one per preview, then the icon; null without one. */
   preview: string[];
   icon: string | null;
@@ -313,12 +332,35 @@ export interface MarketplaceAddRequest {
   source: string;
   /** Another name than the one its index gives (when that one is taken). */
   as?: string;
+  /**
+   * `true`: only read it and answer {@link MarketplaceAddPreview}; nothing is written (no setting, no cache). The same
+   * checks as an add (`allowedMarketplaces`, the source's form) refuse it the same way.
+   */
+  preview?: boolean;
 }
 
 /** `POST …marketplaces.add` and `…marketplaces.update`'s answer: the marketplace as now read. */
 export interface MarketplaceAddResponse {
   marketplace: MarketplaceView;
   entries: number;
+}
+
+/**
+ * `POST …marketplaces.add { source, as?, preview: true }`'s answer: the marketplace as it would be added, read now and
+ * kept nowhere. The answer may also carry `notes` (entries left out, and why), as an add's does.
+ */
+export interface MarketplaceAddPreview {
+  preview: true;
+  /** The name it would be added under (`as`, or the one it would get). */
+  name: string;
+  /** The marketplace as read now (official only for the official source), with this read's commit and time. */
+  marketplace: MarketplaceView;
+  /** Its entries as the gallery would list them; `preview` and `icon` empty (pictures are served only once it is added). */
+  entries: GalleryEntry[];
+  /** Added already: the name it has here. Nothing to add. */
+  added: string | null;
+  /** `name` is another marketplace's: which source has it, and a free name to suggest. */
+  nameTaken: { by: string; suggestion: string } | null;
 }
 
 /**

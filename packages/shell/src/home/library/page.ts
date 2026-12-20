@@ -59,7 +59,8 @@ export const routeUrl = (name: string, query?: Record<string, string>): string =
 
 /**
  * One Library API call: its JSON answer, or a throw with the host's words and its error code (a `RouteError`), with
- * the error body's `preview` when it has one (`move_preview_required`, from a site's library or this computer's).
+ * the error body's `preview` when it has one (`move_preview_required`, from a site's library or this computer's) and
+ * its `reason` (`marketplaces.add`'s `no_index`, `no_source`).
  */
 export async function libraryCall<T>(fetcher: typeof fetch, name: string, init?: { query?: Record<string, string>; body?: unknown }): Promise<T> {
   const response = await fetcher(routeUrl(name, init?.query), {
@@ -70,8 +71,8 @@ export async function libraryCall<T>(fetcher: typeof fetch, name: string, init?:
   });
   const out = (await response.json().catch(() => ({}))) as T & { message?: unknown; code?: unknown };
   if (!response.ok) {
-    const preview = (out as { preview?: unknown }).preview;
-    throw new RouteError(typeof out.message === 'string' && out.message ? out.message : `HTTP ${response.status}`, typeof out.code === 'string' ? out.code : undefined, { preview, status: response.status });
+    const { preview, reason } = out as { preview?: unknown; reason?: unknown };
+    throw new RouteError(typeof out.message === 'string' && out.message ? out.message : `HTTP ${response.status}`, typeof out.code === 'string' ? out.code : undefined, { preview, status: response.status, reason });
   }
   return out;
 }

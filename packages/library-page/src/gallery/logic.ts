@@ -13,14 +13,23 @@ import {
   BUILTIN_TYPE_IDS,
   GALLERY_CATEGORIES,
   i18nFor,
+  inputsOf,
+  MARKETPLACE_ERROR_REASONS,
   MARKETPLACE_NAME,
   parseEntryKey,
   parseMarketplaceInstallSource,
   SITE_TYPE_STANDINGS,
+  startPromptsOf,
+  templateI18nOf,
+  type ArtifactTypeManifest,
   type GalleryEntry,
   type ManifestAuthor,
   type ManifestI18n,
+  type ManifestInput,
+  type ManifestTemplate,
+  type MarketplaceAddPreview,
   type MarketplaceErrorCode,
+  type MarketplaceErrorReason,
   type MarketplaceSource,
   type MarketplaceView,
   type SiteTypeStanding,
@@ -29,7 +38,7 @@ import {
   type TypesSiteType,
   type TypeView,
 } from '@openartifactsai/protocol';
-import type { PageArtifact, TypeTile } from '../library/routes.ts';
+import { errorCode, errorReason, type PageArtifact, type TypeTile } from '../library/routes.ts';
 
 /** How long each publisher-written field may be on a card or in the details (longer is cut, with an ellipsis). */
 export const GALLERY_TEXT_LIMITS = Object.freeze({ name: 80, summary: 200, description: 1000, tag: 40, tags: 12, author: 120, title: 120, note: 500 });
@@ -165,6 +174,45 @@ export function i18nOf(value: unknown): ManifestI18n | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+/**
+ * What an entry asks for at its start (`inputs`) and its start prompts (`templates`), as the protocol reads a manifest's
+ * (`inputsOf`, `startPromptsOf`: well-formed ones only, cut to `TEMPLATE_LIMITS`), so the details and the form before
+ * an install show what the installed type's own form will ask.
+ */
+export function startFieldsOf(value: { inputs?: unknown; templates?: unknown }): { inputs: ManifestInput[]; templates: ManifestTemplate[] } {
+  const manifest = { inputs: Array.isArray(value.inputs) ? value.inputs : [], templates: Array.isArray(value.templates) ? value.templates : [] } as Pick<ArtifactTypeManifest, 'inputs' | 'templates'>;
+  return { inputs: inputsOf(manifest), templates: startPromptsOf(manifest) };
+}
+
+/** An entry's {@link GalleryEntry.files}: a count of at least one and a size, both whole numbers; null otherwise (never 0). */
+export function filesOf(value: unknown): GalleryEntry['files'] {
+  const v = record(value);
+  if (!v) return null;
+  const { count, bytes } = v;
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) return null;
+  if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 0) return null;
+  return { count, bytes };
+}
+
+/**
+ * The words of an entry's `i18n` for its card ({@link i18nOf}) and for its start form: its inputs' labels, placeholders,
+ * help and choices' names, and its start prompts' names (`templateI18nOf`: only those of the inputs and prompts it has).
+ */
+function entryI18nOf(value: unknown, start: { inputs: ManifestInput[]; templates: ManifestTemplate[] }): ManifestI18n | undefined {
+  const card = i18nOf(value);
+  const raw = record(value);
+  if (!raw || (!start.inputs.length && !start.templates.length)) return card;
+  const form = templateI18nOf({ i18n: raw as ManifestI18n, ...start });
+  const out: ManifestI18n = { ...(card ?? {}) };
+  for (const [lang, words] of Object.entries(form)) {
+    const one = { ...(words.inputs ? { inputs: words.inputs } : {}), ...(words.templates ? { templates: words.templates } : {}) };
+    if (!Object.keys(one).length) continue;
+    if (!out[lang] && Object.keys(out).length >= LANGUAGES_MAX) continue;
+    out[lang] = { ...(out[lang] ?? {}), ...one };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** One entry of `marketplaces.entries` or `marketplaces.search`, or null when it is malformed. */
 export function galleryEntryOf(value: unknown): GalleryEntry | null {
   const v = record(value);
@@ -173,7 +221,8 @@ export function galleryEntryOf(value: unknown): GalleryEntry | null {
   if (!key || key.slug !== v.slug || key.marketplace !== v.marketplace) return null;
   const images = (Array.isArray(v.preview) ? v.preview : []).filter((route): route is string => imageQuery(route) !== null).slice(0, IMAGES_MAX);
   const base = Array.isArray(v.base) ? v.base.filter(str).slice(0, 8) : null;
-  const i18n = i18nOf(v.i18n);
+  const start = startFieldsOf(v);
+  const i18n = entryI18nOf(v.i18n, start);
   return {
     key: v.key,
     marketplace: v.marketplace,
@@ -193,16 +242,35 @@ export function galleryEntryOf(value: unknown): GalleryEntry | null {
     author: authorOf(v.author),
     license: plainText(v.license, 60) || null,
     homepage: plainText(v.homepage, 300) || null,
-    // What a start asks for is the start form's (it reads the installed type's own).
-    inputs: [],
-    templates: [],
+    // What it will ask at its start, before it is installed (once it is, the form reads the installed type's own).
+    inputs: start.inputs,
+    templates: start.templates,
     capabilities: words(v.capabilities, 80, 50),
     network: words(v.network, 200, 50),
+    files: filesOf(v.files),
     preview: images,
     icon: imageQuery(v.icon) ? (v.icon as string) : null,
     ...(i18n ? { i18n } : {}),
     standing: (SITE_TYPE_STANDINGS as readonly unknown[]).includes(v.standing) ? (v.standing as SiteTypeStanding) : 'new',
     local: localOf(v.local),
+  };
+}
+
+/**
+ * An entry as the start form reads a type (`startFormView` in `start-form.ts`), before it is installed: its slug, its
+ * words (with their translations), its bases, its inputs and start prompts. Once it is installed, the form reads the
+ * installed type's own tile instead.
+ */
+export function entryTile(entry: GalleryEntry): TypeTile {
+  return {
+    id: entry.slug,
+    title: entry.name,
+    description: entry.description,
+    ...(entry.base ? { base: entry.base } : {}),
+    inputs: entry.inputs,
+    templates: entry.templates,
+    ...(entry.summary ? { summary: entry.summary } : {}),
+    ...(entry.i18n ? { i18n: entry.i18n } : {}),
   };
 }
 
@@ -224,6 +292,55 @@ export function addAnswerOf(value: unknown): { marketplace: MarketplaceView | nu
     entries: typeof v.entries === 'number' && Number.isFinite(v.entries) ? v.entries : 0,
     notes: words(v.notes, GALLERY_TEXT_LIMITS.note, 20),
   };
+}
+
+/**
+ * `POST marketplaces.add { source, as?, preview: true }` ({@link MarketplaceAddPreview}), read defensively, with the
+ * notes of the read; null when it is not one (no `preview: true`, no name, no marketplace). Its entries are the ones of
+ * the marketplace it names, without pictures (the daemon serves them only once it is added).
+ */
+export function addPreviewOf(value: unknown): (MarketplaceAddPreview & { notes: string[] }) | null {
+  const v = record(value);
+  if (!v || v.preview !== true || !str(v.name) || !MARKETPLACE_NAME.test(v.name)) return null;
+  const name = v.name;
+  const marketplace = marketplaceViewOf(v.marketplace);
+  if (!marketplace || marketplace.name !== name) return null;
+  const taken = record(v.nameTaken);
+  const suggestion = taken && str(taken.suggestion) && MARKETPLACE_NAME.test(taken.suggestion) ? taken.suggestion : null;
+  return {
+    preview: true,
+    name,
+    marketplace,
+    entries: (Array.isArray(v.entries) ? v.entries : [])
+      .map(galleryEntryOf)
+      .filter((e): e is GalleryEntry => e !== null && e.marketplace === name)
+      .map((e) => ({ ...e, preview: [], icon: null })),
+    added: str(v.added) && MARKETPLACE_NAME.test(v.added) ? v.added : null,
+    nameTaken: taken && suggestion ? { by: plainText(taken.by, 300), suggestion } : null,
+    notes: words(v.notes, GALLERY_TEXT_LIMITS.note, 20),
+  };
+}
+
+/**
+ * Why adding (or reading, for a preview) a marketplace failed, as the add dialog tells them apart: its index is not
+ * there (`no_index`), the repository or folder is not there or is private (`no_source`), either of those when the host
+ * did not pass the daemon's reason on (`not_found`), it could not be reached (`unreachable`) or did not answer in time
+ * (`timeout`), it is not a marketplace index (`invalid`), this computer's settings do not allow it (`not_granted`), what
+ * was typed is not a source or the name is not one (`bad_source`), a name or source conflict (`conflict`), or anything
+ * else (`error`).
+ */
+export type MarketplaceAddFailure = MarketplaceErrorReason | 'not_found' | 'unreachable' | 'timeout' | 'invalid' | 'not_granted' | 'bad_source' | 'conflict' | 'error';
+
+/** {@link MarketplaceAddFailure} of a failure (a `RouteError`, or any error with a string `code` and `reason`). */
+export function addFailureOf(error: unknown): MarketplaceAddFailure {
+  const code = errorCode(error);
+  if (code === 'not_found') {
+    const reason = errorReason(error);
+    return (MARKETPLACE_ERROR_REASONS as readonly string[]).includes(reason) ? (reason as MarketplaceErrorReason) : 'not_found';
+  }
+  if (code === 'unreachable' || code === 'timeout' || code === 'invalid' || code === 'not_granted' || code === 'conflict') return code;
+  if (code === 'invalid_argument') return 'bad_source';
+  return 'error';
 }
 
 /** `POST marketplaces.remove`: the one removed, and the types installed from it (they stay). */
@@ -267,6 +384,14 @@ export interface GalleryCard {
   local: { id: string; version: string | null; scope: TypeScope; installedFrom?: string } | null;
   capabilities: string[];
   network: string[];
+  /**
+   * What it asks for at its start, and its start prompts: an entry's as its marketplace lists them, a type's of this
+   * computer as it has them; none for a site's type (a site does not list them).
+   */
+  inputs: ManifestInput[];
+  templates: ManifestTemplate[];
+  /** How many files it has and their size ({@link GalleryEntry.files}): an entry's when its marketplace says; else null. */
+  files: { count: number; bytes: number } | null;
   entry?: GalleryEntry;
   site?: TypesSiteType;
   type?: TypeView;
@@ -311,6 +436,9 @@ export function entryCard(entry: GalleryEntry, market?: Pick<MarketplaceView, 'o
     local: entry.local,
     capabilities: entry.capabilities,
     network: entry.network,
+    inputs: entry.inputs,
+    templates: entry.templates,
+    files: entry.files,
     entry,
   };
 }
@@ -336,6 +464,9 @@ export function siteCard(type: TypesSiteType, site: Pick<TypesSite, 'remote' | '
     local: type.local ? { id: type.local.id, version: type.local.version, scope: type.local.scope, ...(type.local.installedFrom ? { installedFrom: type.local.installedFrom } : {}) } : null,
     capabilities: type.capabilities,
     network: type.network,
+    inputs: [],
+    templates: [],
+    files: null,
     site: type,
   };
 }
@@ -368,6 +499,8 @@ export function localCard(type: TypeView, lang = 'en'): GalleryCard {
     local: { id: type.id, version: type.version, scope: type.scope, ...(type.installedFrom ? { installedFrom: type.installedFrom } : {}) },
     capabilities: type.capabilities ?? [],
     network: type.network ?? [],
+    ...startFieldsOf(type),
+    files: null,
     type,
   };
 }

@@ -244,6 +244,11 @@ describe('library page: daemon API', () => {
     assert.equal(settings.imageUrl!('marketplaces.image?name=team&slug=deck&path=preview%2F1.webp'), '/api/open-artifacts.marketplaces.image?name=team&slug=deck&path=preview%2F1.webp');
   });
 
+  it("throws a marketplace failure's reason beside its code, for the add dialog to tell them apart", async () => {
+    const fetcher = (async () => new Response(JSON.stringify({ code: 'not_found', message: 'GitHub has no jim/x.', reason: 'no_source' }), { status: 404 })) as unknown as typeof fetch;
+    await assert.rejects(daemonSettings(fetcher).call('marketplaces.add', { body: { source: 'jim/x', preview: true } }), (error: Error & { code?: string; reason?: string }) => error.code === 'not_found' && error.reason === 'no_source' && error.message === 'GitHub has no jim/x.');
+  });
+
   it("throws the daemon's words, and calls no route outside the table", async () => {
     const { fetcher, calls } = fakeFetch({});
     const settings = daemonSettings(fetcher);

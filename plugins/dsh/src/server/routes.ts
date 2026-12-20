@@ -21,20 +21,23 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 export const pageView = (a: Partial<ArtifactView>): PageArtifact => shapeView(a, HARNESS);
 
 /**
- * A failure the daemon answered with: its words, the status the route answers with, the daemon's code, and what a move
- * would change when it said (`preview`, with `move_preview_required`).
+ * A failure the daemon answered with: its words, the status the route answers with, the daemon's code, what a move
+ * would change when it said (`preview`, with `move_preview_required`), and the reason beside its code when it gave one
+ * (`reason`: `marketplaces.add`'s `no_index`, `no_source`).
  */
 export class DaemonError extends Error {
   readonly status: number;
   readonly code: string;
   readonly preview?: unknown;
+  readonly reason?: string;
 
-  constructor(message: string, status: number, code = '', preview?: unknown) {
+  constructor(message: string, status: number, code = '', preview?: unknown, reason?: string) {
     super(message);
     this.name = 'DaemonError';
     this.status = status;
     this.code = code;
     if (preview !== undefined) this.preview = preview;
+    if (reason) this.reason = reason;
   }
 }
 
@@ -127,8 +130,10 @@ export function libraryApi(options: RouteOptions = {}): LibraryApi {
 
   const api = async <T>(name: string, call: ApiCall = {}): Promise<T> => {
     const response = await send(name, call);
-    const out = (await response.json().catch(() => ({}))) as T & { code?: string; message?: string; preview?: unknown };
-    if (!response.ok) throw new DaemonError(out.message ?? `HTTP ${response.status}`, STATUS[out.code ?? ''] ?? response.status, typeof out.code === 'string' ? out.code : '', out.preview);
+    const out = (await response.json().catch(() => ({}))) as T & { code?: string; message?: string; preview?: unknown; reason?: unknown };
+    if (!response.ok) {
+      throw new DaemonError(out.message ?? `HTTP ${response.status}`, STATUS[out.code ?? ''] ?? response.status, typeof out.code === 'string' ? out.code : '', out.preview, typeof out.reason === 'string' ? out.reason : undefined);
+    }
     return out;
   };
 
@@ -149,11 +154,12 @@ export function registerRoutes(routes: RouteRegistry, options: RouteOptions = {}
         try {
           return await handle(request);
         } catch (error) {
-          // The daemon's code goes with its words: the page says some failures in its own words (an import's), and a
-          // move's preview goes too (the page asks before it sends the move again).
+          // The daemon's code goes with its words: the page says some failures in its own words (an import's, a
+          // marketplace's, by its reason too), and a move's preview goes too (the page asks before it sends the move again).
           const code = error instanceof DaemonError && error.code ? { code: error.code } : {};
           const preview = error instanceof DaemonError && error.preview !== undefined ? { preview: error.preview } : {};
-          return json({ error: (error as Error)?.message ?? String(error), ...code, ...preview }, error instanceof DaemonError ? error.status : 502);
+          const reason = error instanceof DaemonError && error.reason ? { reason: error.reason } : {};
+          return json({ error: (error as Error)?.message ?? String(error), ...code, ...preview, ...reason }, error instanceof DaemonError ? error.status : 502);
         }
       },
     });

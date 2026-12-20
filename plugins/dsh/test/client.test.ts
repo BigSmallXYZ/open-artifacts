@@ -4,8 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { errorCode, errorPreview } from '@openartifactsai/library-page/library';
-import { httpApi, httpFolders } from '../src/client/api.ts';
+import { errorCode, errorPreview, errorReason } from '@openartifactsai/library-page/library';
+import { httpApi, httpFolders, httpSettings } from '../src/client/api.ts';
 import { PATHS } from '../src/shared/routes.ts';
 import { LEGACY_WAKE_SOURCE_KIND, WAKE_SOURCE_KIND } from '@openartifactsai/protocol';
 import { cardData, isShellMessage, isWakeEvent, selectionOf, threadUrl } from '../src/client/cards.ts';
@@ -265,6 +265,13 @@ describe('folder calls', () => {
   it("throws a move's preview with its code", async () => {
     stub(409, { error: 'Confirm.', code: 'move_preview_required', preview: { digest: 'd1' } });
     await assert.rejects(httpFolders.move({ kind: 'artifact', id: 'a1' }, null), (error: unknown) => errorCode(error) === 'move_preview_required' && errorPreview(error)?.digest === 'd1');
+  });
+
+  it("throws a marketplace failure's reason with its code", async () => {
+    stub(404, { error: 'No index.', code: 'not_found', reason: 'no_index' });
+    await assert.rejects(httpSettings.call('marketplaces.add', { body: { source: 'jim/x', preview: true } }), (error: unknown) => errorCode(error) === 'not_found' && errorReason(error) === 'no_index');
+    stub(404, { error: 'No folder.', code: 'not_found' });
+    await assert.rejects(httpSettings.call('marketplaces.add', { body: { source: '/x' } }), (error: unknown) => errorCode(error) === 'not_found' && errorReason(error) === '');
   });
 
   it("throws the daemon's code on a refusal", async () => {

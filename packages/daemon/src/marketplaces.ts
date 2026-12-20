@@ -30,6 +30,7 @@ import {
   BUILTIN_TYPE_IDS,
   LIBRARY_ROUTES,
   MARKETPLACE_ALT_DIR,
+  MARKETPLACE_ERROR_REASONS,
   MARKETPLACE_FILE,
   MARKETPLACE_LIMITS,
   MARKETPLACE_LOCK_FILE,
@@ -60,10 +61,12 @@ import {
   type GalleryEntry,
   type InstalledTypeEntry,
   type ManifestAuthor,
+  type MarketplaceAddPreview,
   type MarketplaceAddResponse,
   type MarketplaceEntriesResponse,
   type MarketplaceEntryRef,
   type MarketplaceErrorCode,
+  type MarketplaceErrorReason,
   type MarketplaceIndex,
   type MarketplaceLock,
   type MarketplaceLockEntry,
@@ -157,6 +160,17 @@ function tooLarge(message: string): OpenArtifactsError {
   return Object.assign(failure('invalid', message), { tooLarge: true });
 }
 
+/** A `not_found` that says which thing is not there ({@link MarketplaceErrorReason}): the index, or the source itself. */
+function missing(reason: MarketplaceErrorReason, message: string, fix?: string): OpenArtifactsError {
+  return Object.assign(failure('not_found', message, fix), { reason });
+}
+
+/** The {@link MarketplaceErrorReason} an error carries (what the routes send beside its code), or null. */
+export function marketplaceReason(error: unknown): MarketplaceErrorReason | null {
+  const reason = (error as { reason?: unknown } | null)?.reason;
+  return (MARKETPLACE_ERROR_REASONS as readonly unknown[]).includes(reason) ? (reason as MarketplaceErrorReason) : null;
+}
+
 /** The {@link MarketplaceErrorCode} of any error. */
 function codeOf(error: unknown): MarketplaceErrorCode {
   const code = (error as { code?: unknown })?.code;
@@ -212,7 +226,7 @@ export async function fetchLimited(address: string, o: { maxBytes: number; accep
       if (!response.ok) {
         void response.body?.cancel().catch(() => undefined);
         const limited = response.status === 403 || response.status === 429;
-        throw failure('unreachable', `${address} answered ${response.status}${limited ? ' (GitHub limits how often a computer may ask without signing in: try again later)' : ''}.`);
+        throw Object.assign(failure('unreachable', `${address} answered ${response.status}${limited ? ' (GitHub limits how often a computer may ask without signing in: try again later)' : ''}.`), { httpStatus: response.status });
       }
       const declared = Number(response.headers.get('content-length'));
       if (Number.isFinite(declared) && declared > o.maxBytes) {
@@ -278,8 +292,14 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export async function githubCommit(repo: string, ref: string | undefined): Promise<string> {
   if (!REPO.test(repo)) throw failure('invalid', `${repo} is not a GitHub repository (owner/name).`);
   const named = ref || 'HEAD';
-  const bytes = await fetchLimited(`${githubApi()}/repos/${repo}/commits/${encodePath(named)}`, { maxBytes: 4096, accept: 'application/vnd.github.sha' });
-  if (bytes === null) throw failure('not_found', `GitHub has no ${repo}${ref ? ` at ${ref}` : ''} (or it is private: a marketplace is read without signing in).`);
+  const bytes = await fetchLimited(`${githubApi()}/repos/${repo}/commits/${encodePath(named)}`, { maxBytes: 4096, accept: 'application/vnd.github.sha' }).catch((error: unknown) => {
+    // GitHub answers 422 for a ref the repository does not have, and 409 for a repository with no commit yet.
+    const status = (error as { httpStatus?: unknown })?.httpStatus;
+    if (status === 422) throw missing('no_source', `GitHub's ${repo} has no ${named}.`);
+    if (status === 409) throw missing('no_index', `GitHub's ${repo} is empty: it has no ${MARKETPLACE_FILE}.`);
+    throw error;
+  });
+  if (bytes === null) throw missing('no_source', `GitHub has no ${repo}${ref ? ` at ${ref}` : ''} (or it is private: a marketplace is read without signing in).`);
   const commit = bytes.toString('utf8').trim().toLowerCase();
   if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit)) throw failure('invalid', `GitHub did not answer a commit for ${repo} at ${named}.`);
   return commit;
@@ -615,9 +635,43 @@ function packagePlace(bytes: Uint8Array, pkg: CheckedTypePackage, label: string)
 
 // ---- the cache ------------------------------------------------------------------------------------------------------
 
-/** One entry as kept: the lock's fields, and where it is in the marketplace (a folder of it, when it is one). */
+/**
+ * One entry as kept: the lock's fields, where it is in the marketplace (a folder of it, when it is one), and, for one
+ * read without a lock, how many plain files its listing had and their total size (GitHub's list of files, a folder of
+ * this computer, its package). A cache written before `listed` was kept has none: {@link entryFiles} is then null.
+ */
 export interface CachedEntry extends MarketplaceLockEntry {
   folder?: string;
+  listed?: { count: number; bytes: number };
+}
+
+/** The files a listing has (plain files only), counted and summed; undefined for none or no listing. */
+function listedOf(items: ReadonlyArray<{ size: number; kind?: 'file' | 'other' }> | null): CachedEntry['listed'] {
+  const plainFiles = (items ?? []).filter((f) => f.kind !== 'other');
+  if (!plainFiles.length) return undefined;
+  return { count: plainFiles.length, bytes: plainFiles.reduce((n, f) => n + (Number.isFinite(f.size) && f.size > 0 ? f.size : 0), 0) };
+}
+
+/**
+ * {@link GalleryEntry.files} of a kept entry: its lock's files (each with its size), else what its listing had when it
+ * was read, else null (a cache from before, a lock entry without files, an index at an address without a lock). Read
+ * as someone else's data: a kept file is not trusted to have the right shape.
+ */
+export function entryFiles(entry: Pick<CachedEntry, 'files' | 'listed'>): GalleryEntry['files'] {
+  if (Array.isArray(entry.files) && entry.files.length) {
+    let bytes = 0;
+    for (const f of entry.files) {
+      const size = Number((f as { size?: unknown })?.size);
+      if (!Number.isInteger(size) || size < 0) return null;
+      bytes += size;
+    }
+    return { count: entry.files.length, bytes };
+  }
+  const listed = entry.listed;
+  if (!isObject(listed)) return null;
+  const count = Number(listed.count);
+  const bytes = Number(listed.bytes);
+  return Number.isInteger(count) && count > 0 && Number.isInteger(bytes) && bytes >= 0 ? { count, bytes } : null;
 }
 
 /** A marketplace as last read: its index's words, the commit or digest, its entries. */
@@ -683,7 +737,7 @@ async function placeOf(source: MarketplaceSource): Promise<{ place: Place; index
   }
   if (source.source === 'directory') {
     const root = resolve(expandHome(source.path));
-    if (!existsSync(root) || !statSync(root).isDirectory()) throw failure('not_found', `${root} is not a folder.`);
+    if (!existsSync(root) || !statSync(root).isDirectory()) throw missing('no_source', `${root} is not a folder.`);
     return { place: directoryPlace(root), indexAt: ['', `${MARKETPLACE_ALT_DIR}/`] };
   }
   allowedUrl(source.url);
@@ -710,7 +764,7 @@ export async function fetchMarketplace(source: MarketplaceSource): Promise<Fetch
     }
   }
   if (indexBytes === null) {
-    throw failure('not_found', `${marketplaceSourceText(source)} has no ${MARKETPLACE_FILE}${source.source === 'url' ? '' : ` (nor ${MARKETPLACE_ALT_DIR}/${MARKETPLACE_FILE})`}.`);
+    throw missing('no_index', `${marketplaceSourceText(source)} has no ${MARKETPLACE_FILE}${source.source === 'url' ? '' : ` (nor ${MARKETPLACE_ALT_DIR}/${MARKETPLACE_FILE})`}.`);
   }
   const { index, notes } = parseIndex(indexBytes, where);
   let lock: MarketplaceLock | null = null;
@@ -732,17 +786,21 @@ async function readEntry(ref: MarketplaceEntryRef, place: Place): Promise<Cached
   const where = entryWhere(ref);
   if (where.kind === 'package') {
     const { bytes, pkg } = await loadPackageEntry(where);
-    return lockEntryOf(ref, pkg.manifest, { capabilities: pkg.capabilities, paths: pkg.files.map((f) => f.path), digest: await packageDigest(bytes, pkg.files) });
+    const entry = lockEntryOf(ref, pkg.manifest, { capabilities: pkg.capabilities, paths: pkg.files.map((f) => f.path), digest: await packageDigest(bytes, pkg.files) });
+    const sizes = listedOf(pkg.files.map((f) => ({ size: f.entry.size })));
+    return sizes ? { ...entry, listed: sizes } : entry;
   }
   const at = where.kind === 'github' ? githubPlace(where.repo, await githubCommit(where.repo, where.ref), where.path) : subPlace(place, where.folder);
   const manifest = await at.read('artifact-type.json', MANIFEST_BYTES);
   if (manifest === null) throw failure('not_found', `${at.where('artifact-type.json')} is not there.`);
   const listed = await at.list('');
-  const entry = lockEntryOf(ref, parseJson(manifest, at.where('artifact-type.json')), {
+  const entry: CachedEntry = lockEntryOf(ref, parseJson(manifest, at.where('artifact-type.json')), {
     capabilities: declaredCapabilities(await at.read('index.html', PAGE_BYTES)),
     paths: listed ? listed.filter((f) => f.kind === 'file').map((f) => f.path) : null,
   });
-  return where.kind === 'folder' ? { ...entry, folder: where.folder } : entry;
+  // The sizes its listing gave (GitHub's list of files has them; a folder of this computer is read for them).
+  const sizes = listedOf(listed);
+  return { ...entry, ...(where.kind === 'folder' ? { folder: where.folder } : {}), ...(sizes ? { listed: sizes } : {}) };
 }
 
 /** All the entries of a fetched marketplace: from its lock where it lists them, else read one by one (failures noted). */
@@ -823,6 +881,35 @@ export function isOfficial(name: string, source: MarketplaceSource): boolean {
   return name === OFFICIAL_MARKETPLACE.name && source.source === 'github' && source.repo.toLowerCase() === official.repo && (source.path ?? '') === (official.path ?? '');
 }
 
+/** A name a marketplace may be added under ({@link MARKETPLACE_NAME}), or why not. */
+function nameToAdd(name: string): string {
+  if (!MARKETPLACE_NAME.test(name)) throw new OpenArtifactsError('invalid_argument', `${JSON.stringify(name)} cannot name a marketplace: lower-case letters, digits and "-", at most 40.`);
+  return name;
+}
+
+/**
+ * Who has `name` already, for `source` to be added under it: another marketplace added here (its source, as
+ * {@link marketplaceSourceText} writes it), or the official marketplace (its name is its own, added here or not); null
+ * when it is free.
+ */
+function nameHolder(name: string, source: MarketplaceSource, configured: ReadonlyArray<{ name: string; setting: MarketplaceSetting }>): { by: string; official: boolean } | null {
+  if (name === OFFICIAL_MARKETPLACE.name && !isOfficial(name, source)) return { by: marketplaceSourceText(OFFICIAL_MARKETPLACE.source), official: true };
+  const taken = configured.find((m) => m.name === name);
+  return taken ? { by: marketplaceSourceText(taken.setting.source), official: false } : null;
+}
+
+/**
+ * A name to suggest when `name` is taken: `<name>-<owner>` for a GitHub source (its owner as a name may write it), else
+ * `<name>-2`, `-3`… cut to fit; never one added here or the official one.
+ */
+export function freeName(name: string, source: MarketplaceSource, configured: ReadonlyArray<{ name: string }>): string {
+  const used = new Set([...configured.map((m) => m.name), OFFICIAL_MARKETPLACE.name]);
+  const fit = (base: string, suffix: string): string => `${base.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
+  const owner = source.source === 'github' ? source.repo.split('/')[0]!.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) : '';
+  const tries = [...(owner && owner !== name && !name.endsWith(`-${owner}`) ? [fit(name, `-${owner}`)] : []), ...Array.from({ length: 98 }, (_, i) => fit(name, `-${i + 2}`))];
+  return tries.find((n) => MARKETPLACE_NAME.test(n) && !used.has(n)) ?? fit(name, `-${Date.now().toString(36)}`);
+}
+
 // ---- quickstart ------------------------------------------------------------------------------------------------------
 
 /** One entry quickstart names when no installed type fits (`available`). */
@@ -866,6 +953,12 @@ export interface EntryPackage {
   sourceText: string;
   official: boolean;
   uid: string;
+  /**
+   * The files are the ones the marketplace lists for the entry, checked: a folder's against its lock (each file's size
+   * and sha256, the whole against the digest), a package against the sha256 its index gives. False for a folder read
+   * without a lock (it lists none). A mismatch never gets here: it is a `checksum_mismatch`.
+   */
+  verified: boolean;
 }
 
 /**
@@ -974,6 +1067,81 @@ export class Marketplaces {
    * official name is the official marketplace's only; `allowedMarketplaces` decides what may be added.
    */
   async add(input: string, o: { as?: string | null } = {}): Promise<MarketplaceAddResponse> {
+    const { source, settings, configured, same } = this.toAdd(input);
+    if (same && o.as && o.as !== same.name) {
+      throw failure('conflict', `${marketplaceSourceText(source)} is added already, as ${same.name}.`, `Remove it first (open-artifacts marketplace remove ${same.name}) to add it under another name.`);
+    }
+    if (same) return this.answer(same.name, await this.refresh(same.name));
+    const fetched = await fetchMarketplace(source);
+    const name = nameToAdd(o.as || fetched.index.name);
+    const holder = nameHolder(name, source, configured);
+    if (holder?.official) {
+      throw failure('conflict', `${OFFICIAL_MARKETPLACE.name} is the official marketplace's name: ${marketplaceSourceText(source)} is not it.`, `Add it under another name: open-artifacts marketplace add ${input} --as <name>.`);
+    }
+    if (holder) {
+      throw failure('conflict', `A marketplace named ${name} is added already (${holder.by}).`, `Add this one under another name: open-artifacts marketplace add ${input} --as <name>.`);
+    }
+    const all = isObject(settings.marketplaces) ? settings.marketplaces : {};
+    saveSettings({ marketplaces: { ...all, [name]: { source, addedAt: new Date().toISOString() } } });
+    this.o.changed?.();
+    rmSync(cacheDir(name), { recursive: true, force: true });
+    return this.answer(name, await this.refresh(name, fetched));
+  }
+
+  /**
+   * `marketplaces.add { source, as?, preview: true }`: reads it now as {@link add} would, and answers what adding it
+   * would add ({@link MarketplaceAddPreview}), writing nothing (no setting, no cache, no picture). Refused as an add is
+   * (the source's form, `allowedMarketplaces`), and fails as a read does (its index or its source not there, unreachable,
+   * not an index). A source added already answers `added`, its name here; a name another source has (or the official
+   * name, for any other source) answers `nameTaken` with a free name to suggest, instead of the conflict an add is.
+   */
+  async preview(input: string, o: { as?: string | null } = {}): Promise<MarketplaceAddPreview & { notes?: string[] }> {
+    const { source, configured, same } = this.toAdd(input);
+    const fetched = await fetchMarketplace(source);
+    let name: string;
+    let nameTaken: MarketplaceAddPreview['nameTaken'] = null;
+    if (same) name = same.name;
+    else {
+      name = nameToAdd(o.as || fetched.index.name);
+      const holder = nameHolder(name, source, configured);
+      if (holder) nameTaken = { by: holder.by, suggestion: freeName(name, source, configured) };
+    }
+    const { entries, notes } = await entriesOf(fetched);
+    const locals = this.o.locals?.() ?? [];
+    const installed = installedIndex().types;
+    const marketplace: MarketplaceView = {
+      name,
+      title: fetched.index.title ?? null,
+      description: fetched.index.description ?? null,
+      owner: fetched.index.owner ?? null,
+      source,
+      sourceText: marketplaceSourceText(source),
+      official: isOfficial(name, source),
+      at: fetched.at,
+      readAt: new Date().toISOString(),
+      entries: entries.length,
+      error: null,
+      code: null,
+    };
+    const clean = notes.map((n) => plain(n, 400)).slice(0, 100);
+    return {
+      preview: true,
+      name,
+      marketplace,
+      // Pictures are served from what was kept of a marketplace added here: none yet.
+      entries: entries.map((e) => ({ ...this.galleryEntry(name, e, locals, installed), preview: [], icon: null })),
+      added: same ? same.name : null,
+      nameTaken,
+      ...(clean.length ? { notes: clean } : {}),
+    };
+  }
+
+  /**
+   * What `add` and `preview` start from: the source given, read ({@link parseMarketplaceSource}; a folder absolute, an
+   * address one a marketplace may be read at), and refused when `allowedMarketplaces` does not name it; with the
+   * settings, the marketplaces added here, and the one of the same source, if any.
+   */
+  private toAdd(input: string): { source: MarketplaceSource; settings: OpenArtifactsSettings; configured: Array<{ name: string; setting: MarketplaceSetting }>; same: { name: string; setting: MarketplaceSetting } | undefined } {
     const source = parseMarketplaceSource(input);
     if (!source) {
       throw new OpenArtifactsError('invalid_argument', `${JSON.stringify(input)} is not a marketplace: give owner/repo[/path][#ref], an https:// address of its marketplace.json, or a folder.`);
@@ -994,25 +1162,7 @@ export class Marketplaces {
     }
     const configured = configuredMarketplaces(settings);
     const same = configured.find((m) => marketplaceSourceText(m.setting.source) === marketplaceSourceText(source));
-    if (same && o.as && o.as !== same.name) {
-      throw failure('conflict', `${marketplaceSourceText(source)} is added already, as ${same.name}.`, `Remove it first (open-artifacts marketplace remove ${same.name}) to add it under another name.`);
-    }
-    if (same) return this.answer(same.name, await this.refresh(same.name));
-    const fetched = await fetchMarketplace(source);
-    const name = o.as || fetched.index.name;
-    if (!MARKETPLACE_NAME.test(name)) throw new OpenArtifactsError('invalid_argument', `${JSON.stringify(name)} cannot name a marketplace: lower-case letters, digits and "-", at most 40.`);
-    if (name === OFFICIAL_MARKETPLACE.name && !isOfficial(name, source)) {
-      throw failure('conflict', `${OFFICIAL_MARKETPLACE.name} is the official marketplace's name: ${marketplaceSourceText(source)} is not it.`, `Add it under another name: open-artifacts marketplace add ${input} --as <name>.`);
-    }
-    const taken = configured.find((m) => m.name === name);
-    if (taken) {
-      throw failure('conflict', `A marketplace named ${name} is added already (${marketplaceSourceText(taken.setting.source)}).`, `Add this one under another name: open-artifacts marketplace add ${input} --as <name>.`);
-    }
-    const all = isObject(settings.marketplaces) ? settings.marketplaces : {};
-    saveSettings({ marketplaces: { ...all, [name]: { source, addedAt: new Date().toISOString() } } });
-    this.o.changed?.();
-    rmSync(cacheDir(name), { recursive: true, force: true });
-    return this.answer(name, await this.refresh(name, fetched));
+    return { source, settings, configured, same };
   }
 
   private answer(name: string, read: CachedRead): MarketplaceAddResponse & { notes?: string[] } {
@@ -1086,6 +1236,7 @@ export class Marketplaces {
       templates: entry.templates,
       capabilities: entry.capabilities,
       network: entry.network,
+      files: entryFiles(entry),
       preview: g.preview.map(image),
       icon: entry.icon ? image(entry.icon) : null,
       ...(entry.i18n ? { i18n: entry.i18n } : {}),
@@ -1205,13 +1356,18 @@ export class Marketplaces {
     const { place, packaged } = await this.entryPlace(name, read, entry);
     let bytes: Uint8Array;
     let digest: string;
+    let verified: boolean;
     if (packaged) {
       bytes = packaged.bytes;
       digest = entry.digest ?? (await packageDigest(packaged.bytes, packaged.pkg.files));
+      // Its bytes are the ones whose sha256 the index lists (`loadPackageEntry` refuses any other).
+      verified = true;
     } else {
       const made = await packEntry(place, entry);
       bytes = made.bytes;
       digest = made.digest;
+      // `packEntry` refused files that are not the ones the lock lists; without a lock there was nothing to check.
+      verified = !!entry.digest || (Array.isArray(entry.files) && entry.files.length > 0);
     }
     const source = setting.source;
     const at = source.source === 'github' ? read.at : 'package' in entry.ref ? entry.ref.sha256.slice(0, 12) : digest.slice(0, 12);
@@ -1222,6 +1378,7 @@ export class Marketplaces {
       sourceText: marketplaceSourceText(source),
       official: isOfficial(name, source),
       uid: entry.uid,
+      verified,
     };
   }
 
