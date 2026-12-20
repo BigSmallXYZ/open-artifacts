@@ -24,6 +24,7 @@ import {
   OpenArtifactsError,
   START_FILE_LIMITS,
   START_FILES_DIR,
+  START_REQUEST_PREFIX,
   TAKE_OVER_OTHER_HOME,
   startFileName,
   startFileNames,
@@ -38,7 +39,7 @@ import type { Inbox } from './inbox.ts';
 import { UNOWNED_KEY } from './wake.ts';
 
 /** The id a start request has (`start_<hex>`): how the inbox and the ledger tell it from a request sent from a page. */
-export const START_REQUEST_PREFIX = 'start_';
+export { START_REQUEST_PREFIX };
 
 /** Its label, as a request's: what an app that shows requests calls it. */
 export const START_REQUEST_LABEL = 'Start form';
@@ -50,9 +51,9 @@ export const START_REQUEST_LABEL = 'Start form';
 export function startFilesOf(start: unknown): string[] {
   const raw = start && typeof start === 'object' && !Array.isArray(start) ? (start as { files?: unknown }).files : undefined;
   if (raw === undefined || raw === null) return [];
-  if (!Array.isArray(raw) || !raw.every((name) => typeof name === 'string')) throw new OpenArtifactsError('invalid_argument', 'start.files: the names of the files added on the start form.');
+  if (!Array.isArray(raw) || !raw.every((name) => typeof name === 'string')) throw new OpenArtifactsError('invalid_argument', 'start.files is the list of the names of the files added on the start form.', { fix: 'Send each file\'s name as a string, then its bytes to artifacts.source.' });
   if (raw.length > START_FILE_LIMITS.files) {
-    throw new OpenArtifactsError('invalid_argument', `start.files: at most ${START_FILE_LIMITS.files} files.`, { fix: 'Add fewer files, or hand the rest to the agent later.' });
+    throw new OpenArtifactsError('invalid_argument', `A start form takes at most ${START_FILE_LIMITS.files} files.`, { fix: 'Add fewer files, or put the rest in the artifact\'s sources/ folder later.' });
   }
   return startFileNames(raw);
 }
@@ -104,10 +105,12 @@ export function takeStartRequest(inbox: Pick<Inbox, 'takeWhere'>, message: Inbox
 /**
  * The prompt that hands an artifact with a start request waiting to an agent (copied from its page, a host's new
  * session, `artifacts.create`'s answer): adopting it hands the agent the request, so the request is not in it twice.
+ * Without the title, which the starter's page may change as it opens (a page's `<title>`): the page's copy of the
+ * prompt stays the one `artifacts.ask` knows as the page's own.
  */
-export function startedTakeOverPrompt(record: Pick<ArtifactRecord, 'id' | 'title' | 'root'>, typeTitle: string): string {
+export function startedTakeOverPrompt(record: Pick<ArtifactRecord, 'id' | 'root'>, typeTitle: string): string {
   const url = artifactUrl(record.id);
-  return `Take over artifact ${url} (${typeTitle} "${record.title}", folder ${record.root}): call Artifact {action: "adopt", url: "${url}"}. It gives you the type's instructions and the person's first request, which they made on its start form; build the artifact as that request says (if no request comes with it, ask the person in one short question what it should be). ${TAKE_OVER_OTHER_HOME}`;
+  return `Take over artifact ${url} (${typeTitle}, folder ${record.root}): call Artifact {action: "adopt", url: "${url}"}. It gives you the type's instructions and the person's first request, which they made on its start form; build the artifact as that request says (if no request comes with it, ask the person in one short question what it should be). ${TAKE_OVER_OTHER_HOME}`;
 }
 
 /** `path` once links are followed is `root` or under it. */
@@ -123,11 +126,11 @@ function within(root: string, path: string): boolean {
  * refused, and so is a `sources` that leads out of the folder. At most {@link START_FILE_LIMITS.bytes}.
  */
 export function saveStartFile(root: string, name: unknown, bytes: Uint8Array): StartFileResult {
-  if (bytes.byteLength > START_FILE_LIMITS.bytes) throw new OpenArtifactsError('too_large', `A file is at most ${START_FILE_LIMITS.bytes / 1024 / 1024} MB.`, { status: 413 });
+  if (bytes.byteLength > START_FILE_LIMITS.bytes) throw new OpenArtifactsError('too_large', `A file is at most ${START_FILE_LIMITS.bytes / 1024 / 1024} MB.`, { status: 413, fix: 'Add a smaller file, or copy it into the artifact\'s sources/ folder yourself.' });
   const kept = startFileName(name);
   const folder = join(root, START_FILES_DIR);
   mkdirSync(folder, { recursive: true });
-  if (!within(root, folder)) throw new OpenArtifactsError('bad_path', `${START_FILES_DIR}/ leaves the artifact folder.`);
+  if (!within(root, folder)) throw new OpenArtifactsError('bad_path', `${START_FILES_DIR}/ leaves the artifact folder.`, { fix: `Make ${START_FILES_DIR}/ a folder inside the artifact's folder, not a link out of it.` });
   const target = join(folder, kept);
   let existing: ReturnType<typeof lstatSync> | null = null;
   try {
@@ -135,7 +138,7 @@ export function saveStartFile(root: string, name: unknown, bytes: Uint8Array): S
   } catch {
     existing = null;
   }
-  if (existing && !existing.isFile()) throw new OpenArtifactsError('conflict', `${startFilePath(kept)} is there already and is not a file.`, { status: 409 });
+  if (existing && !existing.isFile()) throw new OpenArtifactsError('conflict', `${startFilePath(kept)} is there already and is not a file.`, { status: 409, fix: 'Rename or remove it, or add the file under another name.' });
   if (existing) rmSync(target, { force: true });
   writeFileSync(target, bytes, { flag: 'wx' });
   return { path: startFilePath(kept), size: bytes.byteLength };

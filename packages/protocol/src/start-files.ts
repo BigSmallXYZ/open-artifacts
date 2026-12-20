@@ -1,5 +1,5 @@
 /**
- * Files a person adds on a type's start form (a `files` input, or a file dropped in a `source` box): they become part
+ * A type's start form: the files a person adds on it (a `files` input, or a file dropped in a `source` box): they become part
  * of the new artifact, in its folder's `sources/`, whatever its base type, and the first request to the agent names
  * them there (`startRequestText`'s `files`).
  *
@@ -63,6 +63,12 @@ export function startFileNames(names: readonly unknown[]): string[] {
 
 /** Where a start file is, relative to the artifact's root (`sources/<name>`): what the first request names. */
 export const startFilePath = (name: string): string => `${START_FILES_DIR}/${name}`;
+
+/**
+ * The id of a start form's first request among an artifact's requests (`start_<hex>`, `ArtifactRequest.id`): it waits
+ * for the first session that takes the artifact, and its page follows it by this.
+ */
+export const START_REQUEST_PREFIX = 'start_';
 
 /** `POST /api/open-artifacts.artifacts.source`'s answer: where the file is now, relative to the root, and its size. */
 export interface StartFileResult {

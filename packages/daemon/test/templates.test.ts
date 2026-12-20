@@ -28,6 +28,7 @@ import { checkType } from '../src/type-authoring.ts';
 import { previewText, readTypePackage } from '../src/type-packages.ts';
 import { TEMPLATE_INSTRUCTION_LIMIT } from '../src/templates.ts';
 import { scopeRank } from '../src/tools.ts';
+import { UNOWNED_KEY } from '../src/wake.ts';
 import { TypeRegistry } from '../src/types.ts';
 
 /**
@@ -337,9 +338,13 @@ describe('making an artifact with a template', () => {
     assert.equal(made.status, 201, JSON.stringify(made.body));
     assert.equal(made.body.type, 'slides');
     assert.equal(made.body.template.slug, 'deck-kit');
-    assert.match(made.body.prompt, /^Start this Deck kit: A deck about Rust\./);
-    assert.match(made.body.prompt, /- Topic \(topic\): Rust/);
-    assert.ok(String(made.body.prompt).includes(made.body.id), 'then how to take it over');
+    // The request waits for the first session that takes the artifact (start-request.test.ts has the rest); the
+    // answer's prompt has an agent adopt it, which hands the agent that request.
+    const request = daemon.inbox.peek(UNOWNED_KEY).find((m) => m.artifactId === made.body.id)?.source?.requests[0]?.text ?? '';
+    assert.match(request, /^Start this Deck kit: A deck about Rust\./);
+    assert.match(request, /- Topic \(topic\): Rust/);
+    assert.match(made.body.prompt, /call Artifact \{action: "adopt"/);
+    assert.ok(String(made.body.prompt).includes(made.body.id), 'how to take it over');
     const asPage = await post(R.create, { type: 'docs-kit', base: 'page', title: 'As a page' }, sameOrigin());
     assert.equal(asPage.status, 201, JSON.stringify(asPage.body));
     assert.equal(asPage.body.type, 'page');

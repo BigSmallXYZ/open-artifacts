@@ -95,7 +95,7 @@ async function source(id: string, name: string, bytes: Uint8Array | string, head
   return { status: response.status, body: (await response.json()) as SourceAnswer };
 }
 
-const boot = async (id: string): Promise<ShellBoot> => (await (await fetch(`${state.url}/api/open-artifacts.boot?id=${id}`)).json()) as ShellBoot;
+const boot = async (id: string): Promise<ShellBoot> => (await (await fetch(`${state.url}/api/open-artifacts.artifacts.boot?id=${id}`)).json()) as ShellBoot;
 const unownedOf = (id: string): InboxMessage[] => daemon.inbox.peek(UNOWNED_KEY).filter((m) => m.artifactId === id);
 const stateOf = (artifact: string, request: string) => daemon.requests.of(artifact).find((r) => r.id === request)?.state;
 

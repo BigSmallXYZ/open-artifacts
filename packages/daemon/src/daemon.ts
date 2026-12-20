@@ -4790,13 +4790,14 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         }
         const record = this.store.require(url.searchParams.get('id') ?? url.searchParams.get('url'));
         const most = `A file is at most ${START_FILE_LIMITS.bytes / 1024 / 1024} MB.`;
+        const fix = "Add a smaller file, or copy it into the artifact's sources/ folder yourself.";
         const declared = Number(req.headers['content-length']);
         if (Number.isFinite(declared) && declared > START_FILE_LIMITS.bytes) {
           req.resume();
-          throw new OpenArtifactsError('too_large', most, { status: 413 });
+          throw new OpenArtifactsError('too_large', most, { status: 413, fix });
         }
         const bytes = await readBody(req, START_FILE_LIMITS.bytes).catch((error: unknown) => {
-          throw error instanceof OpenArtifactsError && error.code === 'too_large' ? new OpenArtifactsError('too_large', most, { status: 413 }) : error;
+          throw error instanceof OpenArtifactsError && error.code === 'too_large' ? new OpenArtifactsError('too_large', most, { status: 413, fix }) : error;
         });
         const kept = saveStartFile(this.store.authorizedRoot(record), url.searchParams.get('name'), bytes);
         this.log(`audit: kept ${kept.path} (${kept.size} bytes) in ${record.id} from its start form, asked by ${this.askedBy(req, name)}`);
