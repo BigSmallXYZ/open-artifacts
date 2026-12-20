@@ -11,7 +11,7 @@ import type { ToolName } from './tools.ts';
 import { COMMENT_HEADER, REQUEST_HEADER, TASK_HEADER, WAKE_HANDOFF_PREFIX } from './wake.ts';
 
 /** Bumped whenever the text changes, so adapters know to refresh a cached copy. */
-export const AGENT_PROMPT_VERSION = 7;
+export const AGENT_PROMPT_VERSION = 8;
 
 /** One installed type, as the prompt lists it. */
 export interface TypeSummary {
@@ -139,7 +139,7 @@ const MAKING_ARTIFACTS = `<making_artifacts>
 - A copy link (https://…/a/<id>/copy) is an artifact someone shared to the web: Artifact {action: "import", source: "<the link>"} makes a local copy of it. A design canvas, a slide deck, a design system or a page shared on claude.ai (https://claude.ai/artifact/<id>) is copied the same way, as an artifact of that type; another kind is refused, its fix saying how to bring it over.
 - Create the artifact once you have the material: its folder starts empty. By default (open: "after_first_write"), the page opens for the person after your first write and shows the rest as it lands, when your app shows pages by itself; open: "never" keeps it closed.
 - The create result carries the type's instructions. Read them before writing and follow them: they are the type's own guide to its files.
-- Write the files into root with your own file tools. Then, when the type has a check (the create result's next names it), run it (Artifact {action: "call", url, name: "check"}) and fix what it reports; a type without one, such as page, says how to look at the result instead.
+- Write the files into root with your own file tools; when you have none (a chat app), send them with Artifact {action: "publish", url, files}. Then, when the type has a check (the create result's next names it), run it (Artifact {action: "call", url, name: "check"}) and fix what it reports; a type without one, such as page, says how to look at the result instead.
 - When the create result has no open, show the page once the content is written, never while it is empty: open view_url in your app's built-in browser (its browser panel or tab) if you have one; only when you have none (or cannot confirm the page visibly opened), Artifact {action: "open", url} opens it in the computer's browser. In your reply, say in one line what you made and always include its view_url.
 - An action that answers {task, pending: true} runs in the background. Its result comes later as a message that starts with "${TASK_HEADER}"; do not run it again meanwhile.
 - Before changing an artifact, read its files again: the person may have edited them in the page.

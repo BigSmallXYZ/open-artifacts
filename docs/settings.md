@@ -21,6 +21,7 @@ Which one applies, when nothing is set:
 | --- | --- | --- |
 | Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Grok Build, ZCode, Devin, WorkBuddy, Doubao Work, Kimi Work, MiniMax Code, DeepSeek Harness | `workspace` | In their usual modes the ones that were measured ask before, or refuse, a write outside the working folder ([below](#let-your-app-write-to-the-open-artifacts-folder)); the others are kept the same until they are measured. |
 | ChatGPT on the web (`open-artifacts chatgpt`) | `workspace` | The connector tells its artifacts apart by their path. |
+| The Gemini app (`mcp --harness gemini`) | `home` | It starts its MCP server in the temporary folder, so there is no project; new artifacts go to `~/OpenArtifacts/artifacts/<slug>`. |
 | Pi, OMP, Hermes Agent, the `open-artifacts` command line, any app without a profile | `home` | Nothing stops the write. |
 | OpenCode | `home` | Its profile sets no default, and OpenCode 2's default policy lets its agent write outside the project without asking. If your own `permissions` ask for `external_directory`, add `{ "action": "external_directory", "resource": "~/OpenArtifacts/*", "effect": "allow" }` after them ([OpenCode](../plugins/opencode/README.md#where-artifacts-go)). |
 | An app that starts the daemon with `OPEN_ARTIFACTS_WORKSPACE_FOLDERS_ONLY=1` | `workspace`, always | A confined daemon keeps every folder in the workspace; no setting or call changes that. |
@@ -36,7 +37,10 @@ the daemon uses its folder. When several sessions match and no workspace is know
 `~/OpenArtifacts/artifacts/<slug>` and comments wait until a session takes over.
 
 A command run from a plugin's or skill's own folder (given by `OPEN_ARTIFACTS_PLUGIN_DIR`, `PLUGIN_ROOT` or
-an app's `*_PLUGIN_ROOT`) supplies no workspace of its own. If no session supplies one, artifacts go to `home`.
+an app's `*_PLUGIN_ROOT`) supplies no workspace of its own. Neither does one run in a folder nobody works in: the root
+of a drive (`/`, `C:\`), the temporary folder (`/tmp`, `/private/tmp`, the OS temp folder) or Windows' own folder,
+where desktop chat apps such as the Gemini app start their MCP servers. A project inside one still counts. If no
+session supplies one, artifacts go to `home`.
 
 Artifacts you make on the home page (no session) go to `~/OpenArtifacts/artifacts/<slug>`, as before.
 

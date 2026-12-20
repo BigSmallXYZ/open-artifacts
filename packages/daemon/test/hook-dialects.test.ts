@@ -100,6 +100,7 @@ test('each shipped profile names its hook dialect', () => {
   // No hooks: the format the command line always had.
   assert.equal(profile('dsh').hookDialect, undefined);
   assert.equal(profile('chatgpt').hookDialect, undefined);
+  assert.equal(profile('gemini').hookDialect, undefined, 'the Gemini app runs no hooks');
   assert.equal(profile('doubao').hookDialect, undefined, 'Doubao Work takes no hooks from a personal plugin');
 });
 

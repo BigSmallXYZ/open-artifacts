@@ -50,7 +50,7 @@ import { hookDialectOf } from '../hook-dialects.ts';
 import { extractHookReply } from '../hook-reply.ts';
 import { previewBridgeReply, uiHeaders } from '../mcp.ts';
 import { relaySamplingStream, samplingOf } from '../models/mcp-sampling.ts';
-import { files, openArtifactsHome } from '../paths.ts';
+import { files, isNoProjectFolder, openArtifactsHome } from '../paths.ts';
 import { remoteRemovedText, remoteStatusText } from '../remote-status.ts';
 import type { CloudStatus, RemoteStatus } from '../link.ts';
 import { CONFIG_KEYS, configList } from '../config.ts';
@@ -274,6 +274,22 @@ function sessionFromEnv(harness: string): string | undefined {
   return process.env.OPEN_ARTIFACTS_SESSION ?? (variable ? process.env[variable] : undefined);
 }
 
+/** The one session of an app that cannot tell its sessions apart ({@link appSession}). */
+const APP_SESSION = 'app';
+
+/**
+ * The session of an MCP server whose app cannot tell its sessions apart: a desktop chat app (the Gemini app) has no
+ * session variable, no hooks that register sessions (its profile is `L1` with no `sessionEnv`) and no workspace, as it
+ * starts the server in a folder nobody works in. All its chats are then one session,
+ * {@link APP_SESSION}: what they make stays theirs (`Artifact list`), and comments sent from a page wait for them,
+ * where any of its chats reads them. `--no-workspace` and `--session-env` say the daemon finds the session another way.
+ */
+function appSession(harness: string, workspace: string | null, noWorkspace: boolean): string | undefined {
+  if (workspace || noWorkspace || flag('session-env')) return undefined;
+  const profile = harnessProfile(harness);
+  return profile.level === 'L1' && !profile.sessionEnv && !profile.hookDialect ? APP_SESSION : undefined;
+}
+
 /**
  * Who this command runs for: `--session`, `OPEN_ARTIFACTS_SESSION`, or the harness's own variable; its workspace is
  * `--workspace`, else this process's folder unless that is a plugin's own ({@link ownWorkspace}).
@@ -289,7 +305,8 @@ function caller(): SessionRef {
  * start a plugin's MCP server and hooks there, an agent may run the command line from a skill's folder (Doubao Work's
  * plugin is only a skill), and what is made must not land in the plugin. The skill's launcher names its plugin
  * (`OPEN_ARTIFACTS_PLUGIN_DIR`; Doubao's launcher, its skill folder; MiniMax's, the plugin's root); the apps name theirs
- * too.
+ * too. Nor is a folder nobody works in ({@link isNoProjectFolder}: a drive's root, the temp folder), where desktop chat
+ * apps start their MCP servers.
  */
 function ownWorkspace(): string | null {
   const real = (dir: string): string => {
@@ -299,6 +316,7 @@ function ownWorkspace(): string | null {
       return resolvePath(dir);
     }
   };
+  if (isNoProjectFolder(process.cwd())) return null;
   const cwd = real(process.cwd());
   const env = process.env;
   const plugins = [env.OPEN_ARTIFACTS_PLUGIN_DIR, env.PLUGIN_ROOT, env.CLAUDE_PLUGIN_ROOT, env.CODEBUDDY_PLUGIN_ROOT, env.CURSOR_PLUGIN_ROOT, env.DEVIN_PLUGIN_ROOT, env.GROK_PLUGIN_ROOT, env.KIMI_PLUGIN_ROOT, env.MINIMAX_PLUGIN_ROOT].filter((dir): dir is string => !!dir);
@@ -502,8 +520,8 @@ async function mcpBridge(): Promise<void> {
   if (argv.includes('--events')) argv.splice(argv.indexOf('--events'), 1);
   const noWorkspace = argv.includes('--no-workspace') || process.env.OPEN_ARTIFACTS_NO_WORKSPACE === '1';
   if (argv.includes('--no-workspace')) argv.splice(argv.indexOf('--no-workspace'), 1);
-  const session = sessionFromEnv(harness);
   const workspace = noWorkspace ? null : ownWorkspace();
+  const session = sessionFromEnv(harness) ?? appSession(harness, workspace, noWorkspace);
   const ppids = ancestors(process.ppid, 4).join(',');
   let state: DaemonState = await ensureDaemon();
   // The client shows MCP Apps (it said so in initialize): the daemon then offers ShowArtifact and its view.

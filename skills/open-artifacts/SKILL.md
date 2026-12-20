@@ -138,9 +138,10 @@ that alone is no reason to refuse an artifact they asked for.
    never guess one or file artifacts on your own.
 4. **Fill it.** The result carries the artifact's `url`, its `root` folder, its `view_url` and the type's own
    `instructions`. Follow those instructions exactly: they say which files to write into `root` (with your own file
-   tools) and how to check them (`Artifact {action: "call", url, name: "check"}`); fix what the check reports. To see
-   the page as the person will, when you can look at images, `Artifact {action: "call", url, name: "snapshot"}`
-   returns a screenshot's path. Never run the type's own `scripts/cli.mjs open | serve | share | wait`: the daemon
+   tools, or, when you have none, as in a chat app, with `Artifact {action: "publish", url, files}`) and how to
+   check them (`Artifact {action: "call", url, name: "check"}`); fix what the check reports. To see the page as the
+   person will, when you can look at images, `Artifact {action: "call", url, name: "snapshot"}` returns a
+   screenshot's path. Never run the type's own `scripts/cli.mjs open | serve | share | wait`: the daemon
    serves the page.
 5. **Show it.** If the create result says `open: "after_first_write"` (the default when your app shows pages), the
    page opens by itself in your app once you write. Otherwise, once the content is written — or right after the first

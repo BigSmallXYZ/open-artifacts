@@ -154,6 +154,8 @@ skill 版本的最新运行时；一个都没有时，第一次运行会下载�
 
 在没有 hooks、也没有办法唤醒的应用里（豆包工作），发来的消息会等着拥有该作品的会话。在那里每次把 `view_url` 给用户时，都要在同一条回复里说明：在页面上评论或提问并发出之后，回到这个任务说「看评论」；豆包的 profile `rules` 就是这么要求的。不要在后台跑 `wait`：应用没法在它结束时通知你。用户说「看评论」时，用 `comments '{"action":"read","url":"…"}'` 读取发来的内容，按下面的流程处理每一条。你下一次调用的 `messages` 里也会带上它们。在豆包工作里，用户点名 Open Artifacts 或在「技能」里选它时才会用这个 skill；只说「做一份幻灯片」会交给豆包自带的 PPT 技能。
 
+只把 Open Artifacts 当 MCP 服务器接入的聊天应用（Gemini 应用）不给你文件工具：用 `Artifact {action: "publish", url, files}` 写作品的文件，用 `Artifact {action: "read", url, path}` 读。那里同样没有办法唤醒你，所以照豆包工作的做法：每次给出 `view_url` 的回复末尾，都请用户回来说「看评论」。用户可能回到另一个对话里说。这个应用的所有对话在 Open Artifacts 里是同一个会话，所以 `Artifact {action: "list"}` 能找到任何一个对话做的作品；然后用 `ArtifactComments {action: "read", url}` 读评论。
+
 如果你的应用的 MCP 客户端用 MCP 修订版 `2026-07-28` 和 Events 扩展通信（Beta；本地是 `open-artifacts mcp --events` 或
 `OPEN_ARTIFACTS_EVENTS=1`，站点上由运营者设 `OA_MCP_EVENTS`），同样的消息会以 `artifact.feedback` 事件一发出就到，消息文字
 就是事件的 `text`，工具结果里不会再带。照常处理和回复。见 [MCP 事件](integrating/mcp-events.zh-CN.md)。

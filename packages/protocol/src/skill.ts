@@ -238,9 +238,10 @@ const STEP_CREATE_QUICKSTART = `**Create it** with the \`create\` call of this a
 
 const STEP_FILL = `**Fill it.** The result carries the artifact's \`url\`, its \`root\` folder, its \`view_url\` and the type's own
    \`instructions\`. Follow those instructions exactly: they say which files to write into \`root\` (with your own file
-   tools) and how to check them (\`Artifact {action: "call", url, name: "check"}\`); fix what the check reports. To see
-   the page as the person will, when you can look at images, \`Artifact {action: "call", url, name: "snapshot"}\`
-   returns a screenshot's path. Never run the type's own \`scripts/cli.mjs open | serve | share | wait\`: the daemon
+   tools, or, when you have none, as in a chat app, with \`Artifact {action: "publish", url, files}\`) and how to
+   check them (\`Artifact {action: "call", url, name: "check"}\`); fix what the check reports. To see the page as the
+   person will, when you can look at images, \`Artifact {action: "call", url, name: "snapshot"}\` returns a
+   screenshot's path. Never run the type's own \`scripts/cli.mjs open | serve | share | wait\`: the daemon
    serves the page.`;
 
 const SHOW_HEAD = `**Show it.** If the create result says \`open: "after_first_write"\` (the default when your app shows pages), the

@@ -5,7 +5,7 @@
  */
 
 import { closeSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { resolveHomeDetail, type HomeResolution } from '@openartifactsai/harness-kit/legacy';
 import { OpenArtifactsError } from '@openartifactsai/protocol';
@@ -210,6 +210,19 @@ export function samePath(a: string, b: string): boolean {
     return process.platform === 'win32' ? full.toLowerCase() : full;
   };
   return normalize(a) === normalize(b);
+}
+
+/**
+ * Whether `dir` is a folder nobody works in, though an app's process may start there: the root of a drive, the temp
+ * folder, or Windows' own folder. Apps start MCP servers in one (the Gemini app in `/private/tmp`; Cursor started the
+ * Claude Code plugin's in `/`), so it is no workspace. A folder inside one, such as a project under `/tmp`, still is.
+ */
+export function isNoProjectFolder(dir: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const full = resolve(dir);
+  if (dirname(full) === full) return true;
+  const windows = env.SystemRoot || env.windir;
+  const folders = [tmpdir(), '/tmp', '/var/tmp', ...(windows ? [windows, join(windows, 'System32'), join(windows, 'SysWOW64')] : [])];
+  return folders.some((folder) => samePath(folder, full));
 }
 
 /** Whether the file at `full` (it exists) is still under `root` once links are followed. */
