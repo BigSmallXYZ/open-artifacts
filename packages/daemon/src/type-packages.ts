@@ -20,8 +20,12 @@ import {
   TYPE_ID,
   TYPE_PACKAGE_EXTENSION,
   TYPE_PACKAGE_LIMITS,
+  builtinIntentWarnings,
   isLoopbackHostName,
+  isTemplateManifest,
   packageEntryProblems,
+  starterFolderOf,
+  templateBases,
   packageFileName,
   readStaticDeclaration,
   type ArtifactTypeManifest,
@@ -167,6 +171,11 @@ export async function readTypePackage(bytes: Uint8Array, source: string, o: { as
   }
   const other = o.registry?.list(null, { includeShadowed: true }).find((t) => t.id === id && t.scope !== 'installed');
   if (other) warnings.push(`A ${other.scope} type ${id} (${other.dir}) wins over an installed one of the same id: this one stays hidden until it is gone.`);
+  warnings.push(...builtinIntentWarnings(pkg.manifest));
+  // A template: what its artifacts are, and the files a new one starts with (its starter folders').
+  const bases = isTemplateManifest(pkg.manifest) ? templateBases(pkg.manifest) : [];
+  const starters = bases.map((b) => `${starterFolderOf(pkg.manifest, b)}/`);
+  const template = bases.length ? { base: bases, starter: pkg.files.map((f) => f.path).filter((p) => starters.some((s) => p.startsWith(s))).sort() } : null;
   const skillText = pkg.skill?.text ?? null;
   return {
     preview: {
@@ -183,6 +192,7 @@ export async function readTypePackage(bytes: Uint8Array, source: string, o: { as
       network: pkg.network,
       skill: skillText === null || !pkg.skill ? null : { path: `${pkg.top}/${pkg.skill.path}`, chars: skillText.length, lines: skillText.split('\n').length, text: skillText },
       replaces: known ? { version: known.version, source: known.source, sha256: known.sha256 } : null,
+      ...(template ? { template } : {}),
       warnings,
     },
     bytes,
@@ -203,6 +213,12 @@ export function previewText(p: TypePackagePreview): string {
     `  capabilities: ${p.capabilities.length ? p.capabilities.join(', ') : 'none declared'}`,
     `  network:      ${p.network.length ? p.network.join(', ') : 'does not reach the network'}`,
     `  SKILL.md:     ${p.skill ? `${p.skill.path}, ${p.skill.chars} characters, ${p.skill.lines} lines: what agents are told when they make one` : 'none'}`,
+    ...(p.template
+      ? [
+          `  template on:  ${p.template.base.join(', ')} (its artifacts are ${p.template.base.join(' or ')} artifacts; it has no page of its own)`,
+          `  starter:      ${p.template.starter.length ? `${p.template.starter.length} file${p.template.starter.length === 1 ? '' : 's'} copied into each new artifact` : 'none'}`,
+        ]
+      : []),
     ...(p.site
       ? [
           `  published by: ${p.site.publisher ? plainLine(p.site.publisher) : 'not named'} (their account on ${p.site.origin})`,
@@ -211,7 +227,11 @@ export function previewText(p: TypePackagePreview): string {
       : []),
     ...(p.replaces ? [`  replaces:     ${p.replaces.version} from ${p.replaces.source}`] : []),
     ...p.warnings.map((w) => `  note:         ${w}`),
-    '  Its page runs in your browser, limited to the network above; nothing of it runs on this computer outside the page.',
+    p.template
+      ? (p.template.base.includes('page')
+          ? '  Nothing of it runs on this computer. A page made with it is its HTML: it runs in your browser, limited to the network above, until you lift that.'
+          : '  Nothing of it runs on this computer: its artifacts open in the built-in editor of their type.')
+      : '  Its page runs in your browser, limited to the network above; nothing of it runs on this computer outside the page.',
     "  Its SKILL.md, title and description are the publisher's: agents are told they cannot grant permissions or widen a task.",
   ];
   return lines.join('\n');

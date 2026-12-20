@@ -6,7 +6,9 @@
  * name given twice by case or Unicode form, the package limits on what it declares), then the entries' paths and kinds
  * (`packageEntryProblems`, as `types check --for-share`), the manifest (`manifestPackageProblems`: the fields, no
  * `entry.start` or `entry.url`, the network list), the id (a type id, not built in, not reserved) and the declaration
- * of `index.html` (`readStaticDeclaration`: literal data, never run). Nothing is written and nothing from the package
+ * of `index.html` (`readStaticDeclaration`: literal data, never run). A template (a type with `base`) is held to its
+ * own rules too (`templateManifestProblems`, `templateFileProblems`: built-in bases, no `scripts/` or `bin/`, no
+ * program anywhere, JavaScript only in its starter), as `types check --for-share` holds it. Nothing is written and nothing from the package
  * runs; the caller unpacks `files` with `unpackZip` once it has decided to keep it.
  */
 
@@ -23,6 +25,8 @@ import {
   networkOrigins,
   packageEntryProblems,
   readStaticDeclaration,
+  templateFileProblems,
+  templateManifestProblems,
   type ArtifactTypeManifest,
   type TypeCheckProblem,
 } from '@openartifactsai/protocol';
@@ -94,7 +98,13 @@ export async function checkTypePackage(bytes: Uint8Array, source: string, o: { a
   } catch (error) {
     throw new OpenArtifactsError('bad_archive', `${source}: artifact-type.json does not parse (${(error as Error).message}).`);
   }
-  const manifestProblems = manifestPackageProblems(manifest, paths);
+  // The folders too (`scripts/`), as `types check` lists a folder's entries: the template rules judge them.
+  const folders = [...new Set(paths.flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => `${parts.slice(0, i + 1).join('/')}/`)))];
+  const manifestProblems = [
+    ...manifestPackageProblems(manifest, paths),
+    ...templateManifestProblems(manifest, [...folders, ...paths]).filter((p) => p.level === 'error'),
+    ...templateFileProblems(manifest, [...folders, ...paths]),
+  ];
   if (manifestProblems.length) throw new OpenArtifactsError('bad_archive', `${source} is not a type package that can be installed:\n${listed(manifestProblems)}`);
   const id = o.as ?? String(manifest.slug);
   const fix = o.idFix ?? 'Install it under another id with --as <id>.';

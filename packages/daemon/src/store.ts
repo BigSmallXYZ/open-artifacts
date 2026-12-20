@@ -100,6 +100,10 @@ export interface CreateRecord {
   capabilities?: Record<string, unknown> | null;
   /** The library folder to file it in ({@link ArtifactRecord.folderId}); the caller checks it is there. */
   folderId?: string | null;
+  /** The template it is made with ({@link ArtifactRecord.template}); also in `.artifact.json`. */
+  template?: ArtifactRecord['template'];
+  /** A page made with a template the person did not write ({@link ArtifactRecord.restricted}). */
+  restricted?: ArtifactRecord['restricted'];
 }
 
 /** The records of every artifact. Emits `changed` after each write. */
@@ -202,6 +206,8 @@ export class ArtifactStore extends EventEmitter<{ changed: [StoreChange]; owner:
       ...(fields.typeUid ? { typeUid: fields.typeUid } : {}),
       ...(fields.capabilities ? { capabilities: fields.capabilities } : {}),
       ...(fields.folderId ? { folderId: fields.folderId } : {}),
+      ...(fields.template ? { template: fields.template } : {}),
+      ...(fields.restricted ? { restricted: fields.restricted } : {}),
     };
     ensureDir(record.root);
     const marker: ArtifactMarker = {
@@ -211,6 +217,7 @@ export class ArtifactStore extends EventEmitter<{ changed: [StoreChange]; owner:
       ...(fields.typeUid ? { typeUid: fields.typeUid } : {}),
       ...(fields.typeUid && fields.typeFrom ? { typeSource: fields.typeFrom } : {}),
       ...(fields.capabilities ? { capabilities: fields.capabilities } : {}),
+      ...(fields.template ? { template: fields.template } : {}),
     };
     if (workspace) new WorkspaceDirectory(workspace.resolve(record.root)).writeJson('.artifact.json', marker);
     else writeJson(join(record.root, '.artifact.json'), marker);

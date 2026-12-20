@@ -215,9 +215,11 @@ import { McpSampling } from './models/mcp-sampling.ts';
 import type { CliSource } from './models/cli/index.ts';
 import { ArtifactTitles } from './artifact-titles.ts';
 import { Tools, type ShareAccess } from './tools.ts';
-import { BUILTIN_TYPE_IDS, TypeRegistry, isBuiltinPage, isPageType, isSiteKindType, siteRefusal, typeLocation, type ListedType, type TypeInfo } from './types.ts';
+import { BUILTIN_TYPE_IDS, TypeRegistry, isBuiltinPage, isPageType, isSiteKindType, isTemplateType, siteRefusal, typeLocation, type ListedType, type TypeInfo } from './types.ts';
+import { startRequestFor, templateViewFields, typeViewTemplateFields } from './templates.ts';
 import { PageMetaCache, type PageMeta, type PageThumbnail } from './page-meta.ts';
 import { checkType, newType, setProjectTrusted, setTypeEnabled, typeFromPage, typeFromSaved } from './type-authoring.ts';
+import { newTemplate, templateFromArtifact, templateFromSkill } from './template-authoring.ts';
 import { WakeRouter, type WakeItem, type WakeResult } from './wake.ts';
 import { askAttachments, markAskAttachmentsSent, saveAskAttachment } from './ask-attachments.ts';
 import { acceptWebSocket, type WebSocketConnection } from '@openartifactsai/server-sdk/ws';
@@ -2234,6 +2236,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const inherited = {
       type: record.type, typeSource: record.typeSource, typeRelease: record.typeRelease, typeUid: record.typeUid ?? null, owner: record.owner,
       project: record.project ?? null,
+      // The copy was made with the same template, and a restricted page's copy is as restricted as it.
+      ...(record.template ? { template: record.template } : {}),
+      ...(record.restricted ? { restricted: record.restricted } : {}),
       // The copy is filed where the original is.
       folderId: this.folders.liveId(record.folderId),
       ...(workspace ? { workspaceDirectory: workspace } : {}),
@@ -2488,6 +2493,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       ...releaseView(record, type?.version ?? null),
       ...(this.requests.has(record.id) ? { requests: this.requests.of(record.id) } : {}),
       ...(record.type === DESIGN_SYSTEM_TYPE && this.designDefaults.chosen() === record.id ? { designDefault: { you: true } } : {}),
+      ...templateViewFields(this.types, record),
     };
   }
 
@@ -2516,6 +2522,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       network: type.network,
       // A type of an untrusted root (installed, or a project not trusted yet): who wrote its text.
       ...((notice) => (notice ? { notice } : {}))(restrictedTypeNotice(type)),
+      ...typeViewTemplateFields(type),
     };
   }
 
@@ -2591,6 +2598,20 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
   }
 
   /** `types.new`, `types.check`, `types.from`, `types.enable`, `types.disable`, `types.trust` (all `POST`). */
+  /** A docs artifact's doc as Markdown, through the docs type's own export; null when it cannot be read. */
+  private async docMarkdown(record: ArtifactRecord): Promise<string | null> {
+    const type = this.typeOf(record);
+    if (!type) return null;
+    try {
+      await this.openPage(record);
+      const out = await this.servers.call<{ markdown?: unknown }>(type, 'POST', `${TYPE_SERVER_ROUTES.actions}export`, { id: record.id, root: this.store.authorizedRoot(record), args: { format: 'markdown' } }, undefined, ACTION_CALL_MS);
+      return typeof out?.markdown === 'string' ? out.markdown : null;
+    } catch (error) {
+      this.log(`types from ${record.id} --as-template: the doc was not exported (${(error as Error).message})`);
+      return null;
+    }
+  }
+
   private async typesCall(req: IncomingMessage, res: ServerResponse, name: string, get: boolean): Promise<void> {
     if (get) throw new OpenArtifactsError('invalid_argument', `${name} is a POST.`, { status: 405 });
     const refusal = this.typesRefusal(req, name);
@@ -2611,13 +2632,37 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const R = LIBRARY_ROUTES;
     switch (name) {
       case R.typesNew: {
-        const made = newType({ id: body.id, scope: body.scope, template: body.template, name: body.name, project }, o);
-        this.log(`audit: made the type ${made.id} (${made.scope}, ${String(body.template ?? 'page')}) at ${made.dir}, asked by ${this.askedBy(req, name)}`);
+        // With base: a template on built-in types (template-authoring.ts), not a type with a page of its own.
+        const asTemplate = body.base !== undefined && body.base !== null && body.base !== '';
+        const made = asTemplate
+          ? newTemplate({ id: body.id, scope: body.scope, name: body.name, project, base: body.base }, o)
+          : newType({ id: body.id, scope: body.scope, template: body.template, name: body.name, project }, o);
+        this.log(`audit: made the type ${made.id} (${made.scope}, ${asTemplate ? `a template on ${String(body.base)}` : String(body.template ?? 'page')}) at ${made.dir}, asked by ${this.askedBy(req, name)}`);
         if (made.scope === 'project' && project) this.typeProjects.add(resolve(project));
         changed();
         return sendJson(res, 200, made);
       }
       case R.typesFrom: {
+        if (body.skill !== undefined) {
+          // An agent skill's folder by path, made into a template: the command line's only, as a saved page's.
+          if (!this.hasToken(req)) throw new OpenArtifactsError('not_granted', `${R.typesFrom} with a skill folder is for the command line: open-artifacts types from-skill <folder> --base <type> --id <id>.`, { status: 403 });
+          if (typeof body.skill !== 'string' || !isAbsolute(body.skill)) throw new OpenArtifactsError('invalid_argument', 'skill: the skill\'s folder, as an absolute path.');
+          const made = templateFromSkill(body.skill, { id: body.id, scope: body.scope, name: body.name, project, base: body.base }, o);
+          this.log(`audit: made the template ${made.id} from the skill ${made.source} at ${made.dir}, asked by ${this.askedBy(req, name)}`);
+          if (made.scope === 'project' && project) this.typeProjects.add(resolve(project));
+          changed();
+          return sendJson(res, 200, made);
+        }
+        if (body.asTemplate === true) {
+          const record = this.store.require(body.artifact);
+          // A doc's starter is its Markdown, exported by the docs type itself (its server holds the doc).
+          const markdown = record.type === 'docs' ? await this.docMarkdown(record) : null;
+          const made = templateFromArtifact(record, this.typeOf(record), { id: body.id, scope: body.scope, name: body.name, project, base: body.base }, o, markdown);
+          this.log(`audit: made the template ${made.id} from ${record.id} at ${made.dir}, asked by ${this.askedBy(req, name)}`);
+          if (made.scope === 'project' && project) this.typeProjects.add(resolve(project));
+          changed();
+          return sendJson(res, 200, made);
+        }
         if (body.path !== undefined) {
           // A folder or file by path: the command line's (it holds the token), never a page's, this daemon's included.
           if (!this.hasToken(req)) throw new OpenArtifactsError('not_granted', `${R.typesFrom} with a path is for the command line: open-artifacts types from <path> --id <id>.`, { status: 403 });
@@ -2842,6 +2887,13 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     if (!type) throw new OpenArtifactsError('type_missing', `The type ${record.type} is not installed.`);
     const mismatch = typeMismatch(record, type);
     if (mismatch) throw mismatch;
+    // A template has no page: an artifact made with it is an artifact of its base. A record that names one (a marker
+    // written by hand) does not open.
+    if (isTemplateType(type)) {
+      throw new OpenArtifactsError('type_not_runnable', `${type.id} is a template: it has no page, and its artifacts are ${type.base.join(' or ')} artifacts.`, {
+        fix: `Make the artifact with it (Artifact publish with type_url open-artifacts://type/${type.id}), or set its type to ${type.base[0] ?? 'its base'}.`,
+      });
+    }
     if (!type.runnable || !type.entry) throw new OpenArtifactsError('type_not_runnable', type.problems.join(' ') || `${type.id} cannot open.`);
     const kind = type.entry.kind;
     let out: Omit<OpenPage, 'lastUsed'>;
@@ -3144,6 +3196,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
           view_url: this.viewUrl(record.id),
           // The type server serves a read-only artifact's pages as a viewer's (release-guard.ts).
           ...releaseView(record, this.typeOf(record)?.version ?? null),
+          // A page made with a template the person did not write: frame-host runs it restricted (templates.ts).
+          ...(record.restricted ? { restricted: { network: record.restricted.network, capabilities: record.restricted.capabilities } } : {}),
         };
         return sendJson(res, 200, answer);
       }
@@ -4070,6 +4124,10 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (folderId && !this.folders.get(folderId)) throw new OpenArtifactsError('not_found', `No folder ${JSON.stringify(folderId)} to file it in.`);
         const caller: SessionRef = { harness: HOME_HARNESS, session: null, workspace: this.settings.homeWorkspace };
         const blank = body.blank === true;
+        // Started from the type's form: its values are checked (and the request to the agent written) before anything is made.
+        const startType = body.start !== undefined ? this.types.get(typeId, caller.workspace) : null;
+        if (body.start !== undefined && !startType) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`);
+        const started = startType ? startRequestFor(startType, body.start) : null;
         const made = await this.tools.call(
           'Artifact',
           {
@@ -4078,6 +4136,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
             title: String(body.title ?? '').slice(0, 200),
             ...(folder ? { folder: expandHome(folder) } : {}),
             ...(blank ? { open: 'never' } : {}),
+            ...(typeof body.base === 'string' && body.base ? { base: body.base } : {}),
           },
           caller,
         );
@@ -4102,7 +4161,29 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
           return sendJson(res, 201, { ...this.artifactView(record), prompt: null });
         }
         const view = this.artifactView(record);
-        return sendJson(res, 201, { ...view, prompt: body.prompt ? `${body.prompt}\n\n${takeOverPrompt(record, view.typeTitle)}` : takeOverPrompt(record, view.typeTitle) });
+        const asked = [typeof body.prompt === 'string' && body.prompt ? body.prompt : null, started].filter(Boolean).join('\n\n');
+        return sendJson(res, 201, { ...view, prompt: asked ? `${asked}\n\n${takeOverPrompt(record, view.typeTitle)}` : takeOverPrompt(record, view.typeTitle) });
+      }
+      case R.unrestrict: {
+        // The person lifts a page's restriction (made with a template they did not write): "I have read this page, it is
+        // mine". As types.trust: from the CLI or this daemon's own pages, never from inside an agent's session.
+        if (get) throw new OpenArtifactsError('invalid_argument', `${name} is a POST.`, { status: 405 });
+        const refusal =
+          this.originRefusal(req, name) ??
+          (req.headers['x-open-artifacts-agent'] ? "Lifting a page's restriction is for the person to decide, once they have read the page: they run open-artifacts unrestrict <id> in their own terminal, or use the page's own button." : null);
+        if (refusal) {
+          req.resume();
+          return sendJson(res, 403, { code: 'not_granted', message: refusal });
+        }
+        const body = await readJsonBody<{ id?: unknown; url?: unknown }>(req);
+        const record = this.store.require(typeof body.id === 'string' ? body.id : typeof body.url === 'string' ? body.url : null);
+        if (!record.restricted) return sendJson(res, 200, { ...this.artifactView(record), changed: false });
+        const next = this.store.update(record.id, { restricted: null });
+        this.log(`audit: lifted the restriction of ${record.id} (made with template ${record.template?.slug ?? '?'}), asked by ${this.askedBy(req, name)}`);
+        // Its page opens again unrestricted: open pages reconnect to the new mount.
+        if (this.pages.has(record.id)) await this.reopenPage(next).catch((error) => this.log(`unrestrict ${record.id}: reopening its page failed: ${(error as Error).message}`));
+        this.broadcast({ type: 'artifacts/changed', id: record.id });
+        return sendJson(res, 200, { ...this.artifactView(next), changed: true });
       }
       case R.blank: {
         // The Shell's "Start blank" on an empty artifact: its type server writes the starting files. Its owner stays.

@@ -28,8 +28,11 @@ import {
   isUrlEntry,
   networkOrigins,
   type ArtifactTypeManifest,
+  type ManifestAuthor,
+  type ManifestGallery,
   type ManifestHostHints,
   type ManifestI18n,
+  type ManifestInput,
   type ManifestTemplate,
   type OpenArtifactsSettings,
   type ResolvedEntry,
@@ -37,6 +40,10 @@ import {
   type TypeRuntime,
   type TypeScope,
   BUILTIN_TYPE_IDS,
+  galleryOf,
+  inputsOf,
+  isTemplateManifest,
+  templateBases,
 } from '@openartifactsai/protocol';
 import { files, readJson } from './paths.ts';
 
@@ -170,7 +177,25 @@ export interface TypeInfo {
   offer: string | null;
   openArtifacts: ManifestHostHints;
   problems: string[];
+  /**
+   * A template (`base` in its manifest, `template.ts`): the built-in types its artifacts are, the first the default.
+   * Empty for a type with a page of its own. A template has no entry ({@link entry} null, {@link runtime} `template`):
+   * nothing opens, serves or runs it; an artifact made with it is an artifact of its base.
+   */
+  base: string[];
+  /** A template's `starter` as its manifest writes it (null: the default, `starter/`). */
+  starter: string | null;
+  /** What the type asks for when an artifact of it starts (`inputs`, well formed and cut to the limits). */
+  inputs: ManifestInput[];
+  /** What the gallery shows of it (`gallery`, with the top-level title, summary and category under it). */
+  gallery: ReturnType<typeof galleryOf>;
+  author: ManifestAuthor | null;
+  license: string | null;
+  homepage: string | null;
 }
+
+/** True for a template: a type with `base` (no page of its own; its artifacts are artifacts of its base). */
+export const isTemplateType = (type: Pick<TypeInfo, 'runtime'> | null | undefined): boolean => type?.runtime === 'template';
 
 /** A type as {@link TypeRegistry.list} returns it. */
 export interface ListedType extends TypeInfo {
@@ -353,8 +378,18 @@ export function readTypeFolder(dir: string, where: TypeRoot): TypeInfo | null {
     }
   }
   const fm = skillText ? readFrontmatter(skillText) : {};
-  const { entry, runtime } =
-    !where.trusted && untrustedEntryRefused(m, where.scope, problems) ? { entry: null, runtime: 'static' as const } : entryOf(m, dir, hasIndex, problems);
+  // A template has no page: an index.html or an `entry` in its folder is not read (types check warns about them).
+  const template = isTemplateManifest(m);
+  const bases = template ? templateBases(m) : [];
+  if (template) {
+    if (!bases.length) problems.push('"base" names no type: a template is built on a built-in type ("base": "slides").');
+    for (const b of bases) if (!BUILTIN_TYPE_IDS.includes(b)) problems.push(`"base" names ${JSON.stringify(b)}, which is not a built-in type (${BUILTIN_TYPE_IDS.join(', ')}).`);
+  }
+  const { entry, runtime } = template
+    ? { entry: null, runtime: 'template' as const }
+    : !where.trusted && untrustedEntryRefused(m, where.scope, problems)
+      ? { entry: null, runtime: 'static' as const }
+      : entryOf(m, dir, hasIndex, problems);
   const iconFile = m.icon?.file;
   const icon =
     typeof iconFile === 'string' && !iconFile.includes('..') && existsSync(join(dir, iconFile)) ? iconFile : existsSync(join(dir, 'icon.svg')) ? 'icon.svg' : null;
@@ -386,7 +421,8 @@ export function readTypeFolder(dir: string, where: TypeRoot): TypeInfo | null {
     skillFile: skillText ? skillFile : null,
     entry,
     runtime,
-    runnable: !!entry,
+    // A template runs on its base: runnable when every base is a built-in type (the base itself is checked on create).
+    runnable: template ? problems.length === 0 : !!entry,
     dependencies: Array.isArray(m.dependencies) ? m.dependencies.map(String) : [],
     detect: Array.isArray(m.detect) ? m.detect.map(String) : [],
     titleFrom: str(m.titleFrom),
@@ -396,6 +432,13 @@ export function readTypeFolder(dir: string, where: TypeRoot): TypeInfo | null {
     offer: str(m.openArtifacts?.offer),
     openArtifacts: m.openArtifacts && typeof m.openArtifacts === 'object' ? m.openArtifacts : {},
     problems,
+    base: bases,
+    starter: template ? str(m.starter) : null,
+    inputs: inputsOf(m),
+    gallery: galleryOf(m),
+    author: m.author && typeof m.author === 'object' && typeof m.author.name === 'string' && m.author.name.trim() ? { name: m.author.name.trim().slice(0, 80), ...(typeof m.author.url === 'string' && /^https:\/\//i.test(m.author.url) ? { url: m.author.url.slice(0, 500) } : {}) } : null,
+    license: str(m.license)?.slice(0, 64) ?? null,
+    homepage: typeof m.homepage === 'string' && /^https:\/\//i.test(m.homepage) ? m.homepage.slice(0, 500) : null,
   };
 }
 

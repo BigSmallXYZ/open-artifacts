@@ -148,6 +148,11 @@ export interface ArtifactArgs {
    */
   location?: 'home' | 'workspace';
   /**
+   * publish without url, with the type_url of a template (a type with `base`): which of its base types the new artifact
+   * is (one its quickstart entry lists in `base`). Omitted: its first.
+   */
+  base?: string;
+  /**
    * The library folder (`fld_…`, `folders.ts`): how the person organizes the library page, not where files go
    * (`folder`). publish without url: the folder to file the new artifact in, checked before anything is made. move:
    * where to file the artifact, or {@link LIBRARY_TOP}. Only when the person asked; a folder that is not there is
@@ -342,6 +347,18 @@ export interface QuickstartType {
   /** An installed type: the file or `https://` address it was installed from. */
   installed_from?: string;
   /**
+   * A template (a type with `base` in its manifest): the built-in types an artifact made with it may be, the first the
+   * default. Its artifacts are artifacts of that type, opened in its editor; the template adds its instructions and its
+   * starting content. Left out for a type with a page of its own, and by daemons without templates.
+   */
+  base?: string[];
+  /** With {@link base}: true. */
+  template?: boolean;
+  /** What the type asks for when an artifact of it starts (its `inputs`): ask the person only for what is not known yet. */
+  inputs?: Array<{ id: string; label: string; required?: boolean }>;
+  /** The type's start prompts (its `templates`): `{{id}}` names an input. */
+  start_prompts?: Array<{ id: string; name: string; prompt: string }>;
+  /**
    * A type of an untrusted root: `THIRD_PARTY_NOTICE` (installed) or `UNTRUSTED_PROJECT_NOTICE` (a project not trusted
    * yet), a fixed note that its title, description and instructions were written by its publisher, apply only to the
    * artifact's own content, and grant nothing. The same field sits next to `instructions` in the results of `publish`
@@ -424,6 +441,11 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
       type: 'string',
       description:
         "publish without url, import: the exact folder for the new artifact (absolute, or relative to the workspace; for import, one that does not exist yet), only when the person named one. Omitted: Open Artifacts chooses the folder and its name. adopt: the folder to add.",
+    },
+    base: {
+      type: 'string',
+      description:
+        'publish without url, with a template\'s type_url (quickstart marks it template: true): which of its base types the new artifact is, one of its base list. Omitted: the first.',
     },
     location: {
       type: 'string',
