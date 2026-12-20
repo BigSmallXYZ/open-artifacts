@@ -53,6 +53,11 @@ function fakeFetch(answers: Record<string, unknown>) {
 
 const bodyOf = (call: Call) => JSON.parse(String(call.init?.body)) as Record<string, unknown>;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Waits (a few turns of the event loop at most) for what a host does after several calls. */
+async function until(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 50 && !done(); i++) await settle();
+  assert.ok(done(), 'timed out');
+}
 
 function hostEnv(fetcher: typeof fetch, app: LibraryHostApp | null) {
   const sent: Array<{ message: HomeToHost; origin: string }> = [];
@@ -272,6 +277,34 @@ describe('library page: host', () => {
     assert.deepEqual(bodyOf(calls[0]!), { type: 'data', title: 'Untitled Data' });
     assert.deepEqual(sent, []);
     assert.deepEqual(went, ['/a/art_8']);
+  });
+
+  it("makes one from a type's start form: the start with the files' names, then each file's bytes under the name answered", async () => {
+    const { fetcher, calls } = fakeFetch({
+      'artifacts.create': { id: 'art_7', title: 'Untitled Talk', typeTitle: 'Slides', files: ['sources/notes.md', 'sources/notes (2).md'] },
+      'artifacts.source': { path: 'sources/notes.md', size: 3 },
+    });
+    const { env, went, failures } = hostEnv(fetcher, null);
+    const files = [new File(['one'], 'notes.md'), new File(['two'], 'notes.md')];
+    libraryHost(env).create({ id: 'talk-kit', title: 'Talk' }, 'fld_aaaaaaaaaa', { base: 'slides', prompt: 'talk', values: { topic: 'Rust' }, files });
+    await until(() => went.length > 0);
+    assert.deepEqual(bodyOf(calls[0]!), { type: 'talk-kit', title: 'Untitled Talk', folderId: 'fld_aaaaaaaaaa', base: 'slides', start: { prompt: 'talk', values: { topic: 'Rust' }, files: ['notes.md', 'notes.md'] } });
+    assert.deepEqual(calls.slice(1).map((c) => [c.url, c.init?.method, (c.init?.headers as Record<string, string>)['content-type']]), [
+      ['/api/open-artifacts.artifacts.source?id=art_7&name=notes.md', 'POST', 'application/octet-stream'],
+      ['/api/open-artifacts.artifacts.source?id=art_7&name=notes+%282%29.md', 'POST', 'application/octet-stream'],
+    ]);
+    assert.equal(calls[2]!.init?.body, files[1]);
+    assert.deepEqual(went, ['/a/art_7'], 'shown once its files are in');
+    assert.deepEqual(failures, []);
+  });
+
+  it("says a start form's file that did not go in, and still shows the artifact", async () => {
+    const { fetcher } = fakeFetch({ 'artifacts.create': { id: 'art_6', title: 'Untitled Talk', files: ['sources/big.bin'] } });
+    const { env, went, failures } = hostEnv(fetcher, null);
+    libraryHost(env).create({ id: 'talk-kit', title: 'Talk' }, null, { values: {}, files: [new File(['x'], 'big.bin')] });
+    await until(() => went.length > 0);
+    assert.deepEqual(failures, ['Not added to Untitled Talk: big.bin: no artifacts.source']);
+    assert.deepEqual(went, ['/a/art_6']);
   });
 
   it('says a failed create where the person sees it', async () => {

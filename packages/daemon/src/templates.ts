@@ -17,6 +17,7 @@ import {
   networkOrigins,
   OpenArtifactsError,
   restrictedTypeNotice,
+  startFilePath,
   startPromptsOf,
   startRequestText,
   templateI18nOf,
@@ -24,6 +25,7 @@ import {
 } from '@openartifactsai/protocol';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 import { FILE_STARTER_BASES, starterFiles } from './template-files.ts';
+import { startFilesOf } from './start-request.ts';
 import { markerSourceOf } from './type-packages.ts';
 import { isTemplateType, skillBody, type ListedType, type TypeInfo, type TypeRegistry } from './types.ts';
 
@@ -232,11 +234,14 @@ function i18nField(type: TypeInfo): { i18n?: TypeView['i18n'] } {
 
 /**
  * The first request to an agent for an artifact started from a type's start form (`artifacts.create`'s `start`): the
- * chosen start prompt with the person's values put in, then the values under their own heading. Values that do not
- * fit the type's inputs, or a start prompt it does not have, are refused (`invalid_argument`) before anything is made.
+ * chosen start prompt with the person's values put in, then the values under their own heading, and the files added
+ * on the form where they are kept (`sources/<name>`, `start-request.ts`). Values that do not fit the type's inputs, a
+ * start prompt it does not have, or files that are not a list of names are refused (`invalid_argument`) before
+ * anything is made.
  */
 export function startRequestFor(type: TypeInfo, start: unknown): string {
-  if (!start || typeof start !== 'object' || Array.isArray(start)) throw new OpenArtifactsError('invalid_argument', 'start: {prompt?: <a start prompt id>, values?: {<input id>: <value>}}.');
+  if (!start || typeof start !== 'object' || Array.isArray(start)) throw new OpenArtifactsError('invalid_argument', 'start: {prompt?: <a start prompt id>, values?: {<input id>: <value>}, files?: [<file name>]}.');
+  const files = startFilesOf(start).map(startFilePath);
   const { prompt: chosen, values } = start as { prompt?: unknown; values?: unknown };
   const prompts = startPromptsOf({ templates: type.templates });
   if (chosen !== undefined && chosen !== null && chosen !== '' && (typeof chosen !== 'string' || !prompts.some((p) => p.id === chosen))) {
@@ -247,5 +252,5 @@ export function startRequestFor(type: TypeInfo, start: unknown): string {
   const picked = typeof chosen === 'string' && chosen ? prompts.find((p) => p.id === chosen)! : (prompts[0] ?? null);
   const checked = checkStartValues(type.inputs, values ?? {});
   if (checked.problems.length) throw new OpenArtifactsError('invalid_argument', `start.values: ${checked.problems.join(' ')}`, { fix: 'Give only the inputs the type declares, each of its kind.' });
-  return startRequestText({ typeName: type.name || type.id, prompt: picked?.prompt ?? null, inputs: type.inputs, values: checked.values, missing: checked.missing });
+  return startRequestText({ typeName: type.name || type.id, prompt: picked?.prompt ?? null, inputs: type.inputs, values: checked.values, missing: checked.missing, ...(files.length ? { files } : {}) });
 }

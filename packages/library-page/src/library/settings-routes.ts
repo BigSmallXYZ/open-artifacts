@@ -22,6 +22,10 @@ export const SETTINGS_ROUTES = Object.freeze({
   types: 'GET',
   'types.sites': 'GET',
   'types.new': 'POST',
+  // An artifact's card: Save as template (`asTemplate`), and lifting the restriction of a page made with someone
+  // else's template (the person's own; the daemon refuses it from an agent's session).
+  'types.from': 'POST',
+  'artifacts.unrestrict': 'POST',
   'types.enable': 'POST',
   'types.disable': 'POST',
   'types.trust': 'POST',

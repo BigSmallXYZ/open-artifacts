@@ -57,7 +57,7 @@ export {
 } from './folder-sharing.ts';
 export { folderCells, folderIndex, folderLabel, folderTimes, listing, moveFailure, moveOptions, refusalWords, type Cell, type Entry, type Listing, type MoveOption, type MoveSubject } from './folders.ts';
 export { ArtifactsIcon, SiteIcon, TYPE_ORDER, TypeIcon, typeStyle } from './look.tsx';
-export { createPageStore, StoreProvider, usePage, type DialogState, type FolderDialogState, type ImportDialogState, type Layout, type LoadStatus, type MoveConfirmState, folderProgressOf, type PageActions, type PageHost, type PageState, type PageStore, type PageStoreOptions, type Toast } from './store.ts';
+export { createPageStore, StoreProvider, usePage, type DialogState, type FolderDialogState, type ImportDialogState, type Layout, type LoadStatus, type MoveConfirmState, folderProgressOf, type PageActions, type PageHost, type PageState, type PageStore, type PageStoreOptions, type StartRequest, type Toast } from './store.ts';
 export { injectStyles, PAGE_CSS, UPDATE_CSS } from './styles.ts';
 export { ago, useNow } from './time.ts';
 export { Action, UpdatePanel } from './updates.tsx';

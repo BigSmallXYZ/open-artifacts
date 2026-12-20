@@ -820,6 +820,9 @@ describe('the Ask pane for an artifact no session owns', () => {
     assert.equal(askOpensByItself(empty, { ...wide, width: ASK_BESIDE_MIN }), true);
     assert.equal(askOpensByItself(empty, { ...wide, barHidden: true }), false, 'no bar, no pane');
     assert.equal(askOpensByItself(empty, { ...wide, closed: true }), false, 'the person closed it');
+    // Started from its type's form, its first request waiting: written or not, the pane shows it and how to hand it over.
+    assert.equal(askOpensByItself({ empty: false, owner: null, startRequest: 'Start this Deck.' }, wide), true);
+    assert.equal(askOpensByItself({ empty: false, owner: { harness: 'dsh', key: 'dsh:s1' }, startRequest: 'Start this Deck.' }, wide), false);
   });
 
   it('the take-over prompt names the artifact and says to adopt it first', () => {

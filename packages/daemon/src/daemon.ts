@@ -62,6 +62,8 @@ import {
   askRequestText,
   attachmentLines,
   ASK_ATTACHMENT_BYTES,
+  START_FILE_LIMITS,
+  startFilePath,
   errorBody,
   shellComputer,
   shellPath,
@@ -220,6 +222,7 @@ import type { CliSource } from './models/cli/index.ts';
 import { ArtifactTitles } from './artifact-titles.ts';
 import { Tools, type ShareAccess } from './tools.ts';
 import { BUILTIN_TYPE_IDS, TypeRegistry, isBuiltinPage, isPageType, isSiteKindType, isTemplateType, siteRefusal, typeLocation, type ListedType, type TypeInfo } from './types.ts';
+import { saveStartFile, stageStartRequest, startFilesOf, startedTakeOverPrompt, takeStartRequest, waitingStartRequest } from './start-request.ts';
 import { startRequestFor, templateViewFields, typeViewTemplateFields } from './templates.ts';
 import { PageMetaCache, type PageMeta, type PageThumbnail } from './page-meta.ts';
 import { checkType, newType, setProjectTrusted, setTypeEnabled, typeFromPage, typeFromSaved } from './type-authoring.ts';
@@ -1812,13 +1815,14 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
 
   /**
    * A write from the home page or Shell (same origin, JSON) or a process with the token. An image for the Ask pane
-   * (`artifacts.attach`) is its bytes (`application/octet-stream`): like JSON, a type no cross-site form can send.
+   * (`artifacts.attach`) and a start form's file (`artifacts.source`) are their bytes (`application/octet-stream`):
+   * like JSON, a type no cross-site form can send.
    */
   private writeAllowed(req: IncomingMessage, name?: string): boolean {
     if (this.hasToken(req)) return true;
     if (!isLoopback(req.socket.remoteAddress)) return false;
     const type = String(req.headers['content-type'] ?? '');
-    const typeOk = type.startsWith('application/json') || (name === LIBRARY_ROUTES.attach && type.startsWith('application/octet-stream'));
+    const typeOk = type.startsWith('application/json') || ((name === LIBRARY_ROUTES.attach || name === LIBRARY_ROUTES.source) && type.startsWith('application/octet-stream'));
     return req.headers.origin !== undefined && this.originOk(req) && typeOk;
   }
 
@@ -2029,6 +2033,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     // Made but not written yet: none of the type's marker files is there.
     const empty = !!type?.detect.length && !type.detect.some((rel) => existsSync(join(record.root, rel)));
     const typeTitle = type?.title ?? record.type;
+    // Started from its type's start form, and no session has it yet: the page shows the request that waits, and its
+    // prompt has an agent adopt the artifact, which hands it that request (start-request.ts).
+    const start = record.owner ? null : waitingStartRequest(this.inbox, record.id);
     return {
       id: record.id,
       url: artifactUrl(record.id),
@@ -2041,7 +2048,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       pageKind: null,
       problem: null,
       empty,
-      prompt: empty ? takeOverPrompt(record, typeTitle) : null,
+      prompt: start ? startedTakeOverPrompt(record, typeTitle) : empty ? takeOverPrompt(record, typeTitle) : null,
+      ...(start ? { startRequest: start.text } : {}),
       owner: record.owner ? { harness: record.owner.harness, key: sessionKeyOf(record.owner) } : null,
       agentName: this.agentNameOf(record),
       userName: safeUserName(),
@@ -4341,7 +4349,16 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
           return sendJson(res, 201, { ...this.artifactView(record), prompt: null });
         }
         const view = this.artifactView(record);
-        const asked = [typeof body.prompt === 'string' && body.prompt ? body.prompt : null, started].filter(Boolean).join('\n\n');
+        if (started) {
+          // From the start form: the request waits for the first session that takes the artifact, as one sent from its
+          // page would (start-request.ts), and the answer's prompt has an agent adopt it, which hands it the request.
+          // `files`: the names the host writes the form's files under (artifacts.source).
+          const files = startFilesOf(body.start);
+          stageStartRequest(this.inbox, record, typeof body.prompt === 'string' && body.prompt ? `${body.prompt}\n\n${started}` : started, this.viewUrl(record.id));
+          this.log(`audit: made ${record.id} (${record.type}) from the start form of ${typeId}${files.length ? ` with ${files.length} file(s) to come` : ''}, asked by ${this.askedBy(req, name)}`);
+          return sendJson(res, 201, { ...view, prompt: startedTakeOverPrompt(record, view.typeTitle), files: files.map(startFilePath) });
+        }
+        const asked = typeof body.prompt === 'string' && body.prompt ? body.prompt : null;
         return sendJson(res, 201, { ...view, prompt: asked ? `${asked}\n\n${takeOverPrompt(record, view.typeTitle)}` : takeOverPrompt(record, view.typeTitle) });
       }
       case R.unrestrict: {
@@ -4555,11 +4572,15 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const takeOver = handOverPrompt(record, view.typeTitle, this.bootOf(record).empty);
         // What the person typed, then how to take the artifact over (unless their text names the artifact already,
         // as the prompt of an empty artifact does); nothing typed: the take-over prompt alone.
-        const asked = body.text === undefined || body.text === null ? '' : askRequestText(body.text);
+        const typed = body.text === undefined || body.text === null ? '' : askRequestText(body.text);
+        // The request the person made on the type's start form, while it waits for a session: the new session's first
+        // words (start-request.ts), before anything typed now. Taken out of the inbox once the session started.
+        const first = had ? null : waitingStartRequest(this.inbox, record.id);
+        const asked = [first?.text, typed].filter(Boolean).join('\n\n');
         // The images the person attached: named after their words, before how to take the artifact over.
         const attachments = askAttachments(record.root, body.attachments);
         const words = attachments.length ? [asked, attachmentLines(attachments).join('\n')].filter(Boolean).join('\n\n') : asked;
-        const text = !words ? takeOver : asked.includes(view.url) ? words : `${words}\n\n${takeOver}`;
+        const text = !words ? takeOver : typed.includes(view.url) ? words : `${words}\n\n${takeOver}`;
         const started = hosted
           ? await this.startByHost(adapterId, startHarness, app, record, { text, ...(model ? { model } : {}), ...(model && effort ? { effort } : {}) })
           : profileStart
@@ -4584,6 +4605,12 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
           throw new OpenArtifactsError('unavailable', `${app} did not start a session.`, { fix: 'Try again, or start a session in the app yourself and hand the artifact to it.', status: 502 });
         }
         markAskAttachmentsSent(attachments);
+        // The start request went in the session's first words: it no longer waits (the ledger hears who has it, or, with
+        // no session id yet, that it went into a conversation).
+        if (first && takeStartRequest(this.inbox, first.message)) {
+          if (result.session) this.requests.taken([first.message], sessionKeyOf({ harness, session: result.session, workspace: null })!);
+          else this.requests.drafted([first.message]);
+        }
         // Meanwhile a session may have taken it (it adopted or wrote it, perhaps the new one itself): it stays with that one.
         const now = this.store.require(record.id);
         const taken = now.owner && sessionKeyOf(now.owner) && sessionKeyOf(now.owner) !== had ? now.owner : null;
@@ -4792,6 +4819,33 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         this.log(`audit: kept the image ${kept.attachment} (${kept.type}, ${kept.size} bytes) for a message about ${record.id}, asked by ${this.askedBy(req, name)}`);
         return sendJson(res, 200, kept);
       }
+      case R.source: {
+        // A file the person added on the type's start form: theirs, from this daemon's pages (or the CLI's token), not
+        // from another origin and not from inside a session (an agent writes its files itself). Into `sources/`.
+        if (get) throw new OpenArtifactsError('invalid_argument', `${name} is a POST.`, { status: 405 });
+        const refusal =
+          this.originRefusal(req, name) ??
+          (req.headers['x-open-artifacts-agent'] ? "The start form's files are the person's to add: they add them on the form on the home page." : null);
+        if (refusal) {
+          req.resume();
+          return sendJson(res, 403, { code: 'not_granted', message: refusal });
+        }
+        const record = this.store.require(url.searchParams.get('id') ?? url.searchParams.get('url'));
+        const most = `A file is at most ${START_FILE_LIMITS.bytes / 1024 / 1024} MB.`;
+        const fix = "Add a smaller file, or copy it into the artifact's sources/ folder yourself.";
+        const declared = Number(req.headers['content-length']);
+        if (Number.isFinite(declared) && declared > START_FILE_LIMITS.bytes) {
+          req.resume();
+          throw new OpenArtifactsError('too_large', most, { status: 413, fix });
+        }
+        const bytes = await readBody(req, START_FILE_LIMITS.bytes).catch((error: unknown) => {
+          throw error instanceof OpenArtifactsError && error.code === 'too_large' ? new OpenArtifactsError('too_large', most, { status: 413, fix }) : error;
+        });
+        const kept = saveStartFile(this.store.authorizedRoot(record), url.searchParams.get('name'), bytes);
+        this.log(`audit: kept ${kept.path} (${kept.size} bytes) in ${record.id} from its start form, asked by ${this.askedBy(req, name)}`);
+        this.broadcast({ type: 'artifacts/changed', id: record.id, paths: [kept.path] });
+        return sendJson(res, 200, kept);
+      }
       case R.ask: {
         const body = await readJsonBody<AskRequest & { url: string }>(req);
         const record = this.store.require(body.id ?? body.url);
@@ -4802,7 +4856,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         let userText = text;
         if (typeof body.userText === 'string') {
           const brief = body.userText.trim();
-          const prompt = takeOverPrompt(record, this.typeOf(record)?.title ?? record.type);
+          const typeTitle = this.typeOf(record)?.title ?? record.type;
+          // The page's own prompt: the start form's, while its request waits (bootOf), else the empty artifact's.
+          const prompt = !record.owner && waitingStartRequest(this.inbox, record.id) ? startedTakeOverPrompt(record, typeTitle) : takeOverPrompt(record, typeTitle);
           if (text === (brief ? `${brief}\n\n${prompt}` : prompt)) userText = brief;
         }
         const result = await this.wake.ask(record.id, text, typeof body.label === 'string' ? body.label : undefined, userText, attachments);

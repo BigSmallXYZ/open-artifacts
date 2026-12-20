@@ -7,7 +7,7 @@
 import { ensureDaemon, type EnsureDaemonOptions } from '@openartifactsai/harness-kit';
 import { LIBRARY_ROUTES, hostToShellOf, type ArtifactView, type DaemonState, type FolderView, type HostToShell, type TypeView } from '@openartifactsai/protocol';
 import { artifactList, deleteAnswer, FOLDER_ROUTES, folderList, folderRouteOf, importedView, openAnswer, pageView as shapeView, SETTINGS_ROUTES, settingsRouteOf, thumbnailStamp, type ChangelogAnswer, type PageArtifact } from '@openartifactsai/library-page/library';
-import { PATHS, SHELL_EVENT, type UpdateCheck } from '../shared/routes.ts';
+import { PATHS, SHELL_EVENT, type StartedArtifact, type UpdateCheck } from '../shared/routes.ts';
 import type { DshRoute } from './dsh.ts';
 import type { HostOpens } from './host-open.ts';
 
@@ -221,6 +221,26 @@ export function registerRoutes(routes: RouteRegistry, options: RouteOptions = {}
     const input = (await request.json().catch(() => null)) as { url?: unknown } | null;
     if (typeof input?.url !== 'string' || !input.url) return json({ error: 'A url is needed.', code: 'invalid_argument' }, 400);
     return json(importedView(await api<ArtifactView & { notes?: unknown }>(LIBRARY_ROUTES.import, { body: { url: input.url } }), HARNESS));
+  });
+
+  // A start form's artifact: made first, so its request waits for the session the page opens next with `prompt`.
+  route(PATHS.create, ['POST'], async (request) => {
+    const input = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const asked = Object.fromEntries(['type', 'title', 'folderId', 'base', 'start'].filter((key) => input[key] !== undefined).map((key) => [key, input[key]]));
+    const made = await api<ArtifactView & { prompt?: unknown; files?: unknown }>(LIBRARY_ROUTES.create, { body: asked });
+    const answer: StartedArtifact = {
+      id: made.id,
+      title: made.title ?? '',
+      prompt: typeof made.prompt === 'string' ? made.prompt : '',
+      files: Array.isArray(made.files) ? made.files.filter((file): file is string => typeof file === 'string') : [],
+    };
+    return json(answer);
+  });
+
+  route(PATHS.source, ['POST'], async (request) => {
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    const query = { id: param(request, 'id'), name: param(request, 'name') };
+    return json(await api<object>(LIBRARY_ROUTES.source, { method: 'POST', query, body: bytes, contentType: 'application/octet-stream' }));
   });
 
   // The library's folders: the fields a page may send go to the daemon, which checks them and answers its own codes.

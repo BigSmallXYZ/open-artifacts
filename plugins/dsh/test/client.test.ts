@@ -10,7 +10,7 @@ import { PATHS } from '../src/shared/routes.ts';
 import { LEGACY_WAKE_SOURCE_KIND, WAKE_SOURCE_KIND } from '@openartifactsai/protocol';
 import { cardData, isShellMessage, isWakeEvent, selectionOf, threadUrl } from '../src/client/cards.ts';
 import { MAX_VIEWS, ShellViews } from '../src/client/host-open.ts';
-import { promptFor } from '../src/client/page-host.ts';
+import { pageHost, promptFor } from '../src/client/page-host.ts';
 import { dshEn, dshTranslator, dshZh, en, zh } from '../src/client/words.ts';
 
 describe('cards', () => {
@@ -224,6 +224,29 @@ describe('folder calls', () => {
       { id: 'fld_aaaaaaaaaa', contents: 'up' },
       { kind: 'artifact', id: 'a1', to: null, from: 'fld_aaaaaaaaaa' },
     ]);
+  });
+
+  it("starts from a type's form: makes the artifact, writes its files, then a new session adopts it", async () => {
+    const answered = { id: 'a9', title: 'Untitled Talk', prompt: 'Take over artifact open-artifacts://artifact/a9 …', files: ['sources/notes.md', 'sources/notes (2).md'] };
+    calls.length = 0;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), ...(init ? { init } : {}) });
+      if (String(url).includes('notes+%282%29')) return new Response(JSON.stringify({ error: 'Too large.', code: 'too_large' }), { status: 413 });
+      return new Response(JSON.stringify(String(url).startsWith(PATHS.create.slice(1)) ? answered : { path: 'sources/notes.md', size: 3 }), { status: 200 });
+    }) as typeof fetch;
+    const started: unknown[][] = [];
+    const host = pageHost({ get: (name: string) => (name === 'uiWorkspace' ? { startSession: (...args: unknown[]) => started.push(args) } : undefined) } as never, dshTranslator(undefined));
+    const files = [new File(['one'], 'notes.md'), new File(['two'], 'notes.md')];
+    const made = host.create({ id: 'talk-kit', title: 'Talk' }, 'fld_aaaaaaaaaa', { base: 'slides', prompt: 'talk', values: { topic: 'Rust' }, files });
+    await assert.rejects(made as Promise<void>, { message: 'Not added to Untitled Talk: notes.md: Too large.' });
+    assert.deepEqual(JSON.parse(String(calls[0]!.init!.body)), { type: 'talk-kit', title: '', folderId: 'fld_aaaaaaaaaa', base: 'slides', start: { prompt: 'talk', values: { topic: 'Rust' }, files: ['notes.md', 'notes.md'] } });
+    assert.deepEqual(calls.slice(1).map((c) => [c.url, (c.init!.headers as Record<string, string>)['content-type']]), [
+      [`${PATHS.source.slice(1)}?id=a9&name=notes.md`, 'application/octet-stream'],
+      [`${PATHS.source.slice(1)}?id=a9&name=notes+%282%29.md`, 'application/octet-stream'],
+    ]);
+    assert.equal(calls[1]!.init!.body, files[0]);
+    // The session starts all the same: the artifact is made, and adopting it hands the agent the request.
+    assert.deepEqual(started, [[undefined, { prompt: answered.prompt, whenDraftExists: 'append' }]]);
   });
 
   it("sends a move's digest and publish, a folder's source, and a folder route by name", async () => {

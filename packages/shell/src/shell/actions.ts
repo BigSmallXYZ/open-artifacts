@@ -1192,7 +1192,7 @@ export function showAsk(open: boolean): void {
   const state = useShell.getState();
   state.setAskOpen(open, { byPerson: true });
   const boot = state.boot;
-  if (!boot?.empty || state.artifact?.owner || boot.cloud || boot.typeServer) return;
+  if ((!boot?.empty && !boot?.startRequest) || state.artifact?.owner || boot.cloud || boot.typeServer) return;
   try {
     if (open) localStorage.removeItem(ASK_CLOSED_KEY);
     else localStorage.setItem(ASK_CLOSED_KEY, '1');

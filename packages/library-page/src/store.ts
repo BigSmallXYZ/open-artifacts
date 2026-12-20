@@ -347,8 +347,9 @@ export interface PageHost {
   /**
    * Starts a session: empty, or one to make an artifact of `type`. `into`: the library folder the page shows, where
    * the new artifact belongs (a host that makes the artifact itself files it there; one that cannot, ignores it).
+   * From a start form (`start`), a host that says no failure of its own answers a promise, whose failure the page says.
    */
-  create(type?: { id: string; title: string }, into?: string | null, start?: StartRequest): void;
+  create(type?: { id: string; title: string }, into?: string | null, start?: StartRequest): void | Promise<void>;
   /** A folder's link, for its Copy link; none (or null) where the host has none. */
   folderLink?(id: string): string | null;
   /**
@@ -741,7 +742,7 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
         const into = here !== undefined && !here.can.includes('add_artifact') ? null : at;
         if (typeId === undefined) return into === null ? host.create() : host.create(undefined, into);
         const type = { id: typeId, title: get().types.find((tile) => tile.id === typeId)?.title || typeId };
-        if (start) host.create(type, into, start);
+        if (start) void host.create(type, into, start)?.catch(failed);
         else if (into === null) host.create(type);
         else host.create(type, into);
       },

@@ -44,6 +44,48 @@ export const MOVE_DIALOG_CSS = `
 .oa-move-option .oa-tick{margin-left:auto}
 `;
 
+/**
+ * A template's start form (components/StartDialog.tsx): its fields in a body that scrolls between the head and the
+ * buttons, a drop zone for files (a `source` input's text box inside it), and the files added.
+ */
+export const START_FORM_CSS = `
+.oa-dialog[data-wide=true]>.oa-start{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.oa-dialog .oa-start-about{margin:-4px 0 12px}
+.oa-start-body{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -20px;padding:2px 20px 4px}
+.oa-start-field{margin-bottom:2px}
+.oa-start-choice{margin:0;padding:0;border:0;min-width:0}
+.oa-start-choice legend{padding:0}
+.oa-start-radio,.oa-start-check{display:flex;align-items:flex-start;gap:8px;padding:4px 0;font-size:14px;line-height:20px;cursor:pointer;overflow-wrap:anywhere}
+.oa-dialog .oa-start-radio input,.oa-dialog .oa-start-check input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--oa-page-accent)}
+.oa-start-check{margin-top:12px}
+.oa-start-required{color:var(--oa-page-text-tertiary);font-weight:400}
+.oa-start-select{box-sizing:border-box;width:100%;height:38px;padding:0 10px;border:1px solid var(--oa-page-border);border-radius:10px;background:var(--oa-page-bg);color:var(--oa-page-text-primary);font:inherit}
+.oa-start-select:focus{outline:none;border-color:var(--oa-page-accent)}
+.oa-start-text{box-sizing:border-box;display:block;width:100%;min-height:88px;padding:8px 12px;border:1px solid var(--oa-page-border);border-radius:10px;background:none;color:var(--oa-page-text-primary);font:inherit;font-size:14px;line-height:20px;resize:vertical}
+.oa-start-text:focus{outline:none;border-color:var(--oa-page-accent)}
+.oa-dialog [aria-invalid=true]{border-color:var(--oa-page-danger)}
+.oa-dialog .oa-start-help{margin-top:6px;color:var(--oa-page-text-tertiary);font-size:12px;line-height:18px}
+.oa-start-drop{border-radius:12px;outline:1px dashed transparent;outline-offset:3px}
+.oa-start-drop[data-over=true]{outline-color:var(--oa-page-accent);background:color-mix(in srgb,var(--oa-page-accent) 6%,transparent)}
+.oa-start-drop-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px}
+.oa-start-drop>.oa-start-drop-row:first-child{margin-top:0}
+.oa-start-drop-row .oa-btn{height:30px;padding:0 10px;font-size:13px}
+.oa-start-drop-hint{color:var(--oa-page-text-tertiary);font-size:12px;line-height:18px}
+.oa-start-files{margin:8px 0 0;padding:0;list-style:none}
+.oa-start-files li{display:flex;align-items:center;gap:8px;min-height:28px;font-size:13px}
+.oa-start-file-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oa-start-file-size{flex:none;color:var(--oa-page-text-tertiary);font-size:12px}
+.oa-start-remove{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--oa-page-text-secondary);cursor:pointer}
+.oa-start-remove:hover{background:var(--oa-page-hover-bg);color:var(--oa-page-text-primary)}
+.oa-dialog .oa-start-note{flex:none;margin-top:12px;color:var(--oa-page-text-tertiary);font-size:12px;line-height:18px}
+.oa-start-code{padding:1px 5px;border-radius:5px;background:var(--oa-page-hover-bg);color:var(--oa-page-text-primary);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;overflow-wrap:anywhere}
+.oa-save-template-bases{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0 12px}
+.oa-save-template-bases .oa-start-check{margin-top:0}
+.oa-menu-note{max-width:280px;padding:4px 10px 6px;color:var(--oa-page-text-tertiary);font-size:12px;line-height:16px;white-space:normal;overflow-wrap:anywhere}
+.oa-menu-item.oa-menu-tall{height:auto;min-height:34px;align-items:flex-start;white-space:normal}
+.oa-menu-tall .oa-menu-label{max-width:250px;white-space:normal}
+`;
+
 /** The Open Artifacts page. */
 export const PAGE_CSS = `
 .oa-page{position:relative;width:100%;min-width:0;height:100%;min-height:0;color:var(--oa-page-text-primary);background:var(--oa-page-bg);font-size:14px;line-height:1.6;display:flex;flex-direction:column;overflow:hidden}
@@ -206,6 +248,7 @@ export const PAGE_CSS = `
 .oa-check{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid var(--oa-page-border-strong);border-radius:5px;color:transparent}
 .oa-check[data-on=true]{border-color:var(--oa-page-accent);background:var(--oa-page-accent);color:#fff}
 ${MOVE_DIALOG_CSS}
+${START_FORM_CSS}
 .oa-import:focus{outline:none}
 .oa-dialog .oa-import-text{margin-bottom:14px}
 .oa-dialog .oa-import-note{margin-top:8px;font-size:13px;line-height:18px}

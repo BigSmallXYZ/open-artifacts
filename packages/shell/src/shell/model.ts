@@ -217,16 +217,18 @@ export const ASK_BESIDE_MIN = 768;
 
 /**
  * The Ask pane opens by itself, beside the page: for an empty artifact on this computer that no session owns, where
- * the person hands it to an agent and then follows what the agent does in the pane. Not once the artifact is written:
+ * the person hands it to an agent and then follows what the agent does in the pane, and for one started from its
+ * type's form whose first request waits for a session (`startRequest`: the pane shows it and how to hand it over),
+ * written or not. Not once the artifact is written (unless that request waits):
  * an editor needs the width (at a laptop's, a deck loses its slide list and a doc its comments beside the text), and
  * the person opens the pane when they have something to say. Not where the pane would cover the page (a narrow view),
  * not where there is no bar, and not once the person closed it (`closed`: {@link ASK_CLOSED_KEY}).
  */
 export function askOpensByItself(
-  boot: Pick<ShellBoot, 'empty' | 'owner' | 'cloud' | 'typeServer'>,
+  boot: Pick<ShellBoot, 'empty' | 'owner' | 'cloud' | 'typeServer' | 'startRequest'>,
   at: { width: number; barHidden: boolean; closed: boolean },
 ): boolean {
-  if (!boot.empty || boot.owner || boot.cloud || boot.typeServer) return false;
+  if ((!boot.empty && !boot.startRequest) || boot.owner || boot.cloud || boot.typeServer) return false;
   return !at.barHidden && !at.closed && at.width >= ASK_BESIDE_MIN;
 }
 

@@ -32,6 +32,7 @@ import { askImagesHold, pasteHasWords } from '../ask-images.ts';
 import { openExternal } from '../bridge.ts';
 import { useAgentName, useCloudAgent, useOwner, useOwnerState, useRole } from '../hooks.ts';
 import { takeOverText, withBrief, type Delivery, type HandOverChoices, type SentMessage } from '../model.ts';
+import { StartRequestCard, useStartRequest } from './StartRequest.tsx';
 import { useBoot, useShell } from '../store.ts';
 import { AskEdge, useAskWidth } from './AskEdge.tsx';
 import { AddAskImages, AskImageTray, useAskImages, type AskImages } from './AskImages.tsx';
@@ -161,7 +162,8 @@ function useStateLines(agent: string, handsOver: boolean): { state: string; note
 function TakeOverPrompt({ choices }: { choices: HandOverChoices }) {
   const boot = useBoot();
   const [status, setStatus] = useState('');
-  const prompt = takeOverText(boot);
+  // Started from its type's form: the page's own prompt has the session adopt it, which hands it the first request.
+  const prompt = boot.startRequest && boot.prompt ? boot.prompt : takeOverText(boot);
   return (
     <div data-testid="assign-none" className="mb-3.5">
       <p className="mb-1.5 mt-0 text-xs text-fg-muted">{t('noSessionsOnline')}</p>
@@ -213,6 +215,7 @@ function OpenAskPane({ text, setText, draft, images, clearSent }: {
   const owner = useOwner();
   const boot = useBoot();
   const role = useRole();
+  const start = useStartRequest();
   // Picking who gets it is the owner's, on this computer. The session that has it now is not one to move it to.
   const local = !cloudAgent && !boot.cloud && role === 'owner';
   const assignable = local && !owner;
@@ -278,6 +281,9 @@ function OpenAskPane({ text, setText, draft, images, clearSent }: {
     handed.current = sentImages;
     const withImages = sentImages ? { images: sentImages } : {};
     if (boot.empty && boot.prompt) return { text: withBrief(trimmed, boot.prompt), shown: trimmed || t('emptyHandOverShown'), ...withImages };
+    // Started from its type's form, while its first request waits: that request goes first (the daemon puts it there),
+    // then what is in the box and how to take the artifact over.
+    if (start?.waiting && boot.prompt) return { text: withBrief(trimmed, boot.prompt), shown: trimmed || start.text, ...withImages };
     return trimmed ? { text: trimmed, shown: trimmed, ...withImages } : null;
   };
   const send = (): void => {
@@ -326,6 +332,7 @@ function OpenAskPane({ text, setText, draft, images, clearSent }: {
         <p className="mb-1 mt-0 font-medium">{state}</p>
         {note ? <p className="mb-3.5 mt-0 text-xs text-fg-muted">{note}</p> : <div className="mb-3.5" />}
         {cloudAgent ? null : <OwnerSessionCard />}
+        {cloudAgent ? null : <StartRequestCard />}
         {assignable && choices && !handsOver && !boot.empty ? <TakeOverPrompt choices={choices} /> : null}
         <ol ref={log} className="m-0 flex list-none flex-col gap-2.5 p-0">
           {sent.map((message, index) => (

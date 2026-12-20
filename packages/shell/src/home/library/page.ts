@@ -12,7 +12,7 @@
  *
  * Nothing here touches the DOM when imported, so the tests run it in Node.
  */
-import type { ChangelogReader, PageApi, PageHost, PageUpdates, SettingsApi, SettingsCall, UpdateState, UpdateWord } from '@openartifactsai/library-page';
+import type { ChangelogReader, PageApi, PageHost, PageUpdates, SettingsApi, SettingsCall, StartRequest, UpdateState, UpdateWord } from '@openartifactsai/library-page';
 import {
   artifactList,
   deleteAnswer,
@@ -26,6 +26,9 @@ import {
   RouteError,
   SETTINGS_ROUTES,
   settingsRouteOf,
+  startedCreateBody,
+  startFileRoute,
+  startFileUploads,
   thumbnailStamp,
   type ChangelogAnswer,
   type PageFolder,
@@ -277,8 +280,10 @@ export function libraryHost(env: LibraryHostEnv): PageHost {
   return {
     canCreate: () => true,
     // Made on a folder's page, the artifact is filed in that folder as it is made.
-    create(type, into) {
+    create(type, into, start) {
       if (!type) return;
+      // From a type's start form: made with what was filled in, its files written into it, then shown.
+      if (start) return void createStarted(fetcher, env, type, into, start);
       const blank = builtinStartOf(type.id) === 'blank';
       void libraryCall<Partial<ArtifactView>>(fetcher, LIBRARY_ROUTES.create, {
         body: { type: type.id, title: env.untitled(type.title), ...(blank ? { blank: true } : {}), ...(into ? { folderId: into } : {}) },
@@ -308,6 +313,28 @@ export function libraryHost(env: LibraryHostEnv): PageHost {
     storage: env.storage,
     ...(env.home ? { folderLink: (id: string) => `${env.home}${hashOfFolder(id)}` } : {}),
   };
+}
+
+/**
+ * Makes an artifact from a type's start form (`artifacts.create` with its start), writes the files the person added
+ * into it (`artifacts.source`, under the names the create answered), and shows it. A file that could not be written is
+ * said (the artifact and the request are there; the person can add it from the artifact's folder).
+ */
+async function createStarted(fetcher: typeof fetch, env: LibraryHostEnv, type: { id: string; title: string }, into: string | null | undefined, start: StartRequest): Promise<void> {
+  let made: Partial<ArtifactView> & { files?: unknown };
+  try {
+    made = await libraryCall<Partial<ArtifactView> & { files?: unknown }>(fetcher, LIBRARY_ROUTES.create, { body: startedCreateBody(type.id, env.untitled(type.title), into, start) });
+  } catch (error) {
+    return env.failed(error instanceof Error ? error.message : String(error));
+  }
+  if (typeof made.id !== 'string') return;
+  const failed: string[] = [];
+  for (const { file, name } of startFileUploads(start.files ?? [], made.files)) {
+    const response = await fetcher(startFileRoute(made.id, name), { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file }).catch(() => null);
+    if (!response?.ok) failed.push(`${file.name}${response ? `: ${((await response.json().catch(() => ({}))) as { message?: string }).message ?? `HTTP ${response.status}`}` : ''}`);
+  }
+  if (failed.length) env.failed(`Not added to ${made.title || type.title}: ${failed.join('; ')}`);
+  showArtifact(env, { id: made.id, title: made.title || type.title, type: made.typeTitle || type.title }, into ?? undefined);
 }
 
 /** Takes a `host_hello` from the frame's parent: the app, or null when the message is none. */

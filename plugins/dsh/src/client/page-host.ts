@@ -1,10 +1,12 @@
 /**
  * The page's {@link PageHost} over the DSH app: sessions are opened and started with the app's own navigation (a new
- * one to make an artifact gets `/open-artifacts <type> …` in its input), an artifact shows in its session's right
+ * one to make an artifact gets `/open-artifacts <type> …` in its input; from a type's start form, the artifact is made
+ * first and the new session gets the words that have it adopt the artifact), an artifact shows in its session's right
  * sidebar Browser (the desktop app's), and thumbnails come from the desktop app's Browser guests.
  */
 import type { PageHost } from '@openartifactsai/library-page';
 import type { OpenAnswer } from '../shared/routes.ts';
+import { startArtifact } from './api.ts';
 import { isStore, linkState, openInSidebar, service, sidebarBrowser, type ClientContext, type SessionsSnapshot, type UiWorkspace, type WorkspacesSnapshot } from './host.ts';
 import { onAnotherDevice, pendingWindow, type PendingWindow } from './remote.ts';
 import { captureThumbnail, desktopBrowser } from './thumbnails.ts';
@@ -62,9 +64,17 @@ export function pageHost(ctx: Pick<ClientContext, 'get'>, t: DshTranslate): Page
   }
   return {
     canCreate: () => typeof nav()?.startSession === 'function',
-    create(type, into) {
+    create(type, into, start) {
       const workspace = nav();
       if (typeof workspace?.startSession !== 'function') return;
+      // From its start form: the artifact is made first, its request waiting for the session that adopts it; the new
+      // session starts with the words that have it adopt the artifact. A failure is the page's to say.
+      if (type !== undefined && start) {
+        return startArtifact(type.id, into, start).then((made) => {
+          workspace.startSession!(undefined, { prompt: made.prompt || promptFor(type.id, type.title, t, into), whenDraftExists: 'append' });
+          if (made.failed.length) throw new Error(`Not added to ${made.title || type.title}: ${made.failed.join('; ')}`);
+        });
+      }
       // Added after anything already typed in the new session's input, as the app's own prompts are.
       if (type === undefined) workspace.startSession();
       else workspace.startSession(undefined, { prompt: promptFor(type.id, type.title, t, into), whenDraftExists: 'append' });
