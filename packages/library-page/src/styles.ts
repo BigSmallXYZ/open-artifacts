@@ -2,8 +2,10 @@
  * The page's CSS. It reads neutral tokens (`--oa-page-*`, listed in the README) that the host maps onto its own design
  * tokens, and two attributes on the page's root (`.oa-page`): `data-theme="dark"` for the dark look, and
  * `data-platform="darwin"` for the room a macOS window's title bar takes (`--oa-page-top-clearance`). Every class starts
- * with `oa-`: nothing here reaches the app around the page. The settings view's classes start with `oa-set-`, a folder's sharing's with `oa-fs-`.
+ * with `oa-`: nothing here reaches the app around the page. The settings view's classes start with `oa-set-`, a folder's sharing's with `oa-fs-`, the gallery's with `oa-g`.
  */
+
+import { GALLERY_CSS } from './gallery/styles.ts';
 
 /** The move dialogs also open outside the library, in the Shell of an open artifact. */
 export const MOVE_DIALOG_CSS = `
@@ -541,7 +543,7 @@ ${MOVE_DIALOG_CSS}
 .oa-fs-follow-menu{max-width:300px}
 .oa-fs-follow-menu .oa-menu-item{height:auto;white-space:normal;min-height:32px;padding-top:6px;padding-bottom:6px;align-items:flex-start}
 @media (prefers-reduced-motion:reduce){.oa-fs-bar>span{transition:none}}
-`;
+${GALLERY_CSS}`;
 
 /** The update panel's CSS (updates.tsx), and the tag the changelog puts beside a version. */
 export const UPDATE_CSS = `
