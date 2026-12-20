@@ -9,7 +9,10 @@ import { describe, it } from 'node:test';
 import { START_FILE_LIMITS, TEMPLATE_LIMITS, startFileNames, type ManifestI18n } from '@openartifactsai/protocol';
 import { canSaveAsTemplate, restrictionSites, templateBaseChoices, templateCheckCommand, templateIdFrom, templateIdProblem } from '../src/artifact-template.ts';
 import { pageView, SETTINGS_ROUTES, startedCreateBody, startFileRoute, startFileUploads, type TypeTile } from '../src/library/index.ts';
+import type { PageApi } from '../src/api.ts';
+import { en, fill } from '../src/i18n.ts';
 import { initialStartForm, needsStartForm, startFilesOf, startFormProblems, startFormView, startRequestOf } from '../src/start-form.ts';
+import { createPageStore, type PageHost } from '../src/store.ts';
 
 const i18n: ManifestI18n = {
   'zh-CN': {
@@ -144,6 +147,34 @@ describe('the start form', () => {
 });
 
 describe('a host makes the artifact from it', () => {
+  it("a tile whose type asks for something opens its form; the form's start goes to the host, whose failure the page says", async () => {
+    const made: unknown[][] = [];
+    let fail: Error | null = null;
+    const host = {
+      canCreate: () => true,
+      create: (...args: unknown[]) => {
+        made.push(args);
+        return fail ? Promise.reject(fail) : undefined;
+      },
+      away: () => false,
+      pendingWindow: () => null,
+      visible: () => true,
+    } as unknown as PageHost;
+    const api = { list: async () => ({ artifacts: [], types: [tile, { id: 'docs', title: 'Docs', description: '' }] }), events: () => null } as unknown as PageApi;
+    const store = createPageStore({ api, host, t: (key, params) => fill(en[key], params), eventDelayMs: 0 });
+    await store.getState().reload();
+    store.getState().begin('docs');
+    assert.deepEqual(made.at(-1), [{ id: 'docs', title: 'Docs' }]);
+    store.getState().begin('talk-kit');
+    assert.equal(store.getState().starting?.id, 'talk-kit', 'its form opens; nothing is made yet');
+    assert.equal(made.length, 1);
+    fail = new Error('Topic: fill this in.');
+    store.getState().create('talk-kit', { values: { material: 'x' } });
+    assert.deepEqual(made.at(-1), [{ id: 'talk-kit', title: 'Tech talk' }, null, { values: { material: 'x' } }]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(store.getState().toast?.message, fill(en['action.failed'], { message: 'Topic: fill this in.' }));
+  });
+
   it("creates with the start (files by name), then writes each file under the name the daemon answered", () => {
     const files = [file('a.md'), file('a.md')];
     assert.deepEqual(startedCreateBody('talk-kit', 'Untitled Tech talk', 'f_1', { base: 'docs', prompt: 'walk', values: { material: 'x' }, files }), {

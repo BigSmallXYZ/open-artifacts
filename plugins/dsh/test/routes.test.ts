@@ -264,6 +264,30 @@ describe('routes', () => {
     assert.equal(missing.status, 404);
   });
 
+  it("makes an artifact from a start form, answering the words its new session starts with, and writes the form's files", async () => {
+    answers['/api/open-artifacts.artifacts.create'] = () => ({
+      json: { ...artifact('a9', { title: 'Untitled Talk' }), prompt: 'Take over artifact open-artifacts://artifact/a9 …', files: ['sources/notes.md'] },
+    });
+    answers['/api/open-artifacts.artifacts.source'] = (s) => ({ json: { path: `sources/${s.query.name}`, size: s.body.length } });
+    const { call } = routesWith(TOKEN);
+    const start = { prompt: 'talk', values: { topic: 'Rust' }, files: ['notes.md'] };
+    const made = await call(PATHS.create, { method: 'POST', body: JSON.stringify({ type: 'talk-kit', title: '', folderId: 'fld_aaaaaaaaaa', base: 'slides', start, owner: 'x' }) });
+    assert.deepEqual(await made.json(), { id: 'a9', title: 'Untitled Talk', prompt: 'Take over artifact open-artifacts://artifact/a9 …', files: ['sources/notes.md'] });
+    // The fields a page may send, nothing else.
+    assert.deepEqual(JSON.parse(seen[0]!.body.toString()), { type: 'talk-kit', title: '', folderId: 'fld_aaaaaaaaaa', base: 'slides', start });
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const kept = await call(PATHS.source, { method: 'POST', query: { id: 'a9', name: 'notes.md' }, body: bytes });
+    assert.deepEqual(await kept.json(), { path: 'sources/notes.md', size: 4 });
+    assert.equal(seen[1]!.type, 'application/octet-stream');
+    assert.deepEqual(seen[1]!.query, { id: 'a9', name: 'notes.md' });
+    assert.deepEqual([...seen[1]!.body], [...bytes]);
+    // The daemon's refusal goes back with its code.
+    answers['/api/open-artifacts.artifacts.create'] = () => ({ status: 400, json: { code: 'invalid_argument', message: 'Topic: fill this in.' } });
+    const refused = await call(PATHS.create, { method: 'POST', body: JSON.stringify({ type: 'talk-kit', start: { values: {} } }) });
+    assert.equal(refused.status, 400);
+    assert.equal(((await refused.json()) as { code?: string }).code, 'invalid_argument');
+  });
+
   it('serves a thumbnail with its type', async () => {
     answers['/api/open-artifacts.artifacts.thumbnail'] = () => ({ body: Buffer.from([1, 2, 3]), type: 'image/jpeg' });
     const { call } = routesWith(TOKEN);

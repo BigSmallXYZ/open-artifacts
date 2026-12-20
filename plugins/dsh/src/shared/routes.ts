@@ -19,6 +19,13 @@ export const PATHS = Object.freeze({
   preview: `${ROUTE_BASE}.preview`,
   /** GET `?id=&v=`: the saved thumbnail (a JPEG). POST the bytes to save one (`{ thumbnail }`). */
   thumbnail: `${ROUTE_BASE}.thumbnail`,
+  /**
+   * POST with `{ type, folderId?, base?, start }`: an artifact made from its type's start form, which no session owns
+   * yet (`artifacts.create`): {@link StartedArtifact}. A failure has the daemon's `code`.
+   */
+  create: `${ROUTE_BASE}.create`,
+  /** POST `?id=&name=` with one of a start form's files: its bytes written into the artifact's `sources/`. */
+  source: `${ROUTE_BASE}.source`,
   /** POST `?id=` with `{ pinned?, title? }`: the artifact as it is now. */
   update: `${ROUTE_BASE}.update`,
   /** POST `?id=`: take it off the library (`{ trash, path }`); its folder stays where it is. */
@@ -76,6 +83,17 @@ export const PATHS = Object.freeze({
    */
   folderCall: `${ROUTE_BASE}.folder-call`,
 });
+
+/**
+ * An artifact made from its type's start form: `prompt` is what a new session starts with (it adopts the artifact,
+ * and adopting hands it the form's request); `files` the paths its files are written to, in the order sent.
+ */
+export interface StartedArtifact {
+  id: string;
+  title: string;
+  prompt: string;
+  files: string[];
+}
 
 /** This plugin's newer release, which the browser half installs over it. */
 export interface PluginUpdate {
