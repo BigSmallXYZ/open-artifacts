@@ -133,6 +133,9 @@ function tree(dir: string, base = dir, out: Record<string, string> = {}): Record
   return out;
 }
 
+// #anim-box steps 7 degrees round the colour wheel every 40 ms, so each tick draws a new colour and none comes back
+// for 14.4 s: two pictures any after_ms apart differ. A box toggling between two colours drew the same picture
+// whenever an even number of toggles fell between them, which a slower computer's longer gap could make happen.
 const LONG_PAGE =
   '<!doctype html><html><head><meta charset="utf-8"><title>Long</title><style>' +
   'html,body{margin:0;padding:0}' +
@@ -150,7 +153,7 @@ const LONG_PAGE =
   '<section id="b1" class="band"><div id="edge-wrap"><div id="edge-track"><div id="edge-left"></div><button id="edge-btn" type="button">Go</button></div></div><div id="hover-card">Hover me</div></section>' +
   '<section id="b2" class="band"><div id="anim-box"></div></section>' +
   '<section id="b3" class="band"><p>Bottom band</p></section>' +
-  '<script>let tick=0;setInterval(()=>{tick++;document.getElementById("anim-box").style.background=tick%2?"rgb(10,10,10)":"rgb(255,230,0)";},120);' +
+  '<script>let tick=0;setInterval(()=>{tick++;document.getElementById("anim-box").style.background="hsl("+(tick*7)%360+" 70% 50%)";},40);' +
   'document.getElementById("edge-btn").addEventListener("click",(e)=>{e.currentTarget.dataset.on="1";if(document.getElementById("edge-wrap").scrollLeft>0)document.getElementById("edge-left").style.background="rgb(255,0,255)";});</script>' +
   '</body></html>';
 

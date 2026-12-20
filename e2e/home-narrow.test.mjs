@@ -470,6 +470,15 @@ describe("the daemon's home page in a narrow panel", { skip: skip() }, () => {
       await whole(page, 'gallery-detail');
       assert.equal(await text(page, '[data-testid=gallery-detail] .oa-pbar h2'), 'Tech talk slides');
       assert.ok(await page.evaluate("!!document.querySelector('[data-testid=gallery-detail] .oa-pfoot [data-testid=gallery-start]') && !document.querySelector('[data-testid=gallery-detail-close]')"), 'no Use at the foot, or a close button still');
+      // Use this template across the foot, Install under it; none beside the name.
+      assert.deepEqual(await texts(page, '[data-testid=gallery-detail] .oa-pfoot [data-testid=gallery-detail-actions] .oa-btn'), ['Use this template', 'Install']);
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-detail] .oa-gdetail-head')"), false, 'buttons beside the name too');
+      const foot = await page.evaluate(`(() => {
+        const box = s => document.querySelector(s).getBoundingClientRect();
+        const [use, install, row] = [box('.oa-pfoot [data-testid=gallery-start]'), box('.oa-pfoot [data-testid=gallery-install]'), box('.oa-pfoot [data-testid=gallery-detail-actions]')];
+        return { across: Math.round(row.width - use.width), under: install.top >= use.bottom };
+      })()`);
+      assert.ok(foot.across <= 1 && foot.under, `Use is not across the foot with Install under it: ${JSON.stringify(foot)}`);
       await fits(page, "a template's details");
       await shots(page, 'narrow-detail-420.png');
       await back(page, 'gallery-detail');

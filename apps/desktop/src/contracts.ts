@@ -67,8 +67,8 @@ export type PageCommand =
   /** The home tab's library at a folder (null: its top level): back and forward over the folders the person opened. */
   | { name: 'open-folder'; arg: { id: string | null } }
   /**
-   * The home tab's gallery at an entry's details (`<slug>@<marketplace>`), from an install link: `install` opens its
-   * install confirmation, which waits for the person.
+   * The home tab's gallery at an entry's details (`<slug>@<marketplace>`), from an install link: `install` says a link
+   * asked for it; installing waits for the person's click there.
    */
   | { name: 'gallery'; arg: { entry: string; install: boolean } };
 export type LibraryChange =

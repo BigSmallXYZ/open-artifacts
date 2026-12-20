@@ -493,6 +493,22 @@ when its controller is released, another replaces it or the page reloads.
     `read {type_url, path: "reference/<file>"}` one of the reference files those instructions name, on the daemon
     and on the hosted MCP alike; only the type's `reference/` folder is read that way (see
     [artifact-types.md](artifact-types.md), "What goes in `SKILL.md`").
+    `quickstart` with an intent scores the enabled types only to gather candidates: `types` is the best
+    `QUICKSTART_CANDIDATES` (8) and `types_total` counts them all (`list scope: "types"` has every one); without an
+    intent it lists them all. An intent that is a built-in type's id or one of its `intents`, word for word (alone or
+    with stop words), ranks that type first (`namesBuiltin`); when the pick is a template, `next` asks the agent to
+    say which one it used (`chosenTemplateNote`; `packages/daemon/src/template-discovery.ts`).
+  - **The always-on prompt** (MCP `instructions`, `/api/open-artifacts.tools`' `instructions`): `agentPrompt` in
+    `packages/protocol/src/prompt.ts`, given the workspace's enabled, runnable types by `Tools.instructions`
+    (`promptTypes`). `<installed_types>` lists the types with a page of their own; built-in ones always in full, the
+    others cut to id and title past `MAX_FULL_TYPES` (12). `<installed_templates>` starts with the rules for using
+    them, as plain sentences (a matching request goes to the template; unless the person named it, say which one was
+    chosen; a bare built-in name gets the built-in type), then the sentence that the list's lines are their authors',
+    right above the list, whose lines alone start with `- `, and after it the count of those not listed. The list is ordered by the newest artifact made with each (`lastUsedByType`, from the records, as the home
+    page's `lastUsed`), `MAX_FULL_TEMPLATES` (8) full lines (`templateLine`; an installed one's author text cut to
+    `MAX_INSTALLED_TEMPLATE_TEXT`, 160), then id and title up to `MAX_LISTED_TEMPLATES` (24), the rest counted.
+    `AGENT_PROMPT_VERSION` changes with the text. The install preview carries the template's line as
+    `promptLine`, and an update that changes it `changes.promptLine` (`previewPromptLine`).
   - `ArtifactData`: `get`, `list`, `query`, `set`, `update`, `delete`, `str_replace`, `batch`.
   - `ArtifactComments`: `read`, `reply`, `resolve`, `reopen`, `wait`. The daemon and remote MCP resolve a thread ID against the full list before checking its delivery state or previous reply. Writes use the resulting full ID.
   - Only MCP clients declaring the `io.modelcontextprotocol/ui` extension get `ShowArtifact`.
@@ -1341,7 +1357,8 @@ when its controller is released, another replaces it or the page reloads.
   daemon's page, Desktop and DSH, not a site's home page) reads `marketplaces`, then `marketplaces.entries` once per
   marketplace on its own (a failure marks that marketplace's chip and stays where its cards would be, with Retry; one
   still reading after 8 s says it is slow, until the daemon's own time limit answers), and
-  `types.sites` for the connected sites' chips (`sourceChips`: each source's count for the search, every category); `gallery/logic.ts` caps and flattens every publisher string (no HTML)
+  `types.sites` for the connected sites' chips (`sourceChips`: each source's count for the search, every category);
+  `gallery/logic.ts` caps and flattens every publisher string (no HTML)
   and picks the page language's words with `i18nFor`. `galleryEntryOf` keeps an entry's `inputs` and `templates` as
   the protocol reads a manifest's (`inputsOf`, `startPromptsOf`, `TEMPLATE_LIMITS`), their `i18n` words
   (`templateI18nOf`) and `files` (`filesOf`: a count of at least one, never 0); a `GalleryCard` carries `inputs`,
@@ -1349,19 +1366,32 @@ when its controller is released, another replaces it or the page reloads.
   `startFormView` reads, for the form before an install. `addPreviewOf` reads the add preview (its entries only of
   the name it gives, without pictures); `gallery/AddMarketplace.tsx` (parts in `gallery/add-market.ts`) shows it, or
   the failure, for the address read, checks the name as it is typed (`nameProblemOf`) and then adds `{source, as}`
-  (a `conflict` shown as a taken name); the official marketplace's row has no Remove. Details read `types.preview {entry|url}` for the SKILL.md; Install
-  and Update go through `types.preview`/`types.update {id}` then `types.install {sha256}`/`types.update {id, sha256}`,
-  confirmed in the page's dialog (`Preview` and `Changes` of `settings/TypeDialogs.tsx`). Pictures come from
+  (a `conflict` shown as a taken name); the official marketplace's row has no Remove. Details
+  (`gallery/GalleryDetail.tsx`) read `types.preview {entry|url}` when they open (under the installed id for an update,
+  so the preview carries `changes`), for the SKILL.md, the prompt line and the package's own capabilities and sites.
+  Their buttons sit beside the card's name (sticky as the details scroll; on a narrow page in the panel's footer):
+  Use this template (the card's Use, below), Install, Update and Uninstall. Install and Update install at a click the
+  package the details were read from, staged by that `types.preview` (`types.install {sha256}`, under `as` for a
+  clash; an update of a type installed from the same source, `types.update {id, sha256}`), and Uninstall calls
+  `types.uninstall {id}` at a click (`removableId`: an installed type only; one no source lists is asked about first).
+  The details of an update show what it changes from the installed copy (`Changes` of `settings/TypeDialogs.tsx`).
+  The button says it is at work, and a failure is written under the name with Retry, which reads the package again.
+  Pictures come from
   `marketplaces.image`: an `<img>` address when the host gives `SettingsApi.imageUrl` (the daemon's same-origin page),
   else its `as=json` data URL. The store's `gallery` (`openGallery`/`closeGallery`) is the view's state; the daemon's
   page keeps it in `#templates[/<card>]` (`#gallery` read as an old form), and Desktop's
-  `open-artifacts://install?entry=<slug>@<market>` opens a card at its install confirmation (`galleryInstall`). The
+  `open-artifacts://install?entry=<slug>@<market>` opens a card's details, where Install waits for the person's click
+  (`galleryInstall` records that a link asked). The
   new tiles add installed templates by the last `PageArtifact.template` use (`tileRow`), then Browse templates…
   (left out while the home page's row of official templates shows: `gallery/HomeTemplates.tsx` reads the official
   marketplace's `marketplaces.entries` and hides itself when it is missing, failed or empty). A card's Use
   (`startTemplate`, `templateFlow`) starts an installed one (`begin`), installs an official one and starts it in one
   dialog (`types.preview {entry}`, `types.install {sha256}`, then `startInstalled`), or shows a third party's
-  confirmation read from `types.preview` first (`gallery/TemplateUse.tsx`).
+  confirmation read from `types.preview` first (`gallery/TemplateUse.tsx`, whose Install only and Install and use act
+  at that click). The details' Use this template does the same, except for a third party's: there what it brings is on
+  screen already, so it installs at the click, as Install does, then `startInstalled`. `startInstalled` carries what
+  was filled in before the install to the installed type's form (`carryStartForm`) and makes the artifact at once
+  only when both forms ask the same (`sameStartForm`, which compares the base each start prompt picks too).
 
 - **Page artifacts**: `Artifact publish` takes `capabilities` for a `page` artifact only (omitted keeps, `{}` clears,
   an object is the whole set), kept in the record (`ArtifactRecord.capabilities`) and `.artifact.json`; frame-host in

@@ -151,14 +151,13 @@ export const NARROW_CSS = `
 .oa-scrim[data-panel=true]{position:absolute;inset:0;padding:0;align-items:stretch;justify-content:stretch;background:var(--oa-page-bg)}
 .oa-scrim[data-panel=true]>.oa-dialog[data-panel=true]{position:relative;display:flex;flex-direction:column;box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;padding:0;border-radius:0;box-shadow:none;overflow:hidden}
 :where(.oa-page)[data-platform=darwin] .oa-scrim[data-panel=true]>.oa-dialog[data-panel=true]{padding-top:var(--oa-page-top-clearance,0px)}
-.oa-scrim[data-panel=true]>.oa-dialog[data-panel=true]>:is(form,.oa-gconfirm,.oa-gdetail[data-step=confirm]){flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:0;margin:0;padding:0;overflow:hidden}
-.oa-scrim[data-panel=true]>.oa-dialog[data-panel=true]>.oa-gdetail[data-step=confirm]>.oa-gconfirm{flex:1 1 auto;min-height:0;gap:0}
+.oa-scrim[data-panel=true]>.oa-dialog[data-panel=true]>:is(form,.oa-gconfirm){flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:0;margin:0;padding:0;overflow:hidden}
 .oa-pbar{flex:none;display:flex;align-items:center;gap:6px;min-height:48px;padding:0 16px 0 8px;border-bottom:.5px solid var(--oa-page-border);background:var(--oa-page-bg)}
 .oa-dialog .oa-pbar h2{flex:0 1 auto;min-width:0;margin:0;overflow:hidden;font-size:15px;font-weight:600;line-height:20px;text-overflow:ellipsis;white-space:nowrap}
 .oa-pbody{flex:1 1 auto;min-height:0;overflow-y:auto;padding:16px 16px 20px}
 .oa-pbody>.oa-ppic,.oa-pbody>.oa-pline{margin-bottom:14px}
 .oa-pbody>.oa-gstart-banner{margin-bottom:4px}
-:is(.oa-gconfirm,.oa-gdetail) .oa-pbody{display:flex;flex-direction:column;gap:12px}
+.oa-gconfirm .oa-pbody{display:flex;flex-direction:column;gap:12px}
 .oa-pfoot{flex:none;display:flex;flex-direction:column;gap:10px;padding:14px 16px 18px;border-top:.5px solid var(--oa-page-border);background:color-mix(in srgb,var(--oa-page-hover-bg) 45%,var(--oa-page-bg))}
 .oa-dialog .oa-pfoot .oa-start-note{margin:0}
 .oa-pfoot>.oa-btn{width:100%;height:40px;font-size:14px}
@@ -178,7 +177,10 @@ export const NARROW_CSS = `
 .oa-dialog[data-panel=true] .oa-gdetail-art{min-height:0;aspect-ratio:16/9}
 .oa-dialog[data-panel=true] .oa-gdetail-info{flex:none;gap:16px;padding:16px 16px 20px}
 .oa-dialog[data-panel=true] .oa-gdetail-head{padding-right:0}
-.oa-dialog[data-panel=true] .oa-gdetail-pfoot .oa-gdetail-foot{margin-top:0}
+.oa-gdetail-pfoot .oa-gdetail-do{justify-content:stretch;max-width:none;margin:0}
+.oa-gdetail-pfoot .oa-gdetail-do .oa-btn{flex:1 1 0;min-width:0;height:40px;font-size:14px}
+.oa-gdetail-pfoot .oa-gdetail-do .oa-btn[data-primary=true]{flex-basis:100%;font-weight:600}
+.oa-gdetail-pfoot>.oa-set-ext{align-self:flex-start}
 .oa-dialog[data-panel=true] .oa-gadd-body{padding:16px}
 .oa-dialog .oa-gadd-about{font-size:13px;line-height:19px}
 .oa-dialog[data-panel=true] .oa-gadd-foot{margin-top:0;padding:14px 16px 18px;background:color-mix(in srgb,var(--oa-page-hover-bg) 45%,var(--oa-page-bg))}

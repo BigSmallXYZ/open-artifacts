@@ -1,7 +1,7 @@
 /**
  * The gallery's CSS (Gallery.tsx, GalleryDetail.tsx, TemplateCard.tsx, TemplateUse.tsx, AddMarketplace.tsx, the home
- * page's official templates and the Browse templates… tile, an update's changes in the install confirmation): part of
- * `PAGE_CSS`, on the same neutral tokens (`--oa-page-*`).
+ * page's official templates and the Browse templates… tile, an update's changes in a card's details and in Settings →
+ * Types' confirmation): part of `PAGE_CSS`, on the same neutral tokens (`--oa-page-*`).
  */
 export const GALLERY_CSS = `
 .oa-tile[data-browse=true] .oa-tile-art{background:none;box-shadow:inset 0 0 0 1px var(--oa-page-border-strong,var(--oa-page-border));color:var(--oa-page-text-tertiary)}
@@ -142,17 +142,20 @@ export const GALLERY_CSS = `
 .oa-dialog[data-wide=true]>.oa-gdetail{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -20px;padding:2px 20px}
 .oa-gdetail{display:flex;flex-direction:column;gap:12px;min-width:0}
 .oa-gdetail h2{margin:0}
-.oa-gdetail .oa-set-preview{flex:none;margin:0;padding:0;overflow:visible}
-.oa-gdetail .oa-dialog-actions{margin-top:4px}
 .oa-dialog[data-wide=true].oa-gdetail-dialog{position:relative;width:min(1000px,100%);max-height:min(780px,calc(100vh - 48px));padding:0;overflow:hidden}
 .oa-dialog[data-wide=true].oa-gdetail-dialog>.oa-gdetail{flex-direction:row;flex-wrap:wrap;gap:0;margin:0;padding:0}
-.oa-gdetail-close{position:absolute;top:14px;right:14px;z-index:1;display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--oa-page-text-secondary);cursor:pointer}
+.oa-gdetail-close{position:absolute;top:14px;right:14px;z-index:2;display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--oa-page-text-secondary);cursor:pointer}
 .oa-gdetail-close:hover{background:var(--oa-page-hover-bg);color:var(--oa-page-text-primary)}
-.oa-gdetail-media{display:flex;flex:1 1 460px;flex-direction:column;justify-content:center;min-width:0;padding:28px;background:var(--oa-page-hover-bg)}
+.oa-gdetail-media{display:flex;flex:1 1 400px;flex-direction:column;justify-content:center;min-width:0;padding:28px;background:var(--oa-page-hover-bg)}
 .oa-gdetail-art{min-height:240px}
-.oa-gdetail-info{display:flex;flex:1 1 340px;flex-direction:column;gap:18px;min-width:0;padding:32px 32px 28px}
-.oa-gdetail-head{display:flex;flex-direction:column;gap:6px;padding-right:32px}
-.oa-gdetail-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.oa-gdetail-info{display:flex;flex:1 1 400px;flex-direction:column;gap:18px;min-width:0;padding:32px 32px 28px}
+.oa-gdetail-top{display:flex;flex-direction:column;gap:8px}
+.oa-dialog[data-wide=true].oa-gdetail-dialog:not([data-panel=true]) .oa-gdetail-top{position:sticky;top:0;z-index:1;margin:-20px -32px -10px;padding:20px 32px 10px;background:var(--oa-page-bg)}
+.oa-gdetail-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 12px;padding-right:24px}
+.oa-gdetail-title{display:flex;flex:1 1 140px;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.oa-gdetail-do{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:100%;margin-left:auto}
+.oa-gdetail-do .oa-btn{height:32px;white-space:nowrap}
+.oa-gdetail-do .oa-btn[data-state=working]{cursor:progress}
 .oa-dialog .oa-gdetail-title h2{margin:0;font-size:24px;font-weight:700;line-height:32px}
 .oa-gdetail-title .oa-gofficial{padding:2px 8px 2px 6px;font-size:12px}
 .oa-gdetail .oa-set-tag[data-tone=success]{background:color-mix(in srgb,var(--oa-set-success) 12%,transparent);color:var(--oa-set-success)}
@@ -169,12 +172,12 @@ export const GALLERY_CSS = `
 .oa-gdetail-box li[data-tone=safe]>svg{color:var(--oa-set-success)}
 .oa-gdetail-skill-row{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px}
 .oa-gdetail-skill-row .oa-set-loading{margin:0 0 0 6px;font-size:12px}
+.oa-gdetail-said{display:flex;flex-direction:column;gap:6px;min-width:0}
+.oa-gdetail-said code{padding:6px 8px;border-radius:6px;background:var(--oa-page-bg);font-size:12px;line-height:17px;white-space:pre-wrap;overflow-wrap:anywhere}
 .oa-gdetail-pre{max-height:320px;margin:0}
 .oa-gdetail-as{display:flex;flex-direction:column;gap:8px}
-.oa-gdetail-foot{display:flex;flex-direction:column;gap:10px;margin-top:auto}
-.oa-gdetail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.oa-gdetail-actions .oa-btn{height:40px;padding:0 18px;font-size:14px}
-.oa-gdetail-actions .oa-btn[data-primary=true]{flex:1 1 180px;font-weight:600}
+.oa-gdetail-foot{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:auto}
+.oa-gdetail-foot:empty{display:none}
 .oa-dialog .oa-gdetail-note{color:var(--oa-page-text-secondary);font-size:12px;line-height:17px}
 .oa-gshow{display:flex;flex-direction:column;gap:14px}
 .oa-gshow-frame{position:relative;display:flex;align-items:center;justify-content:center;height:min(520px,56vh);overflow:hidden}
@@ -219,5 +222,5 @@ export const GALLERY_CSS = `
 .oa-set-diff>span[data-line=added]{color:var(--oa-set-success)}
 .oa-set-diff>span[data-line=removed]{color:var(--oa-page-danger)}
 @media (prefers-reduced-motion:reduce){.oa-gcard{transition:none}}
-@media (max-width:720px){.oa-gdetail-media{padding:16px}.oa-gdetail-info{padding:20px}.oa-gshow-frame{height:min(320px,44vh)}.oa-gadd-top{padding:18px 52px 4px 18px}.oa-gadd-body{padding:12px 18px 6px}.oa-gadd-foot{padding:14px 18px 16px}.oa-gmarket{padding:12px}}
+@media (max-width:720px){.oa-gdetail-media{padding:16px}.oa-gdetail-info{padding:20px}.oa-dialog[data-wide=true].oa-gdetail-dialog:not([data-panel=true]) .oa-gdetail-top{margin:-14px -20px -10px;padding:14px 20px 10px}.oa-gshow-frame{height:min(320px,44vh)}.oa-gadd-top{padding:18px 52px 4px 18px}.oa-gadd-body{padding:12px 18px 6px}.oa-gadd-foot{padding:14px 18px 16px}.oa-gmarket{padding:12px}}
 `;

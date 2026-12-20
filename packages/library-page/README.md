@@ -197,7 +197,7 @@ With the `gallery` prop, **Templates** (the gallery) is a view like the settings
 the library's place. `PageState.gallery` says what it shows (`null`: not on screen; `''`: the cards; a card's key,
 `<slug>@<marketplace>`, `site:<remote>/<id>` or `local:<id>`: that card's details); `openGallery(card?, { install? })`
 and `closeGallery()` move it (the settings and Templates take turns), and `galleryInstall` is set when a link asked to
-install that entry: its details open at the install confirmation, which still waits for the person.
+install that entry: its details open as for any card, and Install waits for the person's click.
 
 At the top: a search with **+ Add marketplace** at its right, a chip for each source with its count (`sourceChips` in
 `gallery/logic.ts`: All, Official for the official marketplace, Installed, each other marketplace by its title, each
@@ -209,16 +209,22 @@ its name (an **Official** mark only for the official marketplace's) and summary 
 the built-in type a template is based on (or **Own page**), where a third party's comes from, and **Installed** or
 **Update available**; the card opens its details and **Use** beside it calls the store's `startTemplate`. The details
 (`gallery/GalleryDetail.tsx`) add the pictures (large, with a strip of them), a line with the source, version, license
-and base, the description, the start form's fields (**You'll be asked**), whether it reaches any site and the
-capabilities it uses, and its SKILL.md behind **Show them** (`types.preview`, read when they open). **Use this
-template** is the card's Use; **Install only** installs an official one at once (`types.preview {entry}` then
-`types.install {sha256}`) and shows a third party's confirmation first; **Update** goes through the confirmation
-Settings → Types uses (it says what changes: capabilities, sites, its base, SKILL.md's changed lines); **Use this id**
-installs one whose id is taken here under another. Under the cards, **Marketplaces**: a row for each (its title,
-Official or Third-party, where it is, its count and when it was read, or why not) with **Refresh** and, but for the
-official one, **Remove** (the types installed from one stay); **+ Add a marketplace by its repository address**; and
-**Make your own template** (New type, on a built-in type). The connected sites' types are chips here, and Settings →
-Types links to Templates instead of listing them.
+and base, the description, the start form's fields (**You'll be asked**), and a box with whether it reaches any site
+and the capabilities it uses (the package's own once it is read), the line every agent session is told, and its
+SKILL.md behind **Show them** (`types.preview`, read when they open; under the installed id for an update, so it says
+what the update changes from the installed copy, with the same `Changes` Settings → Types shows, and its warnings).
+
+The details' buttons are beside the name, at the top right, and stay there as they scroll: **Use this template** (the
+card's Use; for a third party's not installed, it installs at the click as Install does, then calls
+`startInstalled`), **Install**, **Update to <version>** and **Uninstall**. Install, Update and Uninstall act at a click
+(`types.install {sha256}`, under `as` for one whose id is taken here, or `types.update {id, sha256}` of the package the
+details read, `types.uninstall {id}`); the button says it is at work (Installing…, Updating…, Uninstalling…), and one
+that failed says why under the name and turns to Retry, which reads the package again. A type no source lists is
+asked about before it is uninstalled. The details open with the keyboard on the panel, not on a button. Under the
+cards, **Marketplaces**: a row for each (its title, Official or Third-party, where it is, its count and when it was
+read, or why not) with **Refresh** and, but for the official one, **Remove** (the types installed from one stay); **+
+Add a marketplace by its repository address**; and **Make your own template** (New type, on a built-in type). The
+connected sites' types are chips here, and Settings → Types links to Templates instead of listing them.
 
 Adding a marketplace (`gallery/AddMarketplace.tsx`, its parts without a DOM in `gallery/add-market.ts`) takes two
 steps: **Read** calls `marketplaces.add {source, preview: true}`, which writes nothing, and shows the marketplace as
@@ -235,10 +241,20 @@ from the protocol's `freeMarketplaceName`, the daemon's own suggestion); **Add m
 entry not installed sets `templateUse` to the install-and-start dialog (`gallery/TemplateUse.tsx`), its form drawn
 from the listing (`entryTile`, `StartFields`), which installs and then calls `startInstalled(id, filled)`: the
 library is read again until it lists the type, and the artifact is made with what was filled in when the installed
-type asks the same (`sameStartForm`), else its own form opens with what still applies (`carryStartForm`,
-`startFill`). A third party's not installed sets `templateUse` to the confirmation (`TemplateConfirm`: everything
-from `types.preview`, `confirmFacts`), whose Install and use installs and then calls `startInstalled(id)`; a clash
-opens its details. `templatesChanged()` counts the installs these dialogs make, so the cards read how they stand again.
+type asks the same (`sameStartForm`: the same fields, start prompts with the base each picks, and bases), else its own
+form opens with what still applies (`carryStartForm`, `startFill`). A third party's not installed sets `templateUse` to
+the confirmation (`TemplateConfirm`: everything from `types.preview`, `confirmFacts`), since nothing of it is on screen
+yet; its Install only and Install and use act at that click, and Install and use then calls `startInstalled(id)`. A
+clash opens its details. `templatesChanged()` counts the installs these dialogs make, so the cards read how they stand
+again.
+
+The start form (`components/StartDialog.tsx`: `useStartForm` and `StartFields`, which the install-and-start dialog
+draws too) opens on its first start prompt; a start prompt that names one of a template's bases (`base` in its
+`templates`) picks that base when it is chosen (`selectStartPrompt` in `start-form.ts`), and the form opens on the
+first prompt's base.
+
+On a narrow page ([below](#a-narrow-page)) the details take the whole page, and their buttons go to its footer
+(`.oa-pfoot`): Use this template across it, then Install, Update or Uninstall, a failure's words above them.
 
 With the gallery, the home page shows **Start from an official template** under the new tiles
 (`gallery/HomeTemplates.tsx`): it reads `marketplaces`, then the official one's `marketplaces.entries` (no

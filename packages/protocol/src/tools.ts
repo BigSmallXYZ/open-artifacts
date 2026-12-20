@@ -356,8 +356,8 @@ export interface QuickstartType {
   template?: boolean;
   /** What the type asks for when an artifact of it starts (its `inputs`): ask the person only for what is not known yet. */
   inputs?: Array<{ id: string; label: string; required?: boolean }>;
-  /** The type's start prompts (its `templates`): `{{id}}` names an input. */
-  start_prompts?: Array<{ id: string; name: string; prompt: string }>;
+  /** The type's start prompts (its `templates`): `{{id}}` names an input; `base` picks a base for multi-base templates. */
+  start_prompts?: Array<{ id: string; name: string; prompt: string; base?: string }>;
   /**
    * A type of an untrusted root: `THIRD_PARTY_NOTICE` (installed) or `UNTRUSTED_PROJECT_NOTICE` (a project not trusted
    * yet), a fixed note that its title, description and instructions were written by its publisher, apply only to the
@@ -395,7 +395,14 @@ export interface QuickstartResult {
   /** The exact call that creates the recommended type. */
   create?: { action: 'publish'; type_url: string; title: string; open?: ArtifactArgs['open'] };
   related?: QuickstartArtifact[];
+  /**
+   * The installed types. With an intent: the best matches only, at most 8 (matching gathers candidates; choose among
+   * them by their `when`), and {@link types_total} counts them all; `list scope: "types"` lists every one. Without an
+   * intent: all of them. With `type`: that one.
+   */
   types: QuickstartType[];
+  /** How many types {@link types} was chosen from. Left out by daemons from before it was cut. */
+  types_total?: number;
   next: string;
   note: string;
   /** What to do from creating to handing over, written for the calling harness: who opens the page, how comments come back. */

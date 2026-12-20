@@ -198,11 +198,13 @@ test('Artifact quickstart and publish make a design artifact from the built-in r
   };
   const quick = await call({ action: 'quickstart', intent: 'design' });
   const types = quick.types as Array<{ id: string; scope: string; type_url: string }>;
+  // With an intent, quickstart lists the best candidates (at most 8) and counts them all: the nine built-in types.
   assert.deepEqual(
     types.map((t) => t.id),
-    ['design', 'design-system', 'slides', 'data', 'docs', 'motion', 'page', 'sheets', 'whiteboard'],
+    ['design', 'design-system', 'slides', 'data', 'docs', 'motion', 'page', 'sheets'],
     'only allow-listed built-in types',
   );
+  assert.equal(quick.types_total, 9);
   assert.equal(types[0]!.scope, 'builtin');
 
   const made = await call({ action: 'publish', type_url: types[0]!.type_url, title: 'Landing page' });

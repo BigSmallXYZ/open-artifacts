@@ -86,6 +86,7 @@ import { changedFiles, sessionKeyOf, slugify, type ArtifactStore } from './store
 import { IMPORT_LINK_FIX, importLinkOf } from './import-link.ts';
 import { markerSourceOf, typeSourceOf } from './type-packages.ts';
 import { availableFields, type AvailableEntry, type ScoredFields } from './marketplaces.ts';
+import { chosenTemplateNote, lastUsedByType, namesBuiltin, promptTypes, QUICKSTART_CANDIDATES } from './template-discovery.ts';
 import { mcpPublishCheck } from './page-mcp.ts';
 import { isPageType, isTemplateType, siteRefusal, skillBody, typeLocation, type ListedType, type TypeInfo, type TypeRegistry } from './types.ts';
 import {
@@ -669,7 +670,7 @@ export function templateSummaryFields(t: Pick<TypeInfo, 'base' | 'inputs' | 'tem
   return {
     ...(t.base.length ? { base: t.base, template: true } : {}),
     ...(t.inputs.length ? { inputs: t.inputs.map((i) => ({ id: i.id, label: i.label, ...(i.required ? { required: true } : {}) })) } : {}),
-    ...(prompts.length ? { start_prompts: prompts.map((p) => ({ id: p.id, name: p.name, prompt: p.prompt })) } : {}),
+    ...(prompts.length ? { start_prompts: prompts.map((p) => ({ id: p.id, name: p.name, prompt: p.prompt, ...(p.base ? { base: p.base } : {}) })) } : {}),
   };
 }
 
@@ -724,10 +725,9 @@ export class Tools {
    */
   instructions(workspace?: string | null, harness?: string | null): string {
     const offers = new Set(this.o.settings().offers ?? []);
-    const types: TypeSummary[] = this.o.types
-      .list(workspace)
-      .filter((t) => t.enabled && t.runnable)
-      .map((t) => ({ id: t.id, title: t.title, when: t.when, description: t.description, exports: t.exports, offer: offers.has(t.id) ? t.offer : null }));
+    // Templates are listed apart, the ones used last first: when each was last used comes from the artifact records.
+    const listed = this.o.types.list(workspace).filter((t) => t.enabled && t.runnable);
+    const types: TypeSummary[] = promptTypes(listed, offers, () => lastUsedByType(this.o.store.list()));
     if (!harness) return agentPrompt({ types });
     const profile = harnessProfile(harness);
     const base = agentPrompt({ types, toolNames: profile.toolNames, offer: profile.policy?.offer !== 'asked' });
@@ -931,27 +931,41 @@ export class Tools {
       for (const term of terms) if (text.includes(term)) s += 1;
       return s;
     };
-    // A tie goes to the built-in type, then to the person's own (user, project, extra roots), then to an installed one:
-    // a package whose intents copy a built-in type's does not take its place.
-    const ranked = types.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s || scopeRank(a.t) - scopeRank(b.t) || a.t.id.localeCompare(b.t.id));
-    const fit = ranked.filter(({ t, s }) => s > 0 && t.runnable);
+    // An intent that only names a built-in type ("slides") gets it first, whatever a template built on it matches besides.
+    // Then a tie goes to the built-in type, then to the person's own (user, project, extra roots), then to an installed
+    // one: a package whose intents copy a built-in type's does not take its place.
+    const named = (t: TypeInfo): number => (want && want !== OTHER_INTENT && namesBuiltin(t, wanted, terms) ? 0 : 1);
+    const ranked = types
+      .map((t) => ({ t, s: score(t) }))
+      .sort((a, b) => named(a.t) - named(b.t) || b.s - a.s || scopeRank(a.t) - scopeRank(b.t) || a.t.id.localeCompare(b.t.id));
+    const fit = ranked.filter(({ t, s }) => (s > 0 || named(t) === 0) && t.runnable);
     const top = fit[0]?.t;
     // Nothing installed fits: entries of the marketplaces that would, for the person to install (an agent cannot).
     const available = !top && want ? (this.o.available?.(score) ?? []) : [];
     const related = top && args.related !== false ? this.relatedTo(top, caller, args) : [];
     const harness = top ? this.forHarness(top, args, caller) : this.rulesOf(caller);
+    // Matching only gathers candidates: with an intent, the best few, for the agent to choose among by their `when`.
+    // Without one there is nothing to rank by, so every type is listed, as list scope "types" does.
+    // The ones that fit (and run) come first, so a type that cannot run does not take a candidate's place.
+    const listed = want ? [...fit, ...ranked.filter((r) => !fit.includes(r))].slice(0, QUICKSTART_CANDIDATES) : ranked;
+    const cut = listed.length < ranked.length;
+    // Cut, the answer no longer stands in for the full list.
+    const replaces = (harness as { replaces?: string[] }).replaces;
+    if (cut && replaces) (harness as { replaces: string[] }).replaces = replaces.filter((call) => call !== 'Artifact {action: "list", scope: "types"}');
+    const chosen = top ? chosenTemplateNote(top) : null;
     return {
       recommended: top ? this.typeSummary(top) : null,
       alternatives: fit.slice(1, 6).map(({ t }) => this.typeSummary(t)),
       ...(top ? { create: { action: 'publish', type_url: typeUrl(top.id), title: '<name>', open: 'after_first_write' } } : {}),
       ...(related.length ? { related } : {}),
-      types: ranked.map(({ t }) => this.typeSummary(t)),
+      types: listed.map(({ t }) => this.typeSummary(t)),
+      types_total: ranked.length,
       next: top
-        ? this.quickstartNext(top, related, harness)
+        ? [this.quickstartNext(top, related, harness), chosen].filter(Boolean).join(' ')
         : want
           ? NO_TYPE_FITS
           : 'Pick a type and create it with Artifact {action: "publish", type_url, title, open: "after_first_write"}, then follow the instructions it returns.',
-      note: TYPE_TEXT_NOTE,
+      note: cut ? `${TYPE_TEXT_NOTE} types lists the ${listed.length} best matches of ${ranked.length}: choose by their when; Artifact {action: "list", scope: "types"} lists them all.` : TYPE_TEXT_NOTE,
       ...availableFields(available),
       ...harness,
     };

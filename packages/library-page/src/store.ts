@@ -191,7 +191,7 @@ export interface PageState {
    * and the gallery are never both on screen.
    */
   gallery: string | null;
-  /** The card's details open at their install confirmation (a link that asks to install an entry): nothing installs until the person confirms. */
+  /** A link asked to install the entry whose details open: the details open as for any card, and nothing installs until the person clicks Install there. */
   galleryInstall: boolean;
   /** Counts the library's events, 0 before any: the settings sections read their routes again when it moves. */
   changes: number;
@@ -287,8 +287,8 @@ export interface PageActions {
   /** Back to the library. */
   closeSettings(): void;
   /**
-   * Shows the gallery; with `entry` (a card's key) that card's details, and with `install` their install confirmation
-   * (still the person's to confirm). The settings give way.
+   * Shows the gallery; with `entry` (a card's key) that card's details, and with `install` noted as asked by a link
+   * (installing is still the person's click there). The settings give way.
    */
   openGallery(entry?: string, o?: { install?: boolean }): void;
   /** Back to the library. */

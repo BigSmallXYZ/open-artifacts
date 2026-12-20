@@ -209,7 +209,6 @@ function MarketRow({ market, state, title, t, lang, onRefresh, onRemove }: {
 export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const { t, lang } = useSettings();
   const at = usePage((s) => s.gallery);
-  const install = usePage((s) => s.galleryInstall);
   const openGallery = usePage((s) => s.openGallery);
   const startTemplate = usePage((s) => s.startTemplate);
   const templateChanges = usePage((s) => s.templateChanges);
@@ -448,7 +447,6 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
           market={open.source.kind === 'marketplace' ? data.entries[open.source.name] : undefined}
           marketTitle={open.source.kind === 'marketplace' ? marketTitle(open.source.name) : null}
           canCreate={canCreate}
-          install={install}
           onClose={() => openGallery('')}
           onDone={data.standingChanged}
         />

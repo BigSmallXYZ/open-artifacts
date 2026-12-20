@@ -12,7 +12,8 @@
 // what installs first, then its form as the marketplace lists it; Install and start installs it and makes the artifact
 // with what was filled in. Use on the team's shows first what it would install, read from its files (where it comes
 // from, the site it reaches, its files and their size, that they match the marketplace's checksum, its SKILL.md);
-// nothing is installed before Install and use, which then opens its start form.
+// nothing is installed before Install and use, which then opens its start form. In its details, where all that is on
+// screen already, Use this template installs it at the click and opens its start form.
 //
 // - `OA_E2E_SHOTS=<folder>`: the home page's row, the details, the install-and-start dialog and the confirmation go there.
 //
@@ -115,6 +116,13 @@ describe("the daemon's home page: a template's Use", { skip: skip() }, () => {
   const installedVersion = (id) => {
     const file = path.join(ctx.installed, id, 'artifact-type.json');
     return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).version : null;
+  };
+  /** A daemon route, as the page calls it. */
+  const api = async (route, body) => {
+    const r = await fetch(`${ctx.daemon.origin}/api/open-artifacts.${route}`, { method: 'POST', headers: { authorization: `Bearer ${ctx.daemon.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await r.json();
+    assert.ok(r.ok, `${route}: ${JSON.stringify(json)}`);
+    return json;
   };
 
   before(async () => {
@@ -235,7 +243,7 @@ describe("the daemon's home page: a template's Use", { skip: skip() }, () => {
       assert.match(await text(page, '.oa-gdetail-meta'), /^Open Artifacts.*1\.0\.0.*MIT.*Based on Docs$/);
       assert.match(await text(page, '[data-testid=template-detail-files]'), /^Not on this computer yet\. It installs when you press Install and start in its start form \([1-9]\d* files, [\d.]+ (KB|MB)\)\.$/);
       assert.equal(await text(page, '[data-testid=gallery-start]'), 'Use this template');
-      assert.equal(await text(page, '[data-testid=gallery-install]'), 'Install only');
+      assert.equal(await text(page, '[data-testid=gallery-install]'), 'Install');
       // Its SKILL.md, read when the details opened, behind Show them.
       assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-skill-toggle]')", 20000), 'its SKILL.md was not read');
       assert.equal(await page.evaluate("document.querySelector('[data-testid=gallery-skill]').hidden"), true);
@@ -320,6 +328,31 @@ describe("the daemon's home page: a template's Use", { skip: skip() }, () => {
       await page.press('Escape');
       assert.ok(await page.waitFor("!document.querySelector('[data-testid=start-dialog]')", 5000));
       assert.ok(await page.waitFor(`document.querySelector('${card('memo@team')}')?.dataset.standing === 'installed'`, 20000), 'the card did not turn to installed');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("Use this template in a third party's details installs it at that click, then opens its start form", T, async () => {
+    // The last case installed it: uninstalled again, as the CLI would.
+    await api('types.uninstall', { id: 'memo' });
+    assert.equal(installedVersion('memo'), null);
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates/memo%40team`, { ready: "!!document.querySelector('[data-testid=gallery-detail] [data-step=info]')", ignore: IGNORE, timeout: 40000 });
+    try {
+      assert.ok(await page.waitFor("document.querySelector('.oa-gdetail')?.dataset.standing === 'new'", 20000), 'not shown as not installed');
+      // What it brings is on screen already: the site it reaches, its files, its SKILL.md; no confirmation is left to show.
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-skill-toggle]')", 20000), 'its SKILL.md was not read');
+      assert.equal(await text(page, '[data-testid=gallery-detail-network]'), 'Reaches https://api.example.com');
+      assert.deepEqual(await texts(page, '.oa-gdetail-head [data-testid=gallery-detail-actions] .oa-btn'), ['Use this template', 'Install']);
+      assert.match(await text(page, '[data-testid=template-detail-files]'), /^Not on this computer yet\. What it brings is all here, and it installs at your click \([1-9]\d* files, [\d.]+ (KB|MB)\)\.$/);
+      assert.equal(installedVersion('memo'), null, 'nothing is installed before the click');
+      await clickOn(page, '[data-testid=gallery-start]');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=start-dialog] form.oa-start')", 20000), `its start form did not open: ${await page.evaluate("document.querySelector('[data-testid=gallery-action-error], [role=alert]')?.textContent ?? ''")}`);
+      assert.equal(installedVersion('memo'), '2.1.0');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=template-confirm-dialog], [data-testid=gallery-detail]')"), false, 'no confirmation came between, and the details closed');
+      assert.equal(await text(page, '[data-testid=start-dialog] h2'), 'Memo');
+      assert.deepEqual(await texts(page, '[data-testid=start-dialog] .oa-start-field .oa-field-label'), ['Topic (required)']);
       assert.deepEqual(page.problems, []);
     } finally {
       await page.close();

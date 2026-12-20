@@ -24,7 +24,7 @@ import { isKey, type Translate } from '../i18n.ts';
 import { Doodle, Icon, ICON, TypeIcon, typeStyle } from '../look.tsx';
 import { usePage } from '../store.ts';
 import { basedOnText, CardArt, OfficialMark } from '../gallery/TemplateCard.tsx';
-import { fileSizeText, initialStartForm, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState, type StartFormView, type StartProblem } from '../start-form.ts';
+import { fileSizeText, initialStartForm, selectStartPrompt, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState, type StartFormView, type StartProblem } from '../start-form.ts';
 import { Dialog } from './Dialog.tsx';
 import { PanelBar, useNarrow } from './Panel.tsx';
 import { sentences } from '../narrow.ts';
@@ -95,7 +95,7 @@ export function StartFields({ form, t }: { form: StartFormHandle; t: Translate }
           <legend className="oa-field-label">{t('start.prompt')}</legend>
           {view.prompts.map((p) => (
             <label key={p.id} className="oa-start-radio">
-              <input type="radio" name="oa-start-prompt" value={p.id} checked={state.prompt === p.id} onChange={() => setState((s) => ({ ...s, prompt: p.id }))} />
+              <input type="radio" name="oa-start-prompt" value={p.id} checked={state.prompt === p.id} onChange={() => setState((s) => selectStartPrompt(view, s, p.id))} />
               <span>{p.name}</span>
             </label>
           ))}

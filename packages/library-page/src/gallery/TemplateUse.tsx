@@ -8,10 +8,11 @@
  *   (`types.install {sha256}`) and starts: with the values filled in, or, when the installed type asks otherwise, its
  *   own form with the values that still apply (the store's `startInstalled`). A failure stays in the dialog with what
  *   was typed.
- * - A third party's (another marketplace's entry, a connected site's type): what it would install, all of it read from
- *   its files (`types.preview`): where it comes from, what it makes, the sites it reaches, the capabilities it uses, its
- *   files (whether they are the ones its marketplace lists) and its SKILL.md. Install only, or Install and use, which
- *   then starts as above. The details show the same confirmation (GalleryDetail.tsx) before their Install only.
+ * - A third party's (another marketplace's entry, a connected site's type), from its card: what it would install, all
+ *   of it read from its files (`types.preview`): where it comes from, what it makes, the sites it reaches, the
+ *   capabilities it uses, its files (whether they are the ones its marketplace lists) and its SKILL.md, since nothing of
+ *   it has been shown yet. Install only, or Install and use, which then starts as above; each acts at that click. Its
+ *   details (GalleryDetail.tsx) show all of this already: their Use this template and Install act at once.
  *
  * Installs stay the person's: these dialogs are the page's, never an agent's. On a narrow page (a side panel) each
  * takes the whole page: a bar with back and the name, what scrolls, and a footer with the button that goes on.
@@ -366,7 +367,7 @@ export function TemplateConfirm({ card, marketTitle, initial, canUse, onCancel, 
   );
   const installButton = (
     <button type="button" className="oa-btn" data-testid="template-confirm-install" disabled={busy || read.status !== 'ready'} onClick={() => void install(false)}>
-      {t('gallery.install')}
+      {t('template.installOnly')}
     </button>
   );
   const useButton = canUse && (

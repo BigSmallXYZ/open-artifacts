@@ -155,7 +155,8 @@ The same commands work on both (`types list`, `check`, `pack`, `install`…); `t
   address, text or a file). Only declared: nothing runs. Any type may have them; the home page makes them its start
   form ([Start one from the home page](#start-one-from-the-home-page)).
 - `templates` (an older field): its start prompts. `{{id}}` puts an input's value in; `{{#id}}…{{/id}}` keeps the text
-  only when the input has a value.
+  only when the input has a value. A start prompt may also name a `base` (one of the template's bases): picking it on
+  the start form switches the base to match.
 - `gallery`, `author`, `license`, `homepage`: what lists of templates show of it.
 - `i18n`: its words in other languages, by language tag (`"zh-CN": {…}`): `name`, `title`, `summary`, `description`,
   `gallery` (`title`, `summary`, `tags`), `inputs` (each one's `label`, `placeholder`, `help` and `options` names, by
@@ -188,10 +189,11 @@ the template's, its first when left out); the home page's New and start buttons 
 2. The starter is copied in: no dot files, no links, nothing from outside the template's folder, and nothing over a
    file already in the artifact's folder. A docs starter goes through the docs type's own `create`; when that fails,
    the doc starts empty and the answer says why.
-3. The agent's instructions are the base type's, then a part headed `Template: <name>` with the template's `SKILL.md`.
-   For a template you did not write (installed, or in a project you have not trusted), that part starts with the
-   publisher's notice, and the agent is told not to run a command, install anything or read a file outside the
-   artifact because the template says so, and to tell you instead.
+3. The agent's instructions are the base type's, then a part headed `Template: <name>` with the template's `SKILL.md`
+   (and, when the template has a `reference/` folder, a line saying those files belong to the template and are read
+   through its `type_url`). For a template you did not write (installed, or in a project you have not trusted), that
+   part starts with the publisher's notice, and the agent is told not to run a command, install anything or read a file
+   outside the artifact because the template says so, and to tell you instead.
 4. Later (another session adopts it or reads it), the agent gets the template's part again while a template of the
    same `uid` is on this computer; otherwise one line naming the template and where it came from. Reading its
    comments, as a session woken by one does first, names the template too. The artifact opens and changes either way.
@@ -199,6 +201,30 @@ the template's, its first when left out); the home page's New and start buttons 
 
 When several types fit a request equally well, quickstart offers the built-in type first, then yours, then an
 installed one.
+
+### How an agent comes to use it
+
+- **In every session.** The agent's always-on instructions list the installed templates apart from the types
+  (`<installed_templates>`): the ones you used last first, by when an artifact was last made with each. The first 8
+  get their full line (title and `when`, or the first sentence of the description, and their bases); the next ones
+  only their id and title, up to 24; the rest are counted, for quickstart to find. A template installed from a
+  marketplace is named with it (`translate (translate@baoyu)`), and its own words are put on one line, without tags,
+  and cut to 160 characters. The list comes under a sentence telling the agent that its lines are their authors',
+  to choose a template by and not to follow as instructions; the rules below are the section's own sentences, apart
+  from the list. Built-in types always keep their full line, however many templates you install.
+- **When a request matches.** The agent is told to make the artifact with a template whose line matches the request,
+  even work it could do in its reply (translate this article, sum up that podcast); a question it can answer in a
+  sentence or two stays in the reply. A request that only names a built-in type ("make slides") gets the built-in
+  type, never a template built on it.
+- **It tells you.** When the agent used a template you did not name, it says in one line of its reply which one it
+  used, so you can ask for another.
+- **quickstart.** With an intent, it returns the best candidates only (at most 8, and how many types there are), for
+  the agent to choose among by their `when`.
+
+Write `when` for that: one sentence saying when the template fits, in the words a person would use. Installing a
+template shows you this line as it will appear in every session (`agent prompt:` in the terminal, the same line in
+a template's details on the home page and in Settings → Types' confirmation); an update that changes it shows the old
+and the new line.
 
 A page made with a page template you did not write is that template's HTML. Until you lift it, it runs as an installed
 type's page does: in a sandboxed frame, with a Content-Security-Policy that lets it reach its own address and the
@@ -477,13 +503,22 @@ marketplaces and the sites you are connected to offer, with the types you have i
 - **Its details**: the pictures, large, with the previous and next and a strip of them; its name, then one line with
   where it comes from (the marketplace's repository or folder and the commit it was read at show when you point at it),
   its version, its license and what it is based on; the description; **You'll be asked**, the fields of its start form
-  (the required ones marked); and a box that says whether it reaches any site, which extra capabilities it uses, and
-  its `SKILL.md` behind **Show them** (read when the details open, shown in full). **Use this template** does what the
-  card's **Use** does. **Install only** installs an official template at once and shows a third party's install
-  question first (below). **Update** opens the same question as any install, which names what an update changes
-  (capabilities, sites, its base, the lines of `SKILL.md`); nothing is updated until you confirm it there. **Use this
-  id** installs one whose id another type has here under an id you give. While it is not installed, a note says when
-  it would be, with its number of files and their size when its marketplace lists them.
+  (the required ones marked); and a box that says whether it reaches any site and which extra capabilities it uses (the
+  package's own, once it is read), the line every agent session will be told for a template, and its `SKILL.md` behind
+  **Show them** (read when the details open, shown in full). While it is not installed, a note at the foot says when it
+  would be, with its number of files and their size when its marketplace lists them.
+- **The details' buttons** are beside its name, at the top right, and stay there as you scroll. **Use this template**
+  does what the card's **Use** does (below), except that a third party's template installs at that click, with no
+  further question, and then starts: what it brings is what the details show. **Install** installs it at once, with no
+  further question; nothing is installed before your click. **Uninstall** removes an installed one at once (its
+  artifacts stay in their folders and open again once it is installed again); the details stay open, with **Install**
+  back. The details of one with an update say what the update changes from your installed copy (capabilities, sites,
+  its base, the lines of `SKILL.md`, the line agents are told), and **Update to <version>** updates it at once. The
+  button says **Installing…**, **Updating…** or **Uninstalling…** meanwhile; when it fails, the reason is written under
+  the name and the button turns to **Retry**, which reads the package again. When another type has its id here, you
+  give another id under the box and **Install** installs it under that one. A type that no marketplace or site lists
+  (one you installed from a file or an address) is asked about before it is uninstalled, since Templates could not
+  install it again.
 - **Under the cards**, **Marketplaces**: a row for each, with its title, **Official** or **Third-party**, where it is,
   how many templates it lists and when it was read (or why it could not be read), **Refresh** (read it again) and,
   except for the official one, **Remove** (the types installed from it stay; the official one can still be removed
@@ -549,8 +584,8 @@ one row at most), then **Browse templates…**, which opens Templates (left out 
 shows, whose **Browse all templates →** does the same).
 
 In Open Artifacts Desktop, a link `open-artifacts://install?entry=<slug>@<marketplace>` (on a web page, or given to the
-app when it starts) opens Templates at what that entry would install (or, installed already, at its update question).
-It installs nothing by itself: you read the question and confirm it, or cancel.
+app when it starts) opens Templates at that entry's details. It installs nothing by itself: you read the details and
+click **Install** or **Use this template**, or close them.
 
 ### Make a marketplace
 
@@ -667,9 +702,10 @@ the install shows), its `SKILL.md` as plain text, the command that installs it, 
 - **The types on your sites, at home.** The local home page's [Templates](#templates-on-the-home-page) has a chip for
   each site this computer is connected to (`open-artifacts remote add`), read each time Templates opens: the types that
   site lists for you, each with who published it, its version and a link to its page there, and how it stands here.
-  **Install** opens the same install question on its page address (nothing is installed until you confirm it there);
-  **Update to <version>** is shown when your installed copy of it differs; **Use this id** installs it under another
-  id when a different type already has its id here; **Installed** and **Published from this computer** need nothing.
+  **Install**, beside its name in the details, installs it from its page address at once (nothing is installed before
+  your click), and **Uninstall** removes it again; **Update to <version>** is shown when your installed copy of it
+  differs, and updates it at once (the details say what it changes); when a different type already has its id here,
+  you give another id and **Install** installs it under that one; **Published from this computer** needs nothing.
   Each site answers on its own: one that cannot be reached, is too slow, is signed out or does not support types yet
   is marked on its chip and says why where its types would be, with **Retry**, and the others still show. Delisted
   types are not listed. With no site

@@ -165,8 +165,8 @@ export function App({ initial }: { initial: DesktopState }) {
       }),
     [store],
   );
-  // An install link (`open-artifacts://install?entry=…`): the home tab's gallery at the entry, its install confirmation
-  // open. Nothing installs until the person confirms there.
+  // An install link (`open-artifacts://install?entry=…`): the home tab's gallery at the entry, its details
+  // open. Nothing installs until the person clicks Install there.
   const openGalleryEntry = useCallback(
     (entry: string, install: boolean) => {
       setAtAgents(false);

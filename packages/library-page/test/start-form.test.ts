@@ -11,7 +11,7 @@ import { canSaveAsTemplate, restrictionSites, templateBaseChoices, templateCheck
 import { pageView, SETTINGS_ROUTES, startedCreateBody, startFileRoute, startFileUploads, type TypeTile } from '../src/library/index.ts';
 import type { PageApi } from '../src/api.ts';
 import { en, fill } from '../src/i18n.ts';
-import { initialStartForm, needsStartForm, startFilesOf, startFormProblems, startFormView, startRequestOf } from '../src/start-form.ts';
+import { initialStartForm, needsStartForm, selectStartPrompt, startFilesOf, startFormProblems, startFormView, startRequestOf } from '../src/start-form.ts';
 import { createPageStore, type PageHost } from '../src/store.ts';
 
 const i18n: ManifestI18n = {
@@ -106,6 +106,27 @@ describe('the start form', () => {
       files: {},
     });
     assert.equal(initialStartForm(startFormView({ ...tile, base: ['slides'] }, 'en')).base, null, 'one base: nothing to pick');
+    // Picking a start prompt that names one of the template's bases switches base to match.
+    const withBase = startFormView(
+      {
+        ...tile,
+        templates: [
+          { id: 'talk', name: 'Make a talk', prompt: 'Make a talk from {{material}}.' },
+          { id: 'doc', name: 'Write it up', prompt: 'Write up {{material}}.', base: 'docs' },
+        ],
+      },
+      'en',
+    );
+    const s0 = initialStartForm(withBase);
+    assert.equal(s0.base, 'slides');
+    const s1 = selectStartPrompt(withBase, s0, 'doc');
+    assert.equal(s1.prompt, 'doc');
+    assert.equal(s1.base, 'docs');
+    // Switching back to a prompt with no base keeps the current base.
+    assert.equal(selectStartPrompt(withBase, s1, 'talk').base, 'docs');
+    // When the first prompt names a base, the form opens on it.
+    const opensOnDocs = startFormView({ ...tile, templates: [{ id: 'doc', name: 'Write', prompt: 'x', base: 'docs' }] }, 'en');
+    assert.equal(initialStartForm(opensOnDocs).base, 'docs');
   });
 
   it('keeps back a required field left empty, an address that is not one, too many files, a file too large', () => {

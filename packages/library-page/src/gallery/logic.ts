@@ -622,9 +622,9 @@ export function categoryName(id: string, lang: string): string {
 /**
  * What the card's button does here, by how it stands:
  * - `install`: not here yet;
- * - `update`: the type installed from this same source (`types.update {id}`, which reads that source again and says
- *   what changes); `reinstall`: a newer version of the same type that came from elsewhere, installed from here under
- *   its id (the confirmation says what it replaces);
+ * - `update`: the type installed from this same source, updated in place (`types.update {id, sha256}`); `reinstall`:
+ *   a newer version of the same type that came from elsewhere, installed from here under its id. The details say
+ *   what either changes from the copy here;
  * - `install-as`: its id is another type's here: installed under another id;
  * - `none`: installed, or published from this computer.
  */
@@ -648,6 +648,13 @@ export function cardOffer(card: Pick<GalleryCard, 'standing' | 'local' | 'source
       return 'none';
   }
 }
+
+/**
+ * The id Uninstall takes for a card: the installed type it is here (`types.uninstall {id}`), or null: not here, another
+ * type's id (a clash), or a type that was not installed as a package (a project's, one made here, a published one).
+ */
+export const removableId = (card: Pick<GalleryCard, 'standing' | 'local'>): string | null =>
+  card.local !== null && card.standing !== 'clash' && card.local.scope === 'installed' ? card.local.id : null;
 
 /** What a card's `types.preview` is asked with: its entry, or a site's type's page; null for a type of this computer's. */
 export function previewBody(card: Pick<GalleryCard, 'entry' | 'site'>, as?: string): { entry: string; as?: string } | { url: string; as?: string } | null {

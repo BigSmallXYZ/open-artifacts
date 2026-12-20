@@ -11,19 +11,20 @@
 // says why it could not be read in its own tab, with Retry (which reads it once the folder is there). Search and the
 // categories narrow the cards; a card says what it is based on and which marketplace it comes from (no Official mark:
 // not the official one's), and has Use beside it; its details show its pictures, publisher, source and SKILL.md (read
-// when they open); Install only shows first what a third party's template would install, read from its files, and
-// nothing is installed before it is confirmed; an update (the entry changed, its lock built again, the marketplace
-// refreshed) says what changes (a site added, SKILL.md's new line) before it installs. Each source is a chip with how
-// many cards it shows for the search (the category does not count: a chip starts at All categories); under the cards,
-// Marketplaces lists each with Third-party, where it is, its count and when it was read, Refresh and Remove. Add
-// marketplace reads a folder first and shows it (nothing is added yet; editing the address puts it away until it is
-// read again), then adds it and shows its chip. Without the official marketplace the home page has no row of
-// official templates, and the new tiles end with the installed template and Browse templates…, which opens Templates.
-// Settings → Types links there. A page in Chinese shows the template's Chinese words. An address naming a card
-// (`#templates/<slug>@<marketplace>`) opens it.
+// when they open) and, beside its name, Use this template, Install, Update and Uninstall: Install, Update and Uninstall
+// act at once on a click (the button says Installing…, Updating… or Uninstalling… meanwhile; one that failed says why
+// under the name and turns to Retry); the details of an update (the entry changed, its lock built again, the
+// marketplace refreshed) say what it changes (a site added, SKILL.md's new line) before the click. Each source is a
+// chip with how many cards it shows for the search (the category does not count: a chip starts at All categories);
+// under the cards, Marketplaces lists each with Third-party, where it is, its count and when it was read, Refresh and
+// Remove. Add marketplace reads a folder first and shows it (nothing is added yet; editing the address puts it away
+// until it is read again), then adds it and shows its chip. Without the official marketplace the home page has no row
+// of official templates, and the new tiles end with the installed template and Browse templates…, which opens
+// Templates. Settings → Types links there. A page in Chinese shows the template's Chinese words. An address naming a
+// card (`#templates/<slug>@<marketplace>`) opens it.
 //
-// - `OA_E2E_SHOTS=<folder>`: the cards, the Marketplaces section, a card's details, an update's confirmation, the add
-//   dialog's preview and the new tiles go there.
+// - `OA_E2E_SHOTS=<folder>`: the cards, the Marketplaces section, a card's details (not installed, installed, an
+//   install that failed, an update), the add dialog's preview and the new tiles go there.
 //
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -304,7 +305,22 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
     }
   });
 
-  it("a card's details: pictures, publisher, source, SKILL.md; Install only shows what it would install first", T, async () => {
+  /** Keeps every wording of the details' buttons beside the name from now on, in `window.__acts`. */
+  const watchActs = page =>
+    page.evaluate(`(() => {
+      window.__acts = [];
+      const read = () => {
+        const text = document.querySelector('[data-testid=gallery-detail-actions]')?.textContent ?? '';
+        if (window.__acts.at(-1) !== text) window.__acts.push(text);
+      };
+      read();
+      new MutationObserver(read).observe(document.querySelector('[data-testid=gallery-detail]'), { subtree: true, childList: true, characterData: true, attributes: true });
+    })()`);
+  const acts = page => page.evaluate('window.__acts');
+  /** The buttons beside the name, each one's words. */
+  const buttons = page => page.evaluate("[...document.querySelectorAll('[data-testid=gallery-detail-actions] .oa-btn')].map(b => b.textContent)");
+
+  it("a card's details: pictures, publisher, source, SKILL.md; Install and Uninstall beside the name act at once", T, async () => {
     const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates`, { ready: `!!document.querySelector('${card('memo-deck@team')}')`, ignore: IGNORE });
     try {
       await clickOn(page, card('memo-deck@team'));
@@ -317,32 +333,59 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       assert.match(await page.evaluate("document.querySelector('[data-testid=gallery-detail-source]').title"), /^memo-deck@team \(.*team-market\), at [0-9a-f]{12}$/);
       assert.equal(await text(page, '[data-testid=gallery-detail-version]'), '1.0.0');
       assert.equal(await text(page, '[data-testid=gallery-detail-base]'), 'Based on Slides');
-      assert.match(await text(page, '[data-testid=template-detail-files]'), /^Not on this computer yet\. Before it installs, you’ll see what it brings/);
+      assert.match(await text(page, '[data-testid=template-detail-files]'), /^Not on this computer yet\. What it brings is all here, and it installs at your click/);
       // Two pictures, one at a time.
       assert.equal(await page.evaluate("document.querySelector('[data-testid=gallery-pictures]').dataset.at"), '0');
       await clickOn(page, '[data-testid=gallery-picture-next]');
       assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-pictures]').dataset.at === '1'", 5000));
       assert.ok(await page.waitFor("document.querySelector('.oa-gshow-img')?.naturalWidth > 0", 10000), 'the second picture did not load');
       await shots(page, 'templates-details.png');
-      // Install only: what it would install (a third party's), and nothing installed before it is confirmed.
+      // What an install brings is on screen before it: the line every agent session will be told, as it is.
+      assert.equal(await text(page, '[data-testid=gallery-prompt-line]'), '- memo-deck (memo-deck@team): Memo deck. The person asks for a memo deck. Makes slides artifacts.');
+      assert.match(await text(page, '[data-testid=gallery-detail]'), /Every agent session is told this line/);
+      // Use this template and Install are beside the name, at the top right; nothing is installed before the click.
+      assert.deepEqual(await buttons(page), ['Use this template', 'Install']);
+      assert.equal(await page.evaluate("!!document.querySelector('.oa-gdetail-head [data-testid=gallery-detail-actions] [data-testid=gallery-install]')"), true);
+      const place = await page.evaluate(`(() => {
+        const box = s => document.querySelector(s).getBoundingClientRect();
+        const [button, name, panel] = [box('[data-testid=gallery-install]'), box('.oa-gdetail-head h2'), box('[data-testid=gallery-detail]')];
+        return { right: panel.right - button.right, sameRow: button.top < name.bottom && button.bottom > name.top, after: button.left > name.left };
+      })()`);
+      // The last button ends by the close button, at the panel's right.
+      assert.ok(place.sameRow && place.after && place.right < 70, `Install is not at the top right: ${JSON.stringify(place)}`);
+      assert.equal(installedVersion('memo-deck'), null, 'nothing is installed before the click');
+      // One click installs it: the button says so meanwhile, and no confirmation comes between.
+      await watchActs(page);
       await clickOn(page, '[data-testid=gallery-install]');
-      assert.ok(await page.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=template-confirm-skill]')", 20000), `no confirmation: ${await text(page, '[data-testid=gallery-detail]')}`);
-      assert.equal(await text(page, '[data-testid=template-confirm-makes]'), 'a slide deck (on the built-in Slides type)');
-      assert.equal(await text(page, '[data-testid=template-confirm-verified]'), 'They match the checksum its marketplace lists');
-      assert.equal(installedVersion('memo-deck'), null, 'nothing is installed before the confirm');
-      await clickOn(page, '[data-testid=template-confirm-install]');
-      assert.ok(await page.waitFor(`document.querySelector('${card('memo-deck@team')}')?.dataset.standing === 'installed'`, 20000), 'the card did not turn to installed');
+      assert.ok(await page.waitFor(`document.querySelector('${card('memo-deck@team')}')?.dataset.standing === 'installed'`, 20000), `the card did not turn to installed: ${await text(page, '[data-testid=gallery-detail]')}`);
       assert.equal(installedVersion('memo-deck'), '1.0.0');
       assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-standing]')?.textContent === 'Installed'", 10000));
-      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-install]')"), false, 'no Install on an installed one');
-      // Use this template, once the library lists its tile.
-      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-start]')?.textContent === 'Use this template'", 20000), 'no Use this template');
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateUninstall'", 10000), `not Uninstall after the install: ${JSON.stringify(await acts(page))}`);
+      assert.deepEqual(await acts(page), ['Use this templateInstall', 'Use this templateInstalling…', 'Use this templateUninstall'], 'Install, at work, then Uninstall, Use all along, and never an Install on an installed one');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-step=confirm], [data-testid=template-confirm]')"), false, 'a confirmation came between');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-action-error]')"), false);
       assert.equal(await page.evaluate("!!document.querySelector('[data-testid=template-detail-files]')"), false, 'no install note once installed');
+      await shots(page, 'templates-details-installed.png');
+      // One click uninstalls it, and the details stay, to install it again.
+      await watchActs(page);
+      await clickOn(page, '[data-testid=gallery-uninstall]');
+      assert.ok(await page.waitFor(`document.querySelector('${card('memo-deck@team')}')?.dataset.standing === 'new'`, 20000), 'the card did not turn back to not installed');
+      assert.equal(installedVersion('memo-deck'), null);
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateInstall'", 10000));
+      assert.deepEqual(await acts(page), ['Use this templateUninstall', 'Use this templateUninstalling…', 'Use this templateInstall']);
+      assert.equal(await page.evaluate("document.querySelector('.oa-gdetail').dataset.standing"), 'new');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-detail-standing]')"), false, 'nothing said while not installed');
+      assert.match(await text(page, '[data-testid=template-detail-files]'), /^Not on this computer yet\. What it brings is all here, and it installs at your click/);
+      // And again: the package the first install took is read again by this one.
+      await clickOn(page, '[data-testid=gallery-install]');
+      assert.ok(await page.waitFor(`document.querySelector('${card('memo-deck@team')}')?.dataset.standing === 'installed'`, 20000), `not installed again: ${await text(page, '[data-testid=gallery-action-error]')}`);
+      assert.equal(installedVersion('memo-deck'), '1.0.0');
+      assert.equal(await text(page, '[data-testid=gallery-start]'), 'Use this template');
       await clickOn(page, '[data-testid=gallery-detail-close]');
       assert.ok(await page.waitFor("!document.querySelector('[data-testid=gallery-detail]')", 5000));
       assert.equal(await address(page), '/#templates');
-      // The Installed tab has it.
-      await clickOn(page, '[data-gallery-tab=installed]');
+      // The Installed chip has it.
+      await clickOn(page, chip('installed'));
       assert.ok(await page.waitFor(`!!document.querySelector('${card('memo-deck@team')}') && !document.querySelector('${card('weekly@team')}')`, 5000));
       assert.deepEqual(page.problems, []);
     } finally {
@@ -350,7 +393,45 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
     }
   });
 
-  it('an update says what changes before it installs', T, async () => {
+  it('an install or an uninstall that fails says why under the name, and its button turns to Retry', T, async () => {
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates/weekly%40team`, { ready: "!!document.querySelector('[data-testid=gallery-skill]')", ignore: [...IGNORE, /open-artifacts\.types\.(install|uninstall)/, /404|Failed to load resource/] });
+    const state = selector => page.evaluate(`document.querySelector(${JSON.stringify(selector)})?.dataset.state ?? null`);
+    try {
+      assert.equal(await state('[data-testid=gallery-install]'), 'idle');
+      // The package the details read is gone from the daemon before the click: the install is refused.
+      fs.rmSync(path.join(ctx.home, 'types-staging'), { recursive: true, force: true });
+      await watchActs(page);
+      await clickOn(page, '[data-testid=gallery-install]');
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-action-error]')?.dataset.failed === 'install'", 20000), `no word of the failed install: ${JSON.stringify(await acts(page))}`);
+      assert.match(await text(page, '.oa-gdetail-top [data-testid=gallery-action-error]'), /^Could not install it: .*no longer waiting to be installed/);
+      assert.equal(await state('[data-testid=gallery-install]'), 'failed');
+      assert.deepEqual(await acts(page), ['Use this templateInstall', 'Use this templateInstalling…', 'Use this templateRetry']);
+      await shots(page, 'templates-install-failed.png');
+      assert.equal(installedVersion('weekly'), null);
+      assert.equal(await page.evaluate("document.querySelector('.oa-gdetail').dataset.standing"), 'new');
+      // Retry reads the package again and installs it; the failure's words go.
+      await clickOn(page, '[data-testid=gallery-install]');
+      assert.ok(await page.waitFor(`document.querySelector('${card('weekly@team')}')?.dataset.standing === 'installed'`, 20000), `Retry did not install it: ${await text(page, '[data-testid=gallery-action-error]')}`);
+      assert.equal(installedVersion('weekly'), '1.0.0');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-action-error]')"), false);
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateUninstall'", 10000), `not Uninstall after Retry: ${JSON.stringify(await acts(page))}`);
+
+      // Uninstalled from elsewhere (as the CLI would) under the page: its Uninstall is refused, and says why.
+      await api('types.uninstall', { id: 'weekly' });
+      await watchActs(page);
+      await clickOn(page, '[data-testid=gallery-uninstall]');
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-action-error]')?.dataset.failed === 'uninstall'", 20000), `no word of the failed uninstall: ${JSON.stringify(await acts(page))}`);
+      assert.match(await text(page, '[data-testid=gallery-action-error]'), /^Could not uninstall it: weekly is not an installed type/);
+      assert.deepEqual((await acts(page)).slice(0, 3), ['Use this templateUninstall', 'Use this templateUninstalling…', 'Use this templateRetry']);
+      // How it stands is read again after the failure: it is not here, so the details offer Install.
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateInstall'", 20000), `the details did not catch up: ${JSON.stringify(await acts(page))}`);
+      assert.equal(await page.evaluate("document.querySelector('.oa-gdetail').dataset.standing"), 'new');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("an update's details say what it changes, and Update updates at once", T, async () => {
     // poll@team installed through the daemon (as the CLI would), then changed in its marketplace.
     const preview = await api('types.preview', { entry: 'poll@team' });
     await api('types.install', { sha256: preview.sha256 });
@@ -372,15 +453,61 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-update]')", 10000));
       assert.match(await text(page, '[data-testid=gallery-update]'), /1\.1\.0/);
       assert.match(await text(page, '[data-testid=gallery-detail-version]'), /1\.1\.0.*1\.0\.0/);
-      await clickOn(page, '[data-testid=gallery-update]');
-      assert.ok(await page.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=type-preview-changes]')", 20000), `no changes: ${await text(page, '[data-testid=gallery-detail]')}`);
+      // What it changes from the installed copy is in the details, before any click.
+      assert.ok(await page.waitFor("!!document.querySelector('[data-step=info] [data-testid=type-preview-changes]')", 20000), `no changes: ${await text(page, '[data-testid=gallery-detail]')}`);
       assert.match(await text(page, '[data-testid=type-preview-changes]'), /https:\/\/api\.example\.com/);
       assert.equal(await page.evaluate("[...document.querySelectorAll('[data-testid=type-preview-skill-diff] [data-line=added]')].some(e => e.textContent.includes('Keep it to one question.'))"), true);
-      assert.equal(installedVersion('poll'), '1.0.0', 'nothing is updated before the confirm');
+      assert.equal(await text(page, '[data-testid=gallery-detail-network]'), 'Reaches https://api.example.com', 'the facts are the new version’s');
+      assert.deepEqual(await buttons(page), ['Use this template', 'Update to 1.1.0', 'Uninstall']);
+      assert.equal(await page.evaluate("!!document.querySelector('.oa-gdetail-head [data-testid=gallery-detail-actions] [data-testid=gallery-update]')"), true, 'Update is beside the name');
+      assert.equal(installedVersion('poll'), '1.0.0', 'nothing is updated before the click');
       await shots(page, 'templates-update.png');
-      await clickOn(page, '[data-testid=type-install-confirm]');
-      assert.ok(await page.waitFor(`document.querySelector('${card('poll@team')}')?.dataset.standing === 'installed'`, 20000), 'the card did not turn to installed');
+      // One click updates it: the button says so meanwhile, and no confirmation comes between.
+      await watchActs(page);
+      await clickOn(page, '[data-testid=gallery-update]');
+      assert.ok(await page.waitFor(`document.querySelector('${card('poll@team')}')?.dataset.standing === 'installed'`, 20000), `the card did not turn to installed: ${await text(page, '[data-testid=gallery-action-error]')}`);
       assert.equal(installedVersion('poll'), '1.1.0');
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateUninstall'", 10000), `Update stayed: ${JSON.stringify(await acts(page))}`);
+      assert.deepEqual(await acts(page), ['Use this templateUpdate to 1.1.0Uninstall', 'Use this templateUpdating…Uninstall', 'Use this templateUninstall']);
+      assert.equal(await page.evaluate("!!document.querySelector('[data-step=confirm], [data-testid=type-preview-changes], [data-testid=gallery-action-error]')"), false, 'a confirmation, or the changes of an update that is done');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('a type no source lists any more is asked about before it is uninstalled, and its card goes with it', T, async () => {
+    // A template installed from a marketplace that is then removed: the type stays, and only this computer lists it.
+    const lone = path.join(path.dirname(ctx.team), 'lone-market');
+    writeTemplate(path.join(lone, 'types', 'handover'), { slug: 'handover', uid: randomUUID(), base: 'docs', name: 'Handover notes', extra: { summary: 'Handover notes for the next shift.' } });
+    writeMarketplace(lone, { name: 'lone', title: 'Lone shelf', entries: ['handover'] });
+    await build(lone);
+    await api('marketplaces.add', { source: lone });
+    const preview = await api('types.preview', { entry: 'handover@lone' });
+    await api('types.install', { sha256: preview.sha256 });
+    await api('marketplaces.remove', { name: 'lone' });
+    assert.equal(installedVersion('handover'), '1.0.0');
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates`, { ready: GALLERY, ignore: IGNORE });
+    try {
+      assert.ok(await page.waitFor(`!!document.querySelector('${card('local:handover')}')`, 20000), `no card of its own: ${await page.evaluate("JSON.stringify([...document.querySelectorAll('[data-gallery-card]')].map(e => e.dataset.galleryCard + ' ' + e.dataset.standing))")}`);
+      await clickOn(page, card('local:handover'));
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-uninstall]')", 10000), `no Uninstall: ${await text(page, '[data-testid=gallery-detail]')}`);
+      assert.deepEqual(await buttons(page), ['Use this template', 'Uninstall']);
+      // Uninstall asks first here (Templates could not install it again); Cancel leaves it.
+      await clickOn(page, '[data-testid=gallery-uninstall]');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-uninstall-dialog]')", 10000), 'no question before the uninstall');
+      assert.match(await text(page, '[data-testid=gallery-uninstall-dialog]'), /Uninstall Handover notes\?.*No source here lists it/);
+      assert.equal(installedVersion('handover'), '1.0.0', 'nothing is uninstalled before the answer');
+      await clickOn(page, '[data-testid=gallery-uninstall-dialog] .oa-btn:not([data-danger])');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-detail] [data-step=info]')", 10000), 'Cancel did not go back to the details');
+      assert.equal(installedVersion('handover'), '1.0.0');
+      // Confirmed: it is uninstalled, the details close and its card is gone.
+      await clickOn(page, '[data-testid=gallery-uninstall]');
+      await clickOn(page, '[data-testid=gallery-uninstall-confirm]');
+      assert.ok(await page.waitFor(`!document.querySelector('[data-testid=gallery-detail]') && !document.querySelector('${card('local:handover')}')`, 20000), `the card or its details stayed: ${await text(page, '[data-testid=gallery-action-error]')}`);
+      assert.equal(installedVersion('handover'), null);
+      assert.equal(await address(page), '/#templates');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-missing]')"), false);
       assert.deepEqual(page.problems, []);
     } finally {
       await page.close();

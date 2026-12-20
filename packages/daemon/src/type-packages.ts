@@ -45,6 +45,7 @@ import { moveIntoPlace, unpackZip, zipBytes, ZipRefusal, type ArchiveEntry, type
 import { ensureDir, files, readJson, writeFileAtomic } from './paths.ts';
 import { checkType, packageFolderEntries } from './type-authoring.ts';
 import { folderFacts, packageDigest, typeChanges } from './type-changes.ts';
+import { previewPromptLine } from './template-discovery.ts';
 import type { TypeInfo, TypeRegistry } from './types.ts';
 
 /** The most bytes `types install <url>` reads: a package's own limit and room for its zip headers. */
@@ -154,7 +155,7 @@ const listed = (problems: TypeCheckProblem[]): string => problems.map((p) => `  
  * `types check --for-share` applies), the manifest (`manifestPackageProblems`: fields, entry, network), and its
  * declaration (literal data). `as` installs it under another id.
  */
-export async function readTypePackage(bytes: Uint8Array, source: string, o: { as?: string | null; registry?: TypeRegistry | null } = {}): Promise<ReadPackage> {
+export async function readTypePackage(bytes: Uint8Array, source: string, o: { as?: string | null; registry?: TypeRegistry | null; entry?: string | null } = {}): Promise<ReadPackage> {
   const pkg = await checkTypePackage(bytes, source, { as: o.as ?? null });
   const { id, uid } = pkg;
   const warnings: string[] = [];
@@ -179,7 +180,12 @@ export async function readTypePackage(bytes: Uint8Array, source: string, o: { as
   const template = bases.length ? { base: bases, starter: pkg.files.map((f) => f.path).filter((p) => starters.some((s) => p.startsWith(s))).sort() } : null;
   const skillText = pkg.skill?.text ?? null;
   // What an update changes from the copy installed now (the capabilities, sites and SKILL.md the person agreed to).
-  const changes = known ? typeChanges(folderFacts(join(files.installedTypes(), id)), { manifest: pkg.manifest, capabilities: pkg.capabilities, network: pkg.network, skill: skillText }) : null;
+  const before = known ? folderFacts(join(files.installedTypes(), id)) : null;
+  const changed = before ? typeChanges(before, { manifest: pkg.manifest, capabilities: pkg.capabilities, network: pkg.network, skill: skillText }) : null;
+  // A template's line in every session's prompt: shown as it is, and marked when an update changes it.
+  const promptLine = previewPromptLine(pkg.manifest, { id, skill: skillText, entry: o.entry ?? null });
+  const linedBefore = before && known ? previewPromptLine(before.manifest, { id, skill: before.skill, entry: known.marketplace ? `${known.marketplace.slug}@${known.marketplace.name}` : null }) : null;
+  const changes = changed && linedBefore !== promptLine ? { ...changed, promptLine: { from: linedBefore, to: promptLine } } : changed;
   const digest = await packageDigest(bytes, pkg.files);
   return {
     preview: {
@@ -197,6 +203,7 @@ export async function readTypePackage(bytes: Uint8Array, source: string, o: { as
       skill: skillText === null || !pkg.skill ? null : { path: `${pkg.top}/${pkg.skill.path}`, chars: skillText.length, lines: skillText.split('\n').length, text: skillText },
       replaces: known ? { version: known.version, source: known.source, sha256: known.sha256 } : null,
       ...(template ? { template } : {}),
+      ...(promptLine ? { promptLine } : {}),
       ...(changes ? { changes } : {}),
       digest,
       warnings,
@@ -207,7 +214,9 @@ export async function readTypePackage(bytes: Uint8Array, source: string, o: { as
 }
 
 /** Someone else's words on one terminal line: no control characters (no escapes, no line breaks), at most 200 characters. */
-const plainLine = (text: string): string => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 200);
+const plainLine = (text: string, max = 200): string => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, max);
+/** The prompt line is shown whole: it is already one line, without tags, and cut ({@link previewPromptLine}). */
+const PROMPT_LINE_SHOWN = 1000;
 
 /** The text of a preview for a terminal: everything the person decides on, the full SKILL.md left to its path. */
 export function previewText(p: TypePackagePreview): string {
@@ -225,6 +234,7 @@ export function previewText(p: TypePackagePreview): string {
           `  starter:      ${p.template.starter.length ? `${p.template.starter.length} file${p.template.starter.length === 1 ? '' : 's'} copied into each new artifact` : 'none'}`,
         ]
       : []),
+    ...(p.promptLine ? ['  agent prompt: this line goes into what every agent session is told, to choose templates by:', `    ${plainLine(p.promptLine, PROMPT_LINE_SHOWN)}`] : []),
     ...(p.site
       ? [
           `  published by: ${p.site.publisher ? plainLine(p.site.publisher) : 'not named'} (their account on ${p.site.origin})`,
@@ -263,6 +273,11 @@ function marketplaceLines(p: TypePackagePreview): string[] {
   lines.push(`  changes:      capabilities ${both(c.capabilities)}`);
   lines.push(`                network ${both(c.network)}`);
   if (c.base) lines.push(`                base ${c.base.from.join(', ') || 'none'} -> ${c.base.to.join(', ') || 'none'}`);
+  if (c.promptLine) {
+    lines.push('                agent prompt line changed:');
+    lines.push(`                  - ${c.promptLine.from === null ? '(none)' : plainLine(c.promptLine.from, PROMPT_LINE_SHOWN)}`);
+    lines.push(`                  + ${c.promptLine.to === null ? '(none)' : plainLine(c.promptLine.to, PROMPT_LINE_SHOWN)}`);
+  }
   if (!c.skill.changed) lines.push('                SKILL.md unchanged');
   else {
     const changed = c.skill.lines ?? [];

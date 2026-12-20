@@ -117,7 +117,7 @@ const desktop: DesktopBridge = {
    * `agents` (the home tab's Agent plugins page), `new-dialog`, `import-link` (the home page's Import from link dialog),
    * `service` (the service panel), `servers` (the sites switcher), `add-site` (the dialog that adds a site),
    * `install-app` (`{ id }`), `toast` (`{ message, kind }`), `open-folder` (`{ id }`) or `gallery` (`{ entry, install }`: an
-   * install link's entry in the gallery, at its install confirmation).
+   * install link's entry in the gallery, its details open).
    */
   onCommand: listen<import('./contracts.ts').PageCommand>('desktop:command'),
   /**

@@ -156,7 +156,18 @@ before(async () => {
   symlinkSync(join(scratch, 'outside.txt'), join(userTypes, 'deck-kit', 'starter', 'linked.txt'));
   writeTemplate(join(userTypes, 'bad-base'), { id: 'bad-base', base: 'nope' });
   writeTemplate(join(userTypes, 'with-index'), { id: 'with-index', base: 'slides', files: { 'index.html': '<!doctype html><p>not read</p>' } });
-  writeTemplate(join(userTypes, 'docs-kit'), { id: 'docs-kit', base: ['docs', 'page'], starter: { 'docs/doc.md': '# Field notes\n\nStart here.\n', 'page/index.html': '<!doctype html><title>Notes</title><p>page</p>\n' } });
+  writeTemplate(join(userTypes, 'docs-kit'), {
+    id: 'docs-kit',
+    base: ['docs', 'page'],
+    starter: { 'docs/doc.md': '# Field notes\n\nStart here.\n', 'page/index.html': '<!doctype html><title>Notes</title><p>page</p>\n' },
+    files: { 'reference/style.md': '# Style\n' },
+    manifest: {
+      templates: [
+        { id: 'notes', name: 'Notes', prompt: 'Write notes.' },
+        { id: 'as-page', name: 'As a page', prompt: 'Make a page.', base: 'page' },
+      ],
+    },
+  });
   // Someone else's templates (installed root, not trusted).
   writeTemplate(join(installedRoot, 'page-kit'), {
     id: 'page-kit',
@@ -238,6 +249,7 @@ describe('making an artifact with a template', () => {
     assert.ok(section > 0 && /slides/i.test(text.slice(0, section)), text.slice(0, 400));
     assert.ok(text.indexOf('Use big numbers.') > section);
     assert.match(text, /first content was copied from the template's starter \(2 files\)/);
+    assert.equal(text.includes('A reference/<file> named below'), false, 'no reference/ folder: no reference hint');
     assert.equal(text.includes(THIRD_PARTY_NOTICE), false, 'the person\'s own template has no notice');
     assert.equal(made.third_party_notice, undefined);
     assert.equal(made.source, 'local');
@@ -259,6 +271,7 @@ describe('making an artifact with a template', () => {
     const asked = await tool({ action: 'publish', type_url: 'open-artifacts://type/docs-kit', base: 'page', title: 'As a page', open: 'never' });
     assert.equal(record(artifactIdOf(String(asked.url))!).type, 'page');
     assert.ok(existsSync(join(String(asked.root), 'index.html')), "the page base's starter (starter/page/)");
+    assert.match(String(asked.instructions), /A reference\/<file> named below belongs to this template, not page: read it with Artifact \{action: "read", type_url: "open-artifacts:\/\/type\/docs-kit", path: "reference\/<file>"\}\./);
     const wrong = await toolError({ action: 'publish', type_url: 'open-artifacts://type/deck-kit', base: 'docs', title: 'x' });
     assert.equal(wrong.code, 'invalid_argument');
     assert.match(wrong.message, /makes slides artifacts, not docs/);
@@ -348,6 +361,10 @@ describe('making an artifact with a template', () => {
     const asPage = await post(R.create, { type: 'docs-kit', base: 'page', title: 'As a page' }, sameOrigin());
     assert.equal(asPage.status, 201, JSON.stringify(asPage.body));
     assert.equal(asPage.body.type, 'page');
+    // Without an explicit base, a start prompt that names a base picks it.
+    const promptBase = await post(R.create, { type: 'docs-kit', title: 'From prompt base', start: { prompt: 'as-page' } }, sameOrigin());
+    assert.equal(promptBase.status, 201, JSON.stringify(promptBase.body));
+    assert.equal(promptBase.body.type, 'page');
   });
 });
 

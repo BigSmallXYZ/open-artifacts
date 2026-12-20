@@ -1,0 +1,113 @@
+/**
+ * How an agent comes to a template it was not told about by name.
+ *
+ * Two places: the always-on prompt (MCP instructions, `/api/open-artifacts.tools`), which lists the installed templates
+ * apart from the types, the ones used last with their full line ({@link promptTypes}); and quickstart, whose matching
+ * only gathers candidates, at most {@link QUICKSTART_CANDIDATES} of them, for the agent to choose among by their
+ * `when`. A request that only names a built-in type ("slides") gets that type, never a template built on it that
+ * happens to match more words ({@link namesBuiltin}). When quickstart's pick is a template the agent did not name, its
+ * `next` asks the agent to say which one it used ({@link chosenTemplateNote}). The install and update previews show the
+ * person the line the prompt will carry ({@link previewPromptLine}).
+ */
+
+import { templateBases, templateLine, type ArtifactRecord, type ArtifactTypeManifest, type TypeSummary } from '@openartifactsai/protocol';
+import { installedEntry, typeSourceOf } from './type-packages.ts';
+import { readFrontmatter, type TypeInfo } from './types.ts';
+
+/** quickstart with an intent lists at most this many types (`types`), the best matches first; `types_total` counts all. */
+export const QUICKSTART_CANDIDATES = 8;
+
+/**
+ * When an artifact was last made with each template (or type), by id, in milliseconds: from the artifact records'
+ * `createdAt` and `template.slug`, as the home page counts it. Nothing is kept apart from the records.
+ */
+export function lastUsedByType(records: ReadonlyArray<Pick<ArtifactRecord, 'type' | 'createdAt' | 'template'>>): Map<string, number> {
+  const out = new Map<string, number>();
+  const note = (id: string, at: number): void => {
+    if (Number.isFinite(at) && at > (out.get(id) ?? -Infinity)) out.set(id, at);
+  };
+  for (const record of records) {
+    const at = Date.parse(record.createdAt);
+    if (record.template?.slug) note(record.template.slug, at);
+    note(record.type, at);
+  }
+  return out;
+}
+
+/** A type installed from a marketplace: its entry as the person sees it (`translate@baoyu`); else null. */
+export function marketplaceEntryOf(t: Pick<TypeInfo, 'id' | 'scope'>): string | null {
+  if (t.scope !== 'installed') return null;
+  const m = installedEntry(t.id)?.marketplace;
+  return m ? `${m.slug}@${m.name}` : null;
+}
+
+/** The name an agent gives the person for a template: its marketplace entry when it has one, else its id. */
+export const templateName = (t: Pick<TypeInfo, 'id' | 'scope'>): string => marketplaceEntryOf(t) ?? t.id;
+
+/**
+ * The types the always-on prompt lists, as {@link TypeSummary}: where each comes from, a template's bases, its
+ * marketplace entry and when it was last used (only for templates: the prompt orders them by it).
+ */
+export function promptTypes(types: readonly TypeInfo[], offers: ReadonlySet<string>, used: () => ReadonlyMap<string, number>): TypeSummary[] {
+  const anyTemplate = types.some((t) => t.base.length > 0);
+  const lastUsed = anyTemplate ? used() : new Map<string, number>();
+  return types.map((t) => ({
+    id: t.id,
+    title: t.title,
+    when: t.when,
+    description: t.description,
+    exports: t.exports,
+    offer: offers.has(t.id) ? t.offer : null,
+    source: typeSourceOf(t).source,
+    ...(t.base.length ? { base: t.base, entry: marketplaceEntryOf(t), lastUsed: lastUsed.get(t.id) ?? null } : {}),
+  }));
+}
+
+/**
+ * Whether a quickstart intent only names `t`, a built-in type: the intent (or its meaningful words, `terms`) is the
+ * type's id or one of its `intents`, word for word ("slides", "make slides", "做个 slides"). Such a request gets the
+ * built-in type, whatever a template built on it matches besides.
+ */
+export function namesBuiltin(t: Pick<TypeInfo, 'scope' | 'id' | 'intents'>, wanted: string, terms: readonly string[]): boolean {
+  if (t.scope !== 'builtin') return false;
+  const keys = new Set([t.id, ...t.intents].map((k) => k.trim().toLowerCase()).filter(Boolean));
+  const said = wanted.trim();
+  return (!!said && keys.has(said)) || (terms.length > 0 && keys.has(terms.join(' ')));
+}
+
+/**
+ * What quickstart's `next` adds when its pick, by intent, is a template: if the person did not name it, say which one
+ * was used. An intent does not mean it was not named ("use the translate template" may come as one), so it asks.
+ */
+export function chosenTemplateNote(t: Pick<TypeInfo, 'id' | 'scope' | 'base'>): string | null {
+  if (!t.base.length) return null;
+  const name = templateName(t);
+  return `${name} is a template: if the person did not name it, say in one line of your reply that you used the template ${name}, so they can ask for another.`;
+}
+
+/**
+ * The line the always-on prompt will carry for a template being installed or updated, exactly as the prompt writes it
+ * (in full, as for one used lately); null for a type with a page of its own. Its title, `when` and description are
+ * taken as the registry takes them (`readTypeFolder`): the manifest's, else its SKILL.md's front matter, else the id.
+ */
+export function previewPromptLine(
+  manifest: (ArtifactTypeManifest & Record<string, unknown>) | null,
+  o: { id: string; skill?: string | null; entry?: string | null },
+): string | null {
+  if (!manifest) return null;
+  const base = templateBases(manifest);
+  if (!base.length) return null;
+  const fm = o.skill ? readFrontmatter(o.skill) : {};
+  return templateLine({
+    id: o.id,
+    title: str(manifest.title) ?? str(manifest.name) ?? str(fm.name) ?? o.id,
+    when: str(manifest.when),
+    description: String(manifest.description ?? fm.description ?? '').trim(),
+    source: 'installed',
+    base,
+    entry: o.entry ?? null,
+  });
+}
+
+/** A manifest's string field as the registry reads it: a string that is not empty, else null. */
+const str = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);

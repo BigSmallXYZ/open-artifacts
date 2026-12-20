@@ -3,7 +3,7 @@ name: open-artifacts
 description: Make an Open Artifacts (a slide deck, a design canvas, a whiteboard, a data dashboard, a doc, a short animated motion piece, …) as a folder of files that opens as a live local page where the person views, edits, comments and exports, with their comments coming back to you. Use when the person types `/open-artifacts <type> <what to make>`, or asks for something they will look at closely, keep, change, comment on or present - a presentation, pitch or talk deck; app screens, a mockup, a landing page, a poster, flyer or graphic, or "a few options" to look at; a brainstorm or retro board, a flowchart or an architecture sketch; a dashboard, metrics page, KPI tracker or recurring report from their data; a document, report, proposal, plan, spec, memo, notes or other writing to keep, share or comment on; a short animated video, an explainer, a promo, motion graphics or a GIF; a widget or mini game - or asks to keep or share a diagram you drew. Not for answers read once, code, or a file in a format they named.
 argument-hint: <type> <what to make>
 generated-by: open-artifacts 0.32.1
-etag: 7d4c72a4e13ad4af
+etag: 5eb2fb89a1ff6e58
 ---
 
 # Make an artifact: `/open-artifacts <type> <what to make>`
@@ -108,8 +108,12 @@ that alone is no reason to refuse an artifact they asked for.
    systems): when one fits, read it with `Artifact {action: "read", url}` and use it; when several could and the
    person did not say which, ask. A type marked `template: true` is a template on a built-in type (its `base`): the
    artifact is of that type, `base` in the create call picks one when it lists several, and its `inputs` are what it
-   needs first: ask only for the ones the request has not given. If the first word is not a listed type, or nothing
-   fits, ask which one they want, listing them, and stop until they answer.
+   needs first: ask only for the ones the request has not given. With an intent, quickstart's `types` holds the best
+   candidates only (at most 8; `types_total` counts them all, `list` with `scope: "types"` lists them): choose by
+   their `when`. A request that only names a built-in type ("make slides") gets that type, not a template built on
+   it. When you pick a template yourself (the person did not name it), say in one line of your reply which one you
+   used (an installed one with its marketplace, like `translate@baoyu`), so they can ask for another. If the first
+   word is not a listed type, or nothing fits, ask which one they want, listing them, and stop until they answer.
 2. **Material.** Gather what goes in it before you create it: read the files they gave you, look up what you need. If
    the request needs things only the person has (the topic, the content, the brand) and the message gives none, ask
    in one short question. Otherwise go ahead.

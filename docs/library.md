@@ -80,6 +80,8 @@ by its own width, so it changes back as soon as it is wider again.
   third party's **Install …?**, **Add marketplace** and a type's start form. At the top **‹** and the name (with
   Official for the official marketplace's); then the template's picture, its line and what it is based on ("Based on
   Docs, installed." or "not installed yet."), the fields; at the foot the note and the main button. **‹** cancels.
+  A template's details keep their buttons at the foot: **Use this template** across it, then **Install**, **Update**
+  or **Uninstall**, with the reason one failed above them.
 
 ## Make a folder
 

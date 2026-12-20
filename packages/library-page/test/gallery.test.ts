@@ -36,6 +36,7 @@ import {
   plainBlock,
   plainText,
   previewBody,
+  removableId,
   removeAnswerOf,
   rowColumns,
   shortAt,
@@ -52,7 +53,7 @@ import { en, ptBR, zh } from '../src/i18n.ts';
 import { SETTINGS_ROUTES } from '../src/library/index.ts';
 import { RouteError, type TypeTile } from '../src/library/routes.ts';
 import { pageView } from '../src/library/shape.ts';
-import { carryStartForm, initialStartForm, sameStartForm, startFormView } from '../src/start-form.ts';
+import { carryStartForm, initialStartForm, sameStartForm, selectStartPrompt, startFormView } from '../src/start-form.ts';
 import { createPageStore, type PageHost } from '../src/store.ts';
 import { PAGE_CSS } from '../src/styles.ts';
 
@@ -527,6 +528,18 @@ describe('gallery: what a card’s button does', () => {
     assert.equal(cardOffer(onSite!), 'update');
   });
 
+  it('uninstalls only the installed type a card is here: not another type of its id, nor one never installed as a package', () => {
+    assert.equal(removableId(card({})), null, 'not here');
+    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate', version: '1.0.0', scope: 'installed' } })), 'translate');
+    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate-team', version: '1.0.0', scope: 'installed' } })), 'translate-team', 'under the id it was installed as');
+    assert.equal(removableId(card({ standing: 'update', local: { id: 'translate', version: '0.9.0', scope: 'installed' } })), 'translate');
+    assert.equal(removableId(card({ standing: 'clash', local: { id: 'translate', version: null, scope: 'installed' } })), null, 'another type’s id');
+    assert.equal(removableId(card({ standing: 'published-here', local: { id: 'translate', version: '1.0.0', scope: 'user' } })), null);
+    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate', version: '1.0.0', scope: 'project' } })), null);
+    assert.equal(removableId(localCard(localType('mine'))), null, 'a type made on this computer');
+    assert.equal(removableId(localCard({ ...localType('got'), scope: 'installed', source: 'installed' })), 'got');
+  });
+
   it('reads a package by its entry or its site page, under another id when asked', () => {
     const c = card({});
     assert.deepEqual(previewBody(c), { entry: 'translate@team' });
@@ -581,7 +594,7 @@ describe('gallery state in the store', () => {
       eventDelayMs: 0,
     });
 
-  it('opens the gallery, a card’s details, an install confirmation; the settings and the gallery take turns', () => {
+  it('opens the gallery, a card’s details, the details a link asked to install; the settings and the gallery take turns', () => {
     const page = store();
     assert.deepEqual([page.getState().gallery, page.getState().galleryInstall], [null, false]);
     page.getState().openGallery();
@@ -747,6 +760,35 @@ describe('templates: the card, the home page’s row, Use', () => {
     const carried = carryStartForm(before, state, after);
     assert.deepEqual(carried.values, { topic: 'Rivers', length: '45', draft: '', audience: '' }, 'a choice it no longer offers, and a box now text, are left as it opens');
     assert.deepEqual([carried.prompt, carried.base], ['long', null]);
+  });
+
+  it('a start prompt bound to a base: the forms differ when it picks another, and the base follows it unless the person picked one', () => {
+    const view = (doc: string | undefined) =>
+      startFormView(
+        {
+          id: 'brief',
+          title: 'Brief',
+          description: '',
+          base: ['slides', 'docs', 'sheets'],
+          inputs: [{ id: 'topic', label: 'Topic', type: 'text', required: true }],
+          templates: [{ id: 'talk', name: 'Talk', prompt: 'Talk.' }, { id: 'doc', name: 'Doc', prompt: 'Doc.', ...(doc ? { base: doc } : {}) }],
+        },
+        'en',
+      );
+    const listed = view('docs');
+    assert.equal(sameStartForm(listed, view('docs')), true);
+    assert.equal(sameStartForm(listed, view('sheets')), false, 'the same prompt picks another base');
+    assert.equal(sameStartForm(listed, view(undefined)), false, 'the prompt picks no base any more');
+    // Picked by the prompt: on the installed form, the prompt picks its own base there.
+    const byPrompt = selectStartPrompt(listed, initialStartForm(listed), 'doc');
+    assert.deepEqual([byPrompt.prompt, byPrompt.base], ['doc', 'docs']);
+    assert.deepEqual([carryStartForm(listed, byPrompt, view('sheets')).prompt, carryStartForm(listed, byPrompt, view('sheets')).base], ['doc', 'sheets']);
+    assert.equal(carryStartForm(listed, byPrompt, view('docs')).base, 'docs');
+    // Picked by the person after the prompt: theirs stays.
+    const byPerson = { ...byPrompt, base: 'slides' };
+    assert.equal(carryStartForm(listed, byPerson, view('sheets')).base, 'slides');
+    // A prompt with no base there: the base it had stays, if the installed form offers it.
+    assert.equal(carryStartForm(listed, byPrompt, view(undefined)).base, 'docs');
   });
 });
 
