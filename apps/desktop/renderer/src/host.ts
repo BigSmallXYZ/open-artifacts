@@ -11,13 +11,13 @@ import { BUILTIN_START } from '@openartifactsai/protocol';
 const bridge = () => window.desktop;
 
 /**
- * A bridge answer's value, or a throw with its words and its code (the daemon's, which the page reads), and what a
- * move would change when the daemon said (`preview`, with `move_preview_required`).
+ * A bridge answer's value, or a throw with its words and its code (the daemon's, which the page reads), what a move
+ * would change when the daemon said (`preview`, with `move_preview_required`), and which thing was not there (`reason`).
  */
 async function unwrap<T>(answer: Promise<Reply<T>>): Promise<T> {
   const out = await answer;
   if (out?.ok === true) return out.value;
-  throw new RouteError(out?.error || 'no answer', out?.code, out && out.preview !== undefined ? { preview: out.preview } : undefined);
+  throw new RouteError(out?.error || 'no answer', out?.code, out ? { preview: out.preview, reason: out.reason } : undefined);
 }
 
 /** What the page's store reads as a preview "address": only the artifact's id; the page itself stays in the main process. */

@@ -877,10 +877,10 @@ describe('what the home page may ask', () => {
   it("the folders' calls go to the daemon's folder routes with the token; a refusal keeps the daemon's code over the bridge", async () => {
     const sent: { url: string; method?: string; body: unknown }[] = [];
     const view = { id: 'fld_trips00000a', name: 'Trips', parentId: null, path: [], createdAt: '2026-12-05T00:00:00Z', updatedAt: '2026-12-05T00:00:00Z', pinned: true, etag: '2', shared: false, can: ['add_artifact', 'add_child', 'delete', 'delete_keeps', 'move', 'rename'] };
-    let refuse: { status: number; code: string; message: string } | null = null;
+    let refuse: { status: number; code: string; message: string; reason?: string } | null = null;
     const fetchImpl: typeof fetch = async (url, init) => {
       sent.push({ url: String(url).replace('http://127.0.0.1:4891/api/open-artifacts.', ''), method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      if (refuse) return new Response(JSON.stringify({ code: refuse.code, message: refuse.message }), { status: refuse.status, headers: { 'content-type': 'application/json' } });
+      if (refuse) return new Response(JSON.stringify({ code: refuse.code, message: refuse.message, ...(refuse.reason ? { reason: refuse.reason } : {}) }), { status: refuse.status, headers: { 'content-type': 'application/json' } });
       const route = String(url).split('open-artifacts.')[1];
       const body =
         route === 'folders'
@@ -934,6 +934,18 @@ describe('what the home page may ask', () => {
       assert.equal(failed.code, code);
       assert.equal(failed.status, status);
       assert.deepEqual(failureReply(failed), { ok: false, error: `refused: ${code}`, code });
+    }
+    // Which thing was not there, beside a marketplace's not_found: the add dialog says a repository without an index
+    // apart from one that is not there.
+    for (const reason of ['no_index', 'no_source']) {
+      refuse = { status: 404, code: 'not_found', message: `refused: ${reason}`, reason };
+      const failed = await client.settings('marketplaces.add', { body: { source: 'a/b', preview: true } }).then(
+        () => assert.fail(`${reason}: it did not fail`),
+        (error: unknown) => error,
+      );
+      assert.ok(failed instanceof LibraryError, reason);
+      assert.equal(failed.reason, reason);
+      assert.deepEqual(failureReply(failed), { ok: false, error: `refused: ${reason}`, code: 'not_found', reason });
     }
   });
 

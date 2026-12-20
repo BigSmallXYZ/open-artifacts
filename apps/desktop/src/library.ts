@@ -107,11 +107,14 @@ export class LibraryError extends Error {
   code: string;
   /** What a move would change (`move_preview_required`, `move_preview_stale`): the page asks first, then sends it again. */
   preview?: unknown;
-  constructor(message: string, { status = 0, code = '', preview }: { status?: number; code?: string; preview?: unknown } = {}) {
+  /** Which thing was not there, beside a `not_found` (a marketplace's `no_index`, `no_source`). */
+  reason?: string;
+  constructor(message: string, { status = 0, code = '', preview, reason }: { status?: number; code?: string; preview?: unknown; reason?: string } = {}) {
     super(message);
     this.status = status;
     this.code = code;
     if (preview !== undefined) this.preview = preview;
+    if (reason) this.reason = reason;
   }
 }
 
@@ -415,6 +418,7 @@ export function libraryClient({ state, fetchImpl = fetch }: { state: () => { url
         status: response.status,
         code: typeof out.code === 'string' ? out.code : '',
         ...(out.preview !== undefined ? { preview: out.preview } : {}),
+        ...(typeof out.reason === 'string' && out.reason ? { reason: out.reason.slice(0, 64) } : {}),
       });
     return raw;
   };
