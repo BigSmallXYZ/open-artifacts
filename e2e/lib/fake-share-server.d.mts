@@ -24,6 +24,11 @@ export interface FakeShareOptions {
   /** `false`: an older service, without `live_url` (a PATCH with it is 400 `invalid_request`, answers lack it). Default true. */
   liveUrl?: boolean;
   /**
+   * `false`: an older service: a revision does not say whether it has a preview (`content.preview` absent), and the live
+   * revision's preview is refused (409 `conflict`). Default true: it says, and the live revision takes one.
+   */
+  livePreview?: boolean;
+  /**
    * Keep shared folders (`/api/v1/folders*`), each share's `visibility`, the folder limit (`max`, default 50) and usage
    * in `/me`, and serve folder pages (`/f/<id>`, `/f/<id>/<share>`). Off by default: an older service.
    */
@@ -87,6 +92,8 @@ export interface FakeShareServer {
   meta: { protocol: number; viewers: string[]; types: string[]; limits: { share_bytes: number; file_bytes: number; files: number }; share_origin: string; terms_url: string; privacy_url: string };
   requests: FakeShareRequest[];
   uploads: Array<{ share: string; content: string; path: string; bytes: number }>;
+  /** Every preview taken, in order: of a new revision (`live: false`) or of the live one (`live: true`). */
+  previews: Array<{ share: string; content: string; live: boolean; bytes: number; type: 'image/png' | 'image/jpeg' }>;
   /** Requests to the content origins a copy link names (each live revision has one, on 127.0.0.1). */
   contentRequests: FakeContentRequest[];
   shares: Map<string, { id: string; status: string; title: string; type: string; allow_copy: boolean; removed_reason?: string; live_url?: string | null; live: { id: string; viewer: string; type_release: string | null; files: Array<{ path: string; size: number; sha256: string; source?: string; content_type?: string }>; stored: Map<string, Uint8Array>; preview: Uint8Array | null; previewType?: 'image/png' | 'image/jpeg' } | null }>;

@@ -3,17 +3,20 @@
 // nothing reaches the real one.
 //
 // "Harbour guide" holds the lighthouse and the folder "Coast walk", which holds the tide chart; both folders are shared
-// to the site as snapshots. The tide chart was shared on its own first, so it keeps a link of its own; the lighthouse
-// went up with its folder and has none.
+// to the site as snapshots. The tide chart was shared on its own first (the service says `link`); the lighthouse went up
+// with its folder (`folder`). Everything in a shared folder can be seen: each has its own link either way.
 //
 //  (a) The tide chart's card: "In the folder “Coast walk”" (the nearest) " and 1 more", which opens that folder on the
-//      home page (`/#folder/<id>`); on its settings page (the gear in its row) the switch "Its own link", on.
-//  (b) Stop sharing, on the settings page, asks "Stop everywhere" or "Keep it in its folders"; kept, it has no link of
-//      its own (the service says `folder`), the card is still shared and the page stays; the switch gives it one again.
-//  (c) The lighthouse, reached only through its folder: its address is inside the folder, the switch is off, and Stop
-//      has one choice, saying it leaves its folders too.
-//  (d) In Chinese: the tide chart's card and its settings page.
-//  (e) An open artifact's title menu moves it to a shared folder with Move only, then opens that folder.
+//      home page (`/#folder/<id>`); its settings page (the gear in its row) has no "Its own link" switch.
+//  (b) Stop sharing, on the settings page, has one choice, "Stop everywhere", saying it leaves its folders too; Cancel
+//      changes nothing.
+//  (c) The lighthouse, shared through its folder: its address is its own link, which the service serves; Stop, confirmed,
+//      stops it everywhere: the share ends, its folder leaves it out, and the card offers Share again.
+//  (d) In Chinese: the tide chart's card and its settings page, with no "独立链接".
+//  (e) An open artifact's title menu moves it to a shared folder, which asks with Cancel and Move and share only; it is
+//      sent with the move, then the menu opens that folder.
+//  (f) An artifact shared with its folder before it had a thumbnail: once one is stored here (as the Shell posts it),
+//      the service gets it as the preview of the live revision, and `webshare.status` says the share has one.
 //
 // With OA_E2E_SHOTS=<folder>, pictures of the panel and title menu go there (names start `panel-` or `shell-`).
 import assert from 'node:assert/strict';
@@ -308,5 +311,36 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
     } finally {
       await page.close();
     }
+  });
+  it('(f) shared with its folder before it had a thumbnail: a thumbnail stored here goes to the live revision as its preview', T, async () => {
+    const pier = await make('Pier');
+    const folder = (await call('folders.create', { name: 'Piers', artifacts: [pier.id] })).folder;
+    const shared = await call('folders.share', { id: folder.id, site: 'official', sync: 'snapshot' });
+    assert.equal(shared.progress?.official?.phase, 'done', JSON.stringify(shared));
+    const share = ctx.daemon.store.require(pier.id).share;
+    assert.equal(share.visibility, 'folder');
+    // Never opened here: no thumbnail went up with it, and the service says its revision has no preview.
+    assert.equal(ctx.service.shares.get(share.id).live.preview, null);
+    assert.equal((await call('webshare.status', undefined, { id: pier.id })).share.preview, false);
+    // (Not read again from the service here: that sends a missing preview too, and this case is about the thumbnail.)
+    // The thumbnail the Shell captures, posted as it posts it (a JPEG body).
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+    const saved = await fetch(`${ctx.daemon.origin}/api/open-artifacts.artifacts.thumbnail?id=${encodeURIComponent(pier.id)}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${ctx.daemon.token}`, 'content-type': 'image/jpeg' },
+      body: jpeg,
+    });
+    assert.equal(saved.status, 200, await saved.text());
+    const live = () => ctx.service.previews.filter(p => p.share === share.id && p.live);
+    const end = Date.now() + 15000;
+    while (!live().length && Date.now() < end) await new Promise(done => setTimeout(done, 100));
+    assert.deepEqual(live().map(p => [p.content, p.type]), [[share.content_id, 'image/jpeg']], 'the live revision got it, no new revision');
+    assert.deepEqual([...ctx.service.shares.get(share.id).live.preview], [...jpeg]);
+    // The share says so, here and at the service.
+    const status = await call('webshare.status', undefined, { id: pier.id });
+    assert.equal(status.share.preview, true);
+    assert.equal(status.share.content_id, share.content_id);
+    assert.equal((await call('webshare.refresh', { id: pier.id })).remote.content.preview, true);
+    await call('folders.share.stop', { id: folder.id, site: 'official' });
   });
 });

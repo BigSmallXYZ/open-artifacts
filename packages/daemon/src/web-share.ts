@@ -13,6 +13,9 @@
  * - Automatic updates, per share and off unless the person turns them on: 30 s after the folder goes quiet or the
  *   artifact's title changes, one share at a time, backing off after a failure. A new title alone goes up without a
  *   new revision. Armed again when the daemon starts.
+ * - A preview picture the live revision lacks (shared before this computer had a current thumbnail): sent once this
+ *   computer has one ({@link WebShareHub.previewSoon}), only while the share is not behind the folder, once per
+ *   revision; a refusal (an older service takes a preview only with a new revision) is logged and not tried again.
  *
  * Every entry here is for the person: the daemon's routes refuse an agent's session and keep an audit line; the agent
  * tools have no way in.
@@ -81,6 +84,9 @@ const META_MS = 5 * 60_000;
 
 /** How often progress is sent while files go up, at most. */
 const PROGRESS_MS = 200;
+
+/** How long after a new thumbnail (or a folder sent) a missing preview is sent: thumbnails come in bursts. */
+export const SHARE_PREVIEW_DELAY_MS = 1500;
 
 /** Failures an automatic update does not try again by itself: the person has to do something first. */
 const AUTO_STOPS = new Set(['unauthorized', 'forbidden', 'suspended', 'not_found', 'conflict', 'unsupported_type', 'type_missing', 'too_large', 'quota_exceeded', 'invalid_manifest', WEB_SHARE_DISABLED]);
@@ -205,6 +211,8 @@ export interface WebShareHubOptions {
   retryMs?: number;
   /** Watches shared folders for automatic updates (tests call {@link WebShareHub.touched} instead). Default true. */
   watch?: boolean;
+  /** Ms {@link WebShareHub.previewSoon} waits before it sends. Default {@link SHARE_PREVIEW_DELAY_MS}. */
+  previewDelayMs?: number;
   /** Waits between polls of a sign-in (tests pass one that does not). */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /**
@@ -262,6 +270,12 @@ export class WebShareHub {
   private readonly queue: string[] = [];
   private draining = false;
   private closed = false;
+  /** Missing previews waiting to be sent ({@link previewSoon}), by artifact. */
+  private readonly previewTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly previewQueue = new Set<string>();
+  private previewing = false;
+  /** Revisions (`<endpoint> <share> <content>`) whose preview was sent, refused or asked about in this run: not again. */
+  private readonly previewTried = new Set<string>();
 
   constructor(options: WebShareHubOptions) {
     this.o = options;
@@ -864,6 +878,8 @@ export class WebShareHub {
     } else {
       const next = reconcile(share, remote);
       if (next) this.save(record.id, next);
+      // Its live revision has no preview picture: this computer's current one goes, once it has one.
+      if (remote.content?.preview === false) this.previewSoon(record.id);
     }
     return { ...this.status(record.id), remote };
   }
@@ -992,9 +1008,15 @@ export class WebShareHub {
         }
         stopped();
         const picture = this.previewOf(record);
-        if (picture) {
-          await client.preview(started.share.id, started.content.id, picture.bytes, picture.type).catch((error) => this.o.log(`share: the preview of ${id} was not taken: ${message(error)}`));
-        }
+        const previewSent = picture
+          ? await client.preview(started.share.id, started.content.id, picture.bytes, picture.type).then(
+              () => true,
+              (error) => {
+                this.o.log(`share: the preview of ${id} was not taken: ${message(error)}`);
+                return false;
+              },
+            )
+          : false;
         Object.assign(progress, { phase: 'committing', at: new Date().toISOString() });
         this.setProgress(id, { ...progress });
         if (restored && options.allow_copy !== undefined && options.allow_copy !== started.share.allow_copy) await client.patch(restored, { allow_copy: options.allow_copy });
@@ -1015,6 +1037,8 @@ export class WebShareHub {
             ...(plan.flatten ? { flattened: plan.flatten.id } : {}),
             // Its template left out: kept so (changed meanwhile: the next update sends that).
             ...((share ? this.o.store.get(id)?.share?.template === false : options.template === false) ? { template: false as const } : {}),
+            // Whether the revision has a preview: the service's word when it says, else whether this computer's went up.
+            preview: typeof live.content?.preview === 'boolean' ? live.content.preview : previewSent,
           };
           // An update keeps what the share was; a first share is what it was made as (the service's word when it says).
           const visibility = share ? share.visibility : (live.visibility ?? (restored ? undefined : options.visibility));
@@ -1104,6 +1128,92 @@ export class WebShareHub {
     if (failed && !changed) throw failed.reason;
     if (signal.aborted) throw new OpenArtifactsError('cancelled', 'The upload was stopped.', { status: 409 });
     return changed;
+  }
+
+  // ---- a missing preview ----------------------------------------------------------------------------------------------
+
+  /**
+   * The artifact may have a picture its share's live revision lacks (a thumbnail was just stored or chosen, its folder
+   * was sent, the service said it has none): {@link sendPreview} runs a moment later, once for a burst, one artifact at
+   * a time, never holding up the caller. Nothing when it is not shared or its revision has a preview.
+   */
+  previewSoon(id: string): void {
+    const share = this.o.store.get(id)?.share;
+    if (!share || share.preview === true || this.closed || this.previewTimers.has(id)) return;
+    const timer = setTimeout(() => {
+      this.previewTimers.delete(id);
+      this.previewQueue.add(id);
+      void this.drainPreviews();
+    }, this.o.previewDelayMs ?? SHARE_PREVIEW_DELAY_MS);
+    timer.unref?.();
+    this.previewTimers.set(id, timer);
+  }
+
+  private async drainPreviews(): Promise<void> {
+    if (this.previewing) return;
+    this.previewing = true;
+    try {
+      for (let id = first(this.previewQueue); id !== undefined && !this.closed; id = first(this.previewQueue)) {
+        this.previewQueue.delete(id);
+        await this.sendPreview(id).catch((error) => this.o.log(`share: the preview of ${id} was not sent: ${message(error)}`));
+      }
+    } finally {
+      this.previewing = false;
+    }
+  }
+
+  /**
+   * Sends the artifact's current picture to its share's live revision when that revision has none: shared to a share
+   * service with sharing on there and this computer signed in, no upload under way, the share not behind the folder
+   * (never a picture of changes not sent), and a picture to send ({@link previewOf}). A share kept without knowing
+   * (`preview` absent) asks the service first; one that does not say (an older service) is left as it is. Once per
+   * revision in a run: a refusal (an older service takes a preview only with a new revision) is logged and not tried
+   * again. `true` when it went up; never throws.
+   */
+  async sendPreview(id: string): Promise<boolean> {
+    const record = this.o.store.get(id);
+    const share = record?.share;
+    if (!record || !share || share.preview === true || this.closed) return false;
+    if (!this.enabled() || this.o.refusal?.(share.endpoint) || !this.stored(share.endpoint) || this.ops.has(id)) return false;
+    const key = `${share.endpoint} ${share.id} ${share.content_id}`;
+    if (this.previewTried.has(key) || this.behind(record)) return false;
+    const picture = this.previewOf(record);
+    if (!picture) return false;
+    this.previewTried.add(key);
+    const client = this.client(share.endpoint);
+    // Still the same share, on the same revision, nothing going up: a new revision carries its own preview.
+    const same = (): ArtifactWebShare | null => {
+      const now = this.o.store.get(id)?.share;
+      return now && now.id === share.id && now.content_id === share.content_id && !this.ops.has(id) ? now : null;
+    };
+    if (share.preview === undefined) {
+      let has: boolean | undefined;
+      try {
+        const { share: remote } = await client.get(share.id);
+        has = remote.status === 'live' && remote.content?.id === share.content_id ? remote.content.preview : undefined;
+      } catch (error) {
+        this.o.log(`share: could not ask ${share.endpoint} whether ${id}'s share has a preview: ${message(error)}`);
+        return false;
+      }
+      // An older service does not say: nothing is sent.
+      if (has === undefined) return false;
+      const now = same();
+      if (!now) return false;
+      this.save(id, { ...now, preview: has });
+      if (has) return false;
+    }
+    if (!same()) return false;
+    try {
+      await client.preview(share.id, share.content_id, picture.bytes, picture.type);
+    } catch (error) {
+      const older = (error as OpenArtifactsError).code === 'conflict' ? ' (this share service takes a preview only with a new revision)' : '';
+      this.o.log(`share: the preview of ${id} was not taken by ${share.endpoint}${older}: ${message(error)}`);
+      return false;
+    }
+    const now = same();
+    if (now) this.save(id, { ...now, preview: true });
+    this.o.log(`share: sent the preview of ${id} to ${share.url}`);
+    return true;
   }
 
   // ---- shares that ended elsewhere ------------------------------------------------------------------------------------
@@ -1244,6 +1354,9 @@ export class WebShareHub {
     this.flows.clear();
     for (const op of this.ops.values()) op.abort.abort();
     for (const id of [...this.autos.keys()]) this.disarm(id);
+    for (const timer of this.previewTimers.values()) clearTimeout(timer);
+    this.previewTimers.clear();
+    this.previewQueue.clear();
   }
 
   /**
@@ -1267,7 +1380,7 @@ export class WebShareHub {
 
   /** Whether an upload is under way (the daemon does not stop for idleness meanwhile). */
   busy(): boolean {
-    return this.ops.size > 0 || this.draining;
+    return this.ops.size > 0 || this.draining || this.previewing;
   }
 
   /** Watches the folder of a share with automatic updates; `now` schedules one (it was just turned on). */
@@ -1443,6 +1556,12 @@ export class WebShareHub {
   }
 }
 
+/** The first item of a set, or `undefined`. */
+function first<T>(set: ReadonlySet<T>): T | undefined {
+  for (const item of set) return item;
+  return undefined;
+}
+
 /** The refusal of a share action on an artifact that is not shared. */
 function notShared(id: string): OpenArtifactsError {
   return new OpenArtifactsError('not_found', `${id} is not shared to the web.`, { status: 404, fix: `Share it: open-artifacts share ${id}.` });
@@ -1467,8 +1586,8 @@ function restoredLive(ended: EndedShare, remote: WebShare): boolean {
 
 /**
  * A live share as the service answers it, from the one kept here: its revision (another than the one made here, sent
- * from another computer, loses the digest and takes the service's title), its copy button, title, page of its own and
- * redirect. `null` when nothing changed.
+ * from another computer, loses the digest and takes the service's title), its copy button, title, why it is shared,
+ * redirect and whether its revision has a preview. `null` when nothing changed.
  */
 function reconcile(share: ArtifactWebShare, remote: WebShare): ArtifactWebShare | null {
   // Another revision than the one made here (from another computer): what it holds is not known here.
@@ -1479,12 +1598,19 @@ function reconcile(share: ArtifactWebShare, remote: WebShare): ArtifactWebShare 
   const visibility: WebShareVisibility = remote.visibility ?? 'link';
   // Where its page redirects, as the service says it (a service without `live_url` says nothing: kept as it is).
   const liveUrl = remote.live_url === undefined ? share.live_url : (remote.live_url ?? undefined);
-  if (!other && remote.allow_copy === share.allow_copy && title === share.title && visibility === (share.visibility ?? 'link') && liveUrl === share.live_url) return null;
+  // Whether the revision has a preview, as the service says it (an older service says nothing: kept, unless another
+  // revision, which is not known here).
+  const preview = typeof remote.content?.preview === 'boolean' ? remote.content.preview : other ? undefined : share.preview;
+  if (!other && remote.allow_copy === share.allow_copy && title === share.title && visibility === (share.visibility ?? 'link') && liveUrl === share.live_url && preview === share.preview) {
+    return null;
+  }
   const { digest: _digest, ...kept } = share;
   const next: ArtifactWebShare = { ...(other ? kept : share), allow_copy: remote.allow_copy, title, ...(remote.content ? { content_id: remote.content.id, updated_at: remote.updated_at } : {}) };
   if (visibility === 'folder') next.visibility = 'folder';
   else delete next.visibility;
   if (liveUrl) next.live_url = liveUrl;
   else delete next.live_url;
+  if (preview === undefined) delete next.preview;
+  else next.preview = preview;
   return next;
 }

@@ -1214,6 +1214,8 @@ export class FolderShares {
       const forgotten = this.forgetRevoked(endpoint, revoked, before);
       for (const artifact of [...Object.keys(before), ...Object.keys(list.members), ...forgotten]) touched.add(artifact);
       this.o.log(`folders: sent ${id} to ${entry.id} (${tree.items.length} artifact(s), ${tree.folders.length} subfolder(s)${revoked.length ? `, ${revoked.length} share(s) ended by the service` : ''})`);
+      // The artifacts it used as they were may have gone up without a preview picture: theirs go now, where there is one.
+      for (const artifactId of plan.reused) if (Object.hasOwn(list.members, artifactId)) this.o.webShare.previewSoon(artifactId);
     } catch (error) {
       const failed = asError(error);
       this.setProgress(id, entry.id, { ...progress, phase: 'failed', error: failed.message, code: failed.code });

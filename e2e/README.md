@@ -61,7 +61,11 @@ neither, as the share service today. With `accountLiveFeature` it sends their `l
 `X-Open-Artifacts-Features` names `account-live`, as a site that names the account's Link address does for clients
 that read it; `requests` records each request's header (`features`). It keeps where a snapshot's page redirects (`live_url`, set with a `PATCH` when a
 snapshot is turned into a live artifact); `liveUrl: false` makes it a service from before that field (a `PATCH` with it
-is 400 `invalid_request`).
+is 400 `invalid_request`). Each revision it answers says whether it has a preview picture (`content.preview`), the live
+revision takes one too (`PUT …/contents/<live id>/preview`), and `previews` lists every preview taken (`live: true` for
+the live revision's); `livePreview: false` makes it a service from before that (no `content.preview`, and a live
+revision's preview refused with 409 `conflict`). With `folders`, every live share has its own page at `/a/<id>`, whatever
+its `visibility` (why it is shared: on its own, or through shared folders).
 
 `lib/fake-claude-server.mjs` is a fake of claude.ai's shared artifacts, what `open-artifacts import` reads to copy a
 design canvas, a slide deck, a design system or a page shared there (on `127.0.0.1`). `add` serves an artifact: its page
@@ -1032,13 +1036,14 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **The Share panel of an artifact in shared library folders** (`shell-share-folders.test.mjs`, Chrome only)
 
-- The title menu shows the current folder and can move an artifact into a shared folder without publishing it.
-- A real daemon from source in a temporary home whose official site is the fake share service with folders (`lib/fake-share-server.mjs`, `folders: true`; its discovery says `snapshot.folders`), signed in as the command line does. "Harbour guide" holds the Lighthouse and the folder "Coast walk", which holds the Tide chart; both folders are shared as snapshots. The Tide chart was shared on its own first (the service has it as `link`); the Lighthouse went up with its folder (`folder`).
-- The Tide chart's card: "In the folder “Coast walk” and 1 more" (the nearest folder first), a link to `/#folder/<id>` that opens the library on that folder, and, on the card's settings page and not on the card, the switch "Its own link", on.
-- Stop sharing (on the settings page) asks "Stop everywhere" or "Keep it in its folders"; kept, the service has it as `folder`, the card is still shared, the settings page stays and the switch is off ("Reached only through its folders."); the switch on gives it its own link again (`link`).
-- The Lighthouse: "In the folder “Harbour guide”", its address inside the folder, the switch off; Stop has one choice, Stop everywhere, and says it leaves its folders too; Cancel changes nothing.
-- In Chinese: 在文件夹「Coast walk」里（还有 1 个）, and on the settings page titled "Open Artifacts 设置", 独立链接.
-- With `OA_E2E_SHOTS=<folder>`, `panel-folder-line.png`, `panel-stop-question.png` and `panel-folder-line-zh.png` go there.
+- A real daemon from source in a temporary home whose official site is the fake share service with folders (`lib/fake-share-server.mjs`, `folders: true`; its discovery says `snapshot.folders`), signed in as the command line does. "Harbour guide" holds the Lighthouse and the folder "Coast walk", which holds the Tide chart; both folders are shared as snapshots. The Tide chart was shared on its own first (the service has it as `link`); the Lighthouse went up with its folder (`folder`). Everything in a shared folder can be seen: each has its own link either way.
+- The Tide chart's card: "In the folder “Coast walk” and 1 more" (the nearest folder first), a link to `/#folder/<id>` that opens the library on that folder; the card's settings page has Update automatically and no "Its own link" switch.
+- Stop sharing (on the settings page) has one choice, **Stop everywhere**, and says "It is in shared folders on Open Artifacts: stopping takes it out of them too." (no "Keep it in its folders"); Cancel changes nothing, and the card is still shared (`link`).
+- The Lighthouse: "In the folder “Harbour guide”"; its address is its own link, which the fake serves (200); Stop has the same one choice, and confirmed it stops it everywhere: the share is revoked at the fake, the record has no share, its folder's share has it in `excluded`, and the card offers Share again.
+- In Chinese: 在文件夹「Coast walk」里（还有 1 个）, and on the settings page titled "Open Artifacts 设置", no 独立链接.
+- The title menu shows the current folder and moves an artifact into a shared folder: the move asks with Cancel and **Move and share** only, and the artifact is sent with the move (`folder` at the fake); the menu then opens its folder.
+- An artifact shared with its folder before it had a thumbnail (never opened): the fake has no preview for its live revision and `webshare.status` says `preview: false`. A JPEG posted to the library's `artifacts.thumbnail` route, as the Shell posts what it captures, goes a moment later to that live revision (`previews` at the fake: `live: true`, the same content id, no new revision), and `webshare.status` and `webshare.refresh` say it has a preview.
+- With `OA_E2E_SHOTS=<folder>`, `panel-folder-line.png`, `panel-folder-settings.png`, `panel-stop-question.png`, `panel-folder-line-zh.png`, `panel-folder-settings-zh.png`, `shell-artifact-move.png` and `shell-artifact-folder.png` go there.
 
 **Sharing library folders from the library page** (`home-folder-sharing.test.mjs`, Chrome only)
 

@@ -33,13 +33,13 @@ Each is `/api/open-artifacts.<name>` on the daemon (`WEB_SHARE_ROUTES`). They ar
 | `webshare.signin.wait` | `{ endpoint?, ms? }` | `{ status: "done", user }` or `{ status: "pending" }`; a refusal (`denied`) or a code that ran out (`expired`) is the error. |
 | `webshare.signin.cancel` | `{ endpoint? }` | `{ cancelled }` |
 | `webshare.signout` | `{ endpoint? }` | `{ endpoint, signedOut, revoked }`: revoked at the service when it answered, forgotten here in any case. |
-| `webshare.status` | `GET ?id=` | `WebShareStatusView`: `share` as kept here (or `null`), `progress` of the upload under way or last, `auto` (`on`, `next_at`, `last_error`, `code`). |
+| `webshare.status` | `GET ?id=` | `WebShareStatusView`: `share` as kept here (or `null`; its `preview` says whether the live revision has a preview picture, when known), `progress` of the upload under way or last, `auto` (`on`, `next_at`, `last_error`, `code`). |
 | `webshare.facts` | `GET ?id=` | `WebShareFacts`: files and bytes that would go, `left_out` (history, comments, agent, hidden, unservable), `can_share` with the `refusal`, the `viewer`, `limits`, `terms_url`, `privacy_url`; `flattened` when it would go as a page made with its type's page (the type's id and title, its `files` and `bytes`, how many of the artifact's own files it `shadowed`, the `capabilities` its page declares, its `network`), and `template` when it was made with one. What a confirmation shows. |
 | `webshare.start` | `{ id, allow_copy?, title?, template? }` | `WebShareStatusView` once the first revision is committed. For an artifact whose share was taken down and that the service has since restored, the revision goes to that share (`POST /shares/<id>/contents`), so its link is the same: restored `pending` (its files were gone), it goes live with this revision; restored `live` (its files were kept), the share is first taken back as `webshare.refresh` takes it back, and this is a new revision of it (`allow_copy`, when given, is sent to it). |
 | `webshare.update` | `{ id }` | `WebShareStatusView` once the new revision is committed. |
 | `webshare.stop` | `{ id }` | `WebShareStatusView` with `share: null`. |
 | `webshare.settings` | `{ id, auto?, allow_copy?, title?, template? }` | `WebShareStatusView`. `auto` and `template` are kept here (`template`, from the share's next update: the share is `behind` until then); `allow_copy` and `title` are sent to the service. |
-| `webshare.refresh` | `{ id }` | `WebShareStatusView` with `remote`: the share as the service has it. A share stopped or removed there is forgotten here, and `ended` says how it ended. For one taken down (`ended.status: "removed"`), it asks the service again: `remote.status` is `pending` once the service restored it without its files. A share kept here that the service answers `pending` (taken down and restored without its files while nothing here asked) ends here the same way: `share` is `null`, `ended.status` is `removed`, `remote.status` is `pending`, and `webshare.start` sends its files to that share. Restored `live` with its files, it is taken back: `share` is kept again from the answer (its link, revision, title, copy setting, `visibility`, `live_url`; on the revision this computer last sent it keeps that revision's digest, else `behind` is true), `ended` is `null`, and automatic updates are armed again when they were on. |
+| `webshare.refresh` | `{ id }` | `WebShareStatusView` with `remote`: the share as the service has it. A share stopped or removed there is forgotten here, and `ended` says how it ended. For one taken down (`ended.status: "removed"`), it asks the service again: `remote.status` is `pending` once the service restored it without its files. A share kept here that the service answers `pending` (taken down and restored without its files while nothing here asked) ends here the same way: `share` is `null`, `ended.status` is `removed`, `remote.status` is `pending`, and `webshare.start` sends its files to that share. Restored `live` with its files, it is taken back: `share` is kept again from the answer (its link, revision, title, copy setting, `visibility`, `live_url`; on the revision this computer last sent it keeps that revision's digest, else `behind` is true), `ended` is `null`, and automatic updates are armed again when they were on. A live share whose revision the service says has no preview (`content.preview: false`) is sent this computer's picture (see [Previews](#previews)). |
 | `webshare.list` | `GET [?all=1&endpoint=]` | `{ endpoint, shares }`: the person's shares, each with `artifact` (the artifact here, or `null`). |
 
 `id` is an artifact id or its URL. `start`, `update` and `stop` answer when the work is done; while they run, the
@@ -82,15 +82,29 @@ person's page for their shares, `<endpoint>/account` (**Manage all shares**).
 | `POST /shares` | A new share with its first content: `201 { share, content }`, the content's `upload_url` and which files it still needs. |
 | `POST /shares/<id>/contents` | A new revision. Files whose sha256 the live revision has are copied by the service, not uploaded. |
 | `PUT <upload_url>/<path>` | One file, with `x-oa-sha256`. At most 6 at a time, retried on a lost connection, a server failure, `rate_limited` (after `retry-after`), `checksum_mismatch` and a timeout. |
-| `PUT …/preview` | A PNG or JPEG of at most 1 MiB (sent only when the artifact has a fresh thumbnail in one of them). |
+| `PUT …/contents/<content id>/preview` | A PNG or JPEG of at most 1 MiB, for a new revision before its commit or for the share's live revision (sent only when the artifact has a fresh thumbnail in one of them; see [Previews](#previews)). |
 | `POST …/commit` | Makes the revision live. `incomplete` names the `missing` files, which are sent and the commit tried again. |
-| `GET`, `PATCH`, `DELETE /shares/<id>`; `GET /shares[?all=1]` | Read, change (`title`, `allow_copy`, `live_url`, `visibility`), stop, list. |
+| `GET`, `PATCH`, `DELETE /shares/<id>`; `GET /shares[?all=1]` | Read, change (`title`, `allow_copy`, `live_url`, `visibility`), stop, list. A share's `content` says `preview: true` or `false` (absent from an older service: not known). |
 | `POST /folders`, `GET /folders[?all=1]`, `GET`, `PATCH`, `DELETE /folders/<id>`, `PUT /folders/<id>/items` | Shared folders: see [Shared folders](#shared-folders). |
 
 `live_url` is sent when the person turns a snapshot into a live artifact on the same site, and its page should then
 redirect there (the address on the site's live origin), and `null` when it is turned back. A service from before the
 field answers `400 invalid_request`: the client leaves the share as it was and says that its link keeps showing the
 snapshot. The share's `live_url`, as the service answers it, is kept with the share here.
+
+### Previews
+
+A revision's preview picture is this computer's thumbnail of the artifact (the one chosen in Edit details, the one its
+page declares, else the one captured, only when it was taken of the artifact as it is now). It goes with each new
+revision, before the commit, when there is one. A share whose live revision has none (`content.preview: false`, or
+`preview: false` kept here: shared before there was a current thumbnail) is sent one later, to the live revision,
+with no new revision: a moment after a thumbnail is stored or chosen here (`artifacts.thumbnail`,
+`artifacts.thumbnail.pick`), after a folder that uses the share as it is was sent, and after `webshare.refresh` reads
+`content.preview: false`. Only while the share is not behind (the folder's digest and title are those of the live
+revision), signed in, with sharing on, and once per revision in a run of the daemon. A share kept from before the
+record said (`preview` absent) asks the service first (`GET /shares/<id>`), and nothing is sent when it does not say.
+An older service refuses a live revision's preview (`conflict`): the daemon logs it once and does not try again for
+that revision; the next update carries the picture. Success sets the kept share's `preview` to `true`.
 
 The manifest lists each file's `path`, `size` and `sha256`, and for an upload its `source` and `content_type`; it
 never carries a path on this computer. An upload is found as the type server finds it: `_blobs/<id>.<ext>`, or a bare
@@ -136,9 +150,10 @@ A library folder of this computer is shared to a service that takes folders (its
 (`folders.share*`, [Harness API](harness-api.md#sharing-a-folder)). The client:
 
 1. Uploads each artifact of the tree that has no share there yet as a share with `visibility: "folder"` in
-   `POST /shares`: it has no page of its own (its page, copy link and player answer 404) and opens only inside the
-   folders it is in. An artifact shared there already is used as it is. Its record keeps that share as its `share`,
-   with `visibility: "folder"`, so updating it and its automatic updates work as for any share.
+   `POST /shares`: shared through the folders it is in (it ends when it leaves the last of them), with its own page,
+   copy link and player like any live share. An artifact shared there already is used as it is (and is sent the
+   preview its live revision lacks, see [Previews](#previews)). Its record keeps that share as its `share`, with
+   `visibility: "folder"`, so updating it and its automatic updates work as for any share.
 2. Sends the tree: `POST /folders` (`WebFolderCreate`: `title`, `description`, `home` (a share id), `folders` (each
    subfolder's `key`, the library folder id, its `name` and `parent` key), `items` (each artifact's `share` and the
    `folder` key it is in)) the first time, then `PATCH /folders/<id>` (`title`, `description`, `home`) and

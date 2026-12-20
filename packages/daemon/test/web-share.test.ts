@@ -3,7 +3,8 @@
  * (approved, waiting, refused, run out), a first share and updates (only what the service lacks is uploaded), retries
  * after a checksum mismatch or a dropped connection, a first share that fails being deleted, stop, refresh, automatic
  * updates (one per quiet spell, armed again at a start), `share.enabled: false`, the service's refusals coming through
- * with their code and fields, and the token never in a log line, an event or an answer.
+ * with their code and fields, a live revision's missing preview sent once there is one (once, never while behind, not
+ * again after an older service refused it), and the token never in a log line, an event or an answer.
  */
 
 import { tempDir, until } from './helpers.ts';
@@ -450,6 +451,118 @@ test('the preview is the thumbnail as its bytes are (JPEG or PNG); one too large
     assert.equal(previews(), 1, 'not sent');
     assert.equal(live().preview, null);
   }
+});
+
+test('a live revision without a preview gets the picture once there is one: once, never while behind', async () => {
+  const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+  let picture: Uint8Array | null = null;
+  const r = await rig({}, { preview: () => picture, previewDelayMs: 0 });
+  await signIn(r);
+  const id = artifact({ 'a.json': '1' });
+  const view = await r.hub.share(id);
+  const shareId = view.share!.id;
+  const contentId = view.share!.content_id;
+  // Shared before there was a thumbnail: the service says the revision has no preview, and the record keeps that.
+  assert.equal(store.require(id).share!.preview, false);
+  assert.equal(r.fake.shares.get(shareId)!.live!.preview, null);
+  const puts = () => r.fake.requests.filter((q) => q.method === 'PUT' && q.path.endsWith('/preview')).length;
+  // No picture yet: nothing to send.
+  assert.equal(await r.hub.sendPreview(id), false);
+  assert.equal(puts(), 0);
+  // A picture, but the folder changed since the revision went up: a picture of changes not sent is not sent.
+  picture = jpeg;
+  const file = join(store.require(id).root, 'a.json');
+  writeFileSync(file, '2');
+  assert.equal(r.hub.status(id).behind, true);
+  assert.equal(await r.hub.sendPreview(id), false);
+  assert.equal(puts(), 0);
+  // As it was again: sent to the live revision, and the record says it has one now.
+  writeFileSync(file, '1');
+  assert.equal(r.hub.status(id).behind, false);
+  assert.equal(await r.hub.sendPreview(id), true);
+  assert.deepEqual(r.fake.previews.map((p) => [p.share, p.content, p.live, p.type]), [[shareId, contentId, true, 'image/jpeg']]);
+  assert.deepEqual([...r.fake.shares.get(shareId)!.live!.preview!], [...jpeg]);
+  assert.equal(store.require(id).share!.preview, true);
+  assert.equal(store.require(id).share!.content_id, contentId, 'no new revision');
+  assert.ok(r.logs.some((l) => l === `share: sent the preview of ${id} to ${view.share!.url}`));
+  // Not twice: neither asked again directly nor after a new thumbnail.
+  assert.equal(await r.hub.sendPreview(id), false);
+  r.hub.previewSoon(id);
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(puts(), 1);
+  // Read again, the service says it has one: kept.
+  await r.hub.refresh(id);
+  assert.equal(store.require(id).share!.preview, true);
+});
+
+test('a missing preview: a new thumbnail and the service saying it has none both send it, after a moment', async () => {
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  let picture: Uint8Array | null = null;
+  const r = await rig({}, { preview: () => picture, previewDelayMs: 20 });
+  await signIn(r);
+  // A new thumbnail (the daemon calls previewSoon): several at once go as one.
+  const a = artifact({ 'a.json': '1' });
+  await r.hub.share(a);
+  picture = png;
+  for (let i = 0; i < 3; i++) r.hub.previewSoon(a);
+  await until(() => store.require(a).share!.preview === true, 3000);
+  assert.equal(r.fake.previews.filter((p) => p.live).length, 1);
+  // The service says it has none when read again (`refresh`): sent.
+  picture = null;
+  const b = artifact({ 'b.json': '1' });
+  await r.hub.share(b);
+  picture = png;
+  await r.hub.refresh(b);
+  await until(() => store.require(b).share!.preview === true, 3000);
+  assert.equal(r.fake.previews.filter((p) => p.live).length, 2);
+  // A share kept before the record said (no `preview`): the service is asked first, and only then sent.
+  picture = null;
+  const c = artifact({ 'c.json': '1' });
+  await r.hub.share(c);
+  const { preview: _preview, ...older } = store.require(c).share!;
+  store.update(c, { share: older, updatedAt: store.require(c).updatedAt });
+  picture = png;
+  assert.equal(await r.hub.sendPreview(c), true);
+  assert.ok(r.fake.requests.some((q) => q.method === 'GET' && q.path === `/api/v1/shares/${older.id}`));
+  assert.equal(store.require(c).share!.preview, true);
+});
+
+test('an older share service: a live revision’s preview refused once is not tried again; one that does not say is left alone', async () => {
+  const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+  let picture: Uint8Array | null = null;
+  const r = await rig({ livePreview: false }, { preview: () => picture, previewDelayMs: 0 });
+  await signIn(r);
+  const id = artifact({ 'a.json': '1' });
+  const view = await r.hub.share(id);
+  // The service does not say: whether this computer's went up (none did).
+  assert.equal(store.require(id).share!.preview, false);
+  picture = jpeg;
+  const puts = () => r.fake.requests.filter((q) => q.method === 'PUT' && q.path.endsWith('/preview')).length;
+  assert.equal(await r.hub.sendPreview(id), false);
+  assert.equal(puts(), 1);
+  assert.equal(r.logs.filter((l) => l.startsWith(`share: the preview of ${id} was not taken by ${r.fake.origin} (this share service takes a preview only with a new revision)`)).length, 1);
+  // Not again in this run, whatever asks.
+  assert.equal(await r.hub.sendPreview(id), false);
+  r.hub.previewSoon(id);
+  await r.hub.refresh(id);
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(puts(), 1);
+  assert.equal(store.require(id).share!.preview, false);
+  // A new revision carries its picture, as it always did.
+  writeFileSync(join(store.require(id).root, 'a.json'), '2');
+  await r.hub.update(id);
+  assert.equal(puts(), 2);
+  assert.equal(store.require(id).share!.preview, true);
+  assert.notEqual(store.require(id).share!.content_id, view.share!.content_id);
+  // A share kept before the record said: the service, asked, does not say, so nothing is sent.
+  const other = artifact({ 'b.json': '1' });
+  picture = null;
+  await r.hub.share(other);
+  const { preview: _preview, ...older } = store.require(other).share!;
+  store.update(other, { share: older, updatedAt: store.require(other).updatedAt });
+  picture = jpeg;
+  assert.equal(await r.hub.sendPreview(other), false);
+  assert.equal(puts(), 2);
 });
 
 test('an automatic update that fails backs off and tries again; one the person must act on stops', async () => {

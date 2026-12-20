@@ -15,13 +15,16 @@
 // page (`.html`, `.svg`, …) without `sec-fetch-dest: empty`.
 //
 // Content is kept by sha256 per share: a new revision lists as `missing` only the files whose bytes the share's live
-// revision does not have (the service's copy of unchanged files). Nothing here talks to any other host.
+// revision does not have (the service's copy of unchanged files). A revision says whether it has a preview picture
+// (`content.preview`), and the live revision takes one too (`PUT …/contents/<live id>/preview`); with
+// `livePreview: false` it is an older service, which says nothing and takes a preview only with a new revision (409
+// `conflict` for the live one). Nothing here talks to any other host.
 //
-// With `folders`, it also keeps shared folders (`/api/v1/folders*` of the spec): each share's `visibility` (`POST
-// /shares`, `PATCH /shares/<id>`, said in every share it answers), the folder limit and usage in `/me`, a share of
-// `visibility: 'folder'` that a change of a folder leaves in no live folder ended (as the service does), `/a/<id>`
-// answering 404 for a share with no page of its own, and a folder's page at `/f/<id>` (a plain list of what is in it,
-// 410 once it stopped) with each of its artifacts at `/f/<id>/<share>`.
+// With `folders`, it also keeps shared folders (`/api/v1/folders*` of the spec): each share's `visibility` (why it is
+// shared: `POST /shares`, `PATCH /shares/<id>`, said in every share it answers), the folder limit and usage in `/me`, a
+// share of `visibility: 'folder'` that a change of a folder leaves in no live folder ended (as the service does), and a
+// folder's page at `/f/<id>` (a plain list of what is in it, 410 once it stopped) with each of its artifacts at
+// `/f/<id>/<share>`. Every live share has its own page at `/a/<id>`, whatever its `visibility`.
 //
 // Types: fake-share-server.d.mts.
 
@@ -106,6 +109,8 @@ export async function startFakeShareServer(options = {}) {
   /** `holdUploads`: file uploads past the first `after` wait here until released. */
   let hold = null;
   const uploads = [];
+  /** Every preview taken, in order: of a new revision (`live: false`) or of the live one. */
+  const previews = [];
   let origin = '';
   /** content id → its listener: `{ server, origin }` (copy links, started when first named). */
   const contentServers = new Map();
@@ -193,7 +198,18 @@ export async function startFakeShareServer(options = {}) {
     allow_copy: s.allow_copy,
     created_at: s.created_at,
     updated_at: s.updated_at,
-    content: s.status === 'live' && s.live ? { id: s.live.id, origin: `http://${s.live.id}.share.localhost`, viewer: s.live.viewer, files: s.live.files.length, bytes: s.live.files.reduce((n, f) => n + f.size, 0) } : null,
+    content:
+      s.status === 'live' && s.live
+        ? {
+            id: s.live.id,
+            origin: `http://${s.live.id}.share.localhost`,
+            viewer: s.live.viewer,
+            files: s.live.files.length,
+            bytes: s.live.files.reduce((n, f) => n + f.size, 0),
+            // Whether it has a preview picture; an older service (`livePreview: false`) does not say.
+            ...(options.livePreview === false ? {} : { preview: !!s.live.preview }),
+          }
+        : null,
     ...(s.removed_reason ? { removed_reason: s.removed_reason } : {}),
     // Where its page redirects (a snapshot turned into a live artifact); an older service (`liveUrl: false`) has no field.
     ...(options.liveUrl === false ? {} : { live_url: s.live_url ?? null }),
@@ -579,7 +595,13 @@ export async function startFakeShareServer(options = {}) {
       return send(res, 201, { share: shareView(share), content });
     }
     m = /^\/contents\/([^/]+)\/(files\/(.+)|preview|commit)$/.exec(rest);
-    const content = m && share.pending?.id === m[1] ? share.pending : null;
+    // The live revision takes a preview too (the only thing it takes); an older service refuses that.
+    const live = m && m[2] === 'preview' && share.status === 'live' && share.live?.id === m[1] ? share.live : null;
+    if (live && options.livePreview === false) {
+      req.resume();
+      return fail(res, 409, 'conflict', 'This revision is live: a preview goes with a new revision.');
+    }
+    const content = m && share.pending?.id === m[1] ? share.pending : live;
     if (!m || !content) {
       req.resume();
       return fail(res, 404, 'not_found', 'No such content.');
@@ -607,6 +629,7 @@ export async function startFakeShareServer(options = {}) {
       if (!['image/png', 'image/jpeg'].includes(said) || found !== said) return fail(res, 400, 'invalid_request', 'The preview is a PNG or a JPEG, with its content type.');
       content.preview = bytes;
       content.previewType = found;
+      previews.push({ share: share.id, content: content.id, live: content === share.live, bytes: bytes.length, type: found });
       return send(res, 204);
     }
     if (m[2] === 'commit' && method === 'POST') {
@@ -640,6 +663,7 @@ export async function startFakeShareServer(options = {}) {
     meta,
     requests,
     uploads,
+    previews,
     contentRequests,
     shares,
     tokens,

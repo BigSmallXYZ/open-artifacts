@@ -10,8 +10,10 @@
  *   trash and restoring;
  * - the agent's rules: sharing and `follow: auto` refused, moves never previewed and never sent;
  * - `ShareTarget.folders`, and `Artifact list` naming each artifact's folder;
- * - an artifact with no page of its own: its view, the delete answers, the log and `share list` give its address inside
- *   the folder, never its own link (which answers 404).
+ * - an artifact shared through a folder: its own link everywhere (its view, the delete answers, the log, `share list`),
+ *   no own-link setting and no keeping it in its folders: Stop stops it everywhere;
+ * - the preview its live revision lacks: sent when a folder send reuses it, when the service says it has none, and once
+ *   a thumbnail is stored here; not when behind, not twice, not after a refusal (an older service).
  */
 
 import { tempDir, TEST_HOME, until } from './helpers.ts';
@@ -466,6 +468,53 @@ test('an artifact shared through a folder: its view, the delete answers, the log
   assert.equal(told.web_share, t.url);
   assert.ok(String(told.note).includes(`still shared to the web at ${t.url}:`), told.note);
   daemon.store.restore(n);
+  await call(R.foldersShareStop, { id: f.id, site: 'team' });
+});
+
+test('the preview a shared artifact lacks: sent once a thumbnail is stored here, and when its folder is sent again', async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 0xff, 0xd9]);
+  // As the Shell posts a thumbnail it captured.
+  const thumbnail = async (id: string): Promise<void> => {
+    const saved = await fetch(`${state.url}/api/open-artifacts.${R.thumbnail}?id=${encodeURIComponent(id)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': 'image/jpeg' },
+      body: jpeg,
+    });
+    assert.equal(saved.status, 200, await saved.text());
+  };
+  const livePreviews = (shareId: string): number => team.fake.previews.filter((p) => p.share === shareId && p.live).length;
+  const f = (await create({ name: 'Previews' })).folder;
+  const fresh = artifact('No thumbnail yet', { folderId: f.id });
+  const pictured = artifact('With a thumbnail', { folderId: f.id });
+  await thumbnail(pictured);
+  assert.equal((await share({ id: f.id, site: 'team' })).code, undefined);
+  const ps = daemon.store.require(pictured).share!;
+  const fs = daemon.store.require(fresh).share!;
+  assert.equal(ps.preview, true, 'its thumbnail went up with its revision');
+  assert.equal(fs.preview, false, 'no thumbnail: no preview');
+
+  // Its thumbnail stored here: its live revision gets it a moment later, without a new revision.
+  await thumbnail(fresh);
+  await until(() => daemon.store.require(fresh).share?.preview === true, 10_000);
+  assert.equal(livePreviews(fs.id), 1);
+  assert.equal(daemon.store.require(fresh).share!.content_id, fs.content_id);
+  assert.equal(team.fake.shares.get(fs.id)!.live!.previewType, 'image/jpeg');
+  assert.ok(log().includes(`share: sent the preview of ${fresh} to ${fs.url}`));
+  // Another thumbnail does not send it again.
+  await thumbnail(fresh);
+  await new Promise((r) => setTimeout(r, 2000));
+  assert.equal(livePreviews(fs.id), 1);
+
+  // A share kept before the record said whether its revision has a preview, which has none: the next send of its folder,
+  // which uses it as it is, asks the service and sends it.
+  const { preview: _preview, ...older } = daemon.store.require(pictured).share!;
+  daemon.store.update(pictured, { share: older, updatedAt: daemon.store.require(pictured).updatedAt });
+  team.fake.shares.get(ps.id)!.live!.preview = null;
+  await update({ id: f.id, description: 'Sent again' });
+  assert.equal((await share({ id: f.id, site: 'team', update: true })).code, undefined);
+  await until(() => daemon.store.require(pictured).share?.preview === true, 10_000);
+  assert.equal(livePreviews(ps.id), 1);
+  assert.equal(daemon.store.require(pictured).share!.content_id, ps.content_id);
   await call(R.foldersShareStop, { id: f.id, site: 'team' });
 });
 

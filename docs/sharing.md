@@ -534,6 +534,13 @@ open-artifacts share <id> --stop [--site <site>]               # stop it everywh
 
 Updating it, its automatic updates and copying work as for any share.
 
+The share service shows its preview picture (on its folder's page, for one): this computer's thumbnail of it. One
+shared before it had a current thumbnail (it was never opened here, or changed since) gets its preview once it has
+one: when its thumbnail is taken here (opening it does that) or chosen in **Edit details**, when its folder is sent,
+or when its share is read again from the service. The picture goes to the revision people see, with no new revision,
+and only while that revision is what the artifact is here; a share service that takes a preview only with a new
+revision gets it with the next update.
+
 ## Making a copy of a shared artifact
 
 While a share allows copies, its page offers **Make a copy**. It gives the person a short prompt to paste into an agent

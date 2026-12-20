@@ -296,6 +296,11 @@ export interface WebShareContent {
   viewer: string;
   files: number;
   bytes: number;
+  /**
+   * Whether the revision has a preview picture (`PUT …/contents/<id>/preview`, taken for the live revision too).
+   * Absent from an older service: not known.
+   */
+  preview?: boolean;
 }
 
 /** One revision: every file the content origin will serve. */
@@ -619,10 +624,16 @@ export interface ArtifactWebShare {
    */
   title?: string;
   /**
-   * `folder`: the share has no page of its own: it is reached only through the shared folders that take it
-   * (`FolderShare.members`), and `url` answers 404. Absent: `link`, a page of its own.
+   * `folder`: shared through the shared folders that take it (`FolderShare.members`): it is taken off when it leaves
+   * the last of them. Absent: `link`, shared on its own. `url` is its page either way.
    */
   visibility?: WebShareVisibility;
+  /**
+   * Whether the live revision has a preview picture: the service's word at the commit when it says, else whether this
+   * computer's preview went up; read again when the service says. Absent: not known (a share kept before this was).
+   * One without a preview is sent this computer's current picture once it has one (`WebShareHub.sendPreview`).
+   */
+  preview?: boolean;
   /**
    * The snapshot was turned into a live artifact on the same site: `url` redirects to this address (the record's
    * `remote` is that live artifact). Absent: it did not.

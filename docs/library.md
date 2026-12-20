@@ -218,10 +218,12 @@ default; a site has all three.
 A folder of your computer's library can be shared to a site as **one link**, with everything inside it: its artifacts
 and its subfolders, at any depth. It is shared the way a site takes folders:
 
-- **To a share service, as snapshots.** Each artifact not on the service yet is uploaded with **no page of its own**:
-  it opens only inside the folder's link (`<share page>/f/<id>`). An artifact you had shared on its own already is used
-  as it is and keeps its own link. Then the folder's tree goes: its name, description, home page and subfolders. Anyone
-  with the folder's link can open each artifact in it.
+- **To a share service, as snapshots.** Each artifact not on the service yet is uploaded as shared **through the
+  folder**: it opens inside the folder's link (`<share page>/f/<id>`) and at its own link too. An artifact you had shared
+  on its own already is used as it is. Then the folder's tree goes: its name, description, home page and subfolders.
+  Everything in a shared folder can be seen: anyone with the folder's link can open each artifact in it. An artifact
+  that went up before it had a thumbnail gets its preview picture once it has one (see [An artifact in a shared
+  folder](sharing.md#an-artifact-in-a-shared-folder)).
 - **To a live site.** The folder becomes one of your folders on the site (see [A folder from your
   computer](#a-folder-from-your-computer)): its artifacts not live there yet are published first, and who may open it is
   the site's sharing, set there or from here.

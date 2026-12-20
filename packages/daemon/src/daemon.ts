@@ -4249,6 +4249,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         ensureDir(files.thumbnails());
         writeFileSync(this.thumbnailFile(record.id), image);
         writeJson(join(files.thumbnails(), `${record.id}.json`), { v, at: new Date().toISOString() });
+        // A share whose live revision went up without a preview gets this one, a moment later (never before answering).
+        this.webShare.previewSoon(record.id);
         return sendJson(res, 200, { thumbnail: v });
       }
       case R.thumbnailPick: {
@@ -4257,6 +4259,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const record = this.store.require(body.id);
         const image = jpegOf(body.picture);
         this.pickThumbnail(record.id, image);
+        if (image) this.webShare.previewSoon(record.id);
         this.broadcast({ type: 'artifacts/changed', id: record.id });
         return sendJson(res, 200, this.artifactView(record));
       }
