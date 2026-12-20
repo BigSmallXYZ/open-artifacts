@@ -97,8 +97,8 @@ The window's page (`renderer/`, a React app bundled into `out/renderer/app.js`) 
   file moves) and Pin to sidebar / Unpin from sidebar (`pinToSidebar`); a card can be dragged onto a folder. The
   folder on screen is part of the Library tab's place in back and forward; a new window starts at the top level.
   Folders have no link here (no `folderLink`: no address of this app opens one for anyone else). A folder is shared
-  from its page as on the daemon's (its description, home page, source, the sharing dialog, the strips, Move and share
-  / Move only): `folders.create`, `folders.update` and `folders.move` carry the new fields, checked by the main
+  from its page as on the daemon's (its description, home page, source, the sharing dialog, the strips, Move and share):
+  `folders.create`, `folders.update` and `folders.move` carry the new fields, checked by the main
   process, and the page's other folder routes go by name over `library:folders.call` (only the routes of
   `FOLDER_ROUTES`, each with its method). A refusal keeps its code and the move's `preview`. The daemon sends a send's
   progress (`folders/progress`) to its Library event stream only, so while connected the main process reads
