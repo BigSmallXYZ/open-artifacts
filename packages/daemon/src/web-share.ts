@@ -55,7 +55,8 @@ import { files, readJson, writeJson } from './paths.ts';
 import { sleepFor } from './remote.ts';
 import type { ArtifactStore } from './store.ts';
 import { WebShareClient, checkShareEndpoint, notSignedIn, pollShareDevice, webShareDetail } from './web-share-client.ts';
-import { listSharedFiles, listingDigest, manifestFiles, readShared, type HashCache, type SharedFile, type SharedListing } from './web-share-files.ts';
+import { listingDigest, manifestFiles, readShared, type HashCache, type SharedFile } from './web-share-files.ts';
+import { flattenable, flattenedFacts, flattensFor, snapshotListing, snapshotPlan, type FlattenType, type SnapshotListing, type SnapshotPlan } from './web-share-flatten.ts';
 
 /** How long after the folder goes quiet an automatic update runs (`OPEN_ARTIFACTS_SHARE_AUTO_MS` in tests). */
 export const SHARE_AUTO_DELAY_MS = 30_000;
@@ -82,7 +83,7 @@ const META_MS = 5 * 60_000;
 const PROGRESS_MS = 200;
 
 /** Failures an automatic update does not try again by itself: the person has to do something first. */
-const AUTO_STOPS = new Set(['unauthorized', 'forbidden', 'suspended', 'not_found', 'conflict', 'unsupported_type', 'too_large', 'quota_exceeded', 'invalid_manifest', WEB_SHARE_DISABLED]);
+const AUTO_STOPS = new Set(['unauthorized', 'forbidden', 'suspended', 'not_found', 'conflict', 'unsupported_type', 'type_missing', 'too_large', 'quota_exceeded', 'invalid_manifest', WEB_SHARE_DISABLED]);
 
 /** Failures an upload tries again. */
 const UPLOAD_RETRIES = new Set(['connect_failed', 'server_failed', 'rate_limited', 'checksum_mismatch', 'timeout']);
@@ -227,6 +228,11 @@ export interface WebShareHubOptions {
    * then ({@link shareEnded}) take it again.
    */
   shareBack?: (id: string, share: ArtifactWebShare, folders: SharedFolderAt[]) => void;
+  /**
+   * The artifact's type on this computer, or `null`: an artifact of a type with a page of its own goes to a service
+   * that does not show that type as a page made with the type's page (`web-share-flatten.ts`). Unset: never.
+   */
+  typeOf?: (record: ArtifactRecord) => FlattenType | null;
 }
 
 /** Options of a first share ({@link WebShareHub.share}). */
@@ -237,6 +243,8 @@ export interface WebShareStartOptions {
   endpoint?: string;
   /** `folder`: an artifact of shared folders, with no page of its own. Unset: a page of its own. */
   visibility?: WebShareVisibility;
+  /** `false`: the share does not name the template the artifact was made with. Unset: it does. */
+  template?: boolean;
 }
 
 /** The daemon's share-service side. */
@@ -247,6 +255,8 @@ export class WebShareHub {
   private readonly progress = new Map<string, WebShareProgress>();
   private readonly autos = new Map<string, AutoState>();
   private readonly caches = new Map<string, HashCache>();
+  /** The sha256 caches of type folders whose page goes with a flattened share, by folder. */
+  private readonly typeCaches = new Map<string, HashCache>();
   private readonly metas = new Map<string, { meta: WebShareMeta; at: number }>();
   private readonly lastSent = new Map<string, number>();
   private readonly queue: string[] = [];
@@ -522,16 +532,45 @@ export class WebShareHub {
     };
   }
 
-  private listing(record: ArtifactRecord): SharedListing {
-    let cache = this.caches.get(record.id);
-    if (!cache) this.caches.set(record.id, (cache = new Map()));
-    return listSharedFiles(this.o.store.authorizedRoot(record), cache);
+  /**
+   * How the artifact goes up (`web-share-flatten.ts`): a share keeps the way it was started (flattened into a page with
+   * its type's page, or not); a first share is flattened when the service (`meta`) does not show its type but shows
+   * pages, and its type has a page of its own. `template`: whether it names its template (a first share's option; else
+   * the share's setting).
+   */
+  private plan(record: ArtifactRecord, meta: WebShareMeta | null, template?: boolean): SnapshotPlan {
+    const type = this.o.typeOf?.(record) ?? null;
+    const flatten = record.share ? (record.share.flattened ? flattenable(record, type) : null) : meta ? flattensFor(record, type, meta.types) : null;
+    return snapshotPlan(record, { type, flatten, template: template ?? record.share?.template !== false });
+  }
+
+  private listing(record: ArtifactRecord, plan: SnapshotPlan): SnapshotListing {
+    let own = this.caches.get(record.id);
+    if (!own) this.caches.set(record.id, (own = new Map()));
+    const dir = plan.flatten?.dir ?? '';
+    let type = this.typeCaches.get(dir);
+    if (!type) this.typeCaches.set(dir, (type = new Map()));
+    return snapshotListing(this.o.store.authorizedRoot(record), plan, { own, type });
   }
 
   /** Why the service would refuse this listing before anything is sent, or `null`. */
-  private refusal(record: ArtifactRecord, listing: SharedListing, meta: WebShareMeta): OpenArtifactsError | null {
-    if (!meta.types.includes(record.type)) {
-      return new OpenArtifactsError('unsupported_type', `The share service cannot show ${record.type} artifacts yet.`, { status: 422, current: { types: meta.types } satisfies WebShareErrorDetail });
+  private refusal(record: ArtifactRecord, listing: SnapshotListing, meta: WebShareMeta, plan: SnapshotPlan): OpenArtifactsError | null {
+    if (record.share?.flattened && !plan.flatten) {
+      return new OpenArtifactsError(
+        'type_missing',
+        `${record.id} is shared as a page made with its type ${record.share.flattened}'s page, and that type is not on this computer now (or is another type of that id): install it again to update the share.`,
+        { status: 409 },
+      );
+    }
+    if (!meta.types.includes(plan.type)) {
+      const flattens = !!flattenable(record, this.o.typeOf?.(record) ?? null);
+      return new OpenArtifactsError(
+        'unsupported_type',
+        flattens
+          ? `The share service cannot show ${record.type} artifacts, nor pages, which an artifact of a type with a page of its own is shared as.`
+          : `The share service cannot show ${record.type} artifacts yet.`,
+        { status: 422, current: { types: meta.types } satisfies WebShareErrorDetail },
+      );
     }
     // A release newer than every viewer is shown with the newest one; only a service with no viewer at all is refused here.
     if (!webShareViewerFor(this.o.version, meta.viewers)) {
@@ -542,10 +581,15 @@ export class WebShareHub {
     }
     const over = (limit: string, value: number, words: string): OpenArtifactsError =>
       new OpenArtifactsError('too_large', words, { status: 413, current: { limit, value } satisfies WebShareErrorDetail });
-    if (listing.files.length > meta.limits.files) return over('files', listing.files.length, `It has ${listing.files.length} files; a share takes at most ${meta.limits.files}.`);
-    if (listing.bytes > meta.limits.share_bytes) return over('share_bytes', listing.bytes, `It is ${listing.bytes} bytes; a share takes at most ${meta.limits.share_bytes} bytes.`);
+    // A flattened share counts its type's page too.
+    const withType = plan.flatten ? ` (with its type ${plan.flatten.id}'s page: ${listing.typeFiles} files, ${listing.typeBytes} bytes)` : '';
+    if (listing.files.length > meta.limits.files) return over('files', listing.files.length, `It has ${listing.files.length} files${withType}; a share takes at most ${meta.limits.files}.`);
+    if (listing.bytes > meta.limits.share_bytes) return over('share_bytes', listing.bytes, `It is ${listing.bytes} bytes${withType}; a share takes at most ${meta.limits.share_bytes} bytes.`);
     const big = listing.files.find((f) => f.size > meta.limits.file_bytes);
-    if (big) return over('file_bytes', big.size, `The file ${big.source ?? big.path} is ${big.size} bytes; a shared file is at most ${meta.limits.file_bytes} bytes.`);
+    if (big) {
+      const ofType = plan.flatten && big.file && big.file.startsWith(plan.flatten.dir) ? ` of its type ${plan.flatten.id}` : '';
+      return over('file_bytes', big.size, `The file ${big.source ?? big.path}${ofType} is ${big.size} bytes; a shared file is at most ${meta.limits.file_bytes} bytes.`);
+    }
     return null;
   }
 
@@ -555,15 +599,18 @@ export class WebShareHub {
     const endpoint = record.share?.endpoint ?? this.endpoint(rawEndpoint);
     this.requireEnabled(endpoint);
     const account = this.stored(endpoint);
-    const listing = this.listing(record);
     let meta: WebShareMeta | null = null;
     let refusal: OpenArtifactsError | null = null;
     try {
       meta = await this.meta(endpoint);
-      refusal = this.refusal(record, listing, meta);
     } catch (error) {
       refusal = error instanceof OpenArtifactsError ? error : new OpenArtifactsError('connect_failed', message(error));
     }
+    const plan = this.plan(record, meta);
+    const listing = this.listing(record, plan);
+    if (meta) refusal = this.refusal(record, listing, meta, plan);
+    const flattened = flattenedFacts(plan, listing);
+    const template = record.template ?? null;
     return {
       id: record.id,
       type: record.type,
@@ -580,6 +627,8 @@ export class WebShareHub {
       limits: meta?.limits ?? { share_bytes: 0, file_bytes: 0, files: 0 },
       terms_url: meta?.terms_url ?? '',
       privacy_url: meta?.privacy_url ?? '',
+      ...(flattened ? { flattened } : {}),
+      ...(template ? { template } : {}),
     };
   }
 
@@ -696,7 +745,7 @@ export class WebShareHub {
    * Changes a share: automatic updates (`auto`), the copy button (`allow_copy`), the title, and whether it has a page
    * of its own (`visibility`, for an artifact of shared folders).
    */
-  async settings(rawId: unknown, patch: { auto?: boolean; allow_copy?: boolean; title?: string; visibility?: WebShareVisibility }): Promise<WebShareStatusView> {
+  async settings(rawId: unknown, patch: { auto?: boolean; allow_copy?: boolean; title?: string; visibility?: WebShareVisibility; template?: boolean }): Promise<WebShareStatusView> {
     const record = this.record(rawId);
     this.requireEnabled(record.share?.endpoint);
     const share = record.share;
@@ -723,6 +772,9 @@ export class WebShareHub {
       }
     }
     if (patch.auto !== undefined) next.auto = patch.auto;
+    // Whether it names its template: what goes up changes, so the share is behind until its next revision.
+    if (patch.template === false) next.template = false;
+    else if (patch.template === true) delete next.template;
     this.save(record.id, next);
     if (patch.auto === true) this.arm(record.id, true);
     if (patch.auto === false) this.disarm(record.id);
@@ -899,10 +951,11 @@ export class WebShareHub {
     const client = this.client(endpoint);
     const meta = await this.meta(endpoint);
     stopped();
-    const listing = this.listing(record);
-    const refused = this.refusal(record, listing, meta);
+    const plan = this.plan(record, meta, share ? undefined : options.template !== false);
+    const listing = this.listing(record, plan);
+    const refused = this.refusal(record, listing, meta, plan);
     if (refused) throw refused;
-    const manifest: WebShareManifest = { type: record.type, type_release: record.typeRelease ?? null, runtime: this.o.version, files: manifestFiles(listing.files) };
+    const manifest: WebShareManifest = { type: plan.type, type_release: plan.release, runtime: this.o.version, files: manifestFiles(listing.files) };
     const title = options.title !== undefined ? options.title.slice(0, 200) || record.id : sharedTitle(record);
     // `title` is kept with the share below: the artifact's title differing from it later is a change to send.
     stopped();
@@ -964,6 +1017,10 @@ export class WebShareHub {
             auto: this.o.store.get(id)?.share?.auto ?? false,
             digest: listingDigest(manifest.files),
             title,
+            // Flattened into a page with its type's page: every update goes the same way.
+            ...(plan.flatten ? { flattened: plan.flatten.id } : {}),
+            // Its template left out: kept so (changed meanwhile: the next update sends that).
+            ...((share ? this.o.store.get(id)?.share?.template === false : options.template === false) ? { template: false as const } : {}),
           };
           // An update keeps what the share was; a first share is what it was made as (the service's word when it says).
           const visibility = share ? share.visibility : (live.visibility ?? (restored ? undefined : options.visibility));
@@ -1100,7 +1157,17 @@ export class WebShareHub {
     const was: ArtifactWebShare =
       ended.was && ended.was.id === remote.id
         ? ended.was
-        : { id: remote.id, url: remote.url, endpoint: ended.endpoint, content_id: '', updated_at: remote.updated_at, allow_copy: remote.allow_copy, auto: false };
+        : {
+            id: remote.id,
+            url: remote.url,
+            endpoint: ended.endpoint,
+            content_id: '',
+            updated_at: remote.updated_at,
+            allow_copy: remote.allow_copy,
+            auto: false,
+            // A page at the service of an artifact that is not one here: it was flattened from its type.
+            ...(remote.type === 'page' && this.o.store.get(id)?.type !== 'page' ? { flattened: this.o.store.get(id)!.type } : {}),
+          };
     const share: ArtifactWebShare = { ...(reconcile(was, remote) ?? was), url: remote.url, endpoint: ended.endpoint };
     this.save(id, share);
     this.setEnded(id, null);
@@ -1266,7 +1333,7 @@ export class WebShareHub {
     const digest = record.share?.digest;
     if (!digest) return true;
     try {
-      return listingDigest(this.listing(record).files) !== digest;
+      return listingDigest(this.listing(record, this.plan(record, null)).files) !== digest;
     } catch {
       return false;
     }

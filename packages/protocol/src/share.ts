@@ -23,8 +23,10 @@
  */
 
 import { LEGACY_SHARE_ENDPOINTS } from './legacy-wire.ts';
+import type { ArtifactFlattenedFrom, ArtifactMarker } from './library.ts';
 import { isLoopbackHostName } from './network.ts';
 import type { SiteAccountCaps } from './sites.ts';
+import type { ArtifactTemplateRef } from './template.ts';
 
 /** The share service's API origin when the settings name none. */
 export const DEFAULT_SHARE_ENDPOINT = 'https://open-artifacts.ai';
@@ -488,6 +490,73 @@ export function webSharePathKey(path: string): string {
   return path.normalize('NFC').toLowerCase();
 }
 
+// ---- what a revision says of where it came from ---------------------------------------------------------------------
+
+/**
+ * A file the client adds to a revision beside the artifact's own files when there is something to say of where the
+ * artifact came from: the service keeps no field of a manifest but its own, and takes no dot file such as
+ * `.artifact.json`. It holds {@link WebShareOrigin}; a copy made from the share reads it and does not keep it as a
+ * file. A revision with nothing to say (an artifact of a type the service shows, made with no template, or with the
+ * template left out) has none, so its files are the artifact's alone. On this computer a folder's own file of this
+ * name is the host's (a top-level `_` path): it is not shared.
+ */
+export const WEB_SHARE_ORIGIN_PATH = '_artifact.json';
+
+/** The largest {@link WEB_SHARE_ORIGIN_PATH} a copy reads, bytes. */
+export const WEB_SHARE_ORIGIN_MAX_BYTES = 64 * 1024;
+
+/**
+ * {@link WEB_SHARE_ORIGIN_PATH}: the artifact's `.artifact.json` without its id. `type` and `release` are the
+ * revision's (the manifest's `type` and `type_release`). Flattened from a type with a page of its own, `type` is
+ * `page`, `capabilities` what that type's page declares and `flattenedFrom` the type; else `typeUid` and `typeSource`
+ * are its type's, when it has a uid. `template`: the template it was made with, unless the person left it out.
+ */
+export type WebShareOrigin = Omit<ArtifactMarker, 'id'>;
+
+const ORIGIN_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const originText = (value: unknown, max: number): string | null => (typeof value === 'string' && value && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value) ? value : null);
+const originObject = (value: unknown): Record<string, unknown> | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
+
+/**
+ * Reads a {@link WEB_SHARE_ORIGIN_PATH} someone else wrote, keeping only its well-formed fields (ids, versions and
+ * addresses as short strings, `capabilities` a JSON object, `network` `https://` origins); `null` when it is not a
+ * JSON object naming a type.
+ */
+export function readWebShareOrigin(text: string): WebShareOrigin | null {
+  let raw: Record<string, unknown> | null;
+  try {
+    raw = originObject(JSON.parse(text));
+  } catch {
+    return null;
+  }
+  const type = originText(raw?.type, 64);
+  if (!raw || !type || !ORIGIN_ID.test(type)) return null;
+  const out: WebShareOrigin = { type, release: originText(raw.release, 64) };
+  const typeUid = originText(raw.typeUid, 128);
+  if (typeUid) out.typeUid = typeUid;
+  const typeSource = originText(raw.typeSource, 2048);
+  if (typeSource) out.typeSource = typeSource;
+  const capabilities = originObject(raw.capabilities);
+  if (capabilities) out.capabilities = capabilities;
+  const from = originObject(raw.flattenedFrom);
+  const fromType = originText(from?.type, 64);
+  if (from && fromType && ORIGIN_ID.test(fromType)) {
+    const flattened: ArtifactFlattenedFrom = { type: fromType, uid: originText(from.uid, 128), source: originText(from.source, 2048), release: originText(from.release, 64) };
+    if (Array.isArray(from.network)) {
+      flattened.network = from.network
+        .map((o) => originText(o, 256))
+        .filter((o): o is string => !!o && /^https:\/\/[^/\s]+$/i.test(o))
+        .slice(0, 50);
+    }
+    out.flattenedFrom = flattened;
+  }
+  const template = originObject(raw.template);
+  const slug = originText(template?.slug, 64);
+  const source = originText(template?.source, 2048);
+  if (template && slug && source) out.template = { slug, uid: originText(template.uid, 128), version: originText(template.version, 64), source };
+  return out;
+}
+
 // ---- viewers ------------------------------------------------------------------------------------------------------
 
 /** Compares two `x.y.z` versions (a pre-release suffix sorts before its release); `NaN` parts count as 0. */
@@ -559,6 +628,16 @@ export interface ArtifactWebShare {
    * `remote` is that live artifact). Absent: it did not.
    */
   live_url?: string;
+  /**
+   * Shared as a `page` with its type's page beside its files ({@link WebShareFacts.flattened}): the id of the type it
+   * was flattened from. Every update goes the same way. Absent: shared as its own type.
+   */
+  flattened?: string;
+  /**
+   * `false`: the share does not name the template the artifact was made with ({@link WebShareOrigin.template}).
+   * Absent: it does, when there is one.
+   */
+  template?: false;
 }
 
 // ---- the daemon's routes for it -------------------------------------------------------------------------------------
@@ -588,13 +667,19 @@ export const WEB_SHARE_ROUTES = {
   status: 'webshare.status',
   /** `GET ?id=` → {@link WebShareFacts}: what a first share would upload and leave out, and whether it can go. */
   facts: 'webshare.facts',
-  /** `POST { id, allow_copy?, title? }` → {@link WebShareStatusView}: shares it (uploads, commits). */
+  /**
+   * `POST { id, allow_copy?, title?, template? }` → {@link WebShareStatusView}: shares it (uploads, commits).
+   * `template: false`: the share does not name the template it was made with.
+   */
   start: 'webshare.start',
   /** `POST { id }` → {@link WebShareStatusView}: a new revision now (only what changed is uploaded). */
   update: 'webshare.update',
   /** `POST { id }` → {@link WebShareStatusView}: stops sharing (the link answers 404 from then on). */
   stop: 'webshare.stop',
-  /** `POST { id, auto?, allow_copy?, title? }` → {@link WebShareStatusView}: updates by itself, the copy button, the title. */
+  /**
+   * `POST { id, auto?, allow_copy?, title?, template? }` → {@link WebShareStatusView}: updates by itself, the copy
+   * button, the title, whether it names its template (from its next revision on: until then it is behind).
+   */
   settings: 'webshare.settings',
   /** `POST { id }` → {@link WebShareStatusView}: reads the share from the service again (stopped elsewhere, removed…). */
   refresh: 'webshare.refresh',
@@ -727,6 +812,33 @@ export interface WebShareFacts {
   limits: WebShareMeta['limits'];
   terms_url: string;
   privacy_url: string;
+  /**
+   * The service does not show the artifact's type, a type with a page of its own, but shows pages: the artifact goes
+   * as a `page`, its type's `index.html` and `artifact-type/` beside its own files (counted in `files` and `bytes`),
+   * read-only as the type is now. Absent: it goes as its own type.
+   */
+  flattened?: WebShareFlattened;
+  /**
+   * The template it was made with ({@link ArtifactTemplateRef}): the share names it ({@link WebShareOrigin.template})
+   * unless the start says `template: false`. Absent: made with none.
+   */
+  template?: ArtifactTemplateRef;
+}
+
+/** {@link WebShareFacts.flattened}. */
+export interface WebShareFlattened {
+  /** The type's id and its name. */
+  type: string;
+  title: string;
+  /** The type's files that go with it, and their bytes. */
+  files: number;
+  bytes: number;
+  /** The artifact's own files at the type's paths (`index.html`, `artifact-type/`), which the type's replace. */
+  shadowed: number;
+  /** The capabilities the type's page declares; on the service a page has only those the service gives every page. */
+  capabilities: string[];
+  /** The sites the type's page may reach (`openArtifacts.network`), which a page on the service does not reach. */
+  network: string[];
 }
 
 /** One of the person's shares in `webshare.list`, with the artifact here it belongs to. */

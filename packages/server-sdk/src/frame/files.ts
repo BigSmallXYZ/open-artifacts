@@ -229,9 +229,13 @@ export class FileStore {
     this.guard = options.guard ?? LINK_GUARD;
   }
 
-  /** A path of the type's here: {@link typePath}, but for a page's own `index.html`. */
+  /**
+   * A path of the type's here: {@link typePath}, but for a page's own `index.html` and `artifact-type/` (a page type
+   * serves neither: its pages are the artifacts' own, and a page flattened from another type keeps that type's files
+   * there).
+   */
   private ofType(rel: string): boolean {
-    return typePath(rel) && !(this.ownIndex && rel === 'index.html');
+    return typePath(rel) && !(this.ownIndex && (rel === 'index.html' || rel === 'artifact-type' || rel.startsWith('artifact-type/')));
   }
 
   private sha(rel: string, st: Stats): string {

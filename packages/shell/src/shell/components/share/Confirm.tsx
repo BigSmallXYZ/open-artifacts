@@ -1,7 +1,9 @@
 /**
  * The confirmation before a first share to a site, fed by `shares.facts`. One box for both ways of sharing:
  *
- * - A snapshot: what goes up and what stays here, that anyone with the link can view it, Allow copies, the terms.
+ * - A snapshot: what goes up and what stays here, that anyone with the link can view it, Allow copies, the terms;
+ *   for an artifact made with a template, whether the share names it; for one whose type the service does not show,
+ *   that it goes as a page with its type's page.
  * - Live: that the site keeps the original, who this computer is signed in as, a dashboard's data (only with the
  *   person's word), the artifact's type when the site lacks it, the terms.
  *
@@ -59,6 +61,7 @@ export function ShareConfirmBox({ facts, title, site, terms, privacy, onShare, o
   const [allowCopy, setAllowCopy] = useState(true);
   const [data, setData] = useState(false);
   const [withType, setWithType] = useState(true);
+  const [nameTemplate, setNameTemplate] = useState(true);
   const headingId = useId();
   const share = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -75,7 +78,7 @@ export function ShareConfirmBox({ facts, title, site, terms, privacy, onShare, o
   const canShare = snapshot ? snapshot.can_share : !!live;
   const submit = (): void => {
     if (!canShare) return;
-    if (snapshot) onShare({ sync: 'snapshot', allow_copy: allowCopy });
+    if (snapshot) onShare({ sync: 'snapshot', allow_copy: allowCopy, ...(snapshot.template && !nameTemplate ? { template: false } : {}) });
     else onShare({ sync: 'live', title, ...(live?.asksForData ? { data } : {}), ...(live?.sendsType ? { withType } : {}) });
   };
   const left = snapshot ? leftOutLines(snapshot.left_out) : [];
@@ -110,10 +113,19 @@ export function ShareConfirmBox({ facts, title, site, terms, privacy, onShare, o
               </ul>
             </div>
           ) : null}
+          {snapshot.flattened ? (
+            <p data-share-flattened={snapshot.flattened.type} className="mb-0 mt-2 text-xs text-fg-muted">
+              {t('wsFlattened', { type: snapshot.flattened.title || snapshot.flattened.type })}
+              {snapshot.flattened.network.length ? ` ${t('wsFlattenedNetwork')}` : null}
+            </p>
+          ) : null}
           <p className="mb-0 mt-2 text-xs">{t('wsAnyoneCanView')}</p>
           {snapshot.can_share ? (
             <>
               <Check which="allow-copy" label={t('wsAllowCopy')} hint={t('wsAllowCopyHint')} checked={allowCopy} onChange={setAllowCopy} />
+              {snapshot.template ? (
+                <Check which="template" label={t('wsNameTemplate')} hint={t('wsNameTemplateHint', { name: snapshot.template.slug })} checked={nameTemplate} onChange={setNameTemplate} />
+              ) : null}
               <Terms terms={snapshot.terms_url ?? terms} privacy={snapshot.privacy_url ?? privacy} />
             </>
           ) : (

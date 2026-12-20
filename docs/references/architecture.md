@@ -1278,7 +1278,8 @@ when its controller is released, another replaces it or the page reloads.
 
 - **Page artifacts**: `Artifact publish` takes `capabilities` for a `page` artifact only (omitted keeps, `{}` clears,
   an object is the whole set), kept in the record (`ArtifactRecord.capabilities`) and `.artifact.json`; frame-host in
-  page mode grants exactly those (plus `artifact` and `permissions`). The frame runtime defines `window.claude` as a
+  page mode grants exactly those (plus `artifact` and `permissions`), and serves the page's own `index.html` and
+  `artifact-type/` (a page flattened from a type carries that type's there). The frame runtime defines `window.claude` as a
   read-only alias of `window.openArtifacts` unless the page already has one. `LinkHub` publishes a page only to a site
   whose `hello` says `features.pages` (`PAGE_NO_SITE` otherwise; custom static and page-style types stay
   `CUSTOM_NO_SITE`; a custom frame type, `isSiteKindType`, goes to a site whose catalog has it: see Site types). The declaration does not travel with files (`.artifact.json` is not `linkSynced`): after a
@@ -1605,7 +1606,8 @@ them (`Artifact import` only reads a share, below), and a request with `X-Open-A
 | --- | --- |
 | `web-share-client.ts` | The service's HTTP API (`/api/v1`): meta, device approval, `/me`, shares, contents, uploads, commit. Never follows a redirect; turns `{error}` bodies into `OpenArtifactsError` with the extras in `current`. |
 | `web-share-files.ts` | What of a folder is shared (the export's files minus history, comments, `_agent/` and dot files; uploads at `_blob/<id>`), the names left out, sha256s cached by size and mtime, the listing digest. |
-| `web-share.ts` | `WebShareHub`: tokens (`share-accounts.json`, 0600, forgotten on a 401), sign-in polling, first share, update (only what changed is uploaded; restarted once if the folder changes meanwhile), stop, settings, refresh, list; `share-pending.json` (uncommitted first shares, deleted at start); `share-ended.json` (how a share ended without this computer stopping it, kept across restarts, with the share as the record kept it when it was removed; a removed share the service restored `pending` gets the next share's revision, so its link stays (a share kept on the record that the service answers `pending`, taken down and restored while nothing here asked, is ended as `removed` by `refresh` first); one restored `live` is taken back by the next refresh or share: kept on the record again from the service's answer, the ending forgotten, automatic updates armed again, and the snapshot folders that left it out when it was removed (the ending's `folders`, from `shareEnded`) told through `shareBack`; `recheckLeftOut(folder, site)` asks the service about those of one folder); auto-update (`fs.watch`, 30 s quiet, at most one start a minute per artifact, one at a time, backoff to 30 min, `rate_limited` waits for `retry-after` and shows only after three in a row, stops on failures waiting cannot fix). Events `webshare/progress` and `webshare/account` go to the Shell and the home page only. |
+| `web-share-flatten.ts` | What a revision carries beyond the folder's own files. `snapshotPlan`: an artifact of a type whose page frame-host runs as it is (`isSiteKindType`, the type it was made with) sent to a service whose `meta.types` have `page` but not that type goes as a `page` (`flattensFor`); `snapshotListing` then adds the type's `index.html` and `artifact-type/` (no dot file, no link; sha256s cached apart, by type folder) over the artifact's own files at those paths. `_artifact.json` (`WEB_SHARE_ORIGIN_PATH`, an in-memory `SharedFile.data`) is the marker without its id, sent only when there is something to say: `flattenedFrom` with the declared capabilities, and the record's `template` unless the share leaves it out. A copy reads it (`copyPlan`, `copyTypeFinder`): that type's artifact again where a type of that uid is here, else a page with the safe capabilities and notes; `keptOrigin` puts `flattenedFrom` and `template` back after the folder is added. |
+| `web-share.ts` | `WebShareHub`: tokens (`share-accounts.json`, 0600, forgotten on a 401), sign-in polling, first share, update (only what changed is uploaded; restarted once if the folder changes meanwhile), stop, settings, refresh, list; `share-pending.json` (uncommitted first shares, deleted at start); `share-ended.json` (how a share ended without this computer stopping it, kept across restarts, with the share as the record kept it when it was removed; a removed share the service restored `pending` gets the next share's revision, so its link stays (a share kept on the record that the service answers `pending`, taken down and restored while nothing here asked, is ended as `removed` by `refresh` first); one restored `live` is taken back by the next refresh or share: kept on the record again from the service's answer, the ending forgotten, automatic updates armed again, and the snapshot folders that left it out when it was removed (the ending's `folders`, from `shareEnded`) told through `shareBack`; `recheckLeftOut(folder, site)` asks the service about those of one folder); auto-update (`fs.watch`, 30 s quiet, at most one start a minute per artifact, one at a time, backoff to 30 min, `rate_limited` waits for `retry-after` and shows only after three in a row, stops on failures waiting cannot fix). A share goes on the way it started (`ArtifactWebShare.flattened`: as a page, through `typeOf`, `type_missing` once the type is gone); `facts` says so (`flattened`) and names the `template`, which `settings` turns off and on from the next update (`ArtifactWebShare.template: false`). Events `webshare/progress` and `webshare/account` go to the Shell and the home page only. |
 
 The record keeps `share` (`ArtifactWebShare`, with the listing digest of the last revision sent, so a restart tells
 what changed while the daemon was off); `ArtifactView.webShare` shows it (the Share button and the library page mark
@@ -1613,7 +1615,7 @@ it). `ShellBoot.webShare` says the daemon offers sharing. With sharing off (`sha
 list, status and the account still answer; share, update, facts, sign-in and settings are refused. Deleting a shared
 artifact keeps its share (the record goes to the trash and can come back): the delete answer carries
 `webShare {url, manage}` (the agent's, `web_share`). Tests use the fake service in `e2e/lib/fake-share-server.mjs` on
-`127.0.0.1` (`packages/daemon/test/web-share*.test.ts`, `e2e/shell-web-share.test.mjs`).
+`127.0.0.1` (`packages/daemon/test/web-share*.test.ts`, `e2e/shell-web-share.test.mjs`, `e2e/share-flatten.test.mjs`).
 
 ### Sites and an artifact's shares on them
 
@@ -1708,8 +1710,13 @@ folder, a new id; `type_missing` when no type of this computer opens it), then a
 <copy link> (a copy of <share page>)` line. Two ways in: `Artifact {action: "import", source}` (`tools.ts`
 `importShared`; the session owns the copy and it opens in the session's app) and `artifacts.import` with JSON
 `{url, folder?}` (`open-artifacts import <copy link>`). Limits (`SHARE_COPY_LIMITS`, within the import's): 65,534 files,
-256 MiB a file, 1,472 MiB in all. Tests: `packages/daemon/test/share-copy.test.ts` (a copy-link service of its own on `127.0.0.1`) and
-`e2e/share-copy.test.mjs` (the fake, a deck shared by the CLI and copied by the CLI and over `/mcp`).
+256 MiB a file, 1,472 MiB in all. A revision's `_artifact.json` is read (at most 64 KiB, `readWebShareOrigin`) and
+never written: `copyPlan` (`web-share-flatten.ts`) makes a page flattened from a type that type's artifact again where
+`copyTypeFinder` finds a type of its uid here (its page's files left out), else a page with `flattenedFrom` and the
+capabilities a copied page may have, the copy's `notes` saying which type and how to install it; a `template` goes into
+the marker. Tests: `packages/daemon/test/share-copy.test.ts` (a copy-link service of its own on `127.0.0.1`),
+`e2e/share-copy.test.mjs` (the fake, a deck shared by the CLI and copied by the CLI and over `/mcp`) and
+`e2e/share-flatten.test.mjs` (a frame type's artifact shared as a page and copied back both ways).
 
 **A copy of a design canvas, a slide deck, a design system or a page shared on claude.ai**
 (`packages/daemon/src/claude-artifact.ts`). Claude's design canvases keep the files of the `design` type

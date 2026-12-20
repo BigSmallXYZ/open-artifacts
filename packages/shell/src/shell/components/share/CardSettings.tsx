@@ -1,8 +1,8 @@
 /**
  * A site card's settings page, which the panel shows in the Share tab's place (SharePanel.tsx) once the gear in the
- * card's row is pressed: a snapshot's switches (Update automatically, Allow copies, and in shared folders a link of its
- * own), who this computer is signed in as there (Manage all shares, Sign out), and Stop sharing, which asks first and
- * then goes back to the card.
+ * card's row is pressed: a snapshot's switches (Update automatically, Allow copies, for an artifact made with a
+ * template whether it names it, and in shared folders a link of its own), who this computer is signed in as there
+ * (Manage all shares, Sign out), and Stop sharing, which asks first and then goes back to the card.
  */
 
 import type { ShareSiteView } from '@openartifactsai/protocol';
@@ -46,6 +46,16 @@ export function CardSettings({ card, enabled }: { card: ShareSiteView; enabled: 
                 disabled={!!busy || !signedIn}
                 onChange={(on) => void setShareSetting(site, { allow_copy: on })}
               />
+              {snapshot.template !== undefined ? (
+                <SettingSwitch
+                  which="template"
+                  label={t('wsNameTemplates')}
+                  hint={t('wsNameTemplateLater')}
+                  checked={snapshot.template}
+                  disabled={!!busy || !signedIn}
+                  onChange={(on) => void setShareSetting(site, { template: on })}
+                />
+              ) : null}
             </>
           ) : null}
           {own !== null ? (

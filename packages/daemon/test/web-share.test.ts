@@ -16,6 +16,7 @@ import { ACCOUNT_LIVE_FEATURE, CLIENT_FEATURES_HEADER, DEFAULT_SETTINGS, type Li
 import { files, writeJson } from '../src/paths.ts';
 import { ArtifactStore } from '../src/store.ts';
 import { WebShareHub, type WebShareHubOptions } from '../src/web-share.ts';
+import type { FlattenType } from '../src/web-share-flatten.ts';
 import { startFakeShareServer, type FakeShareOptions, type FakeShareServer } from '../../../e2e/lib/fake-share-server.mjs';
 
 const VERSION = '0.30.0';
@@ -901,4 +902,139 @@ test('a first share left uncommitted by a daemon that stopped is deleted at the 
   r.hub.start();
   await until(() => r.fake.shares.get(share.id)?.status === 'revoked', 3000);
   await until(() => JSON.stringify(JSON.parse(readFileSync(files.sharePending(), 'utf8'))) === '{}', 3000);
+});
+
+// ---- an artifact of a type with a page of its own, and the template an artifact was made with ------------------------
+
+const POLL_UID = 'b7f3c0de-0000-4000-8000-00000000f1a7';
+const POLL_PAGE = '<!doctype html><title>Poll</title>\n<script>\n// artifact.json\nvar key = "pollster";\nvar capabilities = { "db": {} };\n// end\n</script>\n';
+const POLL_BLOB = 'feedfacefeedfacefeedfacefeedface';
+
+/** A type with a page of its own (frame-host runs its index.html), as the registry lists it. */
+function pollType(extra: Record<string, string> = {}): FlattenType {
+  const dir = tempDir('open-artifacts-poll-type-');
+  for (const [path, text] of Object.entries({ 'artifact-type.json': '{}', 'SKILL.md': 'Make a poll.', 'index.html': POLL_PAGE, 'artifact-type/app.js': 'void 0;\n', ...extra })) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return { id: 'pollster', uid: POLL_UID, scope: 'user', dir, version: '1.0.0', network: ['https://api.example.com'], title: 'Pollster', runtime: 'frame', openArtifacts: {} };
+}
+
+function pollArtifact(filesIn: Record<string, string>): string {
+  const root = tempDir('open-artifacts-shared-poll-');
+  for (const [path, text] of Object.entries(filesIn)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return store.create({ root, type: 'pollster', title: 'Lunch poll', typeRelease: '1.0.0', typeUid: POLL_UID }).id;
+}
+
+const storedText = (r: Rig, shareId: string, path: string): string => Buffer.from(r.fake.shares.get(shareId)!.live!.stored.get(path) ?? new Uint8Array()).toString('utf8');
+
+test('a type with a page of its own the service does not show goes as a page with its type’s page; every update goes the same way', async () => {
+  let current: FlattenType | null = pollType();
+  const type = current;
+  const r = await rig({}, { typeOf: (record) => (record.type === 'pollster' ? current : null) });
+  await signIn(r);
+  const id = pollArtifact({ 'db/votes/a.json': '{"choice":"soup"}', 'index.html': 'the artifact’s own', [`_blobs/${POLL_BLOB}.png`]: 'png' });
+  const facts = await r.hub.facts(id);
+  assert.equal(facts.can_share, true, JSON.stringify(facts.refusal));
+  assert.equal(facts.type, 'pollster');
+  assert.deepEqual(facts.flattened, { type: 'pollster', title: 'Pollster', files: 2, bytes: POLL_PAGE.length + 'void 0;\n'.length, shadowed: 1, capabilities: ['db'], network: ['https://api.example.com'] });
+  assert.equal(facts.files, 5, 'its data and upload, the type’s two files, and _artifact.json');
+  const view = await r.hub.share(id);
+  assert.equal(view.share?.flattened, 'pollster');
+  const live = r.fake.shares.get(view.share!.id)!;
+  assert.equal(live.type, 'page', 'a page at the service');
+  assert.deepEqual(live.live!.files.map((f) => f.path), ['_artifact.json', `_blob/${POLL_BLOB}`, 'artifact-type/app.js', 'db/votes/a.json', 'index.html']);
+  assert.equal(storedText(r, view.share!.id, 'index.html'), POLL_PAGE, 'the type’s page, not the artifact’s own index.html');
+  const origin = JSON.parse(storedText(r, view.share!.id, '_artifact.json')) as Record<string, any>;
+  assert.deepEqual(origin, { type: 'page', release: null, capabilities: { db: {} }, flattenedFrom: { type: 'pollster', uid: POLL_UID, source: 'local', release: '1.0.0', network: ['https://api.example.com'] } });
+  assert.equal(r.hub.status(id).behind, false);
+  // A new version of the type: the share is behind, and the update sends only what changed.
+  writeFileSync(join(type.dir, 'artifact-type', 'app.js'), 'void 1;\n');
+  const later = new Date(Date.now() + 5000);
+  utimesSync(join(type.dir, 'artifact-type', 'app.js'), later, later);
+  assert.equal(r.hub.status(id).behind, true, 'the type’s page changed');
+  const sent = r.fake.uploads.length;
+  const updated = await r.hub.update(id);
+  assert.deepEqual(r.fake.uploads.slice(sent).map((u) => u.path), ['artifact-type/app.js']);
+  assert.equal(updated.share?.flattened, 'pollster');
+  assert.equal(r.fake.shares.get(view.share!.id)!.type, 'page');
+  assert.equal(r.hub.status(id).behind, false);
+  // The type gone from this computer: the share cannot be updated, and says why.
+  current = null;
+  await assert.rejects(r.hub.update(id), (error: { code?: string; message?: string }) => error.code === 'type_missing' && /pollster/.test(error.message ?? ''));
+});
+
+test('flattening refused: a service that shows no pages; the type’s files over the limits, named as the type’s', async () => {
+  const type = pollType({ 'artifact-type/font.woff2': 'f'.repeat(1000) });
+  const typeOf = (record: { type: string }): FlattenType | null => (record.type === 'pollster' ? type : null);
+  const id = pollArtifact({ 'db/votes/a.json': '{}' });
+  const noPages = await rig({ types: ['docs'] }, { typeOf });
+  await signIn(noPages);
+  const refused = await noPages.hub.facts(id);
+  assert.equal(refused.refusal?.code, 'unsupported_type');
+  assert.match(refused.refusal?.message ?? '', /cannot show pollster artifacts, nor pages/);
+  assert.equal(refused.flattened, undefined);
+  await assert.rejects(noPages.hub.share(id), { code: 'unsupported_type' });
+
+  const small = await rig({ limits: { file_bytes: 500 } }, { typeOf });
+  await signIn(small);
+  const big = await small.hub.facts(id);
+  assert.equal(big.refusal?.code, 'too_large');
+  assert.equal(big.refusal?.limit, 'file_bytes');
+  assert.equal(big.refusal?.message, 'The file artifact-type/font.woff2 of its type pollster is 1000 bytes; a shared file is at most 500 bytes.');
+  const total = await rig({ limits: { share_bytes: 100 } }, { typeOf });
+  await signIn(total);
+  const over = await total.hub.facts(id);
+  assert.equal(over.refusal?.limit, 'share_bytes');
+  assert.match(over.refusal?.message ?? '', /with its type pollster's page: 3 files, \d+ bytes\); a share takes at most 100 bytes/);
+  await assert.rejects(total.hub.share(id), { code: 'too_large' });
+
+  // A service that shows the type itself takes it as it is.
+  const shows = await rig({ types: ['page', 'pollster'] }, { typeOf });
+  await signIn(shows);
+  const own = await shows.hub.share(id);
+  assert.equal(own.share?.flattened, undefined);
+  assert.equal(shows.fake.shares.get(own.share!.id)!.type, 'pollster');
+  assert.deepEqual(shows.fake.shares.get(own.share!.id)!.live!.files.map((f) => f.path), ['db/votes/a.json']);
+});
+
+test('the template an artifact was made with: named in _artifact.json unless left out, at the start or from the next update', async () => {
+  const TEMPLATE = { slug: 'menu-card', uid: 'tpl-uid-1', version: '1.0.0', source: 'https://market.example.com/t/menu-card' };
+  const r = await rig();
+  await signIn(r);
+  const made = artifact({ 'project/deck.json': '{}' });
+  store.update(made, { template: TEMPLATE });
+  const facts = await r.hub.facts(made);
+  assert.deepEqual(facts.template, TEMPLATE);
+  assert.equal(facts.flattened, undefined);
+  const view = await r.hub.share(made);
+  const shareId = view.share!.id;
+  assert.equal(view.share?.template, undefined, 'named: the default');
+  assert.deepEqual(r.fake.shares.get(shareId)!.live!.files.map((f) => f.path), ['_artifact.json', 'project/deck.json']);
+  assert.deepEqual(JSON.parse(storedText(r, shareId, '_artifact.json')), { type: 'slides', release: '1.2.0', template: TEMPLATE });
+  // Left out from the next update: behind until then.
+  const off = await r.hub.settings(made, { template: false });
+  assert.equal(off.share?.template, false);
+  assert.equal(off.behind, true);
+  await r.hub.update(made);
+  assert.deepEqual(r.fake.shares.get(shareId)!.live!.files.map((f) => f.path), ['project/deck.json']);
+  assert.equal(r.hub.status(made).behind, false);
+  assert.equal(store.require(made).share?.template, false, 'kept with the share through the update');
+  const on = await r.hub.settings(made, { template: true });
+  assert.equal(on.share?.template, undefined);
+  assert.equal(on.behind, true);
+  // Left out at the start.
+  const quiet = artifact({ 'project/deck.json': '{}' });
+  store.update(quiet, { template: TEMPLATE });
+  const started = await r.hub.share(quiet, { template: false });
+  assert.equal(started.share?.template, false);
+  assert.deepEqual(r.fake.shares.get(started.share!.id)!.live!.files.map((f) => f.path), ['project/deck.json']);
+  // Made with none: nothing to say.
+  const plain = artifact({ 'project/deck.json': '{}' });
+  assert.equal((await r.hub.facts(plain)).template, undefined);
+  const plainView = await r.hub.share(plain);
+  assert.deepEqual(r.fake.shares.get(plainView.share!.id)!.live!.files.map((f) => f.path), ['project/deck.json']);
 });

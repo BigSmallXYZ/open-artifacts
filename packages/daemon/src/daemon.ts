@@ -145,6 +145,7 @@ import {
   type SessionStartResult,
   type AdapterSampleCaps,
   TAKE_OVER_OTHER_HOME,
+  readWebShareOrigin,
   webShareAccountUrl,
 } from '@openartifactsai/protocol';
 import { archiveEntries, sendArchive as sendFolderArchive, zipBytes } from '@openartifactsai/server-sdk/zip';
@@ -156,6 +157,7 @@ import { linkedArtifacts } from './linked-artifacts.ts';
 import { RequestLedger } from './requests.ts';
 import { LinkHub } from './link.ts';
 import { WebShareHub } from './web-share.ts';
+import { copyTypeFinder, keptOrigin } from './web-share-flatten.ts';
 import { SiteRegistry } from './sites.ts';
 import { Shares } from './shares.ts';
 import { bridgeSession, callerFromRequest, handleMcp, uiFromRequest, type McpMessage, type McpReply } from './mcp.ts';
@@ -963,6 +965,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       refusal: (endpoint) => this.sites.endpointRefusal(endpoint),
       shareEnded: (id, share) => this.folderShares?.shareEnded(id, share),
       shareBack: (id, share, folders) => this.folderShares?.shareBack(id, share, folders),
+      // A type with a page of its own goes to a service that does not show it as a page made with its type's page.
+      typeOf: (record) => this.typeOf(record),
       ...(Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MS) > 0 ? { autoDelayMs: Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MS) } : {}),
       ...(Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MIN_MS) >= 0 && process.env.OPEN_ARTIFACTS_SHARE_AUTO_MIN_MS ? { autoMinIntervalMs: Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MIN_MS) } : {}),
     });
@@ -1093,7 +1097,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       replyRequest: (id, threadId, text, opts) => this.requests.reply(id, threadId, text, opts)?.id ?? null,
       handOff: (id, owner, how) => this.wake.handOff(id, owner, how),
       importShared: async (source, how) => {
-        const copy = await fetchLinkedCopy(source);
+        const copy = await fetchLinkedCopy(source, { findType: copyTypeFinder(this.types, how.workspace) });
         const title = copy.title;
         const done = await this.importArchive(copy.archive, {
           label: copy.label,
@@ -2894,7 +2898,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     };
     if (!bytes && json && typeof body.url === 'string' && body.url) {
       // A copy link of a share, or the link of a design canvas, a slide deck, a design system or a page shared on claude.ai.
-      const copy = await fetchLinkedCopy(body.url);
+      const copy = await fetchLinkedCopy(body.url, { findType: copyTypeFinder(this.types, workspace) });
       const title = copy.title;
       const done = await this.importArchive(copy.archive, {
         label: copy.label,
@@ -2934,9 +2938,28 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       if (!record) rmSync(unpacked.root, { recursive: true, force: true });
     }
     if (!record) throw new OpenArtifactsError('bad_archive', `${o.label} could not be added as an artifact.`);
+    // Adding the folder wrote its marker anew: what the archive's said of where it came from goes back in.
+    this.keepMarkerOrigin(record, read.marker.raw);
     const type = `${read.type.id}${read.marker.typeUid ? `, uid ${read.marker.typeUid}` : ''}`;
     this.log(`audit: imported ${o.label}${o.copyOf ? ` (a copy of ${o.copyOf})` : ''}${film ? " (a Motion film's source ZIP)" : ''} as ${record.id} (${type}) at ${record.root}, asked by ${o.asked}`);
     return { record, files: unpacked.files, bytes: unpacked.bytes, notes: film?.notes ?? [] };
+  }
+
+  /**
+   * Puts back into an imported artifact's `.artifact.json` the fields of the archive's marker that say where it came
+   * from and that adding its folder does not write (`keptOrigin`: a page's `flattenedFrom`, a `template`), read as
+   * someone else's data (`readWebShareOrigin`). Quiet: a marker that cannot be read or written stays as it is.
+   */
+  private keepMarkerOrigin(record: ArtifactRecord, raw: Record<string, unknown>): void {
+    try {
+      const said = readWebShareOrigin(JSON.stringify(raw));
+      if (!said) return;
+      const file = join(this.store.authorizedRoot(record), '.artifact.json');
+      const next = keptOrigin(said as unknown as Record<string, unknown>, JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>);
+      if (next) writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
+    } catch (error) {
+      this.log(`import: ${record.id}: its marker keeps only what adding it wrote (${(error as Error)?.message ?? error})`);
+    }
   }
 
   /**
@@ -3587,8 +3610,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       case W.start: {
         const record = this.store.require(id());
         const allowCopy = bool(body.allow_copy, 'allow_copy');
+        const template = bool(body.template, 'template');
         this.log(`audit: sharing ${record.id} to the web, asked by ${this.askedBy(req, name)}`);
-        const view = await hub.share(record.id, { ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}), ...(typeof body.title === 'string' ? { title: body.title } : {}) });
+        const view = await hub.share(record.id, { ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}), ...(typeof body.title === 'string' ? { title: body.title } : {}), ...(template !== undefined ? { template } : {}) });
         return sendJson(res, 200, view);
       }
       case W.update: {
@@ -3607,10 +3631,12 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const auto = bool(body.auto, 'auto');
         const allowCopy = bool(body.allow_copy, 'allow_copy');
         const title = typeof body.title === 'string' ? body.title : undefined;
-        const view = await hub.settings(record.id, { ...(auto !== undefined ? { auto } : {}), ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}), ...(title !== undefined ? { title } : {}) });
+        const template = bool(body.template, 'template');
+        const view = await hub.settings(record.id, { ...(auto !== undefined ? { auto } : {}), ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}), ...(title !== undefined ? { title } : {}), ...(template !== undefined ? { template } : {}) });
         const said = [
           ...(auto !== undefined ? [`automatic updates ${auto ? 'on' : 'off'}`] : []),
           ...(allowCopy !== undefined ? [`copying ${allowCopy ? 'allowed' : 'not allowed'}`] : []),
+          ...(template !== undefined ? [`its template ${template ? 'named' : 'not named'}`] : []),
           ...(title !== undefined ? ['a new title'] : []),
         ];
         if (said.length) this.log(`audit: ${said.join(', ')} for ${record.id} on the web, asked by ${this.askedBy(req, name)}`);

@@ -395,6 +395,27 @@ the install shows), its `SKILL.md` as plain text, the command that installs it, 
   their `SKILL.md` comes after a notice that it is the publisher's text. A delisted type takes no new artifacts. No
   agent tool publishes, changes or unpublishes a type.
 
+## Share an artifact of it to the web
+
+The official share service shows the built-in types and pages, not yours. An artifact of a type whose page it serves as
+it is (an `index.html` with a `// artifact.json` declaration, no `entry` of its own, not a page type) still shares
+there with `open-artifacts share <id>` or the Share panel: it goes as a **page**, a read-only snapshot of the artifact
+with the type's `index.html` and `artifact-type/` beside its own files. See
+[A type the share service does not show](sharing.md#a-type-the-share-service-does-not-show).
+
+- It is the type as it was when the share was made or last updated: the share does not follow the type's new versions
+  by itself, and a new version only makes it behind until its next update.
+- On the web the page reads its data but does not change it, and gets no model, connectors or sites of its
+  `openArtifacts.network` list.
+- The type's files count against the service's size limits; big fonts or images in `artifact-type/` can make an
+  artifact too large to share.
+- `_artifact.json` in the share names the type (`flattenedFrom`: its id, uid, `source` and version). A copy made where
+  a type of that uid is installed is that type's artifact again; elsewhere it is a page that says which type to
+  install.
+
+To share artifacts that follow the type, with people who edit them, [publish the type to a site](#publish-to-a-site)
+you run and share the artifact there live.
+
 ## Move an artifact to another computer
 
 Download the artifact as **Whole folder (.zip)** from its Export panel (the `artifact.archive` route), then on the

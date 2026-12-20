@@ -24,8 +24,10 @@ const UNSERVABLE_KEEP = 50;
 
 /** One file of a revision: the manifest's entry and where its bytes are. */
 export interface SharedFile extends WebShareManifestFile {
-  /** The file on this computer (absolute). */
+  /** The file on this computer (absolute); `''` for one made in memory ({@link data}). */
   file: string;
+  /** Its bytes, for a file made in memory rather than read from the folder (`web-share-flatten.ts`). */
+  data?: Uint8Array;
 }
 
 /** What {@link listSharedFiles} found. */
@@ -184,7 +186,7 @@ export function listSharedFiles(root: string, cache: HashCache = new Map()): Sha
 
 /** The manifest entries of a listing (without where the bytes are). */
 export function manifestFiles(files: readonly SharedFile[]): WebShareManifestFile[] {
-  return files.map(({ file: _file, ...entry }) => entry);
+  return files.map(({ file: _file, data: _data, ...entry }) => entry);
 }
 
 /** One digest of a listing's paths and sha256s: equal digests are the same revision. */
@@ -196,6 +198,6 @@ export function listingDigest(files: readonly WebShareManifestFile[]): string {
 
 /** A file's bytes now, and their sha256 (to check they are still what the manifest said). */
 export function readShared(file: SharedFile): { bytes: Uint8Array; sha256: string } {
-  const bytes = readFileSync(file.file);
+  const bytes = file.data ?? readFileSync(file.file);
   return { bytes, sha256: sha256Of(bytes) };
 }

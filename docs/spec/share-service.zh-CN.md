@@ -23,11 +23,11 @@
 | `webshare.signin.cancel` | `{ endpoint? }` | `{ cancelled }` |
 | `webshare.signout` | `{ endpoint? }` | `{ endpoint, signedOut, revoked }`：服务有回应就在那边吊销，本机无论如何都会忘掉。 |
 | `webshare.status` | `GET ?id=` | `WebShareStatusView`：本机保存的 `share`（或 `null`）、正在进行或最近一次上传的 `progress`、`auto`（`on`、`next_at`、`last_error`、`code`）。 |
-| `webshare.facts` | `GET ?id=` | `WebShareFacts`：会发送的文件数和字节数、`left_out`（历史、评论、agent、隐藏、无法提供）、`can_share` 及 `refusal`、`viewer`、`limits`、`terms_url`、`privacy_url`。确认界面显示的就是这些。 |
-| `webshare.start` | `{ id, allow_copy?, title? }` | 第一个版本提交后的 `WebShareStatusView`。如果作品的分享被下架、之后又被服务恢复，新版本会发到那个分享上（`POST /shares/<id>/contents`），所以链接不变：恢复成 `pending`（文件已经没了）时，它随这个版本上线；恢复成 `live`（文件还在）时，先像 `webshare.refresh` 那样把分享收回来，这次是它的一个新版本（给了 `allow_copy` 就一并发给它）。 |
+| `webshare.facts` | `GET ?id=` | `WebShareFacts`：会发送的文件数和字节数、`left_out`（历史、评论、agent、隐藏、无法提供）、`can_share` 及 `refusal`、`viewer`、`limits`、`terms_url`、`privacy_url`；要连同类型页面作为网页发出时有 `flattened`（类型的 id 和标题、它的 `files` 和 `bytes`、盖过了作品自己多少个文件 `shadowed`、类型页面声明的 `capabilities`、它的 `network`），用模板做的作品有 `template`。确认界面显示的就是这些。 |
+| `webshare.start` | `{ id, allow_copy?, title?, template? }` | 第一个版本提交后的 `WebShareStatusView`。如果作品的分享被下架、之后又被服务恢复，新版本会发到那个分享上（`POST /shares/<id>/contents`），所以链接不变：恢复成 `pending`（文件已经没了）时，它随这个版本上线；恢复成 `live`（文件还在）时，先像 `webshare.refresh` 那样把分享收回来，这次是它的一个新版本（给了 `allow_copy` 就一并发给它）。 |
 | `webshare.update` | `{ id }` | 新版本提交后的 `WebShareStatusView`。 |
 | `webshare.stop` | `{ id }` | `share: null` 的 `WebShareStatusView`。 |
-| `webshare.settings` | `{ id, auto?, allow_copy?, title? }` | `WebShareStatusView`。`auto` 保存在本机；`allow_copy` 和 `title` 发给服务。 |
+| `webshare.settings` | `{ id, auto?, allow_copy?, title?, template? }` | `WebShareStatusView`。`auto` 和 `template` 保存在本机（`template` 从分享的下次更新起生效，在那之前分享是 `behind`）；`allow_copy` 和 `title` 发给服务。 |
 | `webshare.refresh` | `{ id }` | 带 `remote`（服务那边的分享）的 `WebShareStatusView`。在那边已停止或被移除的分享，本机会忘掉，`ended` 说明它是怎么结束的。对被下架的分享（`ended.status: "removed"`），会再问一次服务：服务在文件没了之后恢复它时，`remote.status` 是 `pending`。本机还记着、服务却答复 `pending` 的分享（这边没有询问时被下架、又在文件没了之后被恢复），在本机也这样结束：`share` 为 `null`，`ended.status` 为 `removed`，`remote.status` 为 `pending`，`webshare.start` 会把文件发到那个分享上。文件还在、恢复成 `live` 时，会把它收回来：按服务的答复重新记下 `share`（链接、版本、标题、复制设置、`visibility`、`live_url`；还是这台电脑最后发的版本时保留那个版本的摘要，否则 `behind` 为 true），`ended` 为 `null`，原来开着的自动更新重新启用。 |
 | `webshare.list` | `GET [?all=1&endpoint=]` | `{ endpoint, shares }`：用户的分享，每个带 `artifact`（本机对应的作品，或 `null`）。 |
 
@@ -48,7 +48,7 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| 作品的记录（`share`） | `ArtifactWebShare`：`id`、`url`、`endpoint`、`content_id`、`updated_at`、`allow_copy`、`auto`。 |
+| 作品的记录（`share`） | `ArtifactWebShare`：`id`、`url`、`endpoint`、`content_id`、`updated_at`、`allow_copy`、`auto`；连同类型页面作为网页发出的分享有 `flattened`（类型 id），本人不注明模板时有 `template: false`。 |
 | `share-accounts.json`（权限 `0600`） | 按 endpoint：令牌、用户、设备、登录时间。 |
 | `share-pending.json` | 还没提交的首次分享：daemon 启动时会在服务那边删除它们。 |
 | `share-ended.json`（权限 `0600`） | 按作品记录不是由这台电脑停止的分享（`WebShareStatusView.ended`，加上端点和分享 id；被下架（`removed`）的还记着当时记录里的分享，服务把它恢复上线时用来收回，以及当时因此不再放它的快照文件夹，分享收回后它们重新放进它），直到作品再次分享、停止分享，或分享被收回。 |
@@ -74,6 +74,15 @@
 用户在同一站点上把快照换成实时作品、快照页面应跳转过去时，客户端发送 `live_url`（站点实时源上的地址）；换回快照时发送 `null`。早于这个字段的服务回答 `400 invalid_request`：客户端让分享保持原样，并说明它的链接仍显示快照。服务返回的 `live_url` 会和分享一起保存在本机。
 
 清单列出每个文件的 `path`、`size` 和 `sha256`，上传文件还有 `source` 和 `content_type`；它从不包含本机上的路径。上传文件的认法和类型服务器一样：`_blobs/<id>.<ext>`，或旁边有记录文件 `_blobs/<id>.json` 的裸文件 `_blobs/<id>`（`<id>` 是 32 个小写十六进制字符）。它列在 `_blob/<id>`，`source` 是它在文件夹里的路径，`content_type` 是类型服务器提供它时用的媒体类型（小写、不带参数）：`<id>.<ext>` 按扩展名；裸文件用记录里的 `contentType`，但只限白板接受的类型（PNG、JPEG、WebP、GIF、MP4、WebM、QuickTime），其他情况、包括记录读不出来时，都是 `application/octet-stream`。`_blobs/` 里的其他文件（裸上传文件的记录、同一个 id 的第二个文件）列在各自原来的路径上，所以一个 id 在 `_blob/<id>` 上不会有两个文件。以下路径会被拒绝（客户端会把它排除）：为空或超过 512 字节（UTF-8）；以 `/` 开头或结尾；有空的、`.` 或 `..` 段，或以点开头的段；含反斜杠或控制字符；以 `_oa/` 或 `_share/` 开头（不分大小写）。小写并做 Unicode NFC 后相同的两个路径不能同时分享。
+
+### 版本的来历：`_artifact.json`
+
+清单里没有字段说作品的来历，服务也只保存它自己的字段，点开头的文件（`.artifact.json`）从不发送。所以版本用一个单独的文件 `_artifact.json`（`WEB_SHARE_ORIGIN_PATH`）来说明，只在有话要说时才有：作品的标记去掉 `id`（`WebShareOrigin`），写成 JSON。没话要说的版本没有这个文件；作品文件夹里同名的文件从不发送。
+
+- **连同类型页面做成的网页。** 非内置类型的作品，类型的页面由 frame-host 原样运行（`index.html` 里有 `// artifact.json` 声明，没有 `entry`，不是网页类型），发到 `types` 里有 `page`、没有这个类型的服务时。清单的 `type` 是 `page`，没有 `type_release`；类型的 `index.html` 和 `artifact-type/` 里的每个文件（不含点开头的文件和链接）列在这些路径上，作品自己在这些路径上的文件（不分大小写）不发送。`_artifact.json` 里是 `type: "page"`、`release: null`、类型页面声明的 `capabilities`，以及 `flattenedFrom`：`{ type, uid, source, release, network? }`（类型的 id、uid、按 `typeSource` 的写法记下的安装来源、版本，以及它 `openArtifacts.network` 里的网站）。限额把类型的文件算在内。这样开始的分享一直这样发（`ArtifactWebShare.flattened`）；类型没了，或同一 id 换成了别的类型，更新会被拒绝，`409 type_missing`。
+- **作品用的模板。** `template: { slug, uid, version, source }`（`ArtifactTemplateRef`），除非本人不注明（`webshare.start`、`webshare.settings`、`shares.start`、`shares.settings` 上的 `template: false`）。服务展示的类型，文件里是清单的 `type` 和 `release`；本机的类型就是作品当初用的那个 uid 时，还有 `typeUid` 和 `typeSource`。
+
+读别人的 `_artifact.json`（最多 64 KiB）时，客户端只保留格式正确的字段（`readWebShareOrigin`）：类型 id、不含控制字符的短字符串、能力对象、`network` 里的 `https` 源、带 slug 和 source 的模板。
 
 ## 共享文件夹
 
@@ -103,14 +112,14 @@
 1. 它接受 `<分享页面>/copy`、`<分享页面>/copy.json` 或分享页面本身，结尾有没有斜杠都行，查询串和片段会被忽略；任何 `https` 主机都可以，纯 `http` 只限回环主机。其他的都是 `invalid_argument`。它从链接自己的源读取 `copy.json`。
 2. `content` 必须是 `https` 源（纯 `http` 只限回环主机），`manifest` 必须是它上面的地址。客户端先读清单，再从 `content` 按各自的 `path`（每一段都做百分号编码）读每个文件，同时最多 6 个，带 `sec-fetch-dest: empty`（浏览器会当作页面显示的路径，内容源只回应这样的请求），并把每个文件的大小和 sha256 与清单核对。
 3. 不跟随任何重定向（`download_failed`），除了请求本身什么都不发：没有令牌，没有 cookie。每个回答都有时间限制（`copy.json` 和清单各 30 秒，每个文件两分钟：`timeout`），副本也有限制（65,534 个文件，单个文件 256 MiB，总共 1,472 MiB：`too_large`）。对不上的文件是 `checksum_mismatch`。任何失败都会停止复制，什么都不写。
-4. 文件写到它们在文件夹里的路径（有 `source` 用 `source`，否则用 `path`；列在多个地址上的同一个上传文件只写一次），再加一个 `.artifact.json`，写着清单的 `type`，以及给出时把 `type_release` 写成 `release`。然后这个文件夹按导入作品压缩包的方式加进来：同样的检查，这台电脑上得有能打开它的类型（`type_missing`），一个新 id。分享自身的东西一样不带：副本没有 `share` 记录、历史和评论。daemon 日志里有一行 `audit:`，写明链接、分享页面和是谁要求的。
+4. 文件写到它们在文件夹里的路径（有 `source` 用 `source`，否则用 `path`；列在多个地址上的同一个上传文件只写一次），再加一个 `.artifact.json`，写着清单的 `type`，以及给出时把 `type_release` 写成 `release`。`_artifact.json`（[见上](#版本的来历_artifactjson)）只读取、不写下：它注明的 `template` 写进标记。连同类型页面做成的网页（`flattenedFrom`）：本机有那个 uid（没有 uid 时按 id）、页面由 frame-host 运行的类型时，副本重新是那个类型的作品：标记里是它的 id、`release`、`typeUid` 和 `typeSource`，类型的 `index.html` 和 `artifact-type/` 不写下。没有时，副本是保留它们的 `page`，标记里有 `flattenedFrom` 和复制来的网页可以有的能力（`db`、`artifact`、`assets`、`downloads`、`comments`、`user`、`room`、`permissions`、`embed`，从不包括 `sample`、`mcp` 或 `network`），答复的 `notes` 说明它原来是哪个类型、怎么安装。然后这个文件夹按导入作品压缩包的方式加进来：同样的检查，这台电脑上得有能打开它的类型（`type_missing`），一个新 id。分享自身的东西一样不带：副本没有 `share` 记录、历史和评论。daemon 日志里有一行 `audit:`，写明链接、分享页面和是谁要求的。
 
 两个入口：
 
 | 入口 | 请求 | 答复 |
 | --- | --- | --- |
-| `Artifact {action: "import", source, folder?, location?, open?}` | 工具调用（类别 `write`；需要 `create`）。`open: "now"`（默认）在调用方的应用里显示副本；`"never"` 不打开。 | 和创建的答复一样：`url`、`root`、`view_url`、`title`、`type`、`files`、`bytes`、`copied_from`（分享页面），显示了时有 `open`，以及 `note`、`next`。副本归这个会话。 |
-| `artifacts.import` | `POST` JSON `{ url, folder? }`（`open-artifacts import <复制链接> [--folder <dir>]`）；和导入压缩包一样，来自页面源的请求会被拒绝。 | `201`，带作品的视图、`files`、`bytes` 和 `copied_from`。 |
+| `Artifact {action: "import", source, folder?, location?, open?}` | 工具调用（类别 `write`；需要 `create`）。`open: "now"`（默认）在调用方的应用里显示副本；`"never"` 不打开。 | 和创建的答复一样：`url`、`root`、`view_url`、`title`、`type`、`files`、`bytes`、`copied_from`（分享页面），显示了时有 `open`，以及 `note`、`next`，有话要说时有 `notes`。副本归这个会话。 |
+| `artifacts.import` | `POST` JSON `{ url, folder? }`（`open-artifacts import <复制链接> [--folder <dir>]`）；和导入压缩包一样，来自页面源的请求会被拒绝。 | `201`，带作品的视图、`files`、`bytes`、`copied_from`，有话要说时有 `notes`。 |
 
 站点的托管 MCP 对 `Artifact import` 回答 `unsupported`：副本要在想要它的那个人的电脑上做。
 
