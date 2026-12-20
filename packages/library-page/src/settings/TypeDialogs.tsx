@@ -37,7 +37,8 @@ function Fact({ label, children, testId }: { label: string; children: ReactNode;
 
 /**
  * What an update changes from the installed copy ({@link TypePackagePreview.changes}): capabilities and sites added and
- * removed, a template's new bases, and the lines of its SKILL.md that changed.
+ * removed, a template's new bases and its changed line in every agent session's prompt, and the lines of its SKILL.md
+ * that changed.
  */
 export function Changes({ changes, t }: { changes: TypeUpdateChanges; t: Translate }) {
   const lists: Array<[Key, string[]]> = [
@@ -63,6 +64,18 @@ export function Changes({ changes, t }: { changes: TypeUpdateChanges; t: Transla
         <SettingsNote tone="warning" data-change="Base">
           {t('gallery.changesBase', { from: changes.base.from.join(', '), to: changes.base.to.join(', ') })}
         </SettingsNote>
+      )}
+      {changes.promptLine && (
+        <>
+          <p className="oa-set-hint">{t('gallery.changesPromptLine')}</p>
+          <pre data-testid="type-preview-prompt-line-diff" className="oa-set-pre oa-set-diff">
+            <span data-line="removed">
+              - {changes.promptLine.from ?? '—'}
+              {'\n'}
+            </span>
+            <span data-line="added">+ {changes.promptLine.to ?? '—'}</span>
+          </pre>
+        </>
       )}
       {changes.skill.changed ? (
         changes.skill.lines?.length ? (
@@ -106,6 +119,14 @@ export function Preview({ preview, t }: { preview: TypePackagePreview; t: Transl
         <Fact label={t('gallery.opens')} testId="type-preview-template">
           {t('gallery.templateFacts', { base: preview.template.base.join(', '), count: String(preview.template.starter.length) })}
         </Fact>
+      )}
+      {preview.promptLine && (
+        <>
+          <p className="oa-set-hint">{t('gallery.promptLine')}</p>
+          <pre data-testid="type-preview-prompt-line" className="oa-set-pre">
+            {preview.promptLine}
+          </pre>
+        </>
       )}
       {preview.site && (
         <>

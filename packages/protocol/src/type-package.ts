@@ -114,6 +114,11 @@ export interface TypePackagePreview {
   changes?: TypeUpdateChanges;
   /** A template: its bases, and the files of its starter folder(s) that a new artifact starts with. */
   template?: { base: string[]; starter: string[] };
+  /**
+   * A template: the line the agent's always-on prompt will carry for it in every session (`templateLine` in full, its
+   * author's words on one line, without tags, cut), shown to the person as it is.
+   */
+  promptLine?: string;
   /** From a marketplace entry: the marketplace, the entry's slug, and the commit or digest it was read at. */
   marketplace?: { name: string; slug: string; at: string; sourceText: string; official: boolean };
   /** Its content digest (as {@link InstalledTypeEntry.digest}). */
@@ -135,6 +140,8 @@ export interface TypeUpdateChanges {
   skill: { changed: boolean; lines: string[] | null };
   /** A template's bases, when they changed. */
   base?: { from: string[]; to: string[] };
+  /** A template's line in the always-on prompt ({@link TypePackagePreview.promptLine}), when it changed (null: none). */
+  promptLine?: { from: string | null; to: string | null };
 }
 
 /** One entry of a package, or one file found in a folder to pack: its path relative to the type folder. */

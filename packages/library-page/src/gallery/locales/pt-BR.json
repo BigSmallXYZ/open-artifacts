@@ -72,6 +72,8 @@
   "gallery.changesSkillSame": "O SKILL.md não mudou.",
   "gallery.changesNone": "As capacidades e os sites que ele pode acessar não mudaram.",
   "gallery.templateFacts": "Um modelo: abre em {base}; um novo artefato começa com {count} arquivos",
+  "gallery.promptLine": "Toda sessão de agente recebe esta linha, para escolher modelos:",
+  "gallery.changesPromptLine": "A linha que toda sessão de agente recebe mudou:",
   "gallery.fromMarket": "{name} ({source}), no commit {at}",
   "gallery.markets": "Marketplaces",
   "gallery.marketsHint": "Um marketplace é uma lista de modelos mantida por alguém; os nomes e as descrições são de quem o publica. Modelos só os lê por este computador, imagens incluídas.",

@@ -2826,7 +2826,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
    */
   private async entryPreview(entry: string, as: string | null, o: { fresh?: boolean } = {}): Promise<TypePackagePreview> {
     const got = await this.marketplaces.entryPackage(entry, o);
-    const pkg = await readTypePackage(got.bytes, got.source, { as, registry: this.types });
+    const pkg = await readTypePackage(got.bytes, got.source, { as, registry: this.types, entry: `${got.marketplace.slug}@${got.marketplace.name}` });
     if (pkg.preview.uid !== got.uid) {
       throw new OpenArtifactsError('type_mismatch', `${entry} is listed as uid ${got.uid}, but its files are another type (uid ${pkg.preview.uid}): it is not installed.`);
     }
