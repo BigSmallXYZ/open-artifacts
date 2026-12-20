@@ -276,7 +276,9 @@ new artifact of this computer, owned by your session, that opens for the person 
 `folder` and `location` place it as for `publish`). The answer is shaped like a create's, with `copied_from` (the share
 page) and `files`; say in one line what you copied and include its `view_url`. The copy is refused with
 `copy_not_allowed` (the owner turned copies off), `not_found` (sharing stopped, or the link is wrong), `removed` (the
-share service took it down) or `type_missing`; nothing is written then. `open-artifacts import <copy link>` does the
+share service took it down) or `type_missing`; nothing is written then. A share of a type's artifact that went as a page
+with its type's page is that type's artifact again when the type is installed here; otherwise it is a page, and its
+`notes` say which type it was and how to install it: tell the person. `open-artifacts import <copy link>` does the
 same from a terminal. Making a copy shares nothing ([Sharing an artifact to the web](sharing.md#making-a-copy-of-a-shared-artifact)).
 
 The link of an artifact shared on claude.ai (`https://claude.ai/artifact/<id>`, as its Share menu copies it; a
