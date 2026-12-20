@@ -16,6 +16,7 @@ plain folders on disk.
 | `crates/` | Rust crates compiled to WebAssembly (`packages/wasm-*/generated/` is committed). |
 | `plugins/` | Per-app agent plugins (`claude-code`, `codex`, `cursor`, `copilot`, `antigravity`, `grok`, `zcode`, `devin`, `workbuddy`, `kimi`, `dsh`, `pi`, `omp`, `opencode`, `hermes`, `chatgpt`, `minimax`, a light plugin whose launcher runs the computer's runtime, and `doubao`, a light skill uploaded as a ZIP) and the Orca app plugin (`orca`). |
 | `examples/` | Runnable agent-app integrations (`harness-node`, `harness-electron`, `harness-stdio`) and host plugins. |
+| `gallery/` | The official marketplace (`open-artifacts`, added by default): `marketplace.json`, templates in `types/<slug>/`, the example each one's previews come from in `examples/<slug>/`. Checked by `.github/workflows/gallery.yml`; see `gallery/README.md`. |
 | `apps/desktop/` | Open Artifacts Desktop (Electron, strict TypeScript): sidebar, tabs of artifacts, the library page as home, bundled runtime, no agent. Own `package.json`; not a workspace, not in `npm test`. |
 | `docs/` | Bilingual user & agent guides (`*.md` and `*.zh-CN.md`), `docs/types/`, the integrator guide (`docs/integrating*`, `docs/spec/`), and contributor `docs/references/`. |
 | `scripts/` | Build, plugin packaging, WASM, npm staging/publishing, and changelog scripts. |

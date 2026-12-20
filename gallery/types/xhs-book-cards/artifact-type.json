@@ -1,0 +1,122 @@
+{
+  "slug": "xhs-book-cards",
+  "uid": "06b397de-6b33-4aee-a95d-4d1050789029",
+  "name": "Book cards for Xiaohongshu",
+  "title": "Book cards for Xiaohongshu (RED)",
+  "version": "1.0.0",
+  "description": "8 to 12 portrait cards that break a book down for a Xiaohongshu (RED) post: a cover, one idea per card in fixed layouts (core idea, comparison, quotation, checklist, diagram) and an ending that asks readers a question. Made on a design canvas from seven layouts and three palettes: the agent proposes an outline to confirm, fills each card within its word budget, checks every card for overflow and hands over cards to export as PNGs. Ideas are paraphrased; quotations are exact and attributed.",
+  "summary": "Give a book and your notes; get 8–12 Xiaohongshu cards that break it down, one idea per card, ready to export as images.",
+  "artifactTitle": "Untitled book cards",
+  "icon": { "file": "icon.svg" },
+  "skill": "SKILL.md",
+  "intents": [
+    "xiaohongshu book cards",
+    "RED book notes",
+    "book breakdown cards",
+    "book summary carousel",
+    "reading notes carousel",
+    "小红书读书卡片",
+    "小红书拆书",
+    "拆书卡片",
+    "读书笔记卡片",
+    "书摘卡片",
+    "小红书图文"
+  ],
+  "when": "The person wants a book (or their notes on one) turned into a series of portrait cards for a Xiaohongshu (RED) or similar carousel post, one idea per card, to edit on a canvas and export as images.",
+  "base": "design",
+  "inputs": [
+    {
+      "id": "book",
+      "label": "Book",
+      "type": "text",
+      "required": true,
+      "placeholder": "Title and author",
+      "help": "The book the cards break down. Its title and author appear on every card."
+    },
+    {
+      "id": "material",
+      "label": "Your notes or the text",
+      "type": "source",
+      "placeholder": "Highlights, notes, a chapter, a web address or a file",
+      "help": "What the cards draw on. Without it they rest on what is widely known about the book and quote nothing."
+    },
+    {
+      "id": "count",
+      "label": "Cards",
+      "type": "select",
+      "options": ["8", "10", "12"],
+      "default": "10"
+    },
+    {
+      "id": "style",
+      "label": "Style",
+      "type": "select",
+      "options": ["paper", "mint", "night"],
+      "default": "paper",
+      "help": "Paper: warm off-white with a red accent. Mint: fresh green. Night: dark blue with amber."
+    }
+  ],
+  "templates": [
+    {
+      "id": "book-cards",
+      "name": "Break a book down into cards",
+      "prompt": "Make {{count}} Xiaohongshu cards that break down the book {{book}}{{#material}}, drawing on {{material}}{{/material}}, in the {{style}} style. Show me the outline before you fill the cards."
+    },
+    {
+      "id": "notes-to-cards",
+      "name": "Turn my reading notes into cards",
+      "prompt": "Turn my reading notes on {{book}}{{#material}} ({{material}}){{/material}} into {{count}} Xiaohongshu cards in the {{style}} style, keeping my own words where I wrote them and quoting only what my notes quote."
+    }
+  ],
+  "gallery": {
+    "title": "Break a book down into Xiaohongshu cards",
+    "summary": "8 to 12 portrait cards from a book or your notes: a cover, one idea per card in ready layouts (idea, comparison, quote, checklist, diagram) and an ending. Three palettes, checked for overflow, exported as images.",
+    "category": "social",
+    "tags": ["xiaohongshu", "book notes", "carousel", "cards", "reading"],
+    "preview": ["preview/1.webp", "preview/2.webp", "preview/3.webp", "preview/4.webp", "preview/5.webp"],
+    "related": ["tech-talk-deck"]
+  },
+  "author": { "name": "Open Artifacts", "url": "https://open-artifacts.ai" },
+  "license": "MIT",
+  "homepage": "https://github.com/openartifactsai/open-artifacts/tree/main/gallery/types/xhs-book-cards",
+  "engines": { "openArtifacts": ">=1" },
+  "i18n": {
+    "zh-CN": {
+      "name": "小红书拆书卡片",
+      "title": "小红书拆书卡片",
+      "description": "把一本书拆成 8 到 12 张竖版卡片（1080 × 1440），用来发小红书图文：一张封面，中间每张讲一个点，用固定版式（核心观点、对比、金句、清单、图解），最后一张结尾向读者提问。基于设计画布，起步文件里有七种版式和三套配色（纸本、清新、深夜）：先读书或你的笔记，给出大纲让你确认，再按每种版式的字数上限逐张填写，逐张检查有没有溢出，最后交给你一页可以导出成 PNG 的卡片。观点用自己的话转述，引文一字不改并注明出处，每张卡都写明书名和作者。",
+      "summary": "给一本书和你的笔记，得到 8–12 张小红书拆书卡片，一张讲一个点，可以直接导出成图片。",
+      "artifactTitle": "未命名拆书卡片",
+      "gallery": {
+        "title": "把一本书拆成小红书卡片",
+        "summary": "从一本书或你的读书笔记做出 8 到 12 张竖版卡片：封面、每张一个要点（观点、对比、金句、清单、图解）和结尾。三套配色，逐张检查溢出，导出成图片就能发。",
+        "tags": ["小红书", "读书笔记", "拆书", "卡片", "图文"]
+      },
+      "inputs": {
+        "book": {
+          "label": "书",
+          "placeholder": "书名和作者",
+          "help": "要拆的书。每张卡上都会写书名和作者。"
+        },
+        "material": {
+          "label": "你的笔记或原文",
+          "placeholder": "划线、笔记、某一章、网址或文件",
+          "help": "卡片依据的内容。不给的话，只按这本书广为人知的内容来写，不放引文。"
+        },
+        "count": {
+          "label": "张数",
+          "options": { "8": "8 张", "10": "10 张", "12": "12 张" }
+        },
+        "style": {
+          "label": "风格",
+          "help": "纸本：暖白底、红色点缀；清新：浅绿；深夜：深蓝底、琥珀色点缀。",
+          "options": { "paper": "纸本", "mint": "清新", "night": "深夜" }
+        }
+      },
+      "templates": {
+        "book-cards": { "name": "把一本书拆成卡片" },
+        "notes-to-cards": { "name": "把我的读书笔记做成卡片" }
+      }
+    }
+  }
+}

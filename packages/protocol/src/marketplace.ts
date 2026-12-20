@@ -14,7 +14,7 @@
  * Platform neutral: no Node or DOM APIs.
  */
 
-import type { ManifestAuthor, ManifestInput, ManifestTemplate } from './manifest.ts';
+import type { ManifestAuthor, ManifestI18n, ManifestInput, ManifestTemplate } from './manifest.ts';
 import type { SiteTypeStanding } from './library.ts';
 import type { TypeScope } from './manifest.ts';
 
@@ -122,6 +122,8 @@ export interface MarketplaceLockEntry {
   /** The capabilities its page declares and the origins it may reach: what an install's preview shows too. */
   capabilities: string[];
   network: string[];
+  /** Its words in other languages, as the home page shows them (`templateI18nOf`); absent when it has none. */
+  i18n?: ManifestI18n;
   /** A folder entry's files. Absent for a `package` entry and for a folder of another repository. */
   files?: MarketplaceLockFile[];
   /** {@link contentDigest} of the files: what tells an installed copy from a newer one. */
@@ -283,6 +285,8 @@ export interface GalleryEntry {
   /** `marketplaces.image` routes (relative to the Library API), one per preview, then the icon; null without one. */
   preview: string[];
   icon: string | null;
+  /** Its words in other languages (`i18nFor` picks the page's); absent when it has none. */
+  i18n?: ManifestI18n;
   /** How it stands here, as a connected site's types do ({@link SiteTypeStanding}). */
   standing: SiteTypeStanding;
   /** The type of this computer it was matched with (as {@link TypesSiteType.local}), or null for `new`. */

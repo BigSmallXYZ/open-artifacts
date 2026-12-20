@@ -10,7 +10,7 @@
  * Platform neutral: no Node or DOM APIs.
  */
 
-import type { ArtifactTypeManifest, ManifestGallery, ManifestInput, ManifestInputType, ManifestTemplate } from './manifest.ts';
+import type { ArtifactTypeManifest, ManifestGallery, ManifestI18n, ManifestInput, ManifestInputType, ManifestTemplate } from './manifest.ts';
 import type { TypeCheckProblem } from './type-authoring.ts';
 import { BUILTIN_TYPE_IDS } from './type-authoring.ts';
 
@@ -163,6 +163,103 @@ export function galleryOf(manifest: ArtifactTypeManifest | null | undefined): Re
     needs: words(g.needs, TEMPLATE_LIMITS.needs, 40),
     related: words(g.related, TEMPLATE_LIMITS.related, 64),
   };
+}
+
+/** A language tag `i18n` may be keyed by (`zh-CN`, `pt-BR`, `fr`). */
+const LANGUAGE_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
+/** At most this many languages are kept of a manifest's `i18n`. */
+const I18N_LANGUAGES = 20;
+/** A translated description is cut here, as a marketplace's own. */
+const I18N_DESCRIPTION = 500;
+
+/**
+ * The words of a manifest's `i18n` the home page shows (the gallery card, the start form), each language's cut to the
+ * limits its own words have: plain text, never HTML. Other keys (`artifactTitle`, unknown ones) are left out, and so
+ * are inputs and start prompts the manifest does not declare.
+ */
+export function templateI18nOf(manifest: Pick<ArtifactTypeManifest, 'i18n' | 'inputs' | 'templates'> | null | undefined): ManifestI18n {
+  const raw = manifest?.i18n;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const inputs = new Map(inputsOf(manifest as ArtifactTypeManifest).map((i) => [i.id, i]));
+  const prompts = new Set(startPromptsOf(manifest as ArtifactTypeManifest).map((t) => t.id));
+  const out: ManifestI18n = {};
+  for (const [lang, words] of Object.entries(raw).slice(0, I18N_LANGUAGES * 2)) {
+    if (Object.keys(out).length >= I18N_LANGUAGES) break;
+    if (!LANGUAGE_TAG.test(lang) || !words || typeof words !== 'object' || Array.isArray(words)) continue;
+    const w = words as Record<string, unknown>;
+    const entry: ManifestI18n[string] = {};
+    const put = (key: 'name' | 'title' | 'summary' | 'description', max: number): void => {
+      const value = text(w[key], max);
+      if (value) entry[key] = value;
+    };
+    put('name', TEMPLATE_LIMITS.title);
+    put('title', TEMPLATE_LIMITS.title);
+    put('summary', TEMPLATE_LIMITS.summary);
+    put('description', I18N_DESCRIPTION);
+    const g = w.gallery && typeof w.gallery === 'object' && !Array.isArray(w.gallery) ? (w.gallery as Record<string, unknown>) : null;
+    if (g) {
+      const title = text(g.title, TEMPLATE_LIMITS.title);
+      const summary = text(g.summary, TEMPLATE_LIMITS.summary);
+      const tags = [...new Set((Array.isArray(g.tags) ? g.tags : []).map((x) => text(x, TEMPLATE_LIMITS.tag)).filter(Boolean))].slice(0, TEMPLATE_LIMITS.tags);
+      const gallery = { ...(title ? { title } : {}), ...(summary ? { summary } : {}), ...(tags.length ? { tags } : {}) };
+      if (Object.keys(gallery).length) entry.gallery = gallery;
+    }
+    const wi = w.inputs && typeof w.inputs === 'object' && !Array.isArray(w.inputs) ? (w.inputs as Record<string, unknown>) : null;
+    if (wi) {
+      const translated: NonNullable<ManifestI18n[string]['inputs']> = {};
+      for (const [id, value] of Object.entries(wi)) {
+        const input = inputs.get(id);
+        if (!input || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+        const v = value as Record<string, unknown>;
+        const label = text(v.label, TEMPLATE_LIMITS.label);
+        const placeholder = text(v.placeholder, TEMPLATE_LIMITS.placeholder);
+        const help = text(v.help, TEMPLATE_LIMITS.help);
+        const known = new Set(input.options ?? []);
+        const options = v.options && typeof v.options === 'object' && !Array.isArray(v.options)
+          ? Object.fromEntries(Object.entries(v.options as Record<string, unknown>).filter(([o]) => known.has(o)).map(([o, n]) => [o, text(n, TEMPLATE_LIMITS.option)]).filter(([, n]) => n))
+          : {};
+        const one = { ...(label ? { label } : {}), ...(placeholder ? { placeholder } : {}), ...(help ? { help } : {}), ...(Object.keys(options).length ? { options } : {}) };
+        if (Object.keys(one).length) translated[id] = one;
+      }
+      if (Object.keys(translated).length) entry.inputs = translated;
+    }
+    const wt = w.templates && typeof w.templates === 'object' && !Array.isArray(w.templates) ? (w.templates as Record<string, unknown>) : null;
+    if (wt) {
+      const translated: NonNullable<ManifestI18n[string]['templates']> = {};
+      for (const [id, value] of Object.entries(wt)) {
+        if (!prompts.has(id) || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+        const name = text((value as Record<string, unknown>).name, TEMPLATE_LIMITS.templateName);
+        if (name) translated[id] = { name };
+      }
+      if (Object.keys(translated).length) entry.templates = translated;
+    }
+    if (Object.keys(entry).length) out[lang] = entry;
+  }
+  return out;
+}
+
+/** The words of `i18n` for `lang`: that tag, else the same language without its region (`zh` for `zh-TW`), else none. */
+export function i18nFor(i18n: ManifestI18n | null | undefined, lang: string | null | undefined): ManifestI18n[string] {
+  if (!i18n || !lang) return {};
+  const keys = Object.keys(i18n);
+  const want = lang.toLowerCase();
+  const exact = keys.find((k) => k.toLowerCase() === want);
+  const same = exact ?? keys.find((k) => k.toLowerCase().split('-')[0] === want.split('-')[0]);
+  return same ? (i18n[same] ?? {}) : {};
+}
+
+/** A type's inputs in `words` ({@link i18nFor}): labels, placeholders, help and option names; ids and kinds kept. */
+export function localizedInputs(inputs: readonly ManifestInput[], words: ManifestI18n[string]): Array<ManifestInput & { optionNames?: Record<string, string> }> {
+  return inputs.map((input) => {
+    const w = words.inputs?.[input.id];
+    if (!w) return { ...input };
+    return { ...input, ...(w.label ? { label: w.label } : {}), ...(w.placeholder ? { placeholder: w.placeholder } : {}), ...(w.help ? { help: w.help } : {}), ...(w.options ? { optionNames: w.options } : {}) };
+  });
+}
+
+/** A type's start prompts in `words`: their names (the prompts themselves are the agent's, in the type's own words). */
+export function localizedStartPrompts(templates: readonly ManifestTemplate[], words: ManifestI18n[string]): ManifestTemplate[] {
+  return templates.map((t) => (words.templates?.[t.id]?.name ? { ...t, name: words.templates[t.id]!.name! } : { ...t }));
 }
 
 /** The input names a prompt refers to, `{{id}}` and `{{#id}}…{{/id}}` alike. */

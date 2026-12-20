@@ -1,0 +1,63 @@
+{
+  "v": 5,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-19T12:00:00Z"
+  },
+  "lists": "css",
+  "format": {
+    "v": 1,
+    "shared": [
+      "project/deck.css"
+    ]
+  },
+  "title": "Retries without regret",
+  "cover": "cover",
+  "order": [
+    "cover",
+    "agenda",
+    "part-1",
+    "three-ways",
+    "part-2",
+    "keys",
+    "code",
+    "diagram",
+    "cost",
+    "summary",
+    "qa"
+  ],
+  "sections": {
+    "opening": {
+      "description": "Opening: who is speaking and what the talk promises",
+      "start": "cover"
+    },
+    "part1": {
+      "description": "Why retries hurt: a timeout does not say whether the work happened",
+      "start": "part-1"
+    },
+    "part2": {
+      "description": "Idempotency keys: the client names the operation, the server remembers the answer",
+      "start": "part-2"
+    },
+    "close": {
+      "description": "Takeaways and questions",
+      "start": "summary"
+    }
+  },
+  "faces": {
+    "space-grotesk": {
+      "family": "Space Grotesk",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400..700&display=swap"
+    },
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap"
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..700&display=swap"
+    }
+  },
+  "designSystems": [],
+  "attachments": {}
+}

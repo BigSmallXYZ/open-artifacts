@@ -135,6 +135,10 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
   文件）。只是声明，什么都不运行。任何类型都可以写。
 - `templates`（已有字段）：开始提示词。`{{id}}` 填进一项输入的值；`{{#id}}…{{/id}}` 只在那一项有值时保留中间的字。
 - `gallery`、`author`、`license`、`homepage`：模板列表里展示的信息。
+- `i18n`：其他语言的文字，按语言标签分（`"zh-CN": {…}`）：`name`、`title`、`summary`、`description`、`gallery`
+  （`title`、`summary`、`tags`）、`inputs`（按输入 id，每项的 `label`、`placeholder`、`help` 和 `options` 的显示名）和
+  `templates`（按 id，每个开始提示词的 `name`）。首页用它所用语言的那一份，没有就用去掉地区的语言，再没有就用清单本身的
+  文字；开始提示词本身照原样给 agent。
 - 以 `page` 为底的模板：`openArtifacts.network`（它的页面能访问的 `https://` 来源）和 `openArtifacts.capabilities`
   （`{"db": {}}`，或者只写名字 `["db"]`），每个新页面都带上这些能力。
 
@@ -389,7 +393,7 @@ open-artifacts marketplace build . --check    # 锁文件过期时退出码为 1
 
 `marketplace build` 在你的电脑上运行，不经过守护进程。每个文件夹条目都要通过 `types check --for-share`（有错误就
 停止，并指出是哪个条目）；锁文件列出每个条目清单里的字段（卡片上显示的：名称、简介、分类、标签、预览图、输入项、
-起始提示词，模板还有 `base`），文件夹条目还列出每个文件的大小和 sha256，以及它们合起来的摘要。安装时逐个文件和它
+起始提示词，模板还有 `base`，以及 `i18n` 里的文字），文件夹条目还列出每个文件的大小和 sha256，以及它们合起来的摘要。安装时逐个文件和它
 核对。锁文件里没有日期，同样的条目写出同样的锁文件，没改动时 `--check` 不会报错。
 
 ## 发布到网站

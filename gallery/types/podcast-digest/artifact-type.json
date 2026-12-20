@@ -1,0 +1,99 @@
+{
+  "slug": "podcast-digest",
+  "uid": "ecf4de6f-d372-43b0-95f8-0b57cb1f3f0f",
+  "name": "Podcast digest",
+  "title": "Podcast and interview digest",
+  "version": "1.0.0",
+  "description": "A digest of a podcast, interview or panel, written as a doc from its transcript: it opens with the two or three things worth keeping and why they matter, then retells each in its own section, saying who said what, in plain words outsiders can follow. It adds no opinions or invented background and names the questions the conversation left open. Names are checked, quotations are short, exact and timed, and the show is credited. Three lengths: brief, standard, and deep with a People and terms tab.",
+  "summary": "Give a transcript or a link; get a digest that leads with what is worth keeping and says who said what.",
+  "artifactTitle": "Untitled digest",
+  "icon": { "file": "icon.svg" },
+  "skill": "SKILL.md",
+  "intents": [
+    "podcast summary",
+    "podcast digest",
+    "interview summary",
+    "episode takeaways",
+    "transcript summary",
+    "panel discussion summary",
+    "播客总结",
+    "播客摘要",
+    "访谈总结",
+    "节目要点",
+    "访谈导读"
+  ],
+  "when": "The person has a podcast, interview, panel or other recorded conversation (a transcript, a transcript file or a link to one) and wants a written digest to read or share instead of the recording.",
+  "base": "docs",
+  "inputs": [
+    {
+      "id": "transcript",
+      "label": "Transcript or link",
+      "type": "source",
+      "required": true,
+      "placeholder": "Paste a transcript, attach a file or give a link",
+      "help": "The conversation's transcript (pasted, or a .txt, .md, .srt or .vtt file), or a link to a page that carries one. Show notes alone are not enough."
+    },
+    {
+      "id": "length",
+      "label": "Length",
+      "type": "select",
+      "options": ["brief", "standard", "deep"],
+      "default": "standard",
+      "help": "Brief: the two things worth keeping, 300–600 words. Standard: 600–1,500 words. Deep: 1,500–3,000 words and a People and terms tab."
+    }
+  ],
+  "templates": [
+    {
+      "id": "digest",
+      "name": "Write a digest of an episode",
+      "prompt": "Write a {{length}} digest of {{transcript}}: open with what is worth keeping, then retell the highlights faithfully, saying who said what."
+    },
+    {
+      "id": "practical-digest",
+      "name": "Pull out what I can use at work",
+      "prompt": "From {{transcript}}, write a {{length}} digest for people who work in this field: the practices, numbers and examples they could use, who said each, and the questions the conversation left open."
+    }
+  ],
+  "gallery": {
+    "title": "Turn a podcast into a digest worth reading",
+    "summary": "From a transcript or a link: a doc that opens with the two or three things worth keeping, retells each faithfully with who said what, explains jargon in plain words, and credits the show. Brief, standard or deep.",
+    "category": "learning",
+    "tags": ["podcast", "interview", "summary", "transcript", "notes"],
+    "preview": ["preview/1.webp", "preview/2.webp", "preview/3.webp", "preview/4.webp"],
+    "related": ["translate", "tech-talk-deck"]
+  },
+  "author": { "name": "Open Artifacts", "url": "https://open-artifacts.ai" },
+  "license": "MIT",
+  "homepage": "https://github.com/openartifactsai/open-artifacts/tree/main/gallery/types/podcast-digest",
+  "engines": { "openArtifacts": ">=1" },
+  "i18n": {
+    "zh-CN": {
+      "name": "播客导读",
+      "title": "播客与访谈导读",
+      "description": "从逐字稿写出一篇好读的播客、访谈或圆桌导读，做成文档：开头先讲最值得记住的两三件事、和读者有什么关系，然后每件事一节，忠实转述，说清楚是谁说的，用外行也看得懂的话来写。不添加嘉宾没说过的内容：不加观点，不编背景，对话里没回答的问题就如实说没回答。人名经过核实，引文简短、一字不差并标注时间点，文末注明节目并附上链接。三种篇幅：简版、标准，以及带“人物与术语”标签页的深度版。",
+      "summary": "给一份逐字稿或一个链接，得到一篇先讲重点、说清谁说了什么的导读。",
+      "artifactTitle": "未命名导读",
+      "gallery": {
+        "title": "把一期播客写成值得读的导读",
+        "summary": "从逐字稿或链接生成一篇文档：开头先讲最值得记住的两三件事，每件事忠实转述、注明是谁说的，术语用大白话讲清楚，并注明节目出处。有简版、标准和深度三种篇幅。",
+        "tags": ["播客", "访谈", "总结", "逐字稿", "笔记"]
+      },
+      "inputs": {
+        "transcript": {
+          "label": "逐字稿或链接",
+          "placeholder": "粘贴逐字稿、附上文件或给一个链接",
+          "help": "对话的逐字稿（直接粘贴，或 .txt、.md、.srt、.vtt 文件），或者带逐字稿的网页链接。只有节目简介是不够的。"
+        },
+        "length": {
+          "label": "篇幅",
+          "help": "简版：只讲最值得记住的两件事，600–1,200 字。标准：1,200–3,000 字。深度：3,000–6,000 字，另加一个“人物与术语”标签页。",
+          "options": { "brief": "简版", "standard": "标准", "deep": "深度" }
+        }
+      },
+      "templates": {
+        "digest": { "name": "为一期节目写导读" },
+        "practical-digest": { "name": "提炼工作中用得上的内容" }
+      }
+    }
+  }
+}

@@ -148,6 +148,11 @@ The same commands work on both (`types list`, `check`, `pack`, `install`…); `t
 - `templates` (an older field): its start prompts. `{{id}}` puts an input's value in; `{{#id}}…{{/id}}` keeps the text
   only when the input has a value.
 - `gallery`, `author`, `license`, `homepage`: what lists of templates show of it.
+- `i18n`: its words in other languages, by language tag (`"zh-CN": {…}`): `name`, `title`, `summary`, `description`,
+  `gallery` (`title`, `summary`, `tags`), `inputs` (each one's `label`, `placeholder`, `help` and `options` names, by
+  input id) and `templates` (each start prompt's `name`, by id). The home page shows the ones of its language, falling
+  back to the language without its region, then to the manifest's own words; the start prompts themselves stay as
+  written, for the agent.
 - A template on `page`: `openArtifacts.network` (the `https://` origins its pages may reach) and
   `openArtifacts.capabilities` (`{"db": {}}`, or the names alone, `["db"]`), which each new page gets.
 
@@ -432,7 +437,7 @@ open-artifacts marketplace build . --check    # exit 1 when the lock is out of d
 
 `marketplace build` runs on your computer without the daemon. Each folder entry must pass `types check --for-share`
 (any error stops the build, naming the entry); the lock lists each entry's manifest fields (what a card shows: name,
-summary, category, tags, previews, inputs, start prompts, `base` for a template) and, for a folder, each file's size
+summary, category, tags, previews, inputs, start prompts, `base` for a template, and its `i18n` words) and, for a folder, each file's size
 and sha256, plus a digest of them all. Installs check every file against it. The lock holds no dates, so the same
 entries make the same lock and `--check` stays quiet until something changed.
 

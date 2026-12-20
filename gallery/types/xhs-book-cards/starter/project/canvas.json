@@ -1,0 +1,100 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-19T12:00:00Z"
+  },
+  "title": "Book cards",
+  "launch": {
+    "view": "canvas",
+    "page": "cards"
+  },
+  "pages": [
+    {
+      "id": "cards",
+      "name": "卡片 Cards"
+    },
+    {
+      "id": "styles",
+      "name": "配色 Styles"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "01 Cover 封面",
+      "page": "cards"
+    },
+    "02-idea.dc.html": {
+      "x": 1160,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "02 Core idea 核心观点",
+      "page": "cards"
+    },
+    "03-compare.dc.html": {
+      "x": 2320,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "03 Comparison 对比",
+      "page": "cards"
+    },
+    "04-quote.dc.html": {
+      "x": 3480,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "04 Quote 金句",
+      "page": "cards"
+    },
+    "05-checklist.dc.html": {
+      "x": 4640,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "05 Checklist 清单",
+      "page": "cards"
+    },
+    "06-diagram.dc.html": {
+      "x": 5800,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "06 Diagram 图解",
+      "page": "cards"
+    },
+    "07-ending.dc.html": {
+      "x": 6960,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "07 Ending 结尾",
+      "page": "cards"
+    },
+    "Styles.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1600,
+      "h": 1880,
+      "title": "Styles 配色与字体",
+      "page": "styles"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "02-idea.dc.html",
+    "03-compare.dc.html",
+    "04-quote.dc.html",
+    "05-checklist.dc.html",
+    "06-diagram.dc.html",
+    "07-ending.dc.html",
+    "Styles.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}

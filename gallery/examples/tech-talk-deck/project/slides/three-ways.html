@@ -1,0 +1,10 @@
+<section id="three-ways">
+<h2>Three ways a retry goes wrong</h2>
+<div class="cards">
+<div class="card"><p class="num">1</p><div class="said"><h3>Double charge</h3><p class="body">The first request succeeded; only its response was lost.</p></div></div>
+<div class="card"><p class="num">2</p><div class="said"><h3>Duplicate email</h3><p class="body">A worker crashed after sending, before marking the job done.</p></div></div>
+<div class="card"><p class="num">3</p><div class="said"><h3>Ghost order</h3><p class="body">The user clicked again while the first request was still running.</p></div></div>
+</div>
+<div class="foot"><p>Retries without regret</p><div class="folio"></div></div>
+<aside><p><b>About 1.5 minutes.</b></p><p>Here are three ways it goes wrong. The double charge: the card was charged, and only the response got lost on the way back, so the client tried again, and the card was charged again. The duplicate email: a worker sent it, then crashed before it marked the job done, so the queue handed the job to the next worker. The ghost order: someone clicked Buy, the page seemed to hang, so they clicked again, and both clicks went through.</p><p>It's the same cause three times. The caller can't tell "it failed" from "it worked, but I never heard back". And retrying is still the right thing to do: networks drop responses all the time. So the fix can't be "retry less". It has to be "make a retry safe".</p><p>The double charge is the one support hears about. The email is the one nobody notices for months.</p></aside>
+</section>

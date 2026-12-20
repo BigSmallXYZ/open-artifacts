@@ -1,0 +1,10 @@
+<section id="cost">
+<h2>What it cost us</h2>
+<div class="cards">
+<div class="card"><p class="num">1</p><div class="said"><h3>One table</h3><p class="body">Key, request hash, response and expiry. Nothing else changed.</p></div></div>
+<div class="card"><p class="num">2</p><div class="said"><h3>A 24-hour expiry</h3><p class="body">Longer than our slowest client retries; then the row is deleted.</p></div></div>
+<div class="card"><p class="num">3</p><div class="said"><h3>A 409 on a race</h3><p class="body">Two copies at once: one wins, the other waits and tries again.</p></div></div>
+</div>
+<div class="foot"><p>Retries without regret</p><div class="folio"></div></div>
+<aside><p><b>About 1 minute.</b></p><p>And what did this cost us? Less than you'd think. One table: the key, a hash of the request so we can reject a different body under the same key, the response, and an expiry.</p><p>A 24-hour expiry, because our slowest client gives up retrying after a few hours; a nightly job deletes the old rows. And one new status code, the 409 for the race. No change at the card provider, and no change in the clients beyond sending the header.</p></aside>
+</section>

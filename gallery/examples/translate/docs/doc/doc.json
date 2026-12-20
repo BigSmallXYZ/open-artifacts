@@ -1,0 +1,22 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "341258e5-18a1-4d53-b196-744edfb2da48",
+  "name": "酵种到底在做什么",
+  "created": "2026-12-20T03:40:35.219Z",
+  "updated": "2026-12-20T03:40:35.237Z",
+  "head": 5,
+  "tabs": {
+    "63732b96-76b8": {
+      "name": "译文",
+      "order": "V",
+      "node": "f0f5980f-e3f7"
+    },
+    "307334e1-be7a": {
+      "name": "术语表",
+      "order": "k",
+      "node": "068f71b1-0551"
+    }
+  },
+  "enums": {}
+}

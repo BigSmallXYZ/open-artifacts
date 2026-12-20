@@ -1,0 +1,69 @@
+/* Tech talk: the deck's look. Light slides on paper, dark cover and close, one blue statement slide per part. */
+section { background: #F4F2EC; color: #15171D; font-family: Inter, sans-serif; font-size: 36px; line-height: 1.4; padding: 128px 128px 160px; display: flex; flex-direction: column; gap: 48px; counter-increment: page; }
+section.dark { background: #15171D; color: #F4F2EC; padding: 128px; gap: 32px; }
+section.statement { background: #2F55D4; color: #FFFFFF; padding: 128px; gap: 32px; justify-content: center; }
+h1 { font-family: 'Space Grotesk', sans-serif; font-size: 112px; line-height: 1.05; font-weight: 700; letter-spacing: -2px; }
+h2 { font-family: 'Space Grotesk', sans-serif; font-size: 72px; line-height: 1.1; font-weight: 700; letter-spacing: -1px; }
+h3 { font-family: 'Space Grotesk', sans-serif; font-size: 44px; line-height: 1.2; font-weight: 700; }
+p { font-size: 36px; line-height: 1.4; }
+
+.kicker { font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #2F55D4; }
+.dark .kicker { color: #8FA8FF; }
+.statement .kicker { color: #DCE4FF; }
+.lead { font-size: 44px; line-height: 1.3; color: #5A5E68; }
+.dark .lead { color: #B9BDC7; }
+.statement .lead { color: #DCE4FF; }
+.spacer { flex: 1; }
+
+/* The footer band: talk title and page number, one pinned row. */
+.foot { position: absolute; left: 128px; bottom: 64px; width: 1664px; height: 32px; display: flex; flex-direction: row; justify-content: space-between; font-size: 24px; color: #6A6E78; }
+.foot p { font-size: 24px; line-height: 1.3; }
+.folio { font-size: 24px; line-height: 1.3; }
+.folio::after { content: counter(page); }
+
+/* Cover */
+.byline { display: flex; flex-direction: column; gap: 4px; }
+.byline .name { font-size: 36px; font-weight: 700; }
+.byline .role { font-size: 36px; color: #B9BDC7; }
+
+/* Agenda */
+.agenda { display: flex; flex-direction: column; }
+.agenda .item { display: grid; grid-template-columns: 160px 1fr 240px; align-items: center; padding: 28px 0; border-top: 2px solid #D9D5CA; }
+.agenda .num { font-family: 'Space Grotesk', sans-serif; font-size: 44px; font-weight: 700; color: #2F55D4; }
+.agenda .time { font-size: 36px; color: #5A5E68; text-align: right; }
+
+/* Three points */
+.cards { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 40px; }
+.card { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 48px; border-radius: 24px; background: #FBFAF6; border: 2px solid #E4E0D5; }
+.card .said { display: flex; flex-direction: column; gap: 20px; height: 232px; }
+.card .num { font-family: 'Space Grotesk', sans-serif; font-size: 72px; line-height: 1; font-weight: 700; color: #2F55D4; }
+.card .body { font-size: 36px; color: #4E525C; }
+
+/* Code */
+.code-row { display: grid; grid-template-columns: 1072px 1fr; gap: 56px; align-items: start; }
+.code { font-family: 'JetBrains Mono', monospace; font-size: 28px; line-height: 1.5; padding: 44px 48px; border-radius: 20px; background: #15171D; color: #E8E6E0; }
+.code .k { color: #8FA8FF; }
+.code .s { color: #F2B880; }
+.code .c { color: #8A8F99; }
+.code .m { color: #7FD6B0; font-weight: 700; }
+.notes { display: flex; flex-direction: column; gap: 32px; padding: 20px 0 0 0; }
+.note { display: flex; flex-direction: row; gap: 24px; align-items: start; }
+.note .tag { width: 56px; height: 56px; border-radius: 28px; background: #15171D; color: #7FD6B0; font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 700; text-align: center; line-height: 56px; flex: none; }
+.note .text { font-size: 36px; line-height: 1.35; }
+
+/* Diagram */
+.diagram { position: relative; width: 1664px; height: 520px; }
+.node { position: absolute; width: 320px; height: 140px; border-radius: 20px; background: #FBFAF6; border: 3px solid #15171D; font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700; text-align: center; align-content: center; }
+.node.hot { background: #2F55D4; border: 3px solid #2F55D4; color: #FFFFFF; }
+.edge { position: absolute; font-size: 24px; line-height: 1.3; color: #5A5E68; text-align: center; }
+.caption { font-size: 36px; color: #5A5E68; }
+
+/* Takeaways */
+.takeaways { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 56px; }
+.take { display: grid; grid-template-columns: 120px 1fr; align-items: baseline; }
+.take .num { font-family: 'Space Grotesk', sans-serif; font-size: 72px; line-height: 1; font-weight: 700; color: #2F55D4; }
+
+/* Questions */
+.links { display: flex; flex-direction: column; gap: 12px; }
+.links p { font-size: 36px; }
+.links .label { color: #8FA8FF; font-weight: 700; }
