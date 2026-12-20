@@ -54,7 +54,7 @@ under way, `takeDown` for a share the service removes, keeping its live revision
 brings back: `pending` without its files, or with `{ kept: true }` `live` again on the same revision). It serves the copy links too
 (`/a/<id>/copy`, `/a/<id>/copy.json`), each live revision's files from a content origin of its own on `127.0.0.1`, and
 lists the requests made there (`contentRequests`). The daemon's unit tests, `shell-web-share.test.mjs`,
-`share-copy.test.mjs`, `share-flatten.test.mjs`, `share-restore.test.mjs` and `library-import-link.test.mjs` use it. Nothing calls the real service.
+`share-copy.test.mjs`, `share-flatten.test.mjs`, `share-restore.test.mjs`, `saved-page.test.mjs` and `library-import-link.test.mjs` use it. Nothing calls the real service.
 A test can give it a discovery document to serve (`discovery`, as a site that says what it offers) and the
 `capabilities` its `/api/v1/me` sends (`setCapabilities` changes them later: a plan that changed); by default it has
 neither, as the share service today. With `accountLiveFeature` it sends their `live` only to a `/api/v1/me` whose
@@ -1081,6 +1081,14 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - `open-artifacts import <copy link>` with `team-poll` here: a `team-poll` artifact again (its marker has the type's uid, no `flattenedFrom`), with the db files and none of the type's; `ArtifactData` reads a vote; its page answers.
 - `team-poll` moved out of the user types folder: `share <id> --update` fails naming it; `import <copy link>` makes a `page` with the type's `index.html` and `artifact-type/style.css` and the db files, its marker has `flattenedFrom` and the declared capabilities, and its one note says which type (and uid) it was and that this computer does not have it.
 - In Chrome, that page runs: the stylesheet loads from its own `artifact-type/` (frame-host used to look for `artifact-type/` of a page in the page type's folder), and it lists both votes and the question from its db.
+
+**A saved page made into a type, used, shared and copied back; a template's starter** (`saved-page.test.mjs`; the second case in Chrome)
+
+- A real daemon from source in a temporary `OPEN_ARTIFACTS_HOME` and `HOME` on a free port, its `share.endpoint` the fake share service (set before it starts), which shows pages but not `visit-log`. A host connects with `createHarness`, takes wakes and shows pages itself (`open`). The saved page is `fixtures/saved-page/visit-log`: an inlined runtime between `<!-- frame-runtime -->` markers, a declaration without capabilities that calls `window.claude.use('db')` and `use('room')`, notes for the agent, an icon, and `metadata.json` with a pitch, a summary, the category `Enterprise` and two preview pictures (1×1 WebPs the test writes beside it).
+- `open-artifacts types from <folder> --id visit-log`: the manifest's title is its name, and its `gallery` (what Templates shows) has the pitch, the summary, the category as `professional` and `preview/1.webp`, `preview/2.webp`, copied from the folder; the runtime is out, `db` and `room` are declared for it, `SKILL.md` is its notes. `types check visit-log --for-share` passes, and the daemon lists the type with its card.
+- In Chrome, an artifact of it the session made: the room answers the page's `canSendToClaudeSession()` with `available`; two visits added on the page are in its db (`ArtifactData list`); its button's `sendToClaudeSession(data, { deliver: 'stage' })` wakes the session with the page's data, and the page hears `sent`.
+- `share <id> --yes`: a `page` at the fake whose `_artifact.json` says `flattenedFrom` `visit-log`. `import <copy link>`: a `visit-log` artifact again, with a visit the agent wrote. After `types disable visit-log`, the same import makes a `page` (its marker's `flattenedFrom` names `visit-log`), and its note says the type is turned off on this computer and names `open-artifacts types enable visit-log`; the type is turned on again after.
+- The template `fixtures/saved-page/note-kit` (on `page`, with a starter `index.html`), in the user types folder: made by the session with the default `open` (`after_first_write`), its starter is there but nothing opens past a poll and the settle; the agent's first write to `index.html` opens it. `artifacts.create { blank: true }` with it is a `page` made with it (`template` in the answer and the marker), started from the starter, with no `prompt`; with `start` too it is refused with `invalid_argument` and nothing is made.
 
 **A snapshot the share service took down and restored** (`share-restore.test.mjs`, no browser)
 
