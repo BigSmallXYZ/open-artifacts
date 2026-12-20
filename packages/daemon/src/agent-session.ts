@@ -180,10 +180,10 @@ const ACT_TEXT: Record<PersonAct, { what: string; panel: string }> = {
   // A type's pages and instructions go to everyone who opens its artifacts on the site: never an agent's to send.
   'type-publish': { what: 'Publishing a type to a site', panel: 'run the command' },
   'type-unpublish': { what: 'Taking a type off a site', panel: 'run the command' },
-  // Where the gallery lists types from, whose publishers' words and packages the person reads and decides on.
-  'marketplace-add': { what: 'Adding a marketplace', panel: 'add it from the gallery on the home page' },
-  'marketplace-remove': { what: 'Removing a marketplace', panel: 'remove it from the gallery on the home page' },
-  'marketplace-update': { what: 'Reading a marketplace again', panel: 'refresh it from the gallery on the home page' },
+  // Where the home page's Templates lists types from, whose publishers' words and packages the person reads and decides on.
+  'marketplace-add': { what: 'Adding a marketplace', panel: 'add it from Templates on the home page' },
+  'marketplace-remove': { what: 'Removing a marketplace', panel: 'remove it from Templates on the home page' },
+  'marketplace-update': { what: 'Reading a marketplace again', panel: 'refresh it from Templates on the home page' },
   // Anyone with the link sees what goes to the share service: never an agent's to send, change or take down.
   'share-login': { what: 'Signing this computer in to the share service', panel: 'run the command' },
   'share-start': { what: 'Sharing an artifact to the web (anyone with the link can see it)', panel: 'run the command' },

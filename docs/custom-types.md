@@ -363,7 +363,7 @@ is installed again.
 
 A marketplace is a list of types (templates among them) that someone keeps: a `marketplace.json` in a GitHub
 repository, at an `https://` address or in a folder, usually with its lock, `marketplace.lock.json`, beside it. The
-official one, `open-artifacts` (`openartifactsai/open-artifacts/gallery#main`), is there by default. Nothing is read
+official one, `open-artifacts` (`openartifactsai/open-artifacts-templates#main`), is there by default. Nothing is read
 until you ask, and nothing installed changes by itself.
 
 ```bash
@@ -404,8 +404,8 @@ Installing an entry fetches its files one by one, each checked against the size 
 differs refuses the install and leaves nothing), zips them under its slug and installs that as a package, with the
 same preview, question and rules as any other. `types.json` records its source as `<marketplace>:<slug>@<commit>` (for
 a GitHub marketplace; otherwise the first 12 hex of its digest), the marketplace and the content digest; `types list`
-names the `marketplace`. `types update <id>` reads that marketplace again, then the entry. `types search` and the
-gallery say how each entry stands here: `new`, `installed`, `update`, or a `clash` (another type of the same id).
+names the `marketplace`. `types update <id>` reads that marketplace again, then the entry. `types search` and
+Templates say how each entry stands here: `new`, `installed`, `update`, or a `clash` (another type of the same id).
 
 A computer's settings can limit what may be added: `allowedMarketplaces` lists the sources allowed (as `marketplace
 list` writes them; a GitHub one without `#ref` allows any branch). See [Settings](settings.md#your-file).

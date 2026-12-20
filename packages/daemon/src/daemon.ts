@@ -2816,7 +2816,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     }
     const refusal =
       this.originRefusal(req, name) ??
-      (write && req.headers['x-open-artifacts-agent'] ? 'Adding, removing and reading a marketplace again are for the person to decide: they use the gallery on the home page, or run open-artifacts marketplace in their own terminal.' : null);
+      (write && req.headers['x-open-artifacts-agent'] ? 'Adding, removing and reading a marketplace again are for the person to decide: they use Templates on the home page, or run open-artifacts marketplace in their own terminal.' : null);
     if (refusal) {
       req.resume();
       return sendJson(res, 403, { code: 'not_granted', message: refusal });

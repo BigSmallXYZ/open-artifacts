@@ -122,7 +122,7 @@ daemon 往它的终端输入固定的一行，它的这一轮就开始了：
 | `orca.wakeIdleAgents` | `auto` | `auto`：agent 所在的 Orca 是服务器（`orca serve`，从配对的桌面端使用），或这台电脑没有屏幕时开。`on`：哪里都开。`off`：不开。 |
 | `orca.wakeLine` | `Open Artifacts: new messages from an artifact page are waiting. Handle them.` | 给有 Open Artifacts hook 的 agent 输入的那一行（hook 会把消息交给它）。一行可打印文字，最多 200 个字符，不能以 `-` 开头。 |
 
-图库和 `types search` 从哪些市场列出类型（[市场](custom-types.zh-CN.md#市场)）：
+首页的模板库和 `types search` 从哪些市场列出类型（[市场](custom-types.zh-CN.md#市场)）：
 
 | 键 | 默认 | 含义 |
 | --- | --- | --- |

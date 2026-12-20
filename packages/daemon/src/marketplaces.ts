@@ -1,6 +1,6 @@
 /**
  * Marketplaces on this computer: `open-artifacts marketplace add | list | update | remove`, `types search`,
- * `types install <slug>@<marketplace>`, and the `marketplaces*` routes of the home page's gallery.
+ * `types install <slug>@<marketplace>`, and the `marketplaces*` routes of the home page's Templates.
  *
  * A marketplace is an index file (`marketplace.json`, protocol `marketplace.ts`) in a GitHub repository, at an
  * `https://` address, or in a folder of this computer. Its entries are folders beside it, folders of another GitHub
@@ -109,7 +109,7 @@ export const AVAILABLE_MAX = 3;
 
 /** What quickstart says beside `available`. */
 export const AVAILABLE_NOTE =
-  'No installed type fits, but these marketplace entries might. To use one, ask the person to install it from the gallery on the home page (or with open-artifacts types install <entry> in their own terminal); you cannot install it.';
+  'No installed type fits, but these marketplace entries might. To use one, ask the person to install it from Templates on the home page (or with open-artifacts types install <entry> in their own terminal); you cannot install it.';
 
 // ---- someone else's words -------------------------------------------------------------------------------------------
 

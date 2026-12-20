@@ -86,7 +86,7 @@ skill 版本的最新运行时；一个都没有时，第一次运行会下载�
    - 已明确类型时，跳过 `quickstart`，直接调用 `publish`。
    - 未明确类型时，调用 `Artifact {action: "quickstart", intent: "<用户需求>"}`。注意检查返回的 `related` 列表（例如用户已有的 `design-system`），若适用则先读取并复用。
    - **模板**：quickstart 标了 `template: true` 的类型没有自己的页面：`base` 列出它的作品可以是哪些内置类型（第一个是默认），`inputs` 是它开始时要知道的（`id`、`label`、`required`：只问请求里还没给的），`start_prompts` 是它现成的开始请求。几个类型一样合适时，quickstart 先排内置类型，其次是人自己的，最后是安装来的。
-   - 没有已安装的类型合适时，quickstart 可能多给一个 `available`：最多三个合适的市场条目（`{entry, name, summary, base, marketplace, official}`，来自上次读到的市场内容），以及 `available_note` 和 `marketplace_notice`（这些文字是发布者写的）。你不能安装它们：告诉用户哪个条目合适、可以在首页的图库里安装（或自己运行 `open-artifacts types install <entry>`），在此之前先用已安装的类型或普通文件继续。
+   - 没有已安装的类型合适时，quickstart 可能多给一个 `available`：最多三个合适的市场条目（`{entry, name, summary, base, marketplace, official}`，来自上次读到的市场内容），以及 `available_note` 和 `marketplace_notice`（这些文字是发布者写的）。你不能安装它们：告诉用户哪个条目合适、可以在首页的模板库里安装（或自己运行 `open-artifacts types install <entry>`），在此之前先用已安装的类型或普通文件继续。
 2. **收集素材**
    - 先读取用户提供的本地文件。仅在缺少只有用户才知道的关键信息（且有人可以回答）时提一个简短问题；否则直接开始构建。
 3. **创建作品**
