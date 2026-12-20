@@ -410,6 +410,7 @@ until you ask, and nothing installed changes by itself.
 ```bash
 open-artifacts marketplace add owner/repo                     # its marketplace.json at the top (or in .open-artifacts/)
 open-artifacts marketplace add owner/repo/gallery#v2          # a folder of the repository, at a branch, tag or commit
+open-artifacts marketplace add https://github.com/owner/repo/tree/v2/gallery   # the same, as the browser shows it
 open-artifacts marketplace add https://example.com/kits/marketplace.json
 open-artifacts marketplace add ~/kits --as my-kits            # a folder on this computer, under another name
 open-artifacts marketplace list                               # [--json]

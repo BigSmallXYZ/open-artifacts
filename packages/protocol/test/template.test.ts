@@ -105,6 +105,13 @@ test('marketplace sources, entry keys and install sources', () => {
   assert.deepEqual(parseMarketplaceSource('github:a/b/gallery#v1'), { source: 'github', repo: 'a/b', path: 'gallery', ref: 'v1' });
   assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/tree/main/gallery'), { source: 'github', repo: 'a/b', path: 'gallery', ref: 'main' });
   assert.deepEqual(parseMarketplaceSource('https://example.com/marketplace.json'), { source: 'url', url: 'https://example.com/marketplace.json' });
+  // A repository's address as it is copied from a browser's address bar, or typed without https://.
+  assert.deepEqual(parseMarketplaceSource('github.com/a/b'), { source: 'github', repo: 'a/b' });
+  assert.deepEqual(parseMarketplaceSource('https://www.github.com/a/b.git/'), { source: 'github', repo: 'a/b' });
+  assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/blob/main/marketplace.json'), { source: 'github', repo: 'a/b', ref: 'main' });
+  assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/blob/dev/gallery/.open-artifacts/marketplace.json'), { source: 'github', repo: 'a/b', path: 'gallery', ref: 'dev' });
+  assert.equal(parseMarketplaceSource('https://github.com/a/b/blob/main/README.md'), null);
+  assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/blob/v1/.open-artifacts/marketplace.json'), { source: 'github', repo: 'a/b', ref: 'v1' });
   assert.deepEqual(parseMarketplaceSource('./my-templates'), { source: 'directory', path: './my-templates' });
   assert.equal(parseMarketplaceSource('a/b/../c'), null);
   assert.equal(parseMarketplaceSource('not a source'), null);

@@ -364,6 +364,7 @@ open-artifacts types uninstall trip-planner
 ```bash
 open-artifacts marketplace add owner/repo                     # marketplace.json 在仓库顶层（或 .open-artifacts/ 里）
 open-artifacts marketplace add owner/repo/gallery#v2          # 仓库里的一个文件夹，指定分支、标签或提交
+open-artifacts marketplace add https://github.com/owner/repo/tree/v2/gallery   # 同上，浏览器地址栏里的写法
 open-artifacts marketplace add https://example.com/kits/marketplace.json
 open-artifacts marketplace add ~/kits --as my-kits            # 这台电脑上的文件夹，换个名字
 open-artifacts marketplace list                               # [--json]

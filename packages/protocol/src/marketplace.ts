@@ -164,15 +164,23 @@ export const entryKey = (slug: string, marketplace: string): string => `${slug}@
 
 /**
  * What `marketplace add` takes, read into a {@link MarketplaceSource}: `owner/repo` (or `owner/repo/path/in/it`, with
- * `#ref` after either), `github:owner/repo[/path][#ref]`, `https://github.com/owner/repo[/tree/<ref>/<path>]`, any
+ * `#ref` after either), `github:owner/repo[/path][#ref]`, `[https://]github.com/owner/repo[/tree/<ref>/<path>]` (or
+ * `/blob/<ref>/<path>/marketplace.json`, its folder), any
  * other `https://` address (its index file), or a folder (absolute, `~/`, `./` or `../`). `null` for anything else.
  * A folder comes back as given: the caller resolves it against its working directory.
  */
 export function parseMarketplaceSource(input: string): MarketplaceSource | null {
   const value = input.trim();
   if (!value) return null;
-  const gh = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/tree\/([^/]+)(?:\/(.+?))?)?\/?$/.exec(value);
-  if (gh) return github(gh[1]!, gh[2]!, gh[4], gh[3]);
+  // A repository's page as a browser shows it, with or without `https://` and `www.`: the repository, a folder of it
+  // (`/tree/<ref>/<path>`), or its index file (`/blob/<ref>/<path>/marketplace.json`, read as the folder holding it).
+  const gh = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/(tree|blob)\/([^/]+)(?:\/(.+?))?)?\/?$/i.exec(value);
+  if (gh) {
+    if (gh[3] !== 'blob') return github(gh[1]!, gh[2]!, gh[5], gh[4]);
+    const file = gh[5] ?? '';
+    if (!/(?:^|\/)marketplace\.json$/.test(file)) return null;
+    return github(gh[1]!, gh[2]!, file.replace(/(?:^|\/)(?:\.open-artifacts\/)?marketplace\.json$/, ''), gh[4]);
+  }
   if (/^https:\/\//i.test(value)) {
     try {
       const url = new URL(value);
