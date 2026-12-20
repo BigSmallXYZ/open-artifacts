@@ -101,10 +101,11 @@ export interface PageArtifact {
   /** A design system that is a default: the person's own (`you`), the site's (`site`). Left out: neither. */
   designDefault?: ArtifactDesignDefault;
   /**
-   * The template it was made with: its name (null when the daemon has no name for it) and whether it is installed here.
-   * Left out: made without one, or a host that cannot say.
+   * The template it was made with (the daemon's `template`): the id it had here then (`slug`), its uid, its name (null
+   * when the daemon has no name for it) and whether it is installed here. Left out: made without one, or a host that
+   * cannot say.
    */
-  template?: { name: string | null; slug: string; installed: boolean };
+  template?: { slug: string; uid: string | null; name: string | null; installed: boolean };
   /**
    * A page made with someone else's template runs restricted (the daemon's `restricted`): the sites it may reach
    * besides its own files, and the capabilities it may use. Left out: it is not.

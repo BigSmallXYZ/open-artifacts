@@ -225,7 +225,7 @@ describe("an artifact's template on its card", () => {
       },
       '',
     );
-    assert.deepEqual(view.template, { name: 'Page kit', slug: 'page-kit', installed: false });
+    assert.deepEqual(view.template, { slug: 'page-kit', uid: 'u', name: 'Page kit', installed: false });
     assert.deepEqual(view.restricted, { network: ['https://api.example.com', 'not a url'], capabilities: ['db'] });
     assert.deepEqual(restrictionSites(view.restricted!), ['api.example.com', 'not a url']);
     const plain = pageView({ id: 'art_2', type: 'page', template: null, restricted: null }, '');
