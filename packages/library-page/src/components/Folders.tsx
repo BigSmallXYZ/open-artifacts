@@ -1127,7 +1127,7 @@ export function FolderDeleteDialog({ folder, full, blocked = false, parent, t, r
  * Asks before a move changes who can open what moves (the library answered `move_preview_required`): on a site's
  * library who gains and who loses access, on this computer's the sites it is shared to or taken off, from the preview
  * ({@link previewWords}). Cancel has the keyboard; the move button sends it again with the preview's digest. When
- * something joins a shared folder on this computer, Move and share sends it now and Move only leaves it to wait.
+ * something joins a shared folder on this computer, Move and share moves it and sends it there now.
  */
 export function MoveConfirmDialog({ kind, what, preview, stale, busy, t, returnFocus, onClose, onConfirm }: {
   kind: 'artifact' | 'folder';
@@ -1139,7 +1139,7 @@ export function MoveConfirmDialog({ kind, what, preview, stale, busy, t, returnF
   t: Translate;
   returnFocus: HTMLElement | null;
   onClose(): void;
-  /** `publish`: this computer's library, Move and share (true) or Move only (false); undefined with one button. */
+  /** `publish`: this computer's library, when something joins a shared folder: Move and share (true). */
   onConfirm(publish?: boolean): void;
 }) {
   const words = previewWords(preview, kind, what, t, stale);
@@ -1155,12 +1155,7 @@ export function MoveConfirmDialog({ kind, what, preview, stale, busy, t, returnF
         <button type="button" className="oa-btn" disabled={busy} data-testid="move-cancel" onClick={onClose}>
           {t('dialog.cancel')}
         </button>
-        {words.only !== undefined && (
-          <button type="button" className="oa-btn" disabled={busy} data-testid="move-only" onClick={() => onConfirm(false)}>
-            {words.only}
-          </button>
-        )}
-        <button type="button" className="oa-btn" data-primary="true" disabled={busy} data-testid="move-confirm" onClick={() => onConfirm(words.only !== undefined ? true : undefined)}>
+        <button type="button" className="oa-btn" data-primary="true" disabled={busy} data-testid="move-confirm" onClick={() => onConfirm(words.publish)}>
           {words.confirm}
         </button>
       </div>

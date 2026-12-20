@@ -184,8 +184,9 @@ daemon's folder routes; the sites and signing in come from `PageEnv.settings`. A
   `folders.suggestions.dismiss`), and each share with artifacts not sent yet, with **Send now**.
 - The filter menu, with one project chosen, has **File this project’s artifacts in a folder** (`create` with the project
   as `source`); a folder with a source has **New artifacts from …** in its menu (`follow`).
-- A move that joins a shared folder asks with **Move and share** (`publish: true`), **Move only** (`publish: false`) and
-  Cancel. Delete of a shared folder (`deleteBlocked`, or a `folder_shared` refusal) says so and opens its sharing.
+- A move that joins a shared folder asks with **Move and share** (`publish: true`: everything in a shared folder is
+  shared) and Cancel. Delete of a shared folder (`deleteBlocked`, or a `folder_shared` refusal) says so and opens its
+  sharing.
 
 `PageApi.events(onEvent, onError)` passes each event's data to `onEvent` (the daemon's page parses each message, Desktop
 and DSH pass on what their servers read); a host that has none calls it with nothing, and the page reloads.

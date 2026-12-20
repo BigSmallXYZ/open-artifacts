@@ -28,7 +28,7 @@ describe('a move from the library or an open artifact', () => {
     ]);
   });
 
-  it('sends Move only and Move and share explicitly, and only with a confirmed preview', async () => {
+  it('sends `publish` explicitly, and only with a confirmed preview', async () => {
     const calls: Parameters<FolderApi['move']>[] = [];
     const folders: Pick<FolderApi, 'move'> = { async move(...args) { calls.push(args); } };
     await sendMove(folders, request, undefined, true);

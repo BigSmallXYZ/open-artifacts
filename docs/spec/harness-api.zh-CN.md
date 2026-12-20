@@ -387,7 +387,7 @@ WebSocket 和 stdio 桥用同一套数字回答（`@openartifactsai/protocol` �
 
 #### 共享文件夹的移动和删除
 
-让一项加入或离开共享文件夹（`folderMoveShares`）的 `folders.move` 会被 409 `move_preview_required` 拒绝，并在 `code`、`message` 旁带上 `preview`（`FolderMovePreview`：`gains`、`loses`、`from`、`to`、`sites`（离开的站点带 `leaves`）和 `digest`），直到请求把预览的 `digest` 当作 `confirm` 带上；`confirm` 不再是预览的 `digest` 时答 `move_preview_stale`，带现在的预览。这样的移动从其他来源发起会被拒绝。确认后，离开分享的东西立刻从站点撤下；加入分享的东西带 `publish: true` 时立刻发送，否则等着、不发送。带 `X-Open-Artifacts-Agent` 的调用方的移动不预览，也什么都不发送。`folders.delete` 删除已共享、或里面有已共享文件夹的文件夹，会被 409 `folder_shared` 拒绝。
+让一项加入或离开共享文件夹（`folderMoveShares`）的 `folders.move` 会被 409 `move_preview_required` 拒绝，并在 `code`、`message` 旁带上 `preview`（`FolderMovePreview`：`gains`、`loses`、`from`、`to`、`sites`（离开的站点带 `leaves`）和 `digest`），直到请求把预览的 `digest` 当作 `confirm` 带上；`confirm` 不再是预览的 `digest` 时答 `move_preview_stale`，带现在的预览。这样的移动从其他来源发起会被拒绝。确认后，离开分享的东西立刻从站点撤下；加入分享的东西带 `publish: true` 时立刻发送（作品库页面的“移动并分享”和命令行总是这样发），否则等着、不发送。带 `X-Open-Artifacts-Agent` 的调用方的移动不预览，也什么都不发送。`folders.delete` 删除已共享、或里面有已共享文件夹的文件夹，会被 409 `folder_shared` 拒绝。
 
 - 名称会去掉首尾空白；不能为空，不能含控制字符、不可见字符或换行分隔符（粘贴时常带进来的那些），不能超过 200 个码点。两个文件夹可以同名。
 - `folders.delete` 不带 `contents` 时只能删空文件夹（否则 `folder_not_empty`）。带 `contents: "up"` 时，里面的文件夹和作品先移到它的父文件夹（或最上层）。它从不删除任何作品。

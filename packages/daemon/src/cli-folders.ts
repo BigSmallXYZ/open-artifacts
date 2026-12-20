@@ -7,7 +7,8 @@
  *                 [--follow off|suggest|auto] [<artifact>…]     a new folder; with a source and no artifact named, the
  *                                                               source's artifacts that are in no folder yet go in
  *   folder rename <id> <name> | describe <id> <text> | home <id> <artifact>|none | follow <id> off|suggest|auto
- *   folder move <folder|artifact> <folder>|top [--yes] [--publish]   a move into or out of a shared folder asks first
+ *   folder move <folder|artifact> <folder>|top [--yes]          a move into or out of a shared folder asks first, and
+ *                                                               what joins a shared folder is sent there with it
  *   folder delete <id> [--up]                                   only an empty folder, unless --up moves what it holds up a level
  *   folder suggestions <id> | dismiss <id> <artifact>…           the source's artifacts suggested for it
  *   folder share <id> [--site <site>] [--sync snapshot|live] [--access link|restricted] [--role viewer|commenter|editor]
@@ -188,17 +189,21 @@ function factsText(facts: FolderShareFacts): string {
   if (facts.folders) lines.push(`Subfolders: ${facts.folders}.`);
   if (facts.reused.length) lines.push(`${facts.sync === 'live' ? 'Live there already' : 'Already shared there, used as they are'}: ${facts.reused.join(', ')}.`);
   if (facts.publishes?.length) lines.push(`Published there now (the site's copy becomes the original): ${facts.publishes.join(', ')}.`);
-  if (facts.uploads.length) lines.push(`Uploaded now (${facts.uploads.length}, no link of their own): ${facts.uploads.map((u) => `${u.artifact} (${u.files} file(s), ${u.bytes} bytes)`).join(', ')}.`);
+  if (facts.uploads.length) lines.push(`Uploaded now (${facts.uploads.length}, shared through the folder): ${facts.uploads.map((u) => `${u.artifact} (${u.files} file(s), ${u.bytes} bytes)`).join(', ')}.`);
   for (const s of facts.skipped) lines.push(`Left out: ${s.item}: ${s.message}`);
   if (facts.places && facts.places.left !== null) lines.push(`It takes ${facts.places.needed} of the ${facts.places.left} share(s) the account has left.`);
   if (facts.terms_url) lines.push(`Terms: ${facts.terms_url}`);
   return lines.join('\n');
 }
 
-function previewText(preview: FolderMovePreview, publish: boolean): string {
+function previewText(preview: FolderMovePreview): string {
   const lines = [`Moving it from ${preview.from ?? 'the top level'} to ${preview.to ?? 'the top level'} changes what is shared:`];
   for (const site of preview.sites ?? []) {
-    lines.push(site.leaves ? `- It leaves the folder shared on ${site.name} (${site.url}): it is taken off there now.` : `- It joins the folder shared on ${site.name} (${site.url})${publish ? ': it is sent there now.' : ': it waits there, not sent, until you send the folder (--publish sends it now).'}`);
+    lines.push(
+      site.leaves
+        ? `- It leaves the folder shared on ${site.name} (${site.url}): it is taken off there now, unless it was also shared there on its own.`
+        : `- It joins the folder shared on ${site.name} (${site.url}): it is sent there now.`,
+    );
   }
   if (preview.gains.link) lines.push('Anyone with the shared folder\'s link will be able to open it.');
   return lines.join('\n');
@@ -307,9 +312,10 @@ export async function folderCommand(sub: string | undefined, io: FolderCommandIo
     }
     case 'move': {
       const yes = has(args, 'yes');
-      const publish = has(args, 'publish');
+      // The person's move sends what joins a shared folder with it; `--publish`, which used to ask for that, still reads.
+      has(args, 'publish');
       const [id, where] = args;
-      const line = 'folder move <folder|artifact> <folder>|top [--yes] [--publish]';
+      const line = 'folder move <folder|artifact> <folder>|top [--yes]';
       if (!id || !where || args.length > 2) throw usage(line);
       const kind = looksLikeFolder(id) ? 'folder' : 'artifact';
       const to = where === 'top' ? null : where;
@@ -320,18 +326,18 @@ export async function folderCommand(sub: string | undefined, io: FolderCommandIo
       } catch (error) {
         const failed = error as { code?: string; preview?: FolderMovePreview };
         if ((failed.code !== FOLDER_ERRORS.movePreviewRequired && failed.code !== FOLDER_ERRORS.movePreviewStale) || !failed.preview) throw error;
-        const question = previewText(failed.preview, publish);
+        const question = previewText(failed.preview);
         if (!yes) {
           if (!io.interactive) {
             throw new OpenArtifactsError('invalid_argument', `Nothing was moved: there is no terminal to ask at.\n${question}`, {
-              fix: `Read the above, then run open-artifacts folder move ${id} ${where} --yes${publish ? ' --publish' : ''}.`,
+              fix: `Read the above, then run open-artifacts folder move ${id} ${where} --yes.`,
             });
           }
           io.say(question);
           const answer = (await io.ask('Move it? [y/N] ')).trim().toLowerCase();
           if (answer !== 'y' && answer !== 'yes') return out('Nothing was moved.');
         } else if (!json) io.say(question);
-        done = await io.call(R.foldersMove, { ...body, confirm: failed.preview.digest, publish });
+        done = await io.call(R.foldersMove, { ...body, confirm: failed.preview.digest, publish: true });
       }
       return out(json ? done : `Moved ${done.id} ${done.folderId ? `into ${done.folderId}` : 'to the top level'}.`);
     }

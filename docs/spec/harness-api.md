@@ -508,7 +508,8 @@ A `folders.move` that makes the item join or leave a shared folder (`folderMoveS
 those it leaves, and `digest`) beside `code` and `message`, until the request carries the preview's `digest` as
 `confirm`; a `confirm` that is no longer the preview's is `move_preview_stale` with the preview as it is now. Such a
 move is refused from another origin. Confirmed, what leaves a share is taken off its site at once, and what joins one is
-sent now with `publish: true`, else it waits, not sent. A move from a caller that sends `X-Open-Artifacts-Agent` is not
+sent now with `publish: true` (as the library page's Move and share and the command line always send it), else it
+waits, not sent. A move from a caller that sends `X-Open-Artifacts-Agent` is not
 previewed and sends nothing. `folders.delete` of a folder that is shared, or holds one that is, is refused with 409
 `folder_shared`.
 

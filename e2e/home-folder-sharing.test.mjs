@@ -295,7 +295,7 @@ describe('sharing library folders from the library page', { skip: skip() }, () =
     }
   });
 
-  it('(b) a move into the shared folder asks: Move and share sends it; Move only leaves it for Send now', T, async () => {
+  it('(b) a move into the shared folder asks with Move and share only, which sends it; an agent’s move waits for Send now', T, async () => {
     const page = await loadHome();
     try {
       await page.colorScheme('light');
@@ -304,19 +304,19 @@ describe('sharing library folders from the library page', { skip: skip() }, () =
       await clickOn(page, `.oa-move-item[data-folder-id="${ctx.guide.id}"]`);
       assert.ok(await page.waitFor(`!!${q(MOVE_CONFIRM)}`, 10000), 'the move asks first');
       const buttons = await page.evaluate(`[...document.querySelectorAll('${MOVE_CONFIRM} .oa-dialog-actions button')].map(b => [b.dataset.testid, b.textContent])`);
-      assert.deepEqual(buttons, [['move-cancel', 'Cancel'], ['move-only', 'Move only'], ['move-confirm', 'Move and share']]);
+      assert.deepEqual(buttons, [['move-cancel', 'Cancel'], ['move-confirm', 'Move and share']]);
+      assert.doesNotMatch(await text(page, MOVE_CONFIRM), /Move only|waits until you send/);
       await dialogShot(page, MOVE_CONFIRM, 'folder-move-dialog.png');
       await clickOn(page, `${MOVE_CONFIRM} [data-testid=move-confirm]`);
       assert.ok(await page.waitFor(`!${q(MOVE_CONFIRM)} && !${q(card(ctx.ferry.id))}`, 15000), 'it moves');
       assert.equal(await filedIn(ctx.ferry.id), ctx.guide.id);
       assert.ok((await folder(ctx.guide.id)).shares.official.members[ctx.ferry.id], 'sent with the move');
 
-      await moreOf(page, card(ctx.pier.id));
-      await clickOn(page, '.oa-menu [data-testid=move-to]');
-      await clickOn(page, `.oa-move-item[data-folder-id="${ctx.guide.id}"]`);
-      assert.ok(await page.waitFor(`!!${q(MOVE_CONFIRM)}`, 10000));
-      await clickOn(page, `${MOVE_CONFIRM} [data-testid=move-only]`);
-      assert.ok(await page.waitFor(`!${q(MOVE_CONFIRM)} && !${q(card(ctx.pier.id))}`, 15000), 'it moves');
+      // An agent's move (the Artifact tool) is not asked about and sends nothing: it waits for the person.
+      const caller = { harness: 'e2e-folder-sharing', session: 's1', workspace: ctx.workspace };
+      const moved = await ctx.daemon.tools.call('Artifact', { action: 'move', url: `open-artifacts://artifact/${ctx.pier.id}`, library_folder: ctx.guide.id }, caller);
+      assert.equal(moved.error, undefined, JSON.stringify(moved));
+      assert.ok(await page.waitFor(`!${q(card(ctx.pier.id))}`, 15000), 'it moves');
       assert.equal(await filedIn(ctx.pier.id), ctx.guide.id);
       const view = await folder(ctx.guide.id);
       assert.equal(view.shares.official.members[ctx.pier.id], undefined, 'not sent');

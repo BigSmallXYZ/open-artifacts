@@ -505,8 +505,8 @@ export interface DeleteFolderResult {
  *
  * On this computer, a move into or out of a folder shared to a site ({@link folderMoveShares}) is answered the same
  * way, the preview naming those sites ({@link FolderMovePreview.sites}); the confirmed move says with `publish` whether
- * what joins a share goes up now. A move asked from an agent's session is not previewed: it only moves, and what
- * joins a share waits, not sent, for the person.
+ * what joins a share goes up now (the library page and the command line always say it does). A move asked from an
+ * agent's session is not previewed: it only moves, and what joins a share waits, not sent, for the person.
  */
 export interface MoveToFolderRequest {
   kind: 'artifact' | 'folder';
@@ -518,7 +518,7 @@ export interface MoveToFolderRequest {
   /**
    * This computer's library, with `confirm`: `true` sends what joins a shared folder there now; `false` (the default)
    * only moves it, and it waits there, not sent (`FolderSiteShare.unsent`). What leaves a share is taken off its site
-   * either way, unless it has a link of its own there.
+   * either way, unless it was also shared there on its own.
    */
   publish?: boolean;
 }

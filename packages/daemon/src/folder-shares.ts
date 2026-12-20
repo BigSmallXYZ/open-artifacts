@@ -16,7 +16,8 @@
  * - `folders.share` (the person's) sends the whole tree, uploading or publishing every artifact not there yet.
  * - With a share's `auto` on (the person's), what the person changes (a name, a description, a home page, an
  *   artifact moved in or out, a new revision) goes by itself a while later, uploading nothing new but what a source
- *   filed by itself (`follow: 'auto'`) and what the person moved in with `publish: true`.
+ *   filed by itself (`follow: 'auto'`) and what the person moved in (`publish: true`, as the library page and the
+ *   command line always move).
  * - What an agent does only changes this computer's library: what it files in a shared folder waits, not sent.
  * - Moving something out of a shared folder (the person's, confirmed) takes it off the site at once; an artifact in the
  *   trash leaves every shared copy at once and comes back when it is restored.

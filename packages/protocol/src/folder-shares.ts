@@ -11,8 +11,8 @@
  *   ({@link FolderShare.excluded}: an excluded subfolder takes its whole tree with it). A subfolder may be shared as
  *   well, with a link of its own that opens only its tree.
  * - Moving something into a shared folder shares it there; moving it out takes it off ({@link folderMoveShares}). The
- *   person confirms the move and says whether what joins goes up now; what an agent moves only moves, and waits, not
- *   sent, for the person ({@link FolderSiteShare.unsent}).
+ *   person confirms the move, and what joins goes up with it; what an agent moves only moves, and waits, not sent,
+ *   for the person ({@link FolderSiteShare.unsent}).
  * - The folder's link opens its home page: the artifact {@link FolderRecord.home}, or a generated listing of its
  *   subfolders and artifacts.
  * - A new artifact of the folder's source ({@link FolderSource}) is suggested for it (`follow: 'suggest'`, the

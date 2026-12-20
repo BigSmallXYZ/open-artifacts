@@ -297,7 +297,7 @@ export interface PageActions {
   /**
    * Sends the move waiting in {@link PageState.moveConfirm} again with the preview's digest. Done: the dialog closes.
    * The preview changed meanwhile: the dialog stays with the new one, saying so. Refused otherwise: the dialog closes
-   * and a notice says why. `publish` (this computer's library): what joins a shared folder goes up now, or waits.
+   * and a notice says why. `publish` (this computer's library): what joins a shared folder goes up now.
    */
   confirmMove(publish?: boolean): Promise<void>;
   /** Puts the waiting move away: nothing moves. */

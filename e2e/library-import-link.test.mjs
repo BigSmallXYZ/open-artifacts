@@ -9,8 +9,8 @@
 //      own for it. The dialog's input has the keyboard, Make a copy is off until the text is such a link (a hint says
 //      so for other text), and Enter makes the copy: a new artifact with the page's files, byte for byte, and a marker
 //      of its own, which then opens in the page's place (`/a/<id>`).
-//      Closing the dialog before it finishes keeps the original destination. In a shared folder the move waits for a
-//      choice, and Move only leaves the copy off the service.
+//      Closing the dialog before it finishes keeps the original destination. In a shared folder the move waits for the
+//      person, who has Cancel and Move and share only: Move and share files the copy and shares it with the folder.
 //  (b) Copies turned off (`share <id> --no-copy`): the dialog says the owner does not allow copies, as an alert, and
 //      gives the input back; nothing is written; Escape closes it, and the keyboard is back on the New button.
 //  (c) A share page link pasted on the page (nothing focused) opens the dialog with the link in it; text that is not
@@ -440,7 +440,7 @@ describe('importing a shared artifact from its link on the home page', { skip: s
     }
   });
 
-  it('a copy into a shared folder waits for the decision and Move only keeps the copy private', T, async () => {
+  it('a copy into a shared folder waits for the decision, and Move and share files it and shares it with the folder', T, async () => {
     assert.ok(ctx.copyLink, 'the page is shared');
     const made = await cli(['folder', 'create', 'Team notes', ctx.original.id, '--json']);
     assert.equal(made.code, 0, made.stderr);
@@ -459,16 +459,18 @@ describe('importing a shared artifact from its link on the home page', { skip: s
       await openDialog(page);
       await page.type(ctx.copyLink);
       await page.press('Enter');
-      assert.ok(await page.waitFor(`!!${q('[data-testid=move-only]')} && !!${q('[data-testid=move-confirm]')} && !${q(DIALOG)}`, 10000));
+      assert.ok(await page.waitFor(`!!${q('[data-testid=move-confirm]')} && !${q(DIALOG)}`, 10000));
+      assert.equal(await page.evaluate(`!!${q('[data-testid=move-only]')}`), false, 'no Move only');
       const copies = (await listed()).filter(id => !before.includes(id));
       assert.equal(copies.length, 1);
       assert.equal((await artifact(copies[0])).folderId ?? null, null);
       assert.deepEqual(snapshot(), members, 'nothing shared before the decision');
       await shots(page, 'library-import-confirm.png');
-      await clickOn(page, '[data-testid=move-only]');
+      await clickOn(page, '[data-testid=move-confirm]');
       assert.ok(await until(async () => (await page.evaluate('location.pathname').catch(() => '')) === `/a/${copies[0]}`, 15000));
       assert.equal((await artifact(copies[0])).folderId, folder.id);
-      assert.deepEqual(snapshot(), members, 'Move only leaves the service unchanged');
+      assert.ok(await until(() => snapshot().length === 2, 15000), 'shared with the folder');
+      assert.ok(members.every(m => snapshot().includes(m)), 'the original stays in it');
       assert.deepEqual(page.problems, []);
     } finally {
       await page.close();

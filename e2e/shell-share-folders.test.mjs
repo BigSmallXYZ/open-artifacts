@@ -264,7 +264,7 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
     }
   });
 
-  it('the title menu moves an open artifact without publishing it and opens its current folder', T, async () => {
+  it('(e) the title menu moves an open artifact into a shared folder, sends it with the move, and opens its current folder', T, async () => {
     const artifact = await make('Harbour map');
     const trigger = 'header button[aria-label="Artifact options"]';
     const page = await ctx.browser.load(`${ctx.daemon.origin}/a/${artifact.id}`, {
@@ -284,10 +284,16 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
       await tap(`[role=option][data-folder-id="${ctx.guide.id}"]`);
       await shots(page, 'shell-artifact-move.png');
       await tap('[data-testid=folder-move-dialog] button[type=submit]');
-      await tap('[data-testid=move-only]');
+      // The move asks with Cancel and Move and share only: what joins a shared folder is shared.
+      assert.ok(await page.waitFor(`!!${q('[data-testid=folder-move-confirm]')}`, 10000), await body(page));
+      const buttons = await page.evaluate(`[...document.querySelectorAll('[data-testid=folder-move-confirm] .oa-dialog-actions button')].map(b => [b.dataset.testid, b.textContent])`);
+      assert.deepEqual(buttons, [['move-cancel', 'Cancel'], ['move-confirm', 'Move and share']]);
+      await tap('[data-testid=move-confirm]');
       assert.ok(await page.waitFor(`!!${q(trigger)} && !${q('[data-testid=folder-move-confirm]')}`, 10000), await body(page));
       assert.equal((await call('artifact', undefined, { id: artifact.id })).folderId, ctx.guide.id);
-      assert.equal(visibility(artifact), undefined, 'Move only keeps this artifact off the site');
+      const end = Date.now() + 15000;
+      while (visibility(artifact) === undefined && Date.now() < end) await new Promise(done => setTimeout(done, 100));
+      assert.equal(visibility(artifact), 'folder', 'sent with the move, through the folder');
       await tap(trigger);
       const folder = `[data-open-folder="${ctx.guide.id}"]`;
       assert.ok(await page.waitFor(`!!${q(folder)}`, 10000), 'the next visit reads the new location');

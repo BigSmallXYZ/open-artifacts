@@ -279,7 +279,7 @@ site you share to that takes folders.
   Existing domain and group grants appear there too. While anyone with the link may open the folder, **Copy link**
   copies the viewer invitation, which gives access to the whole folder; otherwise it copies the folder's address. For
   a higher role, use that role's **Copy invitation (Commenter)** or **Copy invitation (Editor)**. **Update automatically** can send new artifacts filed by a
-  source set to `auto`. Choosing **Move only** still leaves the artifact waiting for you to send it.
+  source set to `auto`. What an agent moves in still waits for you to send it.
   For live folders, `folder share <id> --status` gives the address separately from a confirmed viewer invitation.
   The role switches are independent. The initial `--role` selects the invitation to send. Both the text output
   and `--json` omit the other roles' invitation URLs.
@@ -298,12 +298,13 @@ folder there. On the command line:
 
 ```bash
 open-artifacts folder move <artifact|folder> <folder>|top            # asks at the terminal
-open-artifacts folder move <artifact|folder> <folder> --yes           # moved; what joins waits, not sent
-open-artifacts folder move <artifact|folder> <folder> --yes --publish # moved and sent now
+open-artifacts folder move <artifact|folder> <folder> --yes           # moved, and what joins is sent now
 ```
 
-- What leaves a shared folder is taken off its site at once (an artifact with no page of its own ends there).
-- What joins one waits, not sent, unless you say `--publish`; it goes with the next send.
+- What leaves a shared folder is taken off its site at once (an artifact shared only through it ends there; one you
+  shared on its own stays shared).
+- What joins one is sent with the move: everything in a shared folder is shared. (`--publish`, which used to ask for
+  that, is still accepted.)
 - A move that joins or leaves no shared folder just happens. A move asked from an agent's session is never asked and
   never sent: it only moves, and what joins waits for you.
 - An artifact in the **trash** leaves every shared copy. Restoring it adds it back. If a folder is already sending when
@@ -311,8 +312,7 @@ open-artifacts folder move <artifact|folder> <folder> --yes --publish # moved an
 - A folder that is shared, or holds a shared folder, cannot be deleted (`folder_shared`): stop its share first
   (`open-artifacts folder share <id> --stop --site <site>`).
 
-On the library page the question is a dialog: **Move and share** moves and sends now, **Move only** moves and leaves
-what joins to wait, and **Cancel** moves nothing. **Delete** of a shared folder says it is shared and opens its
+On the library page the question is a dialog: **Move and share** moves and sends now, and **Cancel** moves nothing. **Delete** of a shared folder says it is shared and opens its
 sharing instead.
 
 ## The command line

@@ -769,7 +769,8 @@ when its controller is released, another replaces it or the page reloads.
   go through the same origin check as `shares.*` and refuse writes to `X-Open-Artifacts-Agent`, each an `audit:` line;
   progress is `folders/progress` on the Library event stream. `folders.move` previews (`movePreview`, a sha256
   `digest`) a person's move that joins or leaves a share (`folderMoveShares`), answering 409 `move_preview_required`
-  with the preview; confirmed, `moved` pushes the lost shares at once and, with `publish`, the gained ones. A person's
+  with the preview; confirmed, `moved` pushes the lost shares at once and, with `publish` (the library page's Move and
+  share and the command line always send it), the gained ones. A person's
   change to a folder with `auto` on schedules a send after `OPEN_ARTIFACTS_SHARE_AUTO_MS` (30 s); an agent's is never
   sent. The store's removal pushes every share holding the artifact (`trashed`), `artifacts.restore` pushes it back
   (`restored`); `Tools.created` lets a `follow: 'auto'` folder file a new artifact. `Shares` asks it for

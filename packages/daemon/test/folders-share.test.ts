@@ -571,7 +571,10 @@ test('the command line: folder create, show, list, move with its preview, share 
   assert.equal(daemon.store.require(b).folderId ?? null, null);
   run = await cli(['folder', 'move', b, id!, '--yes']);
   assert.equal(run.code, 0, run.stderr);
+  assert.match(run.stderr + run.stdout, /it is sent there now/);
   assert.equal(daemon.store.require(b).folderId, id);
+  // The person's move sends it with the move: there is no moving it in without sending.
+  await until(() => !!daemon.store.require(b).share, 10_000);
   // The agent's move: not previewed, not sent.
   const c = artifact('Moved by an agent');
   run = await cli(['folder', 'move', c, id!], true);
