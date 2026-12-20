@@ -1249,6 +1249,32 @@ when its controller is released, another replaces it or the page reloads.
   `LINK_GUARD`, a host without links passes `PLAIN_GUARD`). Artifacts record `typeUid` (and `typeSource`) in the record and `.artifact.json`;
   `typeMismatch` refuses open and writes, and `readArtifactArchive` finds an import's type by that uid. A static type's
   `artifact.archive` is zipped by the daemon (`archiveEntries`); frame-host answers `/__open-artifacts/archive` itself.
+  Every preview carries `digest` (sha256 of `digestListing` of its files, `type-changes.ts`), recorded in `types.json`,
+  and, when the id is installed already, `changes` (`typeChanges` against the installed folder: capabilities and
+  `openArtifacts.network` added/removed, SKILL.md's changed lines by an LCS diff, at most 300, `base` when it moved),
+  which `previewText` shows.
+
+- **Marketplaces** (`packages/protocol/src/marketplace.ts` for the shapes, `packages/daemon/src/marketplaces.ts`,
+  `marketplace-build.ts`, `cli-marketplace.ts`): `settings.marketplaces` (the official `open-artifacts` by default)
+  and `allowedMarketplaces` (`marketplaceAllowed`: exact `marketplaceSourceText`, or a GitHub one without `#ref`). A
+  `Place` reads a source: `githubPlace` (`GET {api}/repos/<o>/<r>/commits/<ref>` with `Accept:
+  application/vnd.github.sha`, files from `{raw}/<o>/<r>/<commit>/<path>`, `git/trees/<commit>?recursive=1` only when
+  there is no lock; `OPEN_ARTIFACTS_GITHUB_API` / `_RAW`), `urlPlace` (no listing) and `directoryPlace` (realpath
+  inside, no links). `fetchLimited` is https (or loopback http), `credentials: 'omit'`, manual same-scheme redirects,
+  `MARKETPLACE_LIMITS` sizes and `MARKETPLACE_FETCH_MS`. `fetchMarketplace` reads `marketplace.json` (else
+  `.open-artifacts/marketplace.json`) and the lock beside it; entries come from the lock, else each manifest is read;
+  text is `plain()`. What was read goes to `<home>/marketplaces/<name>/read.json` (+ `state.json`, `images/`); the
+  routes `marketplaces`, `.entries`, `.search`, `.image` read it (`originRefusal`; agents may), `.add`, `.remove`,
+  `.update` are refused with `X-Open-Artifacts-Agent` (`PersonAct` `marketplace-*` in the CLI) and log `audit:`
+  lines. `GalleryEntry.standing` is `siteTypeStanding` with the digest in place of the sha256. `types.preview {entry:
+  "<slug>@<market>"}` goes through `Marketplaces.entryPackage` (`packEntry`: the lock's files, each size + sha256
+  checked, then the digest, zipped under the slug with fixed modes and dates; a `package` entry fetched and its sha256
+  checked), `readTypePackage`, a uid check, then `stagePackage(..., { marketplace })`, so `types.install` records
+  `marketplace {name, slug, at}` and `source` `<market>:<slug>@<at>`; `types.update` of such a type re-reads that
+  marketplace first. `marketplaces.image` serves only an entry's declared previews and icon (type by extension and
+  magic bytes, sha256 against the lock, `nosniff`, a sandbox CSP; `as=json` a data URL). quickstart's `available`
+  (`ToolsOptions.available`) scores cached entries with quickstart's own `score`, never the network. `marketplace
+  build` runs in the CLI process (`checkType --for-share` per folder entry, deterministic JSON, `--check` exits 1).
 
 - **Page artifacts**: `Artifact publish` takes `capabilities` for a `page` artifact only (omitted keeps, `{}` clears,
   an object is the whole set), kept in the record (`ArtifactRecord.capabilities`) and `.artifact.json`; frame-host in

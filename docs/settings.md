@@ -136,6 +136,13 @@ for such an agent and it is idle, the daemon types one fixed line into its termi
 | `orca.wakeIdleAgents` | `auto` | `auto`: where the agent's Orca is a server (`orca serve`, seen from a paired desktop) or this computer has no screen. `on`: everywhere. `off`: never. |
 | `orca.wakeLine` | `Open Artifacts: new messages from an artifact page are waiting. Handle them.` | The line typed for agents whose Open Artifacts hooks hand them the messages. One line of printable text, at most 200 characters, not starting with `-`. |
 
+The marketplaces the gallery and `types search` list types from ([Marketplaces](custom-types.md#marketplaces)):
+
+| Key | Default | Means |
+| --- | --- | --- |
+| `marketplaces` | the official one, `open-artifacts` | The marketplaces added, by name: `{"my-kits": {"source": {"source": "github", "repo": "owner/repo", "path": "gallery", "ref": "main"}, "addedAt": "…"}}` (a `source` is `github`, `url` with its `url`, or `directory` with an absolute `path`). Written by `open-artifacts marketplace add` and `remove`; written once, it holds all of them, the official one too, which can be removed. What each was read as is kept in `<OPEN_ARTIFACTS_HOME>/marketplaces/<name>/`, not here. |
+| `allowedMarketplaces` | unset | When set, a list of the only sources that may be added or read, as `marketplace list` writes them (`owner/repo/path#ref`, an address, a folder); a GitHub one without `#ref` allows any branch or tag of it. For a computer someone manages: one added before that is not on the list stays listed, with an error, and is not read. `[]` allows none. |
+
 The home folder also holds `agent-plugins/`, which is not a setting: the plugin folders `open-artifacts agents install`
 assembles for the agent apps (laid out as a marketplace, the apps' own commands install from it; for Hermes and Devin,
 the folder the app is given, which `agents install` makes and `agents update` replaces; for ZCode, the folder

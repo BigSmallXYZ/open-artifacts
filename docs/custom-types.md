@@ -213,8 +213,92 @@ fetched over `https://` only, without your cookies or credentials, and the sha25
 `<OPEN_ARTIFACTS_HOME>/types.json` with where they came from.
 
 The same id with another `uid` is another type: `types install` refuses it and asks for `--as <id>`. `types update`
-reads the recorded source again and installs it only when it is still the same `uid`. Uninstalling leaves the
-artifacts made with the type where they are; they open again once it is installed again.
+reads the recorded source again and installs it only when it is still the same `uid`. Its preview also says what
+changed since the install: the capabilities and sites added or taken away, and the lines of `SKILL.md` that changed
+(`+` added, `-` removed). Uninstalling leaves the artifacts made with the type where they are; they open again once it
+is installed again.
+
+## Marketplaces
+
+A marketplace is a list of types (templates among them) that someone keeps: a `marketplace.json` in a GitHub
+repository, at an `https://` address or in a folder, usually with its lock, `marketplace.lock.json`, beside it. The
+official one, `open-artifacts` (`openartifactsai/open-artifacts/gallery#main`), is there by default. Nothing is read
+until you ask, and nothing installed changes by itself.
+
+```bash
+open-artifacts marketplace add owner/repo                     # its marketplace.json at the top (or in .open-artifacts/)
+open-artifacts marketplace add owner/repo/gallery#v2          # a folder of the repository, at a branch, tag or commit
+open-artifacts marketplace add https://example.com/kits/marketplace.json
+open-artifacts marketplace add ~/kits --as my-kits            # a folder on this computer, under another name
+open-artifacts marketplace list                               # [--json]
+open-artifacts marketplace update [<name>]                    # read one (or every one) again
+open-artifacts marketplace remove my-kits                     # the types installed from it stay
+open-artifacts types search memo                              # the entries of every marketplace, as last read
+open-artifacts types install memo@my-kits                     # one entry: the same preview and question as a package
+```
+
+Adding a marketplace installs nothing and trusts nothing: each install still shows what the package is and asks. It is
+named by its index's `name`, or `--as`; a name another marketplace has is refused until you give `--as`, and
+`open-artifacts` is the official one's alone. Adding, removing and reading a marketplace again are yours to do:
+refused inside an agent's session and from other web pages. Searching and reading what was read are not; when no
+installed type fits a request, an agent's quickstart may name entries that would (`available`, from what was read
+last, never the network) and is told to ask you to install one.
+
+How it is read:
+
+- GitHub: the commit its branch or tag names, through GitHub's API, then each file from `raw.githubusercontent.com` at
+  that commit. Without a lock, the list of files comes from the API's `git/trees`. A whole archive of the repository is
+  never downloaded. Without signing in GitHub allows about 60 API requests an hour; a refused one says so.
+  `OPEN_ARTIFACTS_GITHUB_API` and `OPEN_ARTIFACTS_GITHUB_RAW` point both elsewhere (tests, a mirror).
+- An address: over `https://` only (plain `http://` only from this computer); its entries are relative to it, and an
+  entry there installs only when the lock lists its files.
+- A folder: read from disk, given as an absolute path (`marketplace add` makes a relative one absolute).
+- Always without your cookies or credentials, with limits on sizes (2 MiB for the index or lock, 500 entries, 1 MiB a
+  picture) and time. Names, summaries and descriptions are the publishers' words, shown as plain text.
+
+What was read is kept in `<OPEN_ARTIFACTS_HOME>/marketplaces/<name>/`: its entries, when and at what commit it was
+read (or the error), and the pictures its entries show, fetched once each.
+
+Installing an entry fetches its files one by one, each checked against the size and sha256 its lock lists (a file that
+differs refuses the install and leaves nothing), zips them under its slug and installs that as a package, with the
+same preview, question and rules as any other. `types.json` records its source as `<marketplace>:<slug>@<commit>` (for
+a GitHub marketplace; otherwise the first 12 hex of its digest), the marketplace and the content digest; `types list`
+names the `marketplace`. `types update <id>` reads that marketplace again, then the entry. `types search` and the
+gallery say how each entry stands here: `new`, `installed`, `update`, or a `clash` (another type of the same id).
+
+A computer's settings can limit what may be added: `allowedMarketplaces` lists the sources allowed (as `marketplace
+list` writes them; a GitHub one without `#ref` allows any branch). See [Settings](settings.md#your-file).
+
+### Make a marketplace
+
+```json
+{
+  "schema": 1,
+  "name": "my-kits",
+  "title": "My kits",
+  "description": "Types for my team's writing.",
+  "owner": { "name": "Ada", "url": "https://example.com" },
+  "entries": [
+    { "source": "./types/memo" },
+    { "source": "github:someone/their-repo/types/board", "ref": "v1.2.0" },
+    { "package": "https://example.com/zine-1.0.0.oatype", "sha256": "<its sha256>" }
+  ]
+}
+```
+
+An entry is a folder beside the index (`./…`), a folder of another GitHub repository at a `ref`, or a packed type at an
+`https://` address with its `sha256`. Then write the lock and commit it with the index:
+
+```bash
+open-artifacts marketplace build .            # checks each folder entry for sharing, then writes marketplace.lock.json
+open-artifacts marketplace build . --check    # exit 1 when the lock is out of date (for CI)
+```
+
+`marketplace build` runs on your computer without the daemon. Each folder entry must pass `types check --for-share`
+(any error stops the build, naming the entry); the lock lists each entry's manifest fields (what a card shows: name,
+summary, category, tags, previews, inputs, start prompts, `base` for a template) and, for a folder, each file's size
+and sha256, plus a digest of them all. Installs check every file against it. The lock holds no dates, so the same
+entries make the same lock and `--check` stays quiet until something changed.
 
 ## Publish to a site
 
