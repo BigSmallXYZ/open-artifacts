@@ -1,0 +1,17 @@
+{
+  "format": "open-artifacts-docs",
+  "version": 1,
+  "id": "106f1006-a9c9-40d4-955d-287ceab86af3",
+  "name": "How one on-call team cut its pages from 30 a week to 8",
+  "created": "2026-12-20T04:20:11.228Z",
+  "updated": "2026-12-20T04:20:11.243Z",
+  "head": 2,
+  "tabs": {
+    "0903bff3-bc45": {
+      "name": "Tab 1",
+      "order": "V",
+      "node": "4e6ee00b-e9a4"
+    }
+  },
+  "enums": {}
+}

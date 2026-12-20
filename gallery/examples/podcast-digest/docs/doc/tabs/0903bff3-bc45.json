@@ -1,0 +1,252 @@
+{
+  "rev": 2,
+  "blocks": [
+    {
+      "id": "n039oldn5m1.1",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 1
+      },
+      "inline": [
+        {
+          "id": "n039oldn5m1.2",
+          "text": "How one on-call team cut its pages from 30 a week to 8"
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.56",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.57",
+          "text": "The On-Call Hour",
+          "marks": {
+            "italic": true
+          }
+        },
+        {
+          "id": "n039oldn5m1.73",
+          "text": ", episode 42, “Fewer pages, better sleep” · "
+        },
+        {
+          "id": "n039oldn5m1.117",
+          "atom": "date",
+          "attrs": {
+            "ts": "2026-12-15"
+          }
+        },
+        {
+          "id": "n039oldn5m1.118",
+          "text": " · Host Dana Brooks, guest Priya Raman · A fictional episode written as an example for the Open Artifacts gallery"
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.231",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.232",
+          "text": "Most of the alerts that wake on-call engineers at night need nobody to do anything. Priya Raman’s team found that out the slow way: they exported three months of pages, 412 of them, and labelled each one by hand. Only 83 had needed a person to act within the hour to protect a customer. The rest had fixed themselves, or could have waited until morning."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.585",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.586",
+          "text": "Raman runs site reliability at a freight-booking software company with about 120 engineers. A year ago her team was paged about 30 times a week, and two engineers had told her on-call was the reason they were thinking of leaving. Two quarters after the changes she describes, it is about 8 pages a week, and about one a week at night. For anyone who carries a pager, or manages people who do, the useful part is how little of it needed new tools: a rule for what may page, alerts on what customers notice, and a 15-minute meeting every Monday."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.1129",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "n039oldn5m1.1130",
+          "text": "A page must be urgent, actionable and something a customer would notice"
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.1201",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.1202",
+          "text": "The labelling produced a rule with three tests. A page has to be urgent, meaning it cannot wait until morning; actionable, meaning there is something a person can do; and about something a customer would notice. An alert that fails any of the three no longer pages. It opens a ticket that someone looks at during working hours."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.1529",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.1530",
+          "text": "Most alerts were demoted rather than deleted, which answered the team’s main worry, that a slow problem such as a filling disk would go unnoticed. The disk alert now opens a ticket at 85 percent and pages at 97. Some alerts were deleted outright because nobody could say what they were for; one was watching a server the company had switched off two years earlier."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.1894",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "n039oldn5m1.1895",
+          "text": "The person who was woken up decides whether the alert stays"
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.1954",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.1955",
+          "text": "Raman called this the change she would recommend to any team, even one that does nothing else. Every Monday the engineer coming off on-call and the one going on meet for 15 minutes. The outgoing engineer reads out every page from their week, and for each one the two decide whether to keep the alert, fix what caused it, or change the alert. The person who was woken up has the final say: if they say a page should not have woken them, it does not page the next week."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.2422",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.2423",
+          "text": "Before, she said, an alert belonged to whoever wrote it, often someone who was not on the rotation at all. With the handover, in her words, “the cost and the decision sit with the same person.”"
+        },
+        {
+          "id": "n039oldn5m1.2616",
+          "atom": "footnote",
+          "attrs": {
+            "footnote": 1
+          }
+        },
+        {
+          "id": "n039oldn5m1.2617",
+          "text": " In the first two months of handovers the team changed or removed about sixty alerts."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.2702",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "n039oldn5m1.2703",
+          "text": "Alerts moved from causes to what customers feel"
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.2750",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.2751",
+          "text": "The team’s old alerts mostly watched causes: CPU, memory, queue length, a lagging database copy. Raman’s point was that a cause can look bad while no customer notices, and customers can be hurting while no cause alert fires. The pages now watch three things customers do, checked from outside every minute: searching for a shipment, booking one, and receiving the booking confirmation."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.3136",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.3137",
+          "text": "Each has a target. For booking, 99.5 percent of attempts should succeed over a rolling 30 days, which leaves a small allowance for failures, what engineers call an error budget. The team is paged only when that allowance is being used up fast enough to run out within a few hours; a short failure in the middle of the night shows up in the morning report instead. The monitoring system already supported this. The slow part, about six weeks of meetings, was agreeing the targets with product managers, who started out asking for 100 percent; Raman said that would have meant a page for every failed request."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.3744",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "n039oldn5m1.3745",
+          "text": "The change cost them one missed outage"
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.3783",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.3784",
+          "text": "The team missed one incident because of the changes. An alert on a payment provider’s webhook had been demoted, and when the provider had an outage on a Saturday a few weeks later, the team learned about it from a customer. They added a symptom alert on payments confirmed in the last 30 minutes, which Raman said would have caught it. She did not say how the team looks for other gaps of the same kind."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.4187",
+      "type": "paragraph",
+      "attrs": {
+        "heading": 2
+      },
+      "inline": [
+        {
+          "id": "n039oldn5m1.4188",
+          "text": "Also in the episode"
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.4207",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.4208",
+          "text": "Asked about AI, Raman said the team uses a model to draft each incident summary from the chat channel and the timeline, which saves about half an hour per incident, but stopped using one to decide whether an alert should page, because no one could explain its mistakes. The team already paid a flat weekly amount for on-call plus time off after a night page; she said that had not fixed anything on its own. Her advice to a small team with no reliability engineers was to export its pages, label them with the three tests and start the Monday handover, and leave targets and symptom alerts for later."
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.4808",
+      "type": "horizontalRule"
+    },
+    {
+      "id": "n039oldn5m1.4809",
+      "type": "paragraph",
+      "inline": [
+        {
+          "id": "n039oldn5m1.4810",
+          "text": "Source: The On-Call Hour, episode 42 (fictional), host Dana Brooks, guest Priya Raman. The quotation is word for word; everything else is summarised, not quoted.",
+          "marks": {
+            "italic": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "n039oldn5m1.4971",
+      "type": "paragraph",
+      "attrs": {
+        "footnote": 1
+      },
+      "inline": [
+        {
+          "id": "n039oldn5m1.4972",
+          "text": "At 05:46 in the episode."
+        }
+      ]
+    }
+  ]
+}
