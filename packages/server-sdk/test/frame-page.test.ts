@@ -653,6 +653,47 @@ describe('window.claude', () => {
     }
   });
 
+  it('room answers sendToClaudeSession and canSendToClaudeSession, the names pages written for it call', async () => {
+    type Packet = Record<string, any>;
+    const messages: Array<{ msg: Packet; options: Packet }> = [];
+    const listeners = new Map<string, (event: Packet) => void>();
+    const parent = { postMessage: (msg: Packet, options: Packet) => messages.push({ msg, options }) };
+    const receive = (data: Packet) => listeners.get('message')!({ data, origin: 'http://127.0.0.1:1', source: parent });
+    const win = run((w) => {
+      w.parent = parent;
+      w.addEventListener = (name: string, callback: (event: Packet) => void) => listeners.set(name, callback);
+    });
+    receive({ __frame_init: { capabilities: { room: {} } } });
+    const room = await win.claude.use('room');
+    const answer = (result: unknown) => {
+      const { msg } = messages.at(-1)!;
+      receive({ __frame_cap_r: true, id: msg.id, result });
+      return msg;
+    };
+    // the check: the same call as canSendToAgentSession, its boolean as a word
+    for (const [ok, word] of [[true, 'available'], [false, 'unavailable']] as const) {
+      const can = room.canSendToClaudeSession();
+      const asked = answer(ok);
+      assert.deepEqual([asked.cap, asked.method], ['room', 'canSendToAgentSession']);
+      assert.equal(await can, word);
+    }
+    const can = room.canSendToAgentSession();
+    answer(true);
+    assert.equal(await can, true);
+    // the send: sendToAgentSession's call, with the person's click, as a wake even when asked to stage (staged, the
+    // shell would copy the page's object to the clipboard); other options are not sent on
+    const statuses: string[] = [];
+    const sent = room.sendToClaudeSession({ action: 'brief' }, { deliver: 'stage', attachPresence: false, onStatus: (s: string) => statuses.push(s) });
+    const { msg, options } = messages.at(-1)!;
+    assert.deepEqual([msg.cap, msg.method], ['room', 'sendToAgentSession']);
+    assert.deepEqual(JSON.parse(JSON.stringify(msg.args[0])), { data: { action: 'brief' }, deliver: 'send' });
+    assert.equal(options.includeUserActivation, true);
+    receive({ __frame_cap_r: true, id: msg.id, result: { to: 'agent' } });
+    assert.deepEqual(JSON.parse(JSON.stringify(await sent)), { to: 'agent' });
+    assert.deepEqual(statuses, ['sending', 'sent']);
+    assert.equal(typeof room.join('side').sendToClaudeSession, 'function');
+  });
+
   it('leaves a window.claude the page already defined alone', () => {
     const mine = { mine: true };
     const win = run((w) => {

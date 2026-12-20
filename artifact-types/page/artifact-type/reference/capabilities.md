@@ -104,6 +104,10 @@ Messages are not stored; use `db` for anything that must last.
 - `connected()`, `onConnection(fn)`: whether this view reaches the others now (true once the page has loaded).
 - `join(name)`: a sub-room, with topics of its own.
 - `canSendToAgentSession()` checks for permission and an available session. Use `sendToAgentSession(data)` when it returns true.
+- `canSendToClaudeSession()` and `sendToClaudeSession(data, options)` are the same two under the names pages written
+  for `window.claude` call. The check answers `"available"` or `"unavailable"`, and the send always reaches the
+  artifact's session as a request, whatever `deliver` says (an app that puts such requests in its chat's input does
+  so, and the person sends it there). Use the `…AgentSession` names in a new page.
 
 ### `comments`: threads on the page
 

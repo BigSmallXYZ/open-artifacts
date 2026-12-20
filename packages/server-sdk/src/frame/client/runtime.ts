@@ -821,6 +821,22 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
   }
   function makeRoom(prefix: string): PageRoom {
     const t = (topic: unknown): string => prefix + String(topic);
+    const sendToAgentSession: PageRoom['sendToAgentSession'] = (data, opts) => {
+      const o = opts || {};
+      const report: (status: PageSendStatus) => void = typeof o.onStatus === 'function' ? o.onStatus : () => {};
+      report('sending');
+      return call<{ to: string }>('room', 'sendToAgentSession', { data: clone(data), deliver: o.deliver === 'stage' ? 'stage' : 'send' }).then(
+        (r) => {
+          report('sent');
+          return r;
+        },
+        (e) => {
+          report('failed');
+          throw e;
+        },
+      );
+    };
+    const canSendToAgentSession = (): Promise<boolean> => call<boolean>('room', 'canSendToAgentSession', {});
     return {
       emit: (topic, data) => call<Record<string, never>>('room', 'emit', { topic: t(topic), data: clone(data) }),
       on: (topic, handler: PageRoomMessageListener) => {
@@ -840,22 +856,15 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
         connHandlers.add(fn);
         return () => connHandlers.delete(fn);
       },
-      sendToAgentSession: (data, opts) => {
-        const o = opts || {};
-        const report: (status: PageSendStatus) => void = typeof o.onStatus === 'function' ? o.onStatus : () => {};
-        report('sending');
-        return call<{ to: string }>('room', 'sendToAgentSession', { data: clone(data), deliver: o.deliver === 'stage' ? 'stage' : 'send' }).then(
-          (r) => {
-            report('sent');
-            return r;
-          },
-          (e) => {
-            report('failed');
-            throw e;
-          },
-        );
-      },
-      canSendToAgentSession: () => call<boolean>('room', 'canSendToAgentSession', {}),
+      sendToAgentSession,
+      canSendToAgentSession,
+      // The same two under the names pages written for `window.claude` call. Their check answers with a word, and the
+      // send reaches the owner's session without the page leaving, so a true is "available", a false "unavailable".
+      // Their `deliver: 'stage'` asks for the text to wait in the chat's input for the person: the wake does that in an
+      // app that drafts wakes, and sends it in one that does not, so these sends always go the wake's way. A staged send
+      // here would copy the page's data to the clipboard, where the person would paste an object, not a request.
+      sendToClaudeSession: (data, opts) => sendToAgentSession(data, { onStatus: (opts || {}).onStatus }),
+      canSendToClaudeSession: () => canSendToAgentSession().then((ok) => (ok ? 'available' : 'unavailable')),
       join: (name: unknown) => makeRoom(`${prefix}${String(name)}/`),
     };
   }
