@@ -299,7 +299,10 @@ in Kimi Work's Personal plugins with the command line inside the app; the row's 
 Work (**Plugins**, the **Personal** tab: install it, or **Update**) until Kimi Work runs that version, and there is no
 **Uninstall**: remove it in Kimi Work. MiniMax Code's **Install**, **Update** and **Uninstall** copy the plugin
 folder into its plugins folder, or remove it, as for Cursor; the row's note says when another folder there holds Open
-Artifacts too, which MiniMax Code would not load beside it. Orca installs its plugin itself, so when it is not
+Artifacts too, which MiniMax Code would not load beside it. The Gemini app's **Install** and **Update** put a light
+plugin in the Open Artifacts home (`gemini/open-artifacts/`), whose `mcp.sh` runs the newest runtime on the computer;
+**Steps** give the `/bin/sh …/mcp.sh` line to add in Gemini once, and the row's notes say, from Gemini's own store, when
+Gemini does not run it yet, runs another command, misses `--harness gemini` or lacks full file access. Orca installs its plugin itself, so when it is not
 running, **Install**, **Update** and **Uninstall** open it in the background first. When Orca asks you
 to approve what the plugin may do, the page asks with what it may do and **Approve** goes on. Under **Skill for other agents** it
 lists every global skills folder (installed or not) and every project with a copy of the skill, each with its version

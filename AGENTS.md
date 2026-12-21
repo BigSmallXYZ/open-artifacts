@@ -100,7 +100,7 @@ Keep Copilot's Agent Plugins 1.0.0 paths in sync with `scripts/publish-plugin-re
 [package layout](plugins/copilot/README.md#what-it-adds).
 
 1. Raise the version everywhere it is kept (`@openartifactsai/*` packages, `plugins/dsh`, `plugins/pi`, `plugins/omp`, `plugins/opencode`, `plugins/hermes`, every plugin
-   manifest including `plugins/orca/orca-plugin.json`, `plugins/doubao/plugin.json`, `plugins/kimi/kimi.plugin.json` and `plugins/minimax/.minimax-plugin/plugin.json`, the marketplaces, and `apps/desktop/package.json` with
+   manifest including `plugins/orca/orca-plugin.json`, `plugins/doubao/plugin.json`, `plugins/kimi/kimi.plugin.json`, `plugins/minimax/.minimax-plugin/plugin.json` and `plugins/gemini/plugin.json`, the marketplaces, and `apps/desktop/package.json` with
    `apps/desktop/package-lock.json` share one version).
 2. Run `node scripts/changelog.mjs` to list commits since the last `v*` tag (`node scripts/changelog.mjs <from> <to>`
    for another range).

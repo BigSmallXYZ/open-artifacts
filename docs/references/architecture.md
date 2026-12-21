@@ -134,7 +134,7 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   --json` (`open -g`, at most 15 s; its failure is tolerated and the install then says `app_not_running`); approval by
   fingerprint) install from
   npm or the repository, pinned to the carried version (`AgentDriver.installs` is the source that counts as theirs). These
-  also offer `guide` after their actions (`byHand`). `copy` apps (Cursor, Antigravity, MiniMax Code) get the plugin folder copied into
+  also offer `guide` after their actions (`byHand`). `copy` apps (Cursor, Antigravity, MiniMax Code, Gemini) get the plugin folder copied into
   their own plugin folder with `.open-artifacts-install.json`. MiniMax Code (`drivers/minimax.ts`, found by
   `MiniMax Code.app` or its data folder) loads every folder of `<data>/plugins/`, dot folders too, and one plugin of a
   name, so its driver passes `aside` (`CopyTarget.aside`): the new folder is built, and the old one set aside, in
@@ -143,7 +143,15 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   in Electron's `userData`) followed by `/.minimax`, else `~/.minimax`. Its notes: `minimax-name-taken` for another
   folder there whose first manifest MiniMax Code reads (`plugin.json`, `.minimax-plugin/plugin.json`,
   `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`) names `open-artifacts`, and `minimax-link-skipped` when
-  ours is a link, which MiniMax Code never loads; its next step `minimax-new-session`. ZCode is the `guide` app, given steps only (it has no
+  ours is a link, which MiniMax Code never loads; its next step `minimax-new-session`. The Gemini app
+  (`drivers/gemini.ts`, found by `Gemini.app` or, on macOS only, its `Application Support/com.google.GeminiMacOS`
+  folder) is a `copy` app with `byHand` whose plugin folder is the engine's own, `<home>/gemini/open-artifacts/`: Gemini
+  has no plugins, only MCP servers a person adds by hand, one command line each, so it is given `/bin/sh <that
+  folder>/mcp.sh` (`guide`), which finds Node.js 22.18+ or Open Artifacts Desktop's executable (`ELECTRON_RUN_AS_NODE`)
+  and runs the light launcher. Detection also reads Gemini's Core Data store
+  (`Data/custom-local-mcp-servers.store`, table `ZPERSISTENTCUSTOMLOCALMCPSERVER`) read-only with `node:sqlite`, never
+  writing it: `gemini-not-added`, `gemini-other-command` or `gemini-runs` (another line, with ours), `gemini-npx`,
+  `gemini-no-harness`, `gemini-file-access`; next steps `gemini-restart` and `gemini-remove-connector`. ZCode is the `guide` app, given steps only (it has no
   command line for plugins), detected and never reported. Doubao Work (`drivers/doubao.ts`, macOS only,
   `detection-other-system` elsewhere) is a `cli` app whose command line is not the app's own: `AgentDriver.tool` (`dbx`,
   Doubao's developer command line) is looked for only once the app is found, as `dbx` (`OPEN_ARTIFACTS_DBX_BIN`; one

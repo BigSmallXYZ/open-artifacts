@@ -20,8 +20,9 @@
  * `NO_SKILL` gets no copy of the skill: plugins/orca is an Orca app plugin (a worker and a panel, not an agent plugin),
  * whose `src/` is bundled into `dist/main.mjs`. A plugin in `LIGHT_SKILL` carries a light skill of its own instead,
  * and its wrapper is the whole plugin: plugins/doubao, for Doubao Work, whose personal plugins hold only skills, also
- * written as `dist/plugins/open-artifacts-doubao.zip`, the file a person uploads in Doubao Work; and plugins/minimax,
- * for MiniMax Code, which loads no plugin of more than 1024 files or with names that are not plain ASCII. The build
+ * written as `dist/plugins/open-artifacts-doubao.zip`, the file a person uploads in Doubao Work; plugins/minimax,
+ * for MiniMax Code, which loads no plugin of more than 1024 files or with names that are not plain ASCII; and
+ * plugins/gemini, for the Gemini app, which has no plugins and runs its `mcp.sh` as a local MCP server. The build
  * fails when that ZIP breaks one of Doubao Work's rules (packages/daemon/src/doubao-package.ts), or the MiniMax plugin
  * one of MiniMax Code's (packages/daemon/src/minimax-package.ts).
  */

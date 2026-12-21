@@ -114,7 +114,20 @@ export function fakeMiniMaxPlugin(dir: string, version: string): void {
   writeFileSync(join(skill, 'scripts', 'open-artifacts.mjs'), '// the launcher\n');
 }
 
-/** A runtime (skill) folder carrying plugin version `version`, with every wrapper (Doubao Work's and MiniMax Code's too) and marketplace file. */
+/**
+ * The Gemini app's plugin at `version`, whole as the skill build writes it (`vendor/agent-plugins/gemini/`): its
+ * `plugin.json`, the `mcp.sh` Gemini runs, and a light skill of its own (SKILL.md and the launcher).
+ */
+export function fakeGeminiPlugin(dir: string, version: string): void {
+  writeJsonAt(join(dir, 'plugin.json'), { name: 'open-artifacts', displayName: 'Open Artifacts', version, description: 'Open Artifacts for the Gemini app.' });
+  writeFileSync(join(dir, 'mcp.sh'), '#!/bin/sh\nexec node "$(dirname "$0")/skills/open-artifacts/scripts/open-artifacts.mjs" mcp --harness gemini "$@"\n');
+  const skill = join(dir, 'skills', 'open-artifacts');
+  mkdirSync(join(skill, 'scripts'), { recursive: true });
+  writeFileSync(join(skill, 'SKILL.md'), '---\nname: open-artifacts\ndescription: Make artifacts.\n---\n\nThe light skill.\n');
+  writeFileSync(join(skill, 'scripts', 'open-artifacts.mjs'), '// the launcher\n');
+}
+
+/** A runtime (skill) folder carrying plugin version `version`, with every wrapper (Doubao Work's, MiniMax Code's and Gemini's too) and marketplace file. */
 export function fakeRuntime(dir: string, version: string): string {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'SKILL.md'), '---\nname: open-artifacts\n---\n\nThe skill.\n');
@@ -132,6 +145,7 @@ export function fakeRuntime(dir: string, version: string): string {
   }
   fakeDoubaoPlugin(join(plugins, 'doubao'), version);
   fakeMiniMaxPlugin(join(plugins, 'minimax'), version);
+  fakeGeminiPlugin(join(plugins, 'gemini'), version);
   for (const [file, make] of Object.entries(MARKETPLACES)) writeJsonAt(join(plugins, 'marketplace', file), make(file));
   return dir;
 }

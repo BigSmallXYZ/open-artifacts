@@ -21,6 +21,7 @@ import { cursor } from './drivers/cursor.ts';
 import { devin } from './drivers/devin.ts';
 import { doubao } from './drivers/doubao.ts';
 import { dsh } from './drivers/dsh.ts';
+import { gemini } from './drivers/gemini.ts';
 import { grok } from './drivers/grok.ts';
 import { hermes } from './drivers/hermes.ts';
 import { kimi } from './drivers/kimi.ts';
@@ -51,6 +52,7 @@ export const AGENT_DRIVERS: readonly AgentDriver[] = [
   doubao,
   kimi,
   minimax,
+  gemini,
 ];
 
 /** The driver of app `id`, or `null`. */
