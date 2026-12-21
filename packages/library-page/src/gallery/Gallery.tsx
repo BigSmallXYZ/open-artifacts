@@ -24,9 +24,13 @@ import { usePage } from '../store.ts';
 import { AddMarketplaceDialog } from './AddMarketplace.tsx';
 import { GalleryDetail } from './GalleryDetail.tsx';
 import { MakeTemplateDialog } from './MakeTemplate.tsx';
-import { cardAt, categoriesOf, categoryName, filterCards, galleryCards, removeAnswerOf, sourceChips, templateCardView, type GalleryTab, type SourceChip } from './logic.ts';
+import { cardAt, categoriesOf, categoryName, filterCards, galleryCards, isInstalledCard, removeAnswerOf, sourceChips, templateCardView, type GalleryCard, type GalleryTab, type SourceChip } from './logic.ts';
+import { cardTypeUrl, templatePrompt } from './template-prompt.ts';
 import { OfficialMark, TemplateCard, templatesText } from './TemplateCard.tsx';
 import { useGalleryData, useSlow, type MarketState } from './useGallery.ts';
+
+/** The address a card's Copy prompt names it by, for one installed here (null: the card has none). */
+const cardPrompt = (card: GalleryCard): string | null => (isInstalledCard(card) && card.standing !== 'clash' ? cardTypeUrl(card) : null);
 
 const hostOf = (address: string): string => {
   try {
@@ -213,6 +217,7 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const at = usePage((s) => s.gallery);
   const openGallery = usePage((s) => s.openGallery);
   const startTemplate = usePage((s) => s.startTemplate);
+  const copyPrompt = usePage((s) => s.copyPrompt);
   const templateChanges = usePage((s) => s.templateChanges);
   const showToast = usePage((s) => s.showToast);
   const data = useGalleryData();
@@ -391,6 +396,7 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
               canUse={canCreate}
               onOpen={() => openGallery(card.key)}
               onUse={() => startTemplate(card, { marketTitle: card.source.kind === 'marketplace' ? marketTitle(card.source.name) : null })}
+              {...(cardPrompt(card) ? { onCopy: () => void copyPrompt(templatePrompt(t, card.name, cardPrompt(card)!)) } : {})}
             />
           ))}
         </ul>

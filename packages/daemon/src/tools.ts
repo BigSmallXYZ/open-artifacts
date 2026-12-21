@@ -42,6 +42,8 @@ import {
   typeIdOf,
   typeReferencePath,
   typeUrl,
+  parseEntryKey,
+  MARKETPLACE_NOTICE,
   type ArtifactArgs,
   type ArtifactCommentsArgs,
   type ArtifactDataArgs,
@@ -84,8 +86,8 @@ import { artifactsPlacement, workspaceArtifactsDir } from './settings.ts';
 import { ACTION_NAME, type TypeAction } from './servers.ts';
 import { changedFiles, sessionKeyOf, slugify, type ArtifactStore } from './store.ts';
 import { IMPORT_LINK_FIX, importLinkOf } from './import-link.ts';
-import { markerSourceOf, typeSourceOf } from './type-packages.ts';
-import { availableFields, type AvailableEntry, type ScoredFields } from './marketplaces.ts';
+import { installedEntry, markerSourceOf, typeSourceOf } from './type-packages.ts';
+import { availableFields, type AvailableEntry, type EntryLookup, type ScoredFields } from './marketplaces.ts';
 import { chosenTemplateNote, lastUsedByType, namesBuiltin, promptTypes, QUICKSTART_CANDIDATES } from './template-discovery.ts';
 import { AUTHORING_GUIDE_URL, authoringGuide } from './template-authoring.ts';
 import { mcpPublishCheck } from './page-mcp.ts';
@@ -487,6 +489,12 @@ export interface ToolsOptions {
    * network; `marketplaces.ts`): named as `available` when no installed type fits. Absent: none.
    */
   available?: (score: (t: ScoredFields) => number) => AvailableEntry[];
+  /**
+   * What a marketplace entry (`<slug>@<marketplace>`) is, from what the marketplaces were last read as (never the
+   * network; `Marketplaces.lookup`): a type_url naming one finds the type installed from it, and says how the person
+   * installs it when none is. Absent: an entry names nothing.
+   */
+  entry?: (slug: string, marketplace: string) => EntryLookup;
   /** Opens (resolves) the artifact's page, starting its type server when needed. */
   openPage: (record: ArtifactRecord) => Promise<unknown>;
   /** Closes the artifact in its type server and opens it again, so it reads its folder anew. */
@@ -879,6 +887,65 @@ export class Tools {
     return type && !type.trusted ? { third_party_notice: PAGE_CONTENT_NOTICE } : {};
   }
 
+  /**
+   * The type a type_url names (`typeId`, as {@link typeIdOf} reads it): the type of that id here, or, for a template's
+   * marketplace entry (`<slug>@<marketplace>`, as a prompt copied from its card on the home page gives it), the type
+   * installed here from that entry, under whatever id, else the one with the uid the marketplace lists for it (installed
+   * from a file, or the person's own copy). Undefined: nothing here is it ({@link missingType} says why).
+   */
+  private typeNamed(typeId: string, workspace?: string | null): ListedType | undefined {
+    const plain = this.o.types.get(typeId, workspace);
+    if (plain) return plain;
+    const key = parseEntryKey(typeId);
+    if (!key) return undefined;
+    const types = this.o.types.list(workspace);
+    const installed = types.find((t) => {
+      const from = t.scope === 'installed' ? installedEntry(t.id)?.marketplace : undefined;
+      return from?.slug === key.slug && from.name === key.marketplace;
+    });
+    if (installed) return installed;
+    const listed = this.o.entry?.(key.slug, key.marketplace);
+    return listed?.found === 'entry' ? types.find((t) => t.uid === listed.uid) : undefined;
+  }
+
+  /**
+   * The `type_missing` for a type_url that names nothing here (`fix`: what to do for a type id). For a template's
+   * marketplace entry, which template it is and how the person installs it: an agent cannot, so it passes on the link
+   * that opens the template on the home page (`#templates/<entry>`) and waits.
+   */
+  private missingType(typeId: string, fix: string): OpenArtifactsError {
+    const key = parseEntryKey(typeId);
+    if (!key) return new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix });
+    const home = this.o.homeUrl?.();
+    const link = home ? `${home}#templates/${encodeURIComponent(typeId)}` : null;
+    const lookup = this.o.entry?.(key.slug, key.marketplace) ?? ({ found: 'no-marketplace' } as const);
+    if (lookup.found === 'none') {
+      return new OpenArtifactsError('type_missing', `The marketplace ${key.marketplace} lists no template ${key.slug}.`, {
+        fix: 'Ask the person where the template comes from; do not pick another type unless they ask for one.',
+      });
+    }
+    if (lookup.found === 'no-marketplace') {
+      return new OpenArtifactsError('type_missing', `${typeId} is the template ${key.slug} of the marketplace ${key.marketplace}, which is not added on this computer.`, {
+        fix: `Tell the person: they add the marketplace (Add marketplace in Templates on the home page, or open-artifacts marketplace add <its source> in their own terminal), then install ${key.slug} from it; you cannot do either. Then create it again with the same type_url.`,
+      });
+    }
+    // Its name and summary are its publisher's words: in `current`, beside the notice that says so, not in the message.
+    const where = lookup.official ? 'the official marketplace' : `the marketplace ${key.marketplace}`;
+    return new OpenArtifactsError('type_missing', `The template ${typeId} of ${where} is not installed on this computer. Only the person installs templates.`, {
+      fix: [
+        link
+          ? `Give the person this link: ${link}. It opens the template on the home page, where they press Install`
+          : 'Ask the person to install it from Templates on the home page',
+        ` (or they run open-artifacts types install ${typeId} in their own terminal). When they say it is installed, create it again with the same type_url. Do not pick another type unless they ask.`,
+      ].join(''),
+      current: {
+        entry: typeId,
+        ...(link ? { install_url: link } : {}),
+        ...(lookup.found === 'entry' ? { available: [lookup.entry], marketplace_notice: MARKETPLACE_NOTICE } : {}),
+      },
+    });
+  }
+
   /** The notice beside a restricted type's instructions (create, adopt, read), or nothing. */
   private noticeFields(t: TypeInfo): { third_party_notice?: string } {
     const notice = restrictedTypeNotice(t);
@@ -890,7 +957,7 @@ export class Tools {
     if (args.type !== undefined && args.type !== null && args.type !== '') {
       const typeId = typeIdOf(String(args.type));
       if (!typeId) throw new OpenArtifactsError('invalid_argument', 'type: a type id (slides) or open-artifacts://type/<id>.');
-      const type = this.o.types.get(typeId, caller.workspace);
+      const type = this.typeNamed(typeId, caller.workspace);
       if (!type && RESERVED_TYPE_IDS.includes(typeId)) {
         // `/open-artifacts new-template` and `new-type`: making a template or a type, not an artifact.
         const template = typeId === 'new-template';
@@ -904,7 +971,7 @@ export class Tools {
           current: { guide, guide_url: AUTHORING_GUIDE_URL[guideName] },
         });
       }
-      if (!type) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix: 'Artifact {action: "list", scope: "types"} lists what is; or leave type out and quickstart recommends one.' });
+      if (!type) throw this.missingType(typeId, 'Artifact {action: "list", scope: "types"} lists what is; or leave type out and quickstart recommends one.');
       if (!type.enabled) throw new OpenArtifactsError('unsupported', `The type ${typeId} is turned off in settings.`);
       if (!type.runnable) throw new OpenArtifactsError('type_not_runnable', type.problems.join(' ') || `${typeId} cannot run.`);
       const related = args.related !== false ? this.relatedTo(type, caller, args) : [];
@@ -1104,8 +1171,10 @@ export class Tools {
       return { folders, ...(!folders.length ? { next: 'The library has no folders. Only the person makes them, or asks you to.' } : {}) };
     }
     if (scope !== 'mine' && scope !== 'all') throw new OpenArtifactsError('invalid_argument', 'scope: mine, all, types or folders.');
-    const typeId = args.type === undefined || args.type === '' ? null : typeIdOf(args.type);
-    if (args.type && !typeId) throw new OpenArtifactsError('invalid_argument', 'type: a type id or open-artifacts://type/<id>.');
+    const named = args.type === undefined || args.type === '' ? null : typeIdOf(args.type);
+    if (args.type && !named) throw new OpenArtifactsError('invalid_argument', 'type: a type id or open-artifacts://type/<id>.');
+    // A template's marketplace entry lists the artifacts of the type installed from it.
+    const typeId = named && parseEntryKey(named) ? (this.typeNamed(named, caller.workspace)?.id ?? named) : named;
     const query = String(args.query ?? '').trim().toLowerCase();
     const limit = Math.min(LIST_MAX, Math.max(1, Math.floor(Number(args.limit)) || LIST_LIMIT));
     const offset = args.cursor === undefined || args.cursor === '' ? 0 : Number(args.cursor);
@@ -1486,8 +1555,8 @@ export class Tools {
         fix: 'Call Artifact {action: "quickstart", intent} first; it returns the type_url.',
       });
     }
-    const named = this.o.types.get(typeId, caller.workspace);
-    if (!named) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix: 'Artifact {action: "list", scope: "types"} lists what is.' });
+    const named = this.typeNamed(typeId, caller.workspace);
+    if (!named) throw this.missingType(typeId, 'Artifact {action: "list", scope: "types"} lists what is.');
     if (!named.enabled) throw new OpenArtifactsError('unsupported', `The type ${typeId} is turned off in settings.`);
     if (!named.runnable) throw new OpenArtifactsError('type_not_runnable', named.problems.join(' ') || `${typeId} cannot run.`);
     if (args.open !== undefined && args.open !== 'after_first_write' && args.open !== 'now' && args.open !== 'never') {
@@ -1945,8 +2014,8 @@ export class Tools {
   private async readType(url: string, caller: SessionRef): Promise<ToolCallResult> {
     const typeId = typeIdOf(url);
     if (!typeId) throw new OpenArtifactsError('invalid_argument', 'type_url: open-artifacts://type/<id>.');
-    const type = this.o.types.get(typeId, caller.workspace);
-    if (!type) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix: 'Artifact {action: "quickstart", intent} lists the installed types.' });
+    const type = this.typeNamed(typeId, caller.workspace);
+    if (!type) throw this.missingType(typeId, 'Artifact {action: "quickstart", intent} lists the installed types.');
     const actions = await this.knownActions(type, false);
     return {
       ...this.typeSummary(type),
@@ -1965,8 +2034,8 @@ export class Tools {
   private readTypeFile(url: string, path: unknown, caller: SessionRef): ToolCallResult {
     const typeId = typeIdOf(url);
     if (!typeId) throw new OpenArtifactsError('invalid_argument', 'type_url: open-artifacts://type/<id>.');
-    const type = this.o.types.get(typeId, caller.workspace);
-    if (!type) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix: 'Artifact {action: "quickstart", intent} lists the installed types.' });
+    const type = this.typeNamed(typeId, caller.workspace);
+    if (!type) throw this.missingType(typeId, 'Artifact {action: "quickstart", intent} lists the installed types.');
     const rel = typeReferencePath(path);
     if (!rel) {
       throw new OpenArtifactsError('invalid_argument', `read with type_url takes a path under the type's reference folder (reference/<file>), not ${JSON.stringify(path)}.`, {
@@ -2358,7 +2427,12 @@ export class Tools {
     if (!typeId) throw new OpenArtifactsError('invalid_argument', `Which type is ${root}? Give type_url.`);
     // A template's type_url adopts the folder as an artifact of its first base, made with it; otherwise the template the
     // folder's marker recorded (an artifact made with one elsewhere) is kept.
-    const named = this.o.types.get(typeId, caller.workspace);
+    const named = this.typeNamed(typeId, caller.workspace);
+    // A template's marketplace entry names the type installed from it; one installed nowhere here is not adopted.
+    if (parseEntryKey(typeId) && !this.o.types.get(typeId, caller.workspace)) {
+      if (!named) throw this.missingType(typeId, '');
+      typeId = named.id;
+    }
     const adoptedWith = named && isTemplateType(named) ? named : null;
     if (adoptedWith) typeId = adoptedWith.base[0]!;
     const templateRef = adoptedWith ? templateRefOf(adoptedWith) : markerTemplate(files);

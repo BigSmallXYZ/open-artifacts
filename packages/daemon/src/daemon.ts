@@ -1105,6 +1105,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       descriptionOf: (record) => this.pageMetaOf(record)?.description ?? null,
       // quickstart's `available`: what the marketplaces were last read as, never the network.
       available: (score) => this.marketplaces.available(score, new Set(this.localTypes().map((t) => t.uid).filter((u): u is string => !!u))),
+      // A type_url naming a template's entry (`<slug>@<marketplace>`): the same, never the network.
+      entry: (slug, marketplace) => this.marketplaces.lookup(slug, marketplace),
       // The library page, or the home page when this build has none.
       homeUrl: () => `${this.origin}${existsSync(join(this.homeDir, 'library', 'index.html')) ? LIBRARY_PATH : '/'}`,
       openPage: (record) => this.openPage(record),

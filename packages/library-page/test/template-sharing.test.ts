@@ -1,11 +1,14 @@
 /**
  * Making and sharing templates on the home page, the parts that run without a DOM: "Make a template"'s prompt in each
- * language, which types Export offers and what it asks the daemon, and the zip it downloads.
+ * language, a template's "Copy prompt" (the address it names the template by, and the sentence in each language),
+ * which types Export offers and what it asks the daemon, and the zip it downloads.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { AUTHORING_GUIDE_URL, LIBRARY_ROUTES } from '@openartifactsai/protocol';
 import { makeTemplatePrompt } from '../src/gallery/make-template.ts';
+import { cardTypeUrl, entryOfInstall, templatePrompt, tileTypeUrl } from '../src/gallery/template-prompt.ts';
+import { typeTiles } from '../src/library/shape.ts';
 import { en, fill, ptBR, zh, type Key, type Translate } from '../src/i18n.ts';
 import { SETTINGS_ROUTES } from '../src/library/settings-routes.ts';
 import { canExport, packBody, zipBytes } from '../src/settings/type-export.ts';
@@ -35,6 +38,55 @@ describe('Make a template', () => {
     assert.equal(en['makeTemplate.guideUrl'], 'https://open-artifacts.ai/docs/templates/');
     assert.equal(zh['makeTemplate.guideUrl'], 'https://open-artifacts.ai/zh/docs/templates/');
   });
+});
+
+describe('Copy prompt', () => {
+  const official = { kind: 'marketplace', name: 'open-artifacts', official: true } as const;
+
+  it('names a marketplace template by its entry, installed or not, and any other by its id here', () => {
+    assert.equal(cardTypeUrl({ key: 'xhs-book-cards@open-artifacts', source: official, local: null }), 'open-artifacts://type/xhs-book-cards@open-artifacts');
+    // Installed under another id: still its entry, which the daemon finds whatever the id.
+    assert.equal(
+      cardTypeUrl({ key: 'translate@baoyu', source: { kind: 'marketplace', name: 'baoyu', official: false }, local: { id: 'translate-2', version: '1.0.0', scope: 'installed' } }),
+      'open-artifacts://type/translate@baoyu',
+    );
+    // A type of this computer: the entry it was installed from, else its id.
+    const local = { kind: 'local' } as const;
+    assert.equal(cardTypeUrl({ key: 'local:digest', source: local, local: { id: 'digest', version: null, scope: 'user' } }), 'open-artifacts://type/digest');
+    assert.equal(
+      cardTypeUrl({ key: 'local:translate', source: local, local: { id: 'translate', version: '1.0.0', scope: 'installed', installedFrom: 'baoyu:translate@0123abcd' } }),
+      'open-artifacts://type/translate@baoyu',
+    );
+    assert.equal(cardTypeUrl({ key: 'local:kit', source: local, local: { id: 'kit', version: '1.0.0', scope: 'installed', installedFrom: '/Users/me/kit-1.0.0.zip' } }), 'open-artifacts://type/kit');
+    // A site's type not installed here: nothing names it.
+    assert.equal(cardTypeUrl({ key: 'site:team/kit', source: { kind: 'site', remote: 'team', host: 'https://team.example' }, local: null }), null);
+    assert.equal(entryOfInstall('open-artifacts:podcast-digest@9f8e7d6c5b4a'), 'podcast-digest@open-artifacts');
+    assert.equal(entryOfInstall('https://example.com/kit.zip'), null);
+  });
+
+  it('an installed tile carries the entry it came from', () => {
+    const [fromMarket, own] = typeTiles([
+      { id: 'translate', title: 'Translate', installedFrom: 'baoyu:translate@0123abcd' },
+      { id: 'notes', title: 'Notes' },
+    ]);
+    assert.equal(fromMarket!.entry, 'translate@baoyu');
+    assert.equal(tileTypeUrl(fromMarket!), 'open-artifacts://type/translate@baoyu');
+    assert.equal(own!.entry, undefined);
+    assert.equal(tileTypeUrl(own!), 'open-artifacts://type/notes');
+  });
+
+  for (const [lang, words] of [['en', en], ['zh', zh], ['pt-BR', ptBR]] as const) {
+    it(`is one sentence with the template's name and address, in ${lang}`, () => {
+      const prompt = templatePrompt(translate(words as Record<Key, string>), ' Book cards\n for  Xiaohongshu ', 'open-artifacts://type/xhs-book-cards@open-artifacts');
+      assert.ok(prompt.includes('Book cards for Xiaohongshu'), prompt);
+      assert.ok(prompt.includes('(open-artifacts://type/xhs-book-cards@open-artifacts)') || prompt.includes('（open-artifacts://type/xhs-book-cards@open-artifacts）'), prompt);
+      assert.ok(prompt.includes('Open Artifacts'));
+      assert.doesNotMatch(prompt, /\{\w+\}/);
+      assert.doesNotMatch(prompt, /\n/);
+      // The person says what to make after it.
+      assert.match(prompt, /[:：]$/);
+    });
+  }
 });
 
 describe('Export', () => {

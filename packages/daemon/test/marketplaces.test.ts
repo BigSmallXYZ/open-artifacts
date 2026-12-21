@@ -1075,6 +1075,73 @@ describe("quickstart's available", () => {
   });
 });
 
+// ---- a type_url naming an entry (a template's Copy prompt) ----------------------------------------------------------
+
+describe('a type_url that names a marketplace entry', () => {
+  /** Artifact `args`, answered with an error: the error, with its `current` in `body`. */
+  const failing = async (args: Record<string, unknown>): Promise<{ body: Record<string, any> }> => {
+    const r = await post('tools.call', { name: 'Artifact', arguments: args, caller });
+    assert.ok(r.body.error, JSON.stringify(r.body));
+    return { body: { ...r.body.error, ...(r.body.current ? { current: r.body.current } : {}) } };
+  };
+
+  test('the type installed from it: quickstart, read and publish take it as given, either form', async () => {
+    const quick = await tool({ action: 'quickstart', type: 'open-artifacts://type/translate@baoyu' });
+    assert.equal(quick.recommended.id, 'translate');
+    assert.equal(quick.create.type_url, 'open-artifacts://type/translate');
+    const read = await tool({ action: 'read', type_url: 'translate@baoyu' });
+    assert.equal(read.id, 'translate');
+    const made = await tool({ action: 'publish', type_url: 'open-artifacts://type/translate@baoyu', title: 'From a copied prompt', open: 'never' });
+    assert.equal(made.type_url, 'open-artifacts://type/translate');
+    const listed = await tool({ action: 'list', type: 'translate@baoyu' });
+    assert.ok(listed.artifacts.some((a: any) => a.url === made.url), 'list by the entry finds it');
+  });
+
+  test('one not installed: type_missing says only the person installs it and gives the link that opens it, from what was read (no network)', async () => {
+    const before = gh.requests.length;
+    const missing = await failing({ action: 'publish', type_url: 'open-artifacts://type/zebra@baoyu', title: 'Stripes' });
+    assert.equal(missing.body.code, 'type_missing');
+    assert.match(missing.body.message, /zebra@baoyu .*not installed on this computer\. Only the person installs templates\./);
+    assert.doesNotMatch(missing.body.message, /Kit zebra/, "the publisher's name stays out of the message");
+    assert.match(missing.body.fix, /Give the person this link: http:\/\/127\.0\.0\.1:\d+\/#templates\/zebra%40baoyu/);
+    assert.match(missing.body.fix, /open-artifacts types install zebra@baoyu/);
+    assert.match(missing.body.fix, /create it again with the same type_url/);
+    assert.equal(missing.body.current.entry, 'zebra@baoyu');
+    assert.match(missing.body.current.install_url, /#templates\/zebra%40baoyu$/);
+    assert.deepEqual(missing.body.current.available, [{ entry: 'zebra@baoyu', name: 'Kit zebra', summary: 'Stripes for anything.', base: null, marketplace: 'baoyu', official: false }]);
+    assert.equal(missing.body.current.marketplace_notice, MARKETPLACE_NOTICE);
+    assert.equal((await failing({ action: 'quickstart', type: 'zebra@baoyu' })).body.code, 'type_missing');
+    assert.equal(gh.requests.length, before, 'no marketplace is read');
+    // No such entry, and no such marketplace: said as such.
+    const none = await failing({ action: 'publish', type_url: 'open-artifacts://type/nobody@baoyu', title: 'x' });
+    assert.match(none.body.message, /The marketplace baoyu lists no template nobody\./);
+    const nowhere = await failing({ action: 'publish', type_url: 'open-artifacts://type/zebra@not-added', title: 'x' });
+    assert.match(nowhere.body.message, /marketplace not-added, which is not added on this computer/);
+    assert.match(nowhere.body.fix, /you cannot do either/);
+  });
+
+  test('the same template under another id: installed from the entry as another id, or the person\'s own copy with its uid', async () => {
+    // The person's own copy (its uid is the entry's): found by the uid the marketplace lists.
+    const own = join(process.env.OPEN_ARTIFACTS_USER_TYPES!, 'my-zebra');
+    writeEntry(own, { slug: 'my-zebra', uid: ZEBRA_UID, skill: skillText('my-zebra') });
+    try {
+      assert.equal((await tool({ action: 'quickstart', type: 'zebra@baoyu' })).recommended.id, 'my-zebra');
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
+    // Installed from the entry under another id: found by what types.json records.
+    const preview = await post(R.typesPreview, { entry: 'zebra@baoyu', as: 'stripes' });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal((await post(R.typesInstall, { sha256: preview.body.sha256, as: 'stripes' })).status, 200);
+    try {
+      const made = await tool({ action: 'publish', type_url: 'open-artifacts://type/zebra@baoyu', title: 'Stripes', open: 'never' });
+      assert.equal(made.type_url, 'open-artifacts://type/stripes');
+    } finally {
+      assert.equal((await post(R.typesUninstall, { id: 'stripes' })).status, 200);
+    }
+  });
+});
+
 // ---- the person's, not an agent's -------------------------------------------------------------------------------------
 
 describe("the person's to do", () => {

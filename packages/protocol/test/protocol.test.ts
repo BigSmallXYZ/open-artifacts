@@ -35,6 +35,11 @@ test('artifact and type URLs round-trip', () => {
   assert.equal(typeIdOf('open-artifacts://type/design'), 'design');
   assert.equal(typeIdOf('design'), 'design');
   assert.equal(typeIdOf('../x'), null);
+  // A template's marketplace entry, as a prompt copied from its card names it: the daemon finds the type installed from it.
+  assert.equal(typeIdOf('open-artifacts://type/translate@open-artifacts'), 'translate@open-artifacts');
+  assert.equal(typeIdOf('translate@open-artifacts'), 'translate@open-artifacts');
+  assert.equal(typeIdOf('translate@Not_A_Market'), null);
+  assert.equal(typeIdOf('@open-artifacts'), null);
 });
 
 test('session keys prefer the session id, then the workspace hash', () => {

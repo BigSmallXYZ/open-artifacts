@@ -3,7 +3,7 @@ name: open-artifacts
 description: Make an Open Artifacts (a slide deck, a design canvas, a whiteboard, a data dashboard, a doc, a short animated motion piece, …) as a folder of files that opens as a live local page where the person views, edits, comments and exports, with their comments coming back to you. Use when the person types `/open-artifacts <type> <what to make>`, or asks for something they will look at closely, keep, change, comment on or present - a presentation, pitch or talk deck; app screens, a mockup, a landing page, a poster, flyer or graphic, or "a few options" to look at; a brainstorm or retro board, a flowchart or an architecture sketch; a dashboard, KPI tracker or recurring report from their data; a document, report, proposal, plan, spec, memo or notes to keep, share or comment on; a short animated video, an explainer, a promo or a GIF; a widget or mini game - or asks to keep or share a diagram you drew, or to make an Open Artifacts template or type. Not for answers read once, code, or a file in a format they named.
 argument-hint: <type> <what to make>
 generated-by: open-artifacts 0.33.0
-etag: 74d71487921a85d6
+etag: 473e0a2463081176
 ---
 
 # Make an artifact: `/open-artifacts <type> <what to make>`
@@ -92,7 +92,12 @@ that alone is no reason to refuse an artifact they asked for.
 
 ## Steps
 
-1. **Type.** Take the type id from the first word after `/open-artifacts`, or from the request (see above). The
+1. **Type.** Take the type id from the first word after `/open-artifacts`, or from the request (see above). A
+   type's address in the request (`open-artifacts://type/<id>`, or `open-artifacts://type/<slug>@<marketplace>` for a
+   marketplace's template, as a prompt copied from a template's card on the home page gives it) names that type
+   exactly: create it with that `type_url` as given, skip `quickstart`, and choose no other. When that answers
+   `type_missing`, the template is not installed here: give the person the link its `fix` gives (it opens the
+   template for them to install; you cannot install it) and stop until they say it is installed. The
    built-in types are `design` (a canvas of HTML artboards: screens, mockups, prototypes, diagrams), `slides` (a
    1920×1080 deck with speaker notes), `whiteboard` (a board of stickies, shapes and arrows), `sheets` (a
    workbook of cells, formulas, tables and charts), `data` (a dashboard

@@ -25,7 +25,7 @@ export const GALLERY_CSS = `
 .oa-gchip[aria-pressed=true] .oa-gchip-mark{color:inherit}
 .oa-gchip .oa-spinner{width:10px;height:10px;border-width:1.2px}
 .oa-gchip-problem{flex:none;width:7px;height:7px;border-radius:50%;background:var(--oa-page-danger)}
-.oa-gchip:focus-visible,.oa-gallery-add:focus-visible,.oa-gcat:focus-visible,.oa-gcard-open:focus-visible,.oa-gcard-use:focus-visible,.oa-gshow-step:focus-visible,.oa-gshow-thumb:focus-visible,.oa-gdetail-close:focus-visible,.oa-glink:focus-visible{outline:var(--oa-page-focus-ring-width,2px) solid var(--oa-page-focus-ring-color,var(--oa-page-accent));outline-offset:2px}
+.oa-gchip:focus-visible,.oa-gallery-add:focus-visible,.oa-gcat:focus-visible,.oa-gcard-open:focus-visible,.oa-gcard-use:focus-visible,.oa-gcard-copy:focus-visible,.oa-gshow-step:focus-visible,.oa-gshow-thumb:focus-visible,.oa-gdetail-close:focus-visible,.oa-glink:focus-visible{outline:var(--oa-page-focus-ring-width,2px) solid var(--oa-page-focus-ring-color,var(--oa-page-accent));outline-offset:2px}
 .oa-gcard-open:focus-visible{outline-offset:-2px}
 .oa-gallery-cats{display:flex;flex-wrap:wrap;gap:4px 18px}
 .oa-gcat{padding:2px 0;border:0;border-bottom:1.5px solid transparent;background:none;color:var(--oa-page-text-secondary);font:inherit;font-size:13px;cursor:pointer}
@@ -61,7 +61,11 @@ export const GALLERY_CSS = `
 .oa-gcard-state{flex:none;color:var(--oa-set-success)}
 .oa-gcard-state[data-state=update]{color:var(--oa-page-accent)}
 .oa-gcard-state[data-state=clash]{color:var(--oa-set-warning)}
-.oa-gcard-use{position:absolute;right:14px;bottom:14px;height:30px;padding:0 14px;border:0;border-radius:8px;background:var(--oa-page-bg);box-shadow:inset 0 0 0 .5px var(--oa-page-border-strong,var(--oa-page-border));color:var(--oa-page-text-primary);font:inherit;font-size:13px;cursor:pointer}
+.oa-gcard-acts{position:absolute;right:14px;bottom:14px;display:flex;align-items:center;gap:6px}
+.oa-gcard[data-use=copy] .oa-gcard-foot{padding-right:110px}
+.oa-gcard-copy{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:var(--oa-page-bg);box-shadow:inset 0 0 0 .5px var(--oa-page-border-strong,var(--oa-page-border));color:var(--oa-page-text-secondary);cursor:pointer}
+.oa-gcard-copy:hover{background:var(--oa-page-hover-bg);color:var(--oa-page-text-primary)}
+.oa-gcard-use{height:30px;padding:0 14px;border:0;border-radius:8px;background:var(--oa-page-bg);box-shadow:inset 0 0 0 .5px var(--oa-page-border-strong,var(--oa-page-border));color:var(--oa-page-text-primary);font:inherit;font-size:13px;cursor:pointer}
 .oa-gcard:hover .oa-gcard-use,.oa-gcard:focus-within .oa-gcard-use{background:var(--oa-page-accent);box-shadow:none;color:#fff}
 .oa-gofficial{display:inline-flex;flex:none;align-items:center;gap:3px;padding:1px 7px 1px 5px;border-radius:999px;background:color-mix(in srgb,var(--oa-page-accent) 10%,transparent);color:var(--oa-page-accent);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap}
 .oa-glink{display:inline;padding:0;border:0;background:none;color:var(--oa-page-accent);font:inherit;cursor:pointer}
@@ -199,6 +203,8 @@ export const GALLERY_CSS = `
 .oa-gdetail-meta>span+span::before{content:'·';margin-right:6px}
 .oa-dialog .oa-gdetail-text{color:var(--oa-page-text-primary);font-size:14px;line-height:22px;white-space:pre-wrap}
 .oa-gdetail-asks{display:flex;flex-direction:column;gap:8px}
+.oa-gdetail-asks .oa-set-copy{align-items:center}
+.oa-gdetail-asks .oa-set-copy .oa-btn{display:inline-flex;flex:none;align-items:center;gap:6px}
 .oa-gdetail-asks h3{margin:0;color:var(--oa-page-text-secondary);font-size:12px;font-weight:600;line-height:16px}
 .oa-gdetail-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
 .oa-gdetail-chips li{padding:4px 10px;border-radius:999px;box-shadow:inset 0 0 0 .5px var(--oa-page-border-strong,var(--oa-page-border));font-size:13px;line-height:18px;overflow-wrap:anywhere}

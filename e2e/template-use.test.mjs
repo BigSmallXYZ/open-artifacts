@@ -15,6 +15,12 @@
 // nothing is installed before Install and use, which then opens its start form. In its details, where all that is on
 // screen already, Use this template installs it at the click and opens its start form.
 //
+// Copy prompt, the way round the form: an installed template's card has a copy button beside Use, its start form has
+// Copy prompt, and its details show the prompt with Copy prompt. The prompt names the template by its marketplace
+// entry (`open-artifacts://type/talk-brief@open-artifacts`); an agent given it makes an artifact with exactly that
+// template. One not installed here answers the agent `type_missing` with the link that opens its details, and its Use
+// dialog's Install and copy prompt installs it and copies its prompt.
+//
 // - `OA_E2E_SHOTS=<folder>`: the home page's row, the details, the install-and-start dialog and the confirmation go there.
 //
 import assert from 'node:assert/strict';
@@ -367,5 +373,80 @@ describe("the daemon's home page: a template's Use", { skip: skip() }, () => {
     } finally {
       await page.close();
     }
+  });
+  it('Copy prompt: the prompt names the template by its entry, an agent makes it with that one, and one not installed gets the link to install it', T, async () => {
+    const caller = { harness: 'e2e', session: 'copy-prompt', workspace: ctx.workspace };
+    /** The Artifact tool, as an agent calls it: its answer, an error in `error`. */
+    const tool = (args) => api('tools.call', { name: 'Artifact', arguments: args, caller });
+    /** What the page copied, the clipboard stood in for (the page writes through navigator.clipboard). */
+    const catchCopies = (page) => page.evaluate("window.copied = []; navigator.clipboard.writeText = async (value) => { window.copied.push(value); }");
+    const copied = (page) => page.evaluate('window.copied');
+    const BRIEF = 'Use the Open Artifacts template “Talk brief” (open-artifacts://type/talk-brief@open-artifacts) to make:';
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates`, { ready: `!!document.querySelector('${card('talk-brief@open-artifacts')}')`, ignore: IGNORE, timeout: 40000 });
+    try {
+      await catchCopies(page);
+      // The card of one installed here has the copy button beside Use; one not installed has Use only.
+      assert.ok(await page.waitFor(`!!document.querySelector('${card('talk-brief@open-artifacts')} [data-testid=template-copy-prompt]')`, 20000), 'no copy button on the installed card');
+      assert.equal(await page.evaluate(`document.querySelector('${card('talk-brief@open-artifacts')} [data-testid=template-copy-prompt]').getAttribute('aria-label')`), 'Copy the prompt for Talk brief');
+      assert.equal(await page.evaluate(`!!document.querySelector('${card('one-pager@open-artifacts')} [data-testid=template-copy-prompt]')`), false);
+      await clickOn(page, `${card('talk-brief@open-artifacts')} [data-testid=template-copy-prompt]`);
+      assert.ok(await page.waitFor("window.copied.length === 1", 5000), 'nothing was copied');
+      assert.deepEqual(await copied(page), [BRIEF]);
+      assert.ok(await page.waitFor("document.querySelector('.oa-toast-text')?.textContent === 'Prompt copied: paste it to your agent and say what to make.'", 5000), `no word that it was copied: ${await text(page, '.oa-toast-text')}`);
+      await shots(page, 'template-use-copy-card.png');
+
+      // The agent, given the prompt: its address makes the artifact with exactly that template.
+      const url = /\((open-artifacts:\/\/type\/[^)]+)\)/.exec(BRIEF)[1];
+      const made = await tool({ action: 'publish', type_url: url, title: 'Cache talk', open: 'never' });
+      assert.equal(made.error, undefined, JSON.stringify(made));
+      const record = ctx.daemon.store.require(made.url);
+      assert.equal(record.type, 'docs');
+      assert.equal(record.template.slug, 'talk-brief');
+
+      // Its start form: Copy prompt copies the same and closes the form.
+      await clickOn(page, `${card('talk-brief@open-artifacts')} [data-testid=template-use]`);
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=start-dialog] [data-testid=start-copy-prompt]')", 10000), 'no Copy prompt in the start form');
+      assert.deepEqual(await texts(page, '[data-testid=start-dialog] .oa-dialog-actions .oa-btn'), ['Copy prompt', 'Cancel', 'Start']);
+      await shots(page, 'template-use-copy-start.png');
+      await clickOn(page, '[data-testid=start-copy-prompt]');
+      assert.ok(await page.waitFor("!document.querySelector('[data-testid=start-dialog]')", 5000), 'the form stayed open');
+      assert.deepEqual(await copied(page), [BRIEF, BRIEF]);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+
+    // One not installed: the agent is told only the person installs it, with the link that opens its details.
+    const missing = await tool({ action: 'publish', type_url: 'open-artifacts://type/one-pager@open-artifacts', title: 'One page' });
+    assert.equal(missing.error?.code, 'type_missing', JSON.stringify(missing));
+    assert.match(missing.error.message, /one-pager@open-artifacts of the official marketplace is not installed on this computer\. Only the person installs templates\./);
+    const link = missing.current.install_url;
+    assert.ok(link.startsWith(ctx.daemon.origin) && link.endsWith('#templates/one-pager%40open-artifacts'), link);
+    assert.ok(missing.error.fix.includes(link));
+    assert.equal(missing.current.available[0].entry, 'one-pager@open-artifacts');
+    assert.equal(installedVersion('one-pager'), null);
+
+    // The link opens its details, with the prompt to pass on and Install; its Use dialog installs it and copies the prompt.
+    const details = await ctx.browser.load(link, { ready: "!!document.querySelector('[data-testid=gallery-detail] [data-testid=template-detail-prompt]')", ignore: IGNORE, timeout: 40000 });
+    try {
+      await catchCopies(details);
+      assert.equal(await text(details, '[data-testid=template-detail-prompt-text]'), 'Use the Open Artifacts template “One-pager” (open-artifacts://type/one-pager@open-artifacts) to make:');
+      assert.equal(await text(details, '[data-testid=template-detail-prompt] .oa-set-hint'), 'Not installed on this computer yet: your agent can use it once it is.');
+      assert.ok(await details.waitFor("!!document.querySelector('[data-testid=gallery-install]')", 20000), 'no Install in its details');
+      await shots(details, 'template-use-copy-details.png');
+      await clickOn(details, '[data-testid=gallery-start]');
+      assert.ok(await details.waitFor("!!document.querySelector('[data-testid=template-start-install] [data-testid=template-start-copy]')", 10000), 'no Install and copy prompt');
+      assert.equal(await text(details, '[data-testid=template-start-copy]'), 'Install and copy prompt');
+      await clickOn(details, '[data-testid=template-start-copy]');
+      assert.ok(await details.waitFor("!document.querySelector('[data-testid=template-start-install]') && window.copied.length === 1", 30000), `not installed and copied: ${await text(details, '[data-testid=template-start-error]')}`);
+      assert.equal(installedVersion('one-pager'), '1.0.0');
+      assert.deepEqual(await copied(details), ['Use the Open Artifacts template “One-pager” (open-artifacts://type/one-pager@open-artifacts) to make:']);
+      assert.deepEqual(details.problems, []);
+    } finally {
+      await details.close();
+    }
+    const now = await tool({ action: 'publish', type_url: 'open-artifacts://type/one-pager@open-artifacts', title: 'One page', open: 'never' });
+    assert.equal(now.error, undefined, JSON.stringify(now));
+    assert.equal(ctx.daemon.store.require(now.url).template.slug, 'one-pager');
   });
 });

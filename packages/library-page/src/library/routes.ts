@@ -153,6 +153,8 @@ export interface TypeTile {
   summary?: string;
   /** Its words in other languages, a type not built in (`i18nFor` from the protocol picks the page's). */
   i18n?: ManifestI18n;
+  /** Installed from a marketplace: its entry there (`<slug>@<marketplace>`), which its "Copy prompt" names it by. */
+  entry?: string;
 }
 
 /** What the list route answers. */

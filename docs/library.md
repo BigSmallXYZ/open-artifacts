@@ -64,8 +64,14 @@ artifact at once, with your files in its `sources/` folder, and what you filled 
 agent that builds it: hand it to an agent from the artifact's page, or copy the prompt there. See
 [Start one from the home page](custom-types.md#start-one-from-the-home-page).
 
+To skip the form, copy the template's prompt instead: the copy button beside **Use** on an installed template's card in
+the Templates tab, **Copy prompt** in its start form, or the prompt in its details. Paste it to your agent and say what
+to make after it; the prompt names the template by its address (`open-artifacts://type/<id>@<marketplace>` for a
+marketplace's), so the agent uses exactly that one. See [Use it](templates.md#use-it).
+
 **Use** on an official template that is not installed yet opens a single dialog that says what installs first and asks
-its form; **Install and start** installs it and makes the artifact. A template from another marketplace or a connected
+its form; **Install and start** installs it and makes the artifact, and **Install and copy prompt** installs it and
+copies its prompt instead. A template from another marketplace or a connected
 site shows first what it would install, read from its files, before you install it. The official templates show only
 while the official marketplace can be read; see [Templates on the home page](custom-types.md#templates-on-the-home-page).
 

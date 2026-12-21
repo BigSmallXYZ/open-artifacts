@@ -930,6 +930,12 @@ export interface AvailableEntry {
   official: boolean;
 }
 
+/** {@link Marketplaces.lookup}: an entry, or why `<slug>@<name>` names none here. */
+export type EntryLookup =
+  | { found: 'entry'; uid: string; entry: AvailableEntry; official: boolean }
+  | { found: 'none' | 'unread'; official: boolean }
+  | { found: 'no-marketplace' };
+
 /**
  * quickstart's fields for entries it found (none: nothing): `available`, the note that only the person installs one,
  * and the notice that their words are their publishers'.
@@ -1327,6 +1333,21 @@ export class Marketplaces {
     }
     found.sort((a, b) => b.s - a.s || Number(b.item.official) - Number(a.item.official) || a.item.entry.localeCompare(b.item.entry));
     return found.slice(0, AVAILABLE_MAX).map((f) => f.item);
+  }
+
+  /**
+   * What `<slug>@<name>` names here, from what the marketplaces were last read as (never the network): the entry (with
+   * its uid), or why there is none: no marketplace of that name may be used here, it was never read, or it lists no such
+   * slug. A type_url that names a template's entry (a prompt copied from its card) is resolved with it (`tools.ts`).
+   */
+  lookup(slug: string, name: string): EntryLookup {
+    const found = this.reads().find((m) => m.name === name);
+    if (!found) return { found: 'no-marketplace' };
+    if (!found.read) return { found: 'unread', official: isOfficial(name, found.setting.source) };
+    const official = isOfficial(name, found.setting.source);
+    const e = found.read.entries.find((item) => item.slug === slug);
+    if (!e) return { found: 'none', official };
+    return { found: 'entry', uid: e.uid, official, entry: { entry: entryKey(e.slug, name), name: e.name, summary: e.gallery.summary || e.description, base: e.base, marketplace: name, official } };
   }
 
   /** The files of an entry, wherever they are: the marketplace's own folder, another repository, or its package. */

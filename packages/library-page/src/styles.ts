@@ -21,6 +21,8 @@ export const MOVE_DIALOG_CSS = `
 .oa-dialog input{box-sizing:border-box;width:100%;height:38px;padding:0 12px;border:1px solid var(--oa-page-border);border-radius:10px;background:none;color:var(--oa-page-text-primary);font:inherit;outline:none}
 .oa-dialog input:focus{border-color:var(--oa-page-accent)}
 .oa-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.oa-dialog-actions>.oa-start-copy{display:inline-flex;align-items:center;gap:6px;margin-right:auto}
+.oa-pfoot>.oa-start-copy{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .oa-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:0;border-radius:9px;background:var(--oa-page-hover-bg);color:var(--oa-page-text-primary);font:inherit;font-weight:500;cursor:pointer}
 .oa-btn:hover{background:color-mix(in srgb,var(--oa-page-text-primary) 12%,var(--oa-page-bg))}
 .oa-btn:disabled{color:var(--oa-page-text-caption);cursor:default;background:var(--oa-page-hover-bg)}

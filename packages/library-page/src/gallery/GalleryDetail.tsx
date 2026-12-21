@@ -7,6 +7,9 @@
  * update changes from the installed copy and the package's warnings; at the foot, a note when it is not installed yet
  * and how big it is.
  *
+ * Under what the start form asks, the prompt to use it from an agent instead (template-prompt.ts), with Copy prompt;
+ * for one not installed yet it says the agent needs it installed first.
+ *
  * Beside its name, at the top right, where they stay as the details scroll: Use this template (as the card's Use),
  * Install (under another id, for one whose id another type has here), Update to <version>, Export (one of the
  * person's own types folder: settings/TypeExport.tsx), and Uninstall. Install,
@@ -36,7 +39,8 @@ import { useTypeExport } from '../settings/TypeExport.tsx';
 import { fileSizeText } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { GalleryImage } from './GalleryImage.tsx';
-import { askedOf, cardOffer, cardStartView, previewBody, removalOf, templateFlow, type GalleryCard } from './logic.ts';
+import { askedOf, cardOffer, cardStartView, isInstalledCard, previewBody, removalOf, templateFlow, type GalleryCard } from './logic.ts';
+import { cardTypeUrl, templatePrompt } from './template-prompt.ts';
 import { basedOnText, CardArt, filesText, OfficialMark, standingText } from './TemplateCard.tsx';
 import type { MarketState } from './useGallery.ts';
 
@@ -177,6 +181,7 @@ export function GalleryDetail({
   const startTemplate = usePage((s) => s.startTemplate);
   const startInstalled = usePage((s) => s.startInstalled);
   const showToast = usePage((s) => s.showToast);
+  const copyPrompt = usePage((s) => s.copyPrompt);
   // A narrow page (a side panel): the details take the whole page, their buttons at its foot.
   const narrow = useNarrow();
   const [settled, setSettled] = useState<Settled | null>(null);
@@ -395,6 +400,10 @@ export function GalleryDetail({
   // Its size: as its marketplace lists it, else as read now; never "0 files".
   const files = card.files ?? (preview && preview.files > 0 ? { count: preview.files, bytes: preview.bytes } : null);
   const quiet = !network.length && !capabilities.length;
+  // Copy prompt: the sentence that has an agent make an artifact with it (template-prompt.ts); also for one not
+  // installed yet, to pass on (an agent on a computer without it gets the link that opens it, to install).
+  const promptUrl = now.standing === 'clash' ? null : cardTypeUrl(now);
+  const prompt = promptUrl ? templatePrompt(t, card.name, promptUrl) : null;
   const skillText = preview?.skill?.text ?? null;
 
   const actions = (
@@ -561,6 +570,21 @@ export function GalleryDetail({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+          {prompt && (
+            <div className="oa-gdetail-asks" data-testid="template-detail-prompt">
+              <h3>{t('template.promptTitle')}</h3>
+              <div className="oa-set-copy">
+                <code data-testid="template-detail-prompt-text" dir="auto">
+                  {prompt}
+                </code>
+                <button type="button" className="oa-btn" data-testid="gallery-copy-prompt" disabled={busy} onClick={() => void copyPrompt(prompt, isInstalledCard(now))}>
+                  <Icon d={ICON.copy} size={14} />
+                  {t('template.copyPrompt')}
+                </button>
+              </div>
+              <span className="oa-set-hint">{t(isInstalledCard(now) ? 'template.promptHint' : 'template.promptNotHere')}</span>
             </div>
           )}
           <ul className="oa-gdetail-box">

@@ -2,7 +2,8 @@
  * A template's card, in Templates' grid and in the home page's row of official templates: its picture (its first
  * preview through the daemon, else the look of the type it is built on), its name (marked Official for the official
  * marketplace's entries only), two lines of what it does, and a footer: the built-in type it is based on, where a third
- * party's comes from, and how it stands here (installed, an update waiting). Then Use.
+ * party's comes from, and how it stands here (installed, an update waiting). Then Use, and for a template installed
+ * here Copy prompt beside it (the prompt that has an agent make an artifact with it, gallery/template-prompt.ts).
  *
  * The card opens its details; Use is a button of its own beside it (never a button in a button), so the keyboard and a
  * screen reader reach both. Everything a publisher wrote is text.
@@ -68,7 +69,7 @@ function stateText(card: GalleryCard, view: TemplateCardView, t: Translate): str
   return standingText(card, t);
 }
 
-export function TemplateCard({ card, view, t, canUse, onOpen, onUse }: {
+export function TemplateCard({ card, view, t, canUse, onOpen, onUse, onCopy }: {
   card: GalleryCard;
   view: TemplateCardView;
   t: Translate;
@@ -76,11 +77,19 @@ export function TemplateCard({ card, view, t, canUse, onOpen, onUse }: {
   canUse: boolean;
   onOpen(): void;
   onUse(): void;
+  /** Copy prompt, beside Use: given for a template installed here (gallery/template-prompt.ts). */
+  onCopy?: () => void;
 }) {
   const id = useId();
   const state = stateText(card, view, t);
   return (
-    <li className="oa-gcard" data-gallery-card={card.key} data-standing={card.standing} data-testid="template-card" {...(canUse ? { 'data-use': 'true' } : {})}>
+    <li
+      className="oa-gcard"
+      data-gallery-card={card.key}
+      data-standing={card.standing}
+      data-testid="template-card"
+      {...(canUse ? { 'data-use': onCopy ? 'copy' : 'true' } : {})}
+    >
       <button type="button" className="oa-gcard-open" aria-describedby={`${id}-about`} onClick={onOpen}>
         <span className="oa-gcard-pic">
           <CardArt card={card} />
@@ -115,9 +124,23 @@ export function TemplateCard({ card, view, t, canUse, onOpen, onUse }: {
         </span>
       </button>
       {canUse && (
-        <button type="button" className="oa-gcard-use" data-testid="template-use" aria-label={t('template.useNamed', { name: card.name })} onClick={onUse}>
-          {t('template.use')}
-        </button>
+        <span className="oa-gcard-acts">
+          {onCopy && (
+            <button
+              type="button"
+              className="oa-gcard-copy"
+              data-testid="template-copy-prompt"
+              aria-label={t('template.copyPromptNamed', { name: card.name })}
+              title={t('template.copyPrompt')}
+              onClick={onCopy}
+            >
+              <Icon d={ICON.copy} size={15} />
+            </button>
+          )}
+          <button type="button" className="oa-gcard-use" data-testid="template-use" aria-label={t('template.useNamed', { name: card.name })} onClick={onUse}>
+            {t('template.use')}
+          </button>
+        </span>
       )}
     </li>
   );

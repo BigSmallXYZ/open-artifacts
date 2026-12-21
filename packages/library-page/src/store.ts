@@ -354,6 +354,11 @@ export interface PageActions {
   sendFolder(folder: PageFolder, site: string): Promise<void>;
   /** Copies a link (a folder's shared link) and says so. */
   copyUrl(url: string): Promise<void>;
+  /**
+   * Copies a template's prompt (gallery/template-prompt.ts) and says what to do with it; `installed: false` (a template
+   * not on this computer yet) says to install it first. Answers whether it was copied.
+   */
+  copyPrompt(prompt: string, installed?: boolean): Promise<boolean>;
   /** Makes a folder of one project (its source), filing the project's artifacts in no folder there, and opens it. */
   folderFromProject(project: string): Promise<void>;
   copyFolderLink(folder: PageFolder): Promise<void>;
@@ -1228,6 +1233,17 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
         await get().reload();
         get().openFolder(made.id);
         get().showToast(t('fs.fromProjectDone', { project: projectName(project), name: folderLabel(made, t) }));
+      },
+
+      async copyPrompt(prompt, installed = true) {
+        try {
+          await host.copy(prompt);
+          get().showToast(t(installed ? 'template.promptCopied' : 'template.promptCopiedNotHere'));
+          return true;
+        } catch (error) {
+          failed(error);
+          return false;
+        }
       },
 
       async copyUrl(url) {

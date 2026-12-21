@@ -1,7 +1,7 @@
 /**
  * The daemon's Library API answers, in the page's shapes (routes.ts): what a host's routes answer the page with.
  */
-import { FOLDER_LIMITS, webShareAccountUrl } from '@openartifactsai/protocol';
+import { entryKey, FOLDER_LIMITS, parseMarketplaceInstallSource, webShareAccountUrl } from '@openartifactsai/protocol';
 import type { ArtifactRole, ArtifactView, FolderSource, FolderView, TypeView } from '@openartifactsai/protocol';
 import type { ArtifactList, DeleteAnswer, FolderList, ImportedArtifact, OpenAnswer, PageArtifact, PageFolder, PageShare, TypeTile } from './routes.ts';
 
@@ -82,6 +82,12 @@ export function importedView(a: Partial<ArtifactView> & { notes?: unknown }, har
   return notes.length ? { ...view, notes } : view;
 }
 
+/** The marketplace entry a type was installed from (`<marketplace>:<slug>@<at>`), as a tile's `entry`. */
+function entryOf(installedFrom: unknown): { entry?: string } {
+  const from = typeof installedFrom === 'string' ? parseMarketplaceInstallSource(installedFrom) : null;
+  return from ? { entry: entryKey(from.slug, from.marketplace) } : {};
+}
+
 /** The installed types a new session can make one of, as the page's tiles read them. */
 export function typeTiles(types: Partial<TypeView>[]): TypeTile[] {
   return types
@@ -98,6 +104,7 @@ export function typeTiles(types: Partial<TypeView>[]): TypeTile[] {
       ...(t.gallery ? { gallery: t.gallery } : {}),
       ...(t.summary ? { summary: t.summary } : {}),
       ...(t.i18n && Object.keys(t.i18n).length ? { i18n: t.i18n } : {}),
+      ...entryOf(t.installedFrom),
     }));
 }
 

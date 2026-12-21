@@ -11,6 +11,10 @@
  * On a narrow page (a side panel) the form takes the whole page: back, the name (and Official for an official
  * template's), its picture, what it is and what it is based on, the fields, then the note and Start at the foot.
  *
+ * Copy prompt, beside Cancel and Start, is the way round the form: it copies the sentence that has the person's agent
+ * make an artifact with this template (gallery/template-prompt.ts) and closes the form; the agent asks for what the
+ * template needs.
+ *
  * Every word the type's publisher wrote (names, labels, placeholders, help, choices) is shown as text, cut to its limit
  * (start-form.ts): React puts it in as text, never as HTML. A `source` input is one box: type or paste text or an
  * address, or drop files on it (or pick them); a `files` input takes files only. The files become part of the artifact.
@@ -24,6 +28,7 @@ import { isKey, type Translate } from '../i18n.ts';
 import { Doodle, Icon, ICON, TileIcon, tileLook, TypeIcon, typeStyle } from '../look.tsx';
 import { usePage } from '../store.ts';
 import { basedOnText, CardArt, OfficialMark } from '../gallery/TemplateCard.tsx';
+import { cardTypeUrl, templatePrompt, tileTypeUrl } from '../gallery/template-prompt.ts';
 import { fileSizeText, initialStartForm, selectStartPrompt, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState, type StartFormView, type StartProblem } from '../start-form.ts';
 import { Dialog } from './Dialog.tsx';
 import { PanelBar, useNarrow } from './Panel.tsx';
@@ -141,6 +146,23 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
   const root = useRef<HTMLFormElement>(null);
   const narrow = useNarrow();
   const card = usePage((s) => (s.startCard?.local?.id === tile.id || s.startCard?.id === tile.id ? s.startCard : null));
+  const copyPrompt = usePage((s) => s.copyPrompt);
+  // Copy prompt: in place of the form, the sentence that has an agent make it with this template (template-prompt.ts).
+  const copy = (
+    <button
+      type="button"
+      className="oa-btn oa-start-copy"
+      data-testid="start-copy-prompt"
+      title={t('template.promptHint')}
+      onClick={() => {
+        const url = (card && cardTypeUrl(card)) ?? tileTypeUrl(tile);
+        void copyPrompt(templatePrompt(t, view.name, url)).then((copied) => copied && onClose());
+      }}
+    >
+      <Icon d={ICON.copy} size={14} />
+      {t('template.copyPrompt')}
+    </button>
+  );
   const submit = (
     <button type="submit" className="oa-btn" data-primary="true" data-testid="start-submit">
       {t('start.submit')}
@@ -184,6 +206,7 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
           <footer className="oa-pfoot">
             <p className="oa-start-note">{t('start.note')}</p>
             {submit}
+            {copy}
           </footer>
         </form>
       </Dialog>
@@ -213,6 +236,7 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
         </div>
         <p className="oa-start-note">{t('start.note')}</p>
         <div className="oa-dialog-actions">
+          {copy}
           <button type="button" className="oa-btn" onClick={onClose}>
             {t('dialog.cancel')}
           </button>

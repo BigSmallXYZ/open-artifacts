@@ -507,6 +507,12 @@ when its controller is released, another replaces it or the page reloads.
     intent it lists them all. An intent that is a built-in type's id or one of its `intents`, word for word (alone or
     with stop words), ranks that type first (`namesBuiltin`); when the pick is a template, `next` asks the agent to
     say which one it used (`chosenTemplateNote`; `packages/daemon/src/template-discovery.ts`).
+    A `type_url` may name a template by its marketplace entry, `open-artifacts://type/<slug>@<marketplace>`
+    (`TYPE_ENTRY_REF` in `refs.ts`; the home page's Copy prompt writes it, `library-page/src/gallery/template-prompt.ts`):
+    `Tools.typeNamed` finds the type installed from that entry (`types.json`'s `marketplace`) whatever its id, else the
+    one with the uid the marketplace lists (`Marketplaces.lookup`, the cache only), in `publish`, `quickstart {type}`,
+    `read {type_url}`, `adopt` and `list {type}`. None: `missingType` answers `type_missing` with `current.entry`,
+    `install_url` (`homeUrl` + `#templates/<entry>`, the template's details) and, when listed, `available`.
   - **The always-on prompt** (MCP `instructions`, `/api/open-artifacts.tools`' `instructions`): `agentPrompt` in
     `packages/protocol/src/prompt.ts`, given the workspace's enabled, runnable types by `Tools.instructions`
     (`promptTypes`). `<installed_types>` lists the types with a page of their own; built-in ones always in full, the

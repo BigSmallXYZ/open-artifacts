@@ -7,7 +7,8 @@
  *   installed type's is). Install and start reads the package (`types.preview {entry}`), installs those bytes
  *   (`types.install {sha256}`) and starts: with the values filled in, or, when the installed type asks otherwise, its
  *   own form with the values that still apply (the store's `startInstalled`). A failure stays in the dialog with what
- *   was typed.
+ *   was typed. Install and copy prompt installs it the same way and, in place of the form, copies the sentence that has
+ *   the person's agent make an artifact with it (template-prompt.ts).
  * - A third party's (another marketplace's entry, a connected site's type), from its card: what it would install, all
  *   of it read from its files (`types.preview`): where it comes from, what it makes, the sites it reaches, the
  *   capabilities it uses, its files (whether they are the ones its marketplace lists) and its SKILL.md, since nothing of
@@ -33,6 +34,7 @@ import { fileSizeText, startFormView } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { confirmFacts, entryTile, previewBody, type ConfirmFacts, type GalleryCard } from './logic.ts';
 import { basedOnText, builtinName, CardArt, filesText, OfficialMark } from './TemplateCard.tsx';
+import { cardTypeUrl, templatePrompt } from './template-prompt.ts';
 
 /** A stand-in for a value in a sentence of the page's words, where a node (bold text, a button) goes in its place. */
 export const hole = (i: number): string => `\u0001${i}\u0001`;
@@ -81,6 +83,7 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
   const startInstalled = usePage((s) => s.startInstalled);
   const templatesChanged = usePage((s) => s.templatesChanged);
   const openGallery = usePage((s) => s.openGallery);
+  const copyPrompt = usePage((s) => s.copyPrompt);
   const narrow = useNarrow();
   const view = useMemo(() => startFormView(entryTile(card.entry!), lang), [card, lang]);
   const form = useStartForm(view);
@@ -106,6 +109,22 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
       templatesChanged();
       onClose();
       await startInstalled(id, { view, state: form.state }, card);
+    } catch (failure) {
+      setError(t('couldNotInstall', { error: errorText(failure) }));
+      setBusy(false);
+    }
+  };
+
+  /** Install and copy prompt: installs it, then copies the sentence that has an agent make it (template-prompt.ts), in place of the form. */
+  const installAndCopy = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      installed.current = installed.current ?? (await installCard(api, card)).id;
+      templatesChanged();
+      if (await copyPrompt(templatePrompt(t, card.name, cardTypeUrl(card)!))) onClose();
+      else setBusy(false);
     } catch (failure) {
       setError(t('couldNotInstall', { error: errorText(failure) }));
       setBusy(false);
@@ -140,6 +159,12 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
       {busy ? t('template.installing') : t('template.installAndStart')}
     </button>
   );
+  const copyButton = (
+    <button type="button" className="oa-btn oa-start-copy" data-testid="template-start-copy" title={t('template.promptHint')} disabled={busy} onClick={() => void installAndCopy()}>
+      <Icon d={ICON.copy} size={14} />
+      {t('template.installAndCopy')}
+    </button>
+  );
 
   return (
     <Dialog label={title} onClose={onClose} wide panel={narrow} testId="template-start-install">
@@ -170,6 +195,7 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
             <footer className="oa-pfoot">
               <p className="oa-start-note">{t('start.note')}</p>
               {submitButton}
+              {copyButton}
             </footer>
           </>
         ) : (
@@ -190,6 +216,7 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
             {failure}
             <p className="oa-start-note">{t('start.note')}</p>
             <div className="oa-dialog-actions">
+              {copyButton}
               <button type="button" className="oa-btn" onClick={onClose}>
                 {t('dialog.cancel')}
               </button>
