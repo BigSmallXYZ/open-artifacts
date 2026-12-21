@@ -24,8 +24,8 @@
 //      local type's server as a page's would be, reaches the scripted model through OpenCode's `generate.text` as one
 //      user message holding the daemon's system text and every turn under its role's tag, with no tools, on the
 //      session's model and in no new session; the model's answer comes back to the page.
-//  (g) Pages in OpenCode Desktop, as a window of it would see them: OpenCode lists the plugin with a GUI part
-//      (`features.gui`) and serves its bundle (`dist/gui-experimental.cjs`, so `npm run build` first); the plugin's RPC
+//  (g) Opening a page without a window keeps its URL available on every supported OpenCode server. On 2.6.4 and
+//      later OpenCode lists a GUI part (`features.gui`) and serves its manifest and window script. The plugin's RPC
 //      `state` gives the daemon's address; the model's Artifact {action: "open"} reaches the event stream as the RPC
 //      event `open` (the session, the page, from the session's folder), and the window's answer through the RPC
 //      (`opened`) makes the call say it opened; with no answer it says not opened once the plugin's wait is over.
@@ -658,19 +658,55 @@ describe('opencode: the plugin in the real OpenCode 2 against a real daemon', { 
   });
 
   // Last: its window's hello counts for minutes, and every later `host.open` would wait for that window.
-  it('(g) Artifact open reaches OpenCode Desktop\'s windows through the plugin\'s RPC, and a window\'s answer counts', T, async () => {
+  const desktop = !skip && compareVersions(found.version, '2.6.4') >= 0;
+  const opening = desktop ? 'the Desktop window receives the page over RPC and can confirm it opened' : 'the server returns the page URL without a Desktop window';
+  it(`(g) Artifact open: ${opening}`, T, async () => {
+    const sessionID = await newSession();
     const where = new URLSearchParams({ 'location[directory]': ctx.workspace });
-    // OpenCode lists the plugin with a GUI part, and serves the bundle Desktop runs in its windows.
     const listed = await oc('GET', `/api/plugin?${where}`);
     const plugins = Array.isArray(listed) ? listed : (listed?.data ?? []);
     const plugin = plugins.find(p => p.id === 'open-artifacts');
     assert.ok(plugin, `OpenCode does not list the plugin: ${JSON.stringify(listed).slice(0, 1500)}`);
+    assert.equal(plugin.features?.server, true, JSON.stringify(plugin));
+
+    // An artifact the session made, not opened.
+    const made = await api(ctx.state, 'tools.call', { name: 'Artifact', arguments: { action: 'publish', type_url: 'open-artifacts://type/note', title: 'E2E open', folder: OPEN_FOLDER, open: 'never' }, caller: { harness: 'opencode', session: sessionID, workspace: ctx.workspace } });
+    const artifact = JSON.parse(toolCallContent(made).content[0].text);
+    assert.ok(artifact.url && artifact.view_url, JSON.stringify(made).slice(0, 1000));
+    ctx.openUrl = artifact.url;
+
+    // No GUI has checked in. In this suite the system browser is disabled too.
+    const fallback = await toolTurn(sessionID, 'E2E-OPEN (g): no window');
+    const link = JSON.parse(textOf(toolResults(fallback).at(-1).content));
+    assert.equal(link.opened, false, `${JSON.stringify(link)}${logs()}`);
+    assert.equal(link.view_url, artifact.view_url);
+
+    // Desktop 2.6.4 introduced contract 1.22 and its server-rpc capability. Older hosts still run the server plugin.
+    if (!desktop) return;
     assert.equal(plugin.features?.gui, true, JSON.stringify(plugin));
-    const served = await oc('GET', `/api/plugin/gui?${new URLSearchParams({ id: 'open-artifacts', ...Object.fromEntries(where) })}`);
+    const query = new URLSearchParams(where);
+    query.set('id', 'open-artifacts');
+    const includeFiles = compareVersions(found.version, '2.6.6') >= 0;
+    if (includeFiles) query.set('include', 'files');
+    const served = await oc('GET', `/api/plugin/gui?${query}`);
     const gui = served?.data ?? served;
-    const bundle = path.join(PLUGIN, 'dist', 'gui-experimental.cjs');
-    assert.ok(fs.existsSync(bundle), `no ${bundle}: run npm run build -- --only opencode`);
-    assert.equal(gui?.code, fs.readFileSync(bundle, 'utf8'), 'OpenCode serves another bundle');
+    const folder = fs.realpathSync(path.join(PLUGIN, 'gui'));
+    assert.equal(gui?.directory, folder);
+    assert.equal(gui.manifest, path.join(folder, 'plugin.toml'));
+    const manifest = fs.readFileSync(gui.manifest, 'utf8');
+    assert.match(manifest, /^entry\s*=\s*"init\.js"/m);
+    const script = fs.readFileSync(path.join(folder, 'init.js'), 'utf8');
+    assert.ok(script.trim(), 'empty GUI entry script');
+    if (includeFiles) {
+      assert.equal(gui.filesError, undefined);
+      assert.ok(Array.isArray(gui.files), 'OpenCode did not serve the GUI files');
+      const files = new Map(gui.files.map(file => [file.path, file.content]));
+      assert.equal(files.get('plugin.toml'), manifest);
+      assert.equal(files.get('init.js'), script);
+      for (const locale of ['locales/en.json', 'locales/zh.json']) {
+        assert.equal(files.get(locale), fs.readFileSync(path.join(folder, locale), 'utf8'), locale);
+      }
+    }
 
     // A window's hello: the daemon's address.
     const { output: state } = await oc('POST', `/api/rpc/open-artifacts/state?${where}`, { input: {} });
@@ -707,13 +743,6 @@ describe('opencode: the plugin in the real OpenCode 2 against a real daemon', { 
     try {
       assert.ok(await until(() => connected, 15000, 50), 'OpenCode\'s event stream did not start');
 
-      // An artifact the session made, not opened.
-      const sessionID = await newSession();
-      const made = await api(ctx.state, 'tools.call', { name: 'Artifact', arguments: { action: 'publish', type_url: 'open-artifacts://type/note', title: 'E2E open', folder: OPEN_FOLDER, open: 'never' }, caller: { harness: 'opencode', session: sessionID, workspace: ctx.workspace } });
-      const artifact = JSON.parse(toolCallContent(made).content[0].text);
-      assert.ok(artifact.url && artifact.view_url, JSON.stringify(made).slice(0, 1000));
-      ctx.openUrl = artifact.url;
-
       // The window holds the session: it answers that it showed the page.
       ctx.answerOpen = event => oc('POST', `/api/rpc/open-artifacts/opened?${new URLSearchParams({ 'location[directory]': event.location.directory })}`, { input: { id: event.data.id, opened: true } });
       const shown = await toolTurn(sessionID, 'E2E-OPEN (g): show the note');
@@ -724,7 +753,8 @@ describe('opencode: the plugin in the real OpenCode 2 against a real daemon', { 
       assert.equal(event.data.url, artifact.view_url);
       assert.equal(event.data.title, 'E2E open');
       assert.match(event.data.id, /^[0-9a-f-]{36}$/);
-      const result = JSON.parse(textOf(toolResults(shown)[0].content));
+      // Earlier turns in the session have tool results too. Read the last one.
+      const result = JSON.parse(textOf(toolResults(shown).at(-1).content));
       assert.equal(result.opened, true, `${JSON.stringify(result)}${logs()}`);
       assert.equal(result.opened_in, undefined, JSON.stringify(result));
 
@@ -733,7 +763,6 @@ describe('opencode: the plugin in the real OpenCode 2 against a real daemon', { 
       const started = Date.now();
       const missed = await toolTurn(sessionID, 'E2E-OPEN (g): show the note again');
       assert.equal(events.length, 2, JSON.stringify(events));
-      // The session's history has the first call's result too: this turn's is the last.
       const again = JSON.parse(textOf(toolResults(missed).at(-1).content));
       assert.equal(again.opened, false, `${JSON.stringify(again)}${logs()}`);
       assert.equal(again.view_url, artifact.view_url);

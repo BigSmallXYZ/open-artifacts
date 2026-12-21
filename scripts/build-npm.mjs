@@ -16,7 +16,7 @@
  *   omp-open-artifacts         the OMP package (plugins/omp/): the same shape, with its `skills/` as they are (OMP scans
  *                             them in an extension package)
  *   opencode-open-artifacts    the OpenCode 2 plugin (plugins/opencode/): the same shape (OpenCode runs its TypeScript
- *                             under the Bun of its own executable)
+ *                             under the Bun of its own executable), plus the Desktop manifest and its window files
  *
  * Needs a build first: `npm run build` (the frame client, the DSH plugin) and `node scripts/build-skill.mjs`.
  *
@@ -38,6 +38,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { builtinModules } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkGui } from '../plugins/opencode/scripts/check-gui.mjs';
 import { relativeTsSpecifiers, rewriteDeclarationSpecifiers } from './declaration-specifiers.mjs';
 import { LEGACY_RUNTIME_FILES, legacyPackageField, toBridge } from './legacy-runtime.mjs';
 import { missingSkillVendorFiles } from './vendor-types.mjs';
@@ -450,8 +451,6 @@ function stageOpencode() {
   const source = join(ROOT, 'plugins', 'opencode');
   const pkg = readJson(join(source, 'package.json'));
   const out = join(OUT, 'opencode-open-artifacts');
-  // The part for OpenCode Desktop (`./gui-experimental`), built by `npm run build` (`--only opencode`), not committed.
-  if (!existsSync(join(source, 'dist', 'gui-experimental.cjs'))) fail('plugins/opencode/dist/gui-experimental.cjs is missing: run npm run build -- --only opencode');
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   for (const entry of pkg.files) {
@@ -465,6 +464,7 @@ function stageOpencode() {
   const { private: _private, devDependencies: _dev, scripts: _scripts, ...rest } = pkg;
   const published = { ...rest, dependencies, files: [...pkg.files, 'LICENSE', 'NOTICE'], ...common(pkg, 'plugins/opencode') };
   writeJson(join(out, 'package.json'), published);
+  checkGui(out);
   copyLegal(out);
   return published;
 }

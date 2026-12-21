@@ -1,7 +1,5 @@
 /**
- * The RPC between the plugin's two parts, registered under the plugin's id: the server part (`open.ts`, in OpenCode's
- * own process) and the GUI part (`gui.ts`, in OpenCode Desktop's windows). Plain data with JSON Schemas, so both parts
- * import it and neither needs a copy of OpenCode: `Rpc.define` of `@opencode/plugin/rpc` only checks a definition.
+ * The server part (open.ts) registers this RPC for the Desktop window plugin (gui/init.js).
  *
  * - `state` (a window's hello, and the daemon's address): `{ origin, libraryUrl }` of the running daemon, `''` while none
  *   runs; `start: true` starts one first (the library command).
@@ -51,7 +49,7 @@ const text = { type: 'string' } as const;
 const flag = { type: 'boolean' } as const;
 const object = (properties: Record<string, unknown>, required: readonly string[] = []) => ({ type: 'object', properties, required: [...required] }) as const;
 
-/** The definition both parts pass to OpenCode (`ctx.rpc.register`, `ctx.client.rpc`). */
+/** The definition passed to OpenCode with `ctx.rpc.register`. */
 export const OPEN_RPC = {
   id: RPC_ID,
   methods: {
