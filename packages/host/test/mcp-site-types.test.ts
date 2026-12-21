@@ -87,6 +87,23 @@ describe('MCP and the types published to the site', () => {
     assert.equal(((await host.tool(boToken, 'Artifact', { action: 'quickstart', type: 'secret-kit' })).error as { code: string }).code, 'type_missing', 'private: unknown to another member');
   });
 
+  it('keeps quickstart guidance short when hundreds of published types share a title', async (t) => {
+    const poll = (await new SiteTypes(host.catalog.driver).byId('poll-kit'))!;
+    const rows = Array.from({ length: 500 }, (_, i) => ({ ...poll, id: `poll-kit-${String(i).padStart(3, '0')}`, uid: `uid-poll-${i}` }));
+    t.mock.method(SiteTypes.prototype, 'all', async () => rows);
+
+    const quick = await host.tool(boToken, 'Artifact', { action: 'quickstart', intent: poll.name });
+    assert.equal(quick.recommended, null);
+    assert.equal(quick.match, 'none');
+    const { templates } = quick.catalog as { templates: string[] };
+    const shown = new Set(templates.map((line) => line.slice(2, line.indexOf(':'))));
+    assert.ok(shown.size > 0 && shown.size < rows.length);
+    assert.match(String(quick.note), new RegExp(`${rows.length - shown.size} more types`));
+    const next = String(quick.next);
+    assert.ok(!rows.some(({ id }) => !shown.has(id) && next.includes(id)), 'next must not list ids omitted from the catalog');
+    assert.ok(next.length < 1000, `next was ${next.length} characters`);
+  });
+
   it('makes an artifact of one: its uid in the folder, its SKILL.md as instructions after the notice', async () => {
     const made = await host.tool(boToken, 'Artifact', { action: 'publish', type_url: 'open-artifacts://type/poll-kit', title: 'Lunch poll' });
     assert.equal(made.error, undefined, JSON.stringify(made.error));

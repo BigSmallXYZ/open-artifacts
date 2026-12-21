@@ -215,6 +215,7 @@ import {
   updateSource,
   packTypeBytes,
   installedIndex,
+  installedLookup,
   siteTypeStanding,
 } from './type-packages.ts';
 import { githubTypePackage, marketplaceReason, Marketplaces } from './marketplaces.ts';
@@ -2690,7 +2691,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     };
   }
 
-  private typeView(type: ListedType): TypeView {
+  private typeView(type: ListedType, lookup = installedLookup()): TypeView {
     return {
       id: type.id,
       title: type.title,
@@ -2710,7 +2711,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       ...(type.uid ? { uid: type.uid } : {}),
       dir: type.dir,
       ...(type.scope === 'project' ? { trusted: type.trusted } : {}),
-      ...typeSourceOf(type),
+      ...typeSourceOf(type, lookup),
       capabilities: type.runtime === 'frame' || type.runtime === 'static' ? typeCapabilities(type.dir) : [],
       network: type.network,
       // A type of an untrusted root (installed, or a project not trusted yet): who wrote its text.
@@ -4477,9 +4478,10 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       }
       case R.types: {
         const workspace = url.searchParams.get('workspace') || undefined;
+        const lookup = installedLookup();
         const answer: TypesResponse = {
           roots: this.types.roots(workspace).map((r) => ({ scope: r.scope, dir: r.root })),
-          types: this.types.list(workspace, { includeShadowed: true }).map((t) => this.typeView(t)),
+          types: this.types.list(workspace, { includeShadowed: true }).map((t) => this.typeView(t, lookup)),
           projects: this.projectTypes(workspace),
         };
         return sendJson(res, 200, answer);

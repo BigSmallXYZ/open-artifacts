@@ -5,11 +5,11 @@
  * entry, its title or one of its `intents`, the whole intent and nothing else. There is no scoring, no word splitting
  * and no search. Any other intent gets the catalog ({@link quickstartCatalog}): every type on one line, what the
  * person added first, for the calling model to choose from; it then asks for the one it chose with `type`. So a
- * request in any language, worded any way, still sees every template the person installed.
+ * request in any language, worded any way, gets the same opportunity to find an installed template.
  *
  * The catalog has a budget ({@link CATALOG_BUDGET}), counted by width ({@link textWidth}), so that it stays a few
- * thousand tokens however many templates are installed: every type keeps at least its id and title, and the ones used
- * last get their full line while the budget lasts.
+ * thousand tokens however many templates are installed. Reserve short lines first, expand recent ones when there
+ * is room, and count any that did not fit.
  */
 
 import { catalogLine, textWidth, usedAt, type TypeSummary } from './prompt.ts';
@@ -57,7 +57,9 @@ export function normalizeIntent(text: unknown): string {
 export interface ExactMatch<T> {
   /** The one type the intent names, or null: it names none, or several equally. */
   pick: T | null;
-  /** Every type the intent names, the strongest first. More than one with no `pick`: the catalog lists them first. */
+  /** All matches of the highest priority. When they tie, only these move to the front of the catalog. */
+  best: T[];
+  /** Every type the intent names, the strongest first. */
   hits: T[];
 }
 
@@ -68,11 +70,12 @@ export interface ExactMatch<T> {
  * When it names several: a built-in type comes first, then the person's own (`local`), then an installed one (a
  * package whose intents copy a built-in type's, or the person's own template's, does not take its place); among those
  * of one source, an id before a title or an intent. Several of the same standing (`report` is an intent of both data
- * and docs) are no pick: the caller lists them first and the model chooses.
+ * and docs) are no pick: the caller lists them first and the model chooses. A custom order within a rank (for
+ * marketplace entries) affects only the order shown to the caller.
  */
-export function exactMatch<T extends QuickstartCandidate>(intent: unknown, types: readonly T[]): ExactMatch<T> {
+export function exactMatch<T extends QuickstartCandidate>(intent: unknown, types: readonly T[], order?: (a: T, b: T) => number): ExactMatch<T> {
   const want = normalizeIntent(intent);
-  if (!want) return { pick: null, hits: [] };
+  if (!want) return { pick: null, best: [], hits: [] };
   const found: Array<{ t: T; rank: number }> = [];
   for (const t of types) {
     // "other" is a word of many titles: it names only a type that lists it as an intent (the free page).
@@ -80,9 +83,9 @@ export function exactMatch<T extends QuickstartCandidate>(intent: unknown, types
     const said = named || (want !== OTHER_INTENT && normalizeIntent(t.title) === want) || (t.intents ?? []).some((i) => normalizeIntent(i) === want);
     if (said) found.push({ t, rank: (t.source === 'builtin' ? 0 : t.source === 'installed' ? 4 : 2) + (named ? 0 : 1) });
   }
-  found.sort((a, b) => a.rank - b.rank || a.t.id.localeCompare(b.t.id));
-  const best = found.filter((f) => f.rank === found[0]!.rank);
-  return { pick: best.length === 1 ? best[0]!.t : null, hits: found.map((f) => f.t) };
+  found.sort((a, b) => a.rank - b.rank || order?.(a.t, b.t) || a.t.id.localeCompare(b.t.id));
+  const best = found.filter((f) => f.rank === found[0]!.rank).map((f) => f.t);
+  return { pick: best.length === 1 ? best[0]! : null, best, hits: found.map((f) => f.t) };
 }
 
 /** What {@link quickstartCatalog} made. */
@@ -104,8 +107,8 @@ export interface BuiltCatalog {
  */
 export function quickstartCatalog(types: readonly QuickstartCandidate[], options: { first?: readonly string[]; budget?: number } = {}): BuiltCatalog {
   const budget = options.budget ?? CATALOG_BUDGET;
-  const first = options.first ?? [];
-  const place = (t: QuickstartCandidate): number => (first.includes(t.id) ? first.indexOf(t.id) : first.length);
+  const first = new Map(options.first?.map((id, i) => [id, i]));
+  const place = (t: QuickstartCandidate): number => first.get(t.id) ?? first.size;
   const builtin = types.filter((t) => t.source === 'builtin').sort((a, b) => place(a) - place(b) || a.id.localeCompare(b.id));
   const others = types
     .filter((t) => t.source !== 'builtin')
@@ -150,10 +153,13 @@ export function catalogNext(o: { intent: boolean; templates: boolean; named?: re
     : 'catalog.types';
   const prefer = o.templates ? ' When a template and a built-in type both fit, use the template: the person added it for this kind of work.' : '';
   if (!o.intent) return `Read ${where}, pick the type that fits, and ${ASK_FOR_ONE}.${prefer}`;
-  const why =
-    o.named && o.named.length > 1
+  // A long tie can outgrow the catalog itself, including ids that did not fit there.
+  let why = 'No type was picked for you: the request names none exactly. That does not mean none fits.';
+  if (o.named && o.named.length > 1) {
+    why = o.named.length <= 3
       ? `No type was picked for you: the request names several exactly (${o.named.join(', ')}), listed first in catalog.`
-      : 'No type was picked for you: the request names none exactly. That does not mean none fits.';
+      : `No type was picked for you. ${o.named.length} types match equally. Each catalog group lists tied matches first.`;
+  }
   return `${why} Read ${where}. When a line fits the request, ${ASK_FOR_ONE}.${prefer} Only when no line fits, answer in your reply or write a plain file.`;
 }
 
@@ -165,7 +171,7 @@ export function templatesOnTypeNext(id: string): string {
 /** What quickstart's `note` adds for types the catalog does not list: past the budget, or unable to run. */
 export function catalogNoteOf(o: { more?: number; notRunnable?: number }): string {
   const parts = [CATALOG_NOTE];
-  if (o.more) parts.push(`${o.more} more ${o.more === 1 ? 'type is' : 'types are'} not listed (the ones used longest ago): Artifact {action: "list", scope: "types"} lists every type.`);
+  if (o.more) parts.push(`${o.more} more ${o.more === 1 ? 'type is' : 'types are'} not listed. Artifact {action: "list", scope: "types"} lists every type.`);
   if (o.notRunnable) parts.push(`${o.notRunnable} installed ${o.notRunnable === 1 ? 'type' : 'types'} cannot run and ${o.notRunnable === 1 ? 'is' : 'are'} left out: Artifact {action: "list", scope: "types"} says why.`);
   return parts.join(' ');
 }

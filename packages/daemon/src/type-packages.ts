@@ -68,9 +68,22 @@ export function installedIndex(): InstalledTypesIndex {
   return { version: 1, types };
 }
 
+function entryIn(types: Readonly<InstalledTypesIndex['types']>, id: string): InstalledTypeEntry | null {
+  return Object.hasOwn(types, id) ? types[id]! : null;
+}
+
 /** The index entry of one installed type, or null. */
 export function installedEntry(id: string): InstalledTypeEntry | null {
-  return Object.hasOwn(installedIndex().types, id) ? installedIndex().types[id]! : null;
+  return entryIn(installedIndex().types, id);
+}
+
+/** Read types.json on the first installed type and reuse that snapshot for this request. */
+export function installedLookup(): typeof installedEntry {
+  let index: InstalledTypesIndex | undefined;
+  return (id) => {
+    index ??= installedIndex();
+    return entryIn(index.types, id);
+  };
 }
 
 function writeIndex(index: InstalledTypesIndex): void {
@@ -626,12 +639,16 @@ export function typeCapabilities(dir: string): string[] {
 
 // ---- where a type comes from, and which artifacts it may open ---------------------------------------------------------
 
+/** A type's source is known from its scope, even when its install record is missing. */
+export function typeSourceKind(scope: TypeInfo['scope']): TypeSourceKind {
+  return scope === 'builtin' || scope === 'installed' ? scope : 'local';
+}
+
 /** Where a listed type comes from ({@link TypeSourceKind}), with the address an installed one came from. */
-export function typeSourceOf(type: Pick<TypeInfo, 'id' | 'scope'>): { source: TypeSourceKind; installedFrom?: string } {
-  if (type.scope === 'builtin') return { source: 'builtin' };
-  if (type.scope !== 'installed') return { source: 'local' };
-  const entry = installedEntry(type.id);
-  return { source: 'installed', ...(entry ? { installedFrom: entry.source } : {}) };
+export function typeSourceOf(type: Pick<TypeInfo, 'id' | 'scope'>, lookup = installedEntry): { source: TypeSourceKind; installedFrom?: string } {
+  const source = typeSourceKind(type.scope);
+  const entry = source === 'installed' ? lookup(type.id) : null;
+  return { source, ...(entry ? { installedFrom: entry.source } : {}) };
 }
 
 /**
@@ -677,7 +694,7 @@ export function siteTypeStanding(
   const same = installs.find((e) => !!site.sha256 && e.sha256 === site.sha256);
   const match = same ?? installs[0];
   if (match) return { standing: same ? 'installed' : 'update', local: { id: match.id, version: match.version, scope: 'installed', sha256: match.sha256, installedFrom: match.source } };
-  const held = Object.hasOwn(installed, site.id) ? installed[site.id]! : null;
+  const held = entryIn(installed, site.id);
   const holder = locals.find((t) => t.id === site.id && t.uid !== site.uid) ?? (held && held.uid !== site.uid ? { id: site.id, version: held.version, scope: 'installed' as const } : null);
   if (holder) return { standing: 'clash', local: { id: holder.id, version: holder.version, scope: holder.scope } };
   return { standing: 'new', local: null };

@@ -563,6 +563,11 @@ when its controller is released, another replaces it or the page reloads.
     hosted MCP takes too. When the type answered is a template, `next` asks the agent to say which one it used
     (`chosenTemplateNote`; `packages/daemon/src/template-discovery.ts`, whose `quickstartCandidates` maps the
     registry's types to what the shared module reads).
+    Only the highest-priority ties (`exactMatch.best`) move to the front of their group. For more than three,
+    `next` gives their count so omitted ids stay out of the response. A built-in pick also reports omitted templates
+    in `note` and leaves `list scope: "types"` out of `replaces` when the list is incomplete. The daemon uses a lazy
+    `installedLookup()` per request to share a single read of `types.json` across matching and type details. The
+    prompt and type lists use the same pattern. A subsequent request sees changes to the index.
     A `type_url` may name a template by its marketplace entry, `open-artifacts://type/<slug>@<marketplace>`
     (`TYPE_ENTRY_REF` in `refs.ts`). The home page's `library-page/src/components/PromptBox.tsx` uses
     `library-page/src/gallery/template-prompt.ts` to include this address and the output language in the copied prompt.
@@ -1621,8 +1626,9 @@ when its controller is released, another replaces it or the page reloads.
   package's sha256) and false for a folder read without a lock. `types.update` of such a type re-reads that
   marketplace first. `marketplaces.image` serves only an entry's declared previews and icon (type by extension and
   magic bytes, sha256 against the lock, `nosniff`, a sandbox CSP; `as=json` a data URL). quickstart's `available`
-  (`ToolsOptions.available`) names the cached entries the intent names exactly (quickstart's own `exactMatch` on
-  slug, entry, title and intents), never the network. `marketplace
+  (`ToolsOptions.available`) reads the cache only when no installed type matches, including ties. Its three slots
+  go to exact matches on entry keys and slugs before titles and intents. Within a rank the original spelling wins,
+  followed by the official marketplace and then entry key order. `marketplace
   build` runs in the CLI process (`checkType --for-share` per folder entry, deterministic JSON, `--check` exits 1).
   The library page's Templates view (`packages/library-page/src/gallery/`, the `gallery` prop of `ArtifactsPage`: the
   daemon's page, Desktop and DSH, not a site's home page) reads `marketplaces`, then `marketplaces.entries` once per

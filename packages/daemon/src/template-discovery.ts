@@ -11,8 +11,8 @@
  * will carry ({@link previewPromptLine}).
  */
 
-import { templateBases, templateLine, type ArtifactRecord, type ArtifactTypeManifest, type QuickstartCandidate, type TypeSummary } from '@openartifactsai/protocol';
-import { installedEntry, typeSourceOf } from './type-packages.ts';
+import { entryKey, templateBases, templateLine, type ArtifactRecord, type ArtifactTypeManifest, type QuickstartCandidate, type TypeSummary } from '@openartifactsai/protocol';
+import { installedEntry, installedLookup, typeSourceKind } from './type-packages.ts';
 import { readFrontmatter, type TypeInfo } from './types.ts';
 
 /**
@@ -33,14 +33,14 @@ export function lastUsedByType(records: ReadonlyArray<Pick<ArtifactRecord, 'type
 }
 
 /** A type installed from a marketplace: its entry as the person sees it (`translate@baoyu`); else null. */
-export function marketplaceEntryOf(t: Pick<TypeInfo, 'id' | 'scope'>): string | null {
+export function marketplaceEntryOf(t: Pick<TypeInfo, 'id' | 'scope'>, lookup = installedEntry): string | null {
   if (t.scope !== 'installed') return null;
-  const m = installedEntry(t.id)?.marketplace;
-  return m ? `${m.slug}@${m.name}` : null;
+  const m = lookup(t.id)?.marketplace;
+  return m ? entryKey(m.slug, m.name) : null;
 }
 
 /** The name an agent gives the person for a template: its marketplace entry when it has one, else its id. */
-export const templateName = (t: Pick<TypeInfo, 'id' | 'scope'>): string => marketplaceEntryOf(t) ?? t.id;
+export const templateName = (t: Pick<TypeInfo, 'id' | 'scope'>, lookup = installedEntry): string => marketplaceEntryOf(t, lookup) ?? t.id;
 
 /**
  * The types the always-on prompt lists, as {@link TypeSummary}: where each comes from, a template's bases, its
@@ -49,6 +49,7 @@ export const templateName = (t: Pick<TypeInfo, 'id' | 'scope'>): string => marke
 export function promptTypes(types: readonly TypeInfo[], offers: ReadonlySet<string>, used: () => ReadonlyMap<string, number>): TypeSummary[] {
   const anyTemplate = types.some((t) => t.base.length > 0);
   const lastUsed = anyTemplate ? used() : new Map<string, number>();
+  const lookup = installedLookup();
   return types.map((t) => ({
     id: t.id,
     title: t.title,
@@ -56,8 +57,8 @@ export function promptTypes(types: readonly TypeInfo[], offers: ReadonlySet<stri
     description: t.description,
     exports: t.exports,
     offer: offers.has(t.id) ? t.offer : null,
-    source: typeSourceOf(t).source,
-    ...(t.base.length ? { base: t.base, entry: marketplaceEntryOf(t), lastUsed: lastUsed.get(t.id) ?? null } : {}),
+    source: typeSourceKind(t.scope),
+    ...(t.base.length ? { base: t.base, entry: marketplaceEntryOf(t, lookup), lastUsed: lastUsed.get(t.id) ?? null } : {}),
   }));
 }
 
@@ -66,7 +67,7 @@ export function promptTypes(types: readonly TypeInfo[], offers: ReadonlySet<stri
  * template's bases, its marketplace entry and, for what the person added, when it was last used (the catalog lists
  * those used last first, and they keep their full line longest).
  */
-export function quickstartCandidates(types: readonly TypeInfo[], used: () => ReadonlyMap<string, number>): QuickstartCandidate[] {
+export function quickstartCandidates(types: readonly TypeInfo[], used: () => ReadonlyMap<string, number>, lookup = installedLookup()): QuickstartCandidate[] {
   const lastUsed = types.some((t) => t.scope !== 'builtin') ? used() : new Map<string, number>();
   return types.map((t) => ({
     id: t.id,
@@ -74,9 +75,9 @@ export function quickstartCandidates(types: readonly TypeInfo[], used: () => Rea
     when: t.when,
     description: t.description,
     intents: t.intents,
-    source: typeSourceOf(t).source,
+    source: typeSourceKind(t.scope),
     ...(t.base.length ? { base: t.base } : {}),
-    ...(t.scope !== 'builtin' ? { entry: marketplaceEntryOf(t), lastUsed: lastUsed.get(t.id) ?? null } : {}),
+    ...(t.scope !== 'builtin' ? { entry: marketplaceEntryOf(t, lookup), lastUsed: lastUsed.get(t.id) ?? null } : {}),
   }));
 }
 
@@ -85,9 +86,9 @@ export function quickstartCandidates(types: readonly TypeInfo[], used: () => Rea
  * was used. Neither an intent nor a `type` says whether they did (the agent may have chosen it from the catalog, or
  * "use the translate template" may have come as an intent), so it asks.
  */
-export function chosenTemplateNote(t: Pick<TypeInfo, 'id' | 'scope' | 'base'>): string | null {
+export function chosenTemplateNote(t: Pick<TypeInfo, 'id' | 'scope' | 'base'>, lookup = installedEntry): string | null {
   if (!t.base.length) return null;
-  const name = templateName(t);
+  const name = templateName(t, lookup);
   return `${name} is a template: if the person did not name it, say in one line of your reply that you used the template ${name}, so they can ask for another.`;
 }
 

@@ -209,10 +209,66 @@ describe('quickstart', () => {
       assert.ok(catalog.templates.some((line) => line.startsWith('- slides-plus: ')));
       assert.ok(!catalog.templates.some((line) => line.startsWith('- translate')));
       assert.match(String(quick.next), /catalog\.templates lists the templates the person added on slides/);
+      assert.ok((quick.replaces as string[]).includes('Artifact {action: "list", scope: "types"}'));
       assert.equal(quick.types, undefined);
     }
     // More than the id or an intent is not a name: the agent chooses.
     assert.equal((await tool({ action: 'quickstart', intent: 'make slides' })).recommended, null);
+  });
+
+  test('a built-in match counts omitted templates and leaves the full list available', async (t) => {
+    const types = daemon.types.list(workspace);
+    const template = types.find((type) => type.id === kit(0))!;
+    const extra = Array.from({ length: 150 }, (_, i) => ({ ...template, id: `monthly-business-report-${i}`, title: 'Quarterly report template and chart' }));
+    t.mock.method(daemon.types, 'list', () => [...types, ...extra]);
+    const quick = await tool({ action: 'quickstart', intent: 'slides' });
+    assert.equal(quick.match, 'exact');
+    const { templates } = quick.catalog as { templates: string[] };
+    const omitted = MANY + 1 + extra.length - templates.length;
+    assert.ok(omitted > 0);
+    assert.deepEqual(templates.slice(0, 2).map(idOf), [kit(20), kit(5)]);
+    assert.ok(String(quick.note).includes(`${omitted} more types are not listed`));
+    const list = 'Artifact {action: "list", scope: "types"}';
+    assert.ok(String(quick.note).includes(list));
+    assert.ok(!(quick.replaces as string[]).includes(list));
+  });
+
+  test('only the strongest tied matches are named when other types copy their intent', async (t) => {
+    const types = daemon.types.list(workspace);
+    const template = types.find((type) => type.id === kit(0))!;
+    const extra = Array.from({ length: 500 }, (_, i) => ({ ...template, id: `business-report-${i}`, intents: ['report'] }));
+    t.mock.method(daemon.types, 'list', () => [...types, ...extra]);
+    const quick = await tool({ action: 'quickstart', intent: 'report' });
+    assert.equal(quick.recommended, null);
+    assert.match(String(quick.next), /\(data, docs\)/);
+    assert.doesNotMatch(String(quick.next), /business-report-/);
+    const { templates } = quick.catalog as { templates: string[] };
+    assert.deepEqual(templates.slice(0, 2).map(idOf), [kit(20), kit(5)]);
+  });
+
+  test('quickstart shares the installed index across matching, lookup, details and template guidance', async (t) => {
+    const index = t.mock.method(files, 'typesIndex');
+    for (const args of [{ intent: 'translate@baoyu' }, { type: 'translate@baoyu' }, { type: 'translate' }]) {
+      index.mock.resetCalls();
+      const quick = await tool({ action: 'quickstart', ...args });
+      assert.equal((quick.recommended as { id: string }).id, 'translate');
+      assert.match(String(quick.next), /translate@baoyu is a template/);
+      assert.equal(index.mock.callCount(), 1, JSON.stringify(args));
+    }
+  });
+
+  test('the full type lists read one index for all installed types', async (t) => {
+    const types = daemon.types.list(workspace);
+    const installed = types.find((type) => type.id === 'translate')!;
+    t.mock.method(daemon.types, 'list', () => [...types, { ...installed, id: 'other-kit' }]);
+    const index = t.mock.method(files, 'typesIndex');
+    const listed = await tool({ action: 'list', scope: 'types' });
+    assert.ok((listed.types as { id: string }[]).some((type) => type.id === 'other-kit'));
+    assert.equal(index.mock.callCount(), 1);
+    index.mock.resetCalls();
+    const library = await api<{ types: { id: string }[] }>(state, 'types');
+    assert.ok(library.types.some((type) => type.id === 'other-kit'));
+    assert.equal(index.mock.callCount(), 1);
   });
 
   test('a template the intent names, or one asked for by type: its details, and next asks to say which one was used', async () => {

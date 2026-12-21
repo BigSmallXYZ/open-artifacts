@@ -133,6 +133,14 @@ describe('exactMatch', () => {
     assert.deepEqual(hits('播客总结', [...ALL, twin]), ['pod-notes', 'podcast-digest']);
   });
 
+  test('ordering ties cannot promote a weaker hit or turn an ambiguous intent into a pick', () => {
+    const copy = { ...PODCAST, intents: ['report'] };
+    const result = exactMatch('report', [...BUILTIN, copy], (a, b) => b.id.localeCompare(a.id));
+    assert.equal(result.pick, null);
+    assert.deepEqual(result.best.map((t) => t.id), ['docs', 'data']);
+    assert.deepEqual(result.hits.map((t) => t.id), ['docs', 'data', 'podcast-digest']);
+  });
+
   test('"other" names only a type that lists it as an intent', () => {
     assert.equal(pick('other'), 'page');
     const named: QuickstartCandidate = { id: 'other', title: 'Other', intents: [], source: 'local' };
@@ -236,6 +244,14 @@ describe('quickstartCatalog', () => {
 });
 
 describe('what quickstart says beside a catalog', () => {
+  test('a large tie is counted without repeating the catalog in next', () => {
+    const named = kits(600).map((t) => t.id);
+    const next = catalogNext({ intent: true, templates: true, named });
+    assert.match(next, /600/);
+    assert.doesNotMatch(next, /kit-/);
+    assert.ok(next.length < 1000);
+  });
+
   test('no type picked is not "no type fits"', () => {
     const next = catalogNext({ intent: true, templates: true });
     assert.match(next, /^No type was picked for you: the request names none exactly\. That does not mean none fits\./);

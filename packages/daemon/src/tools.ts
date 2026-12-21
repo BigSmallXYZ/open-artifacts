@@ -39,7 +39,6 @@ import {
   catalogNext,
   catalogNoteOf,
   templatesOnTypeNext,
-  CATALOG_NOTE,
   NO_TYPES_NEXT,
   artifactUrl,
   errorBody,
@@ -109,7 +108,7 @@ import { artifactsPlacement, workspaceArtifactsDir } from './settings.ts';
 import { ACTION_NAME, type TypeAction } from './servers.ts';
 import { changedFiles, sessionKeyOf, slugify, type ArtifactStore } from './store.ts';
 import { IMPORT_LINK_FIX, importLinkOf } from './import-link.ts';
-import { installedEntry, markerSourceOf, typeSourceOf } from './type-packages.ts';
+import { installedEntry, installedLookup, markerSourceOf, typeSourceOf } from './type-packages.ts';
 import { availableFields, type AvailableEntry, type EntryLookup } from './marketplaces.ts';
 import { chosenTemplateNote, lastUsedByType, promptTypes, quickstartCandidates } from './template-discovery.ts';
 import { AUTHORING_GUIDE_URL, authoringGuide } from './template-authoring.ts';
@@ -893,7 +892,7 @@ export class Tools {
     }
   }
 
-  private typeSummary(t: TypeInfo): Record<string, unknown> {
+  private typeSummary(t: TypeInfo, lookup = installedEntry): Record<string, unknown> {
     return {
       type_url: typeUrl(t.id),
       id: t.id,
@@ -908,7 +907,7 @@ export class Tools {
       ...(t.problems.length ? { problems: t.problems } : {}),
       // Where its page is: a remote type's artifacts send their content to `origin`.
       ...typeLocation(t),
-      ...this.sourceFields(t),
+      ...this.sourceFields(t, lookup),
       ...templateSummaryFields(t),
     };
   }
@@ -918,8 +917,8 @@ export class Tools {
    * a project not trusted yet) the fixed `third_party_notice`: its title, description and instructions are its
    * publisher's (feature `types.source`).
    */
-  private sourceFields(t: TypeInfo): { source: string; installed_from?: string; third_party_notice?: string } {
-    const { source, installedFrom } = typeSourceOf(t);
+  private sourceFields(t: TypeInfo, lookup = installedEntry): { source: string; installed_from?: string; third_party_notice?: string } {
+    const { source, installedFrom } = typeSourceOf(t, lookup);
     return { source, ...(installedFrom ? { installed_from: installedFrom } : {}), ...this.noticeFields(t) };
   }
 
@@ -938,14 +937,14 @@ export class Tools {
    * installed here from that entry, under whatever id, else the one with the uid the marketplace lists for it (installed
    * from a file, or the person's own copy). Undefined: nothing here is it ({@link missingType} says why).
    */
-  private typeNamed(typeId: string, workspace?: string | null): ListedType | undefined {
+  private typeNamed(typeId: string, workspace?: string | null, lookup = installedLookup()): ListedType | undefined {
     const plain = this.o.types.get(typeId, workspace);
     if (plain) return plain;
     const key = parseEntryKey(typeId);
     if (!key) return undefined;
     const types = this.o.types.list(workspace);
     const installed = types.find((t) => {
-      const from = t.scope === 'installed' ? installedEntry(t.id)?.marketplace : undefined;
+      const from = t.scope === 'installed' ? lookup(t.id)?.marketplace : undefined;
       return from?.slug === key.slug && from.name === key.marketplace;
     });
     if (installed) return installed;
@@ -1003,11 +1002,12 @@ export class Tools {
   }
 
   private quickstart(args: ArtifactArgs, caller: SessionRef): ToolCallResult {
+    const lookup = installedLookup();
     // The type already chosen (named, or picked from the catalog): its create call and steps.
     if (args.type !== undefined && args.type !== null && args.type !== '') {
       const typeId = typeIdOf(String(args.type));
       if (!typeId) throw new OpenArtifactsError('invalid_argument', 'type: a type id (slides) or open-artifacts://type/<id>.');
-      const type = this.typeNamed(typeId, caller.workspace);
+      const type = this.typeNamed(typeId, caller.workspace, lookup);
       if (!type && RESERVED_TYPE_IDS.includes(typeId)) {
         // `/open-artifacts new-template` and `new-type`: making a template or a type, not an artifact.
         const template = typeId === 'new-template';
@@ -1027,10 +1027,10 @@ export class Tools {
       const related = args.related !== false ? this.relatedTo(type, caller, args) : [];
       const harness = this.forHarness(type, args, caller);
       return {
-        recommended: this.typeSummary(type),
+        recommended: this.typeSummary(type, lookup),
         create: { action: 'publish', type_url: typeUrl(type.id), title: '<name>', open: 'after_first_write' },
         ...(related.length ? { related } : {}),
-        next: [this.quickstartNext(type, related, harness), chosenTemplateNote(type)].filter(Boolean).join(' '),
+        next: [this.quickstartNext(type, related, harness), chosenTemplateNote(type, lookup)].filter(Boolean).join(' '),
         note: TYPE_TEXT_NOTE,
         ...harness,
       };
@@ -1040,35 +1040,36 @@ export class Tools {
     const enabled = this.o.types.list(caller.workspace).filter((t) => t.enabled);
     const types = enabled.filter((t) => t.runnable);
     const intent = String(args.intent ?? args.query ?? '').trim();
-    const candidates = quickstartCandidates(types, () => lastUsedByType(this.o.store.list()));
+    const candidates = quickstartCandidates(types, () => lastUsedByType(this.o.store.list()), lookup);
     const found = exactMatch(intent, candidates);
     const top = found.pick ? types.find((t) => t.id === found.pick!.id) : undefined;
     if (top) {
       const related = args.related !== false ? this.relatedTo(top, caller, args) : [];
-      const harness = this.forHarness(top, args, caller);
       // A built-in type the intent named: the person's templates built on it stay in sight, one line each.
       const onIt = top.scope === 'builtin' ? candidates.filter((c) => c.source !== 'builtin' && (c.base ?? []).includes(top.id)) : [];
-      const templates = onIt.length ? quickstartCatalog(onIt).catalog.templates : [];
+      const built = onIt.length ? quickstartCatalog(onIt) : null;
+      const harness = this.forHarness(top, args, caller, built?.more);
       return {
-        recommended: this.typeSummary(top),
+        recommended: this.typeSummary(top, lookup),
         match: 'exact',
         create: { action: 'publish', type_url: typeUrl(top.id), title: '<name>', open: 'after_first_write' },
         ...(related.length ? { related } : {}),
-        ...(templates.length ? { catalog: { templates } } : {}),
-        next: [this.quickstartNext(top, related, harness), templates.length ? templatesOnTypeNext(top.id) : null, chosenTemplateNote(top)].filter(Boolean).join(' '),
-        note: templates.length ? `${TYPE_TEXT_NOTE} ${CATALOG_NOTE}` : TYPE_TEXT_NOTE,
+        ...(built ? { catalog: { templates: built.catalog.templates } } : {}),
+        next: [this.quickstartNext(top, related, harness), built ? templatesOnTypeNext(top.id) : null, chosenTemplateNote(top, lookup)].filter(Boolean).join(' '),
+        note: built ? `${TYPE_TEXT_NOTE} ${catalogNoteOf({ more: built.more })}` : TYPE_TEXT_NOTE,
         ...harness,
       };
     }
-    const built = quickstartCatalog(candidates, { first: found.hits.map((hit) => hit.id) });
+    const named = found.best.map((hit) => hit.id);
+    const built = quickstartCatalog(candidates, { first: named });
     // Marketplace entries the intent names exactly, none installed: named, never installed on a search.
-    const available = intent ? (this.o.available?.(intent) ?? []) : [];
+    const available = intent && !found.hits.length ? (this.o.available?.(intent) ?? []) : [];
     return {
       recommended: null,
       ...(intent ? { match: 'none' } : {}),
       catalog: built.catalog,
       types_total: built.total,
-      next: built.total ? catalogNext({ intent: !!intent, templates: built.catalog.templates.length > 0, named: found.hits.map((hit) => hit.id) }) : NO_TYPES_NEXT,
+      next: built.total ? catalogNext({ intent: !!intent, templates: built.catalog.templates.length > 0, named }) : NO_TYPES_NEXT,
       note: catalogNoteOf({ more: built.more, notRunnable: enabled.length - types.length }),
       ...availableFields(available, agentMay('type-install', null, this.o.settings())),
       ...this.rulesOf(caller),
@@ -1104,7 +1105,7 @@ export class Tools {
    * how comments come back, what it asks the person first), the artifacts that may already be the one meant (within
    * its `policy.reuse`), its rules, and the calls this answer stands in for.
    */
-  private forHarness(top: TypeInfo, args: ArtifactArgs, caller: SessionRef): { steps: string; existing?: QuickstartArtifact[]; rules?: string; replaces: string[] } {
+  private forHarness(top: TypeInfo, args: ArtifactArgs, caller: SessionRef, moreTemplates = 0): { steps: string; existing?: QuickstartArtifact[]; rules?: string; replaces: string[] } {
     const hub = this.o.harnesses();
     const conn = hub.connectionFor(caller);
     const options = harnessSkillOptions(caller.harness, conn?.caps);
@@ -1124,7 +1125,7 @@ export class Tools {
       ...(existing?.length ? { existing } : {}),
       ...this.rulesOf(caller),
       replaces: [
-        'Artifact {action: "list", scope: "types"}',
+        ...(moreTemplates ? [] : ['Artifact {action: "list", scope: "types"}']),
         ...top.uses.map((use) => `Artifact {action: "list", type: "${use}", scope: "all"}`),
         `Artifact {action: "read", type_url: "${typeUrl(top.id)}"} (the create result carries the instructions)`,
         ...(existing ? [`Artifact {action: "list", type: "${top.id}", query} (existing has already looked)`] : []),
@@ -1194,7 +1195,8 @@ export class Tools {
   private list(args: ArtifactArgs, caller: SessionRef): ToolCallResult {
     const scope = args.scope ?? 'mine';
     if (scope === 'types') {
-      return { types: this.o.types.list(caller.workspace).map((t) => ({ ...this.typeSummary(t), enabled: t.enabled })), note: TYPE_TEXT_NOTE };
+      const lookup = installedLookup();
+      return { types: this.o.types.list(caller.workspace).map((t) => ({ ...this.typeSummary(t, lookup), enabled: t.enabled })), note: TYPE_TEXT_NOTE };
     }
     if (scope === 'folders') {
       const folders = this.o.libraryFolders?.() ?? [];

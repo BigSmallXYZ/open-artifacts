@@ -129,9 +129,14 @@ for the model to choose from: `{templates: string[], types: string[]}`, one line
 Makes <base> artifacts.`), what the person added first (the ones used last first), then the built-in types. The
 model takes the line that fits and calls `quickstart` again with that id as `type` (and the same `intent`), which
 answers `recommended`, `create` and `steps` for that one type. Without an intent the answer is the same catalog.
-`types_total` counts every type. The catalog is held to about 8,000 columns (a line of what the person added to 160,
-a Chinese character counting as two): past that the ones used longest ago are cut to id and title, then counted in
-`note`.
+`types_total` counts all eligible types. The catalog has an 8,000-column budget. For types the person added, the
+title and usage text together get up to 160 columns (a Chinese character counts as two). Older entries get shorter
+lines. If any are omitted, `note` gives their count and points to `list scope: "types"`. This also applies to the
+templates beside a built-in match. In that case `replaces` leaves the full list available.
+
+When several types share the highest priority, they come first in their catalog group. `next` lists their ids for
+two or three tied matches and gives just the count for a larger tie. The daemon only offers `available` when no
+installed type matches exactly. An explicit marketplace entry or slug outranks matches on titles or intents.
 
 Two things for an integrator follow from this:
 

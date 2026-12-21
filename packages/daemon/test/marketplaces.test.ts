@@ -1082,6 +1082,46 @@ describe("quickstart's available", () => {
   });
 });
 
+describe('quickstart with colliding marketplace names', () => {
+  before(async () => {
+    const team = join(authoring, 'team');
+    const slugs = ['aac', 'aab', 'aaa', 'weekly'];
+    for (const slug of slugs) {
+      const intents = slug === 'weekly' ? ['report'] : ['weekly', 'weekly team'];
+      writeEntry(join(team, slug), { slug, uid: randomUUID(), extra: { intents } });
+    }
+    writeIndex(team, 'team', slugs.map((slug) => ({ source: `./${slug}` })));
+    assert.equal((await post(R.marketplacesAdd, { source: team })).status, 200);
+
+    // The official slug normalizes to the same words as weekly@team.
+    const official = join(authoring, 'official');
+    writeEntry(join(official, 'weekly-team'), { slug: 'weekly-team', uid: randomUUID(), extra: { intents: ['weekly'] } });
+    writeIndex(official, 'open-artifacts', [{ source: './weekly-team' }]);
+    gh.push('openartifactsai/open-artifacts-templates', 'main', official);
+    assert.equal((await post(R.marketplacesUpdate, { name: 'open-artifacts' })).status, 200);
+  });
+
+  test('the three suggestions prefer the named entry or slug, then the official marketplace on a tie', async () => {
+    const names = async (intent: string) => (await tool({ action: 'quickstart', intent })).available?.map((e: { entry: string }) => e.entry);
+    for (const intent of ['weekly@team', ' ＷＥＥＫＬＹ＠ＴＥＡＭ ', 'weekly']) {
+      assert.deepEqual(await names(intent), ['weekly@team', 'weekly-team@open-artifacts', 'aaa@team'], intent);
+    }
+    for (const intent of ['weekly-team', 'weekly team']) {
+      assert.deepEqual(await names(intent), ['weekly-team@open-artifacts', 'weekly@team', 'aaa@team'], intent);
+    }
+  });
+
+  test('a tie between installed types gives no marketplace installation hint', async () => {
+    assert.deepEqual(new Marketplaces().available('report', new Set()).map((e) => e.entry), ['weekly@team']);
+    const quick = await tool({ action: 'quickstart', intent: 'report' });
+    assert.equal(quick.recommended, null);
+    assert.deepEqual(quick.catalog.types.slice(0, 2).map((line: string) => line.split(':')[0]), ['- data', '- docs']);
+    assert.equal(quick.available, undefined);
+    assert.equal(quick.available_note, undefined);
+    assert.equal(quick.marketplace_notice, undefined);
+  });
+});
+
 // ---- a type_url naming an entry (a template's Copy prompt) ----------------------------------------------------------
 
 describe('a type_url that names a marketplace entry', () => {

@@ -677,13 +677,14 @@ export class HostTools {
     const found = exactMatch(intent, candidates);
     const top = found.pick ? [...installed, ...published].find((t) => t.id === found.pick!.id) : undefined;
     if (top) return answer(top, 'exact');
-    const built = quickstartCatalog(candidates, { first: found.hits.map((hit) => hit.id) });
+    const named = found.best.map((hit) => hit.id);
+    const built = quickstartCatalog(candidates, { first: named });
     return {
       recommended: null,
       ...(intent ? { match: 'none' } : {}),
       catalog: built.catalog,
       types_total: built.total,
-      next: built.total ? catalogNext({ intent: !!intent, templates: built.catalog.templates.length > 0, named: found.hits.map((hit) => hit.id) }) : NO_TYPES_NEXT,
+      next: built.total ? catalogNext({ intent: !!intent, templates: built.catalog.templates.length > 0, named }) : NO_TYPES_NEXT,
       note: catalogNoteOf({ more: built.more }),
     };
   }

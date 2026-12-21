@@ -110,6 +110,11 @@ A session with cached instructions or schemas may need to reconnect. Keep invita
 its shared link live (`web_share`). For `scope_missing` reconnect the site and have the person approve sign-in. For
 `upgrade_required` give them the address in the error.
 
+When `Artifact {action: "quickstart", intent}` returns a catalog without a create call, pick a line and call again
+with its id as `type`. Tied exact matches appear first in their group. If `note` counts omitted types, including
+templates beside a built-in match, `Artifact {action: "list", scope: "types"}` shows the full list. Marketplace
+suggestions appear only when no installed type matches exactly, with an explicitly named entry first.
+
 The `Artifact` tool lists folders (`list` with `scope:
 "folders"`) and files one artifact (`move {url, library_folder, from?}`) on this computer and on a site; on a site a
 move that changes who can open the artifact is refused and left to the person's **Move to**.

@@ -1313,8 +1313,8 @@ export class Marketplaces {
   /**
    * quickstart's `available`: when the intent names no installed type, the entries of the marketplaces as last read
    * (never the network) that it names exactly, as quickstart matches an installed type (`exactMatch`: the entry's slug,
-   * its `<slug>@<marketplace>`, its title or one of its intents, whole), the official marketplace first; at most
-   * {@link AVAILABLE_MAX}. Nothing is searched: an entry that merely shares words with the request is not named. An
+   * its `<slug>@<marketplace>`, its title or one of its intents, whole). Slugs and entry keys precede titles and
+   * intents, the official marketplace first on a tie. At most {@link AVAILABLE_MAX}. Nothing is searched. An
    * entry whose uid is a type here already is left out.
    */
   available(intent: string, here: ReadonlySet<string>): AvailableEntry[] {
@@ -1329,10 +1329,11 @@ export class Marketplaces {
         listed.push({ id: e.slug, entry, title: e.gallery.title || e.name, intents: e.intents, source: 'installed', item });
       }
     }
-    return exactMatch(intent, listed)
-      .hits.map((hit) => hit.item)
-      .sort((a, b) => Number(b.official) - Number(a.official) || a.entry.localeCompare(b.entry))
-      .slice(0, AVAILABLE_MAX);
+    // `weekly@team` and `weekly-team` normalize alike. Keep the spelling the person gave ahead of other matches.
+    const spelling = intent.normalize('NFKC').trim().toLowerCase();
+    const literal = (t: QuickstartCandidate) => Number(spelling === t.id.toLowerCase() || spelling === t.entry?.toLowerCase());
+    const { hits } = exactMatch(intent, listed, (a, b) => literal(b) - literal(a) || Number(b.item.official) - Number(a.item.official) || a.item.entry.localeCompare(b.item.entry));
+    return hits.slice(0, AVAILABLE_MAX).map((hit) => hit.item);
   }
 
   /**

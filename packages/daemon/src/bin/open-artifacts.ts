@@ -61,7 +61,7 @@ import { orcaPaneKey } from '../orca-cli.ts';
 import { loadSettings } from '../settings.ts';
 import { TypeRegistry } from '../types.ts';
 import { checkType, typeDirOf } from '../type-authoring.ts';
-import { installedEntry, isAddress, loadTypePackage, packType, previewText, typeSourceOf } from '../type-packages.ts';
+import { installedLookup, isAddress, loadTypePackage, packType, previewText, typeSourceOf } from '../type-packages.ts';
 import { marketplaceCommand, typesSearchCommand } from '../cli-marketplace.ts';
 import { skillCommand } from '../cli-skill.ts';
 import { runtimeCommand } from '../cli-runtime.ts';
@@ -1201,15 +1201,16 @@ async function types(sub: string | undefined): Promise<void> {
     case 'list': {
       const registry = new TypeRegistry(loadSettings);
       const workspace = flag('workspace') ?? process.cwd();
+      const lookup = installedLookup();
       out(
         registry.list(workspace, { includeShadowed: true }).map((t) => ({
           id: t.id,
           title: t.title,
           scope: t.scope,
           // Where it came from: shipped with Open Artifacts, a folder on this computer, or installed (and from where).
-          ...typeSourceOf(t),
+          ...typeSourceOf(t, lookup),
           // Installed from a marketplace entry: which one (installedFrom is <marketplace>:<slug>@<at>).
-          ...((m) => (m ? { marketplace: m.name } : {}))(t.scope === 'installed' ? installedEntry(t.id)?.marketplace : undefined),
+          ...((m) => (m ? { marketplace: m.name } : {}))(t.scope === 'installed' ? lookup(t.id)?.marketplace : undefined),
           version: t.version,
           uid: t.uid,
           runtime: t.runtime,
