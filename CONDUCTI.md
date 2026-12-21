@@ -1,0 +1,61 @@
+# The Conducti fork of Open Artifacts
+
+This is [Open Artifacts](https://github.com/openartifactsai/open-artifacts) with a few changes that
+[Conducti](https://github.com/BigSmallXYZ) needs before upstream has them. Conducti is a Mac app that runs many agents
+on canvases; it shows artifact pages in its own web views, and its agents reach Open Artifacts through an MCP entry in
+OpenCode's config.
+
+The rule of this fork: it stays small. Every change here is written so that it can be offered upstream as it is, in
+upstream's style and with its tests, and it is dropped from this branch once upstream has it. Nothing here changes the
+format of the store or the meaning of a call that exists, so a stock Open Artifacts and this fork can read the same
+`~/.agents/open-artifacts` home.
+
+## Branches
+
+| Branch | What it is |
+| --- | --- |
+| `main` | upstream's `main`, untouched. Only ever fast-forwarded |
+| `conducti` | an upstream release commit, plus the changes below, one commit each, then this file |
+
+**Base now:** `8de12c435` (Release 0.34.0).
+
+## What differs from upstream
+
+| Change | Why Conducti needs it | Upstream |
+| --- | --- | --- |
+| **The session of an MCP call from OpenCode's `_meta["ai.opencode/sessionID"]`.** `packages/daemon/src/mcp.ts` (`namedSession`), `packages/protocol/src/mcp.ts` | OpenCode starts an MCP server once for all its sessions. Upstream read the session only from `sessionId`, `threadId` or `conversationId`, so artifacts made by Conducti's agents had `owner.session` and `createdBy.session` `null`, and Conducti had to guess which agent made an artifact by searching sessions for its id | not yet offered |
+| **`Artifact list` takes `project`**, and every listed artifact says its `project`. `packages/daemon/src/tools.ts` (`list`), `packages/protocol/src/tools.ts` | Conducti lists artifacts from outside any project folder, for several projects. It read every page of `scope: "all"` and guessed each artifact's project from its folder path; a project's artifacts vanished when the total passed one page. A Git worktree of a project names the same project | not yet offered |
+| **`artifacts/changed` carries `rev`**, the artifact's event number since the daemon started. `packages/daemon/src/daemon.ts` (`broadcast`), `packages/protocol/src/library.ts` | Conducti's cards are live web views that reload only when their artifact changes. `rev` lets it skip a change it has already shown and keep events in order | not yet offered |
+
+Each is documented where upstream documents the thing (`docs/integrating.md`, `docs/integrating/tools.md`,
+`docs/spec/harness-api.md`; the Chinese pages are not updated) and tested in `packages/daemon/test/daemon.test.ts`
+and `packages/daemon/test/folders-api.test.ts`.
+
+## Keeping up with upstream
+
+Upstream releases often. This branch is rebased onto a release when Conducti takes it, not onto every one.
+
+```sh
+git fetch upstream --tags
+git checkout main && git merge --ff-only upstream/main
+git checkout conducti
+git rebase --onto <new release commit or tag> <old base> conducti   # stop and report on a conflict; never drop a change to get through
+npm ci
+npm run build
+npm run check                     # typecheck and every test
+node scripts/build-skill.mjs
+node scripts/build-npm.mjs        # stages dist/npm/…, the @openartifactsai/cli package among them
+(cd dist/npm/<the cli folder> && npm pack)
+```
+
+Then update "Base now" above, and remove from the table (and the branch) any change upstream has taken.
+
+A change that conflicts is rewritten against the new upstream code, with its test still passing; a change upstream has
+made in another way is dropped in favour of upstream's.
+
+## What a build of this fork must not do
+
+The daemon runs the newest runtime it finds on the computer, and its own update installs the stock
+`@openartifactsai/cli`. A build of this fork that is older than a stock runtime on the same computer is replaced by it
+without a word. So Conducti reads the running daemon's version and checks for each change above before it relies on it,
+and works without them when a stock daemon is running.
