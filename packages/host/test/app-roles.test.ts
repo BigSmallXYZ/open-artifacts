@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { MAX_ASK_BYTES, utf8Bytes, type ArtifactView, type HomeBoot, type ShellBoot } from '@openartifactsai/protocol';
 import { guestCookie } from '../src/core/auth/session.ts';
+import { MCP_HARNESS } from '../src/core/mcp/oauth.ts';
 import type { ArtifactRow, UserRecord } from '../src/core/types.ts';
 import { bootOf, makeApp, type TestApp } from './app-fixture.ts';
 
@@ -382,4 +383,68 @@ it('on one domain only an admin gets the built-in editors, without a published t
   } finally {
     await app.close();
   }
+});
+
+describe('the lists read the person again', () => {
+  // The session gives who asks; the artifact and folder lists then load them as the catalog and the site's settings
+  // have them now. A verified address in OA_OWNERS is a site admin (owner of everything) before their record says so.
+  it('a configured owner whose record still says member is owner of what is shared with them, in both lists', async () => {
+    const app = await makeApp({ env: { OA_OWNERS: 'root@example.com' } });
+    try {
+      const bob = await app.person('Bob');
+      const root = await app.person('Root');
+      assert.equal(root.user.siteRole, 'member');
+      const board = await app.artifact(bob.user, { title: 'Shared' });
+      await app.catalog.upsertGrant({ artifactId: board.id, subjectKind: 'user', subject: root.user.id, role: 'viewer', createdBy: bob.user.id });
+      const folder = await app.catalog.createFolder({ name: 'Plans', createdBy: bob.user.id });
+      await app.catalog.upsertFolderGrant({ folderId: folder.id, subjectKind: 'user', subject: root.user.id, role: 'viewer', createdBy: bob.user.id });
+
+      const artifacts = (await (await app.fetch('/api/open-artifacts.artifacts', { cookie: root.cookie })).json()) as { artifacts: ArtifactView[] };
+      assert.deepEqual(artifacts.artifacts.map((view) => [view.title, view.role]), [['Shared', 'owner']]);
+      const folders = (await (await app.fetch('/api/open-artifacts.folders', { cookie: root.cookie })).json()) as { folders: Array<{ id: string; role: string }> };
+      assert.deepEqual(folders.folders.map((view) => [view.id, view.role]), [[folder.id, 'owner']]);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe("the boot's agent", () => {
+  // `agentName` is the owner's most recently used token of any kind; `cloud.agent` prefers a computer they linked,
+  // then an MCP client used lately: both from one read of the owner's tokens.
+  it('names the most recent token, and says which agent a request would reach, as the tokens change', async () => {
+    const app = await makeApp();
+    try {
+      const ada = await app.person('Ada');
+      const board = await app.artifact(ada.user, { title: 'Board' });
+      const boot = async (): Promise<ShellBoot> => {
+        const response = await app.fetch(`/a/${board.id}`, { cookie: ada.cookie });
+        assert.equal(response.status, 200);
+        return bootOf(await response.text()) as ShellBoot;
+      };
+      const used = (id: string, minutesAgo: number) => app.catalog.driver.run('UPDATE agent_tokens SET used_at = ? WHERE id = ?', [new Date(Date.now() - minutesAgo * 60_000).toISOString(), id]);
+      const named = async () => {
+        const { agentName, cloud } = await boot();
+        return { agentName, agent: cloud?.agent };
+      };
+
+      assert.deepEqual(await named(), { agentName: 'Agent', agent: { state: 'none', name: 'Agent' } });
+      const laptop = await app.catalog.issueAgentToken({ userId: ada.user.id, label: 'Laptop', harness: 'claude-code', scopes: ['link'], accessTtlMs: 3600_000 });
+      const older = await app.catalog.issueAgentToken({ userId: ada.user.id, label: 'Old laptop', harness: 'codex', scopes: ['link'], accessTtlMs: 3600_000 });
+      const chat = await app.catalog.issueAgentToken({ userId: ada.user.id, label: 'Chat', harness: MCP_HARNESS, scopes: ['artifacts.read'], accessTtlMs: 3600_000 });
+      await used(laptop.token.id, 30);
+      await used(older.token.id, 120);
+      await used(chat.token.id, 1);
+      assert.deepEqual(await named(), { agentName: 'Chat', agent: { state: 'mcp', name: 'Chat' } });
+      app.setLinkOnline(ada.user.id, true);
+      assert.deepEqual(await named(), { agentName: 'Chat', agent: { state: 'online', name: 'Laptop' } }, 'the most recent computer');
+      app.setLinkOnline(ada.user.id, false);
+      await app.catalog.revokeAgentToken(chat.token.id);
+      assert.deepEqual(await named(), { agentName: 'Laptop', agent: { state: 'offline', name: 'Laptop' } });
+      await app.catalog.revokeAgentToken(laptop.token.id);
+      assert.deepEqual(await named(), { agentName: 'Old laptop', agent: { state: 'offline', name: 'Old laptop' } });
+    } finally {
+      await app.close();
+    }
+  });
 });

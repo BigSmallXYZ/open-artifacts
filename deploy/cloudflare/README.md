@@ -473,17 +473,32 @@ last updated Oct 30, 2026; read 2026-11-22). Prices are USD and change; check th
 - **D1:** 25 billion rows read and 50 million rows written a month included, then $0.001 a million read and $1.00 a
   million written; 5 GB stored included, then $0.75 per GB-month.
 
-What the site does per request, measured under `wrangler dev` with `OA_DEBUG_STATS=1` (`npm run e2e -- --only
-cloudflare-link`; D1 statements and rows):
+What the site does per request, in D1 statements and rows (`OA_DEBUG_STATS=1`). `npm run e2e -- --only cloudflare-link`
+counts them under `wrangler dev`. Its last run came before a signed-in request read its session, person and groups in
+one query: the home page then took 3 queries and 4 rows, the list 10 queries and 17 rows (1 artifact) or 64 (25). The
+same requests on local D1 behind the Worker's test fixture (`packages/host-cloudflare/test/site-app-fixture.ts` with
+wrangler's platform proxy) gave those query counts before that change and 2 queries and 2 rows fewer after it. The table
+has those counts; the list's rows read are the suite's less 2, an estimate until the suite runs again:
 
 | Request | D1 queries | Rows read |
 | --- | --- | --- |
-| The home page (`/`), signed in, 25 artifacts | 3 | 4 |
-| The artifact list (`artifacts`), 1 artifact | 10 | 17 |
-| The artifact list, 25 artifacts | 10 | 64 |
+| The home page (`/`), signed in, 25 artifacts | 1 | 2 |
+| The artifact list (`artifacts`), 1 artifact | 8 | 15 (estimate) |
+| The artifact list, 25 artifacts | 8 | 62 (estimate) |
 
 Before this version the list cost 7 queries for 1 artifact and 92 for 11 (a role lookup per artifact). It now costs
 the same number of queries however long it is; the rows read grow with the list, and those are what D1 bills.
+
+Each query is a network call to D1, so a person far from the database waits for that distance once per query that has to
+wait for another. A signed-in request learns who asks in one query (the session, the person and their groups); then a
+route makes what it reads at the same time where it can. Counted with the D1 fake's delay
+(`packages/host-cloudflare/test/round-trips.test.ts`), for a person signed in with a session cookie, on artifacts of a
+built-in type (a published type's were not counted): the home page waits for 1 round trip, the artifact and folder lists
+for 3, opening an artifact for 3. When its access was not looked up in the last 2 seconds, opening an artifact that is in
+no folder waits for 5 for its owner or a person it is shared with, and 6 for a person who reached it through a share
+link they opened (the link is read once their opened links are known to include it). In a folder, even one shared with
+nobody, it waits for 6 for anyone but its owner (still 5): the folder's chain is found first, then what on it names the
+person; a share link's record is read meanwhile.
 
 In one artifact's object, importing the sample whiteboard and then pushing files of 1, 8 and 16 MiB through the Link
 took 2443 SQLite statements, 2305 rows read and 528 rows written (107 of them file chunks), and no D1 query.
