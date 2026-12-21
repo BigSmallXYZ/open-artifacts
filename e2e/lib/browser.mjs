@@ -197,7 +197,8 @@ export async function crashes() {
 }
 
 /**
- * `args`: more Chrome switches, such as `--host-resolver-rules=MAP *.lan 127.0.0.1` for made-up LAN names.
+ * `args`: more Chrome switches, such as `--host-resolver-rules=MAP *.lan 127.0.0.1` for made-up LAN names. Chrome runs in
+ * English (`--lang=en-US`) unless `args` names another language (`--lang=zh-CN --accept-lang=zh-CN`).
  * `initialStorage`: local storage entries for the main document, set before the app starts.
  * `callTimeout`: ms a DevTools call may wait for its answer (0: for ever).
  */
@@ -213,7 +214,10 @@ export async function launch({ chrome = findChrome(), width = 1440, height = 900
     // Keep the test profile independent of the macOS login keychain.
     ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
-    '--disable-sync', '--disable-component-update', '--mute-audio', ...args, 'about:blank',
+    '--disable-sync', '--disable-component-update', '--mute-audio',
+    // English, whatever the computer's language: the cases find controls by their English names. Before `args`, so a
+    // case's own `--lang` / `--accept-lang` wins (the last of a switch counts).
+    '--lang=en-US', '--accept-lang=en-US', ...args, 'about:blank',
   ], { stdio: ['ignore', 'ignore', fd] });
   fs.closeSync(fd);
   // A test file that is signalled runs no `after` hook, so the browser goes when the process does (see target.mjs).

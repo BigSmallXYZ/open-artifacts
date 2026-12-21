@@ -32,7 +32,7 @@ The Cloudflare suites can run at once, with each other and with the rest. Each s
 
 `e2e/sea/sea.test.mjs` is not one of these suites: `npm run test:sea` builds the single executable and runs it with no `node` on `PATH` (the daemon, a static and a server type's artifact, `harness --stdio` and `doctor`). It needs an official Node.js build of 25.5 or later (`OPEN_ARTIFACTS_SEA_NODE`), and `npm run build` and `node scripts/build-skill.mjs` first; otherwise it is skipped and says why.
 
-Chrome is found in its usual places, or set `E2E_CHROME` to its path. `E2E_HEADFUL=1` shows the window. Nothing has to be installed: the tests use `node:test`, and Chrome is driven over the DevTools protocol with Node's own WebSocket.
+Chrome is found in its usual places, or set `E2E_CHROME` to its path. `E2E_HEADFUL=1` shows the window. It runs in English (`--lang=en-US`, `--accept-lang=en-US`) whatever the computer's language, because the cases find controls by their English names; a case that checks another language starts its own Chrome with `args: ['--lang=zh-CN', '--accept-lang=zh-CN']`, which wins. Nothing has to be installed: the tests use `node:test`, and Chrome is driven over the DevTools protocol with Node's own WebSocket.
 
 Each test file runs its own server, with its own `OPEN_ARTIFACTS_TYPE_SERVER_HOME` and `HOME`. It never meets the server you use yourself, or another test file's server.
 
@@ -1270,6 +1270,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 - A page of its own on a local server starts a module worker; the server sends the start of the worker's script and holds the rest. While it is held, the suites' usual question (`location.hostname…`) is asked forty times: only the page answers, no renderer crashes and no problem is recorded. Once the script arrives the worker runs, and is still not asked.
 - A page on `127.0.0.1` with its frame on `localhost` (an out-of-process frame) under it: forty times, an overlay is added over the frame and pressed at once with the real mouse, and the press reaches the overlay, not the frame. Forty times, a small overlay that slides down as it shows is measured as it is put in and pressed there, and the press reaches the overlay where it went. Forty times, a second tab comes to the front and then the first, which is pressed at once inside its frame, and the press reaches the frame. Without the harness's wait for the tab to draw, a few presses in forty went astray, and every press on the sliding overlay did.
+- A Chrome that starts in Chinese by itself (a script that puts `--lang=zh-CN --accept-lang=zh-CN` before the harness's switches, as a computer set to Chinese would) gives a page `navigator.language` `en-US` and asks for `en-US` first; a Chrome started with `--lang=pt-BR --accept-lang=pt-BR` in `args` gives `pt-BR` both ways. Before, the harness named no language: on a computer in Chinese the Shell's buttons had Chinese names, and a case waiting for `header button[aria-label="Share"]` timed out. Skipped on Windows (the stand-in Chrome is a shell script).
 
 **The copy of a page that pictures are painted from** (`page-image.test.mjs`, Chrome only, no artifact type)
 

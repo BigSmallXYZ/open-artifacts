@@ -11,7 +11,10 @@
 // Here the server sends the start of the worker's script and holds the rest back for as long as the test likes (the
 // worker exists and has its context once the response has begun), so the question always lands in between.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
 import { browserOff } from './lib/target.mjs';
@@ -187,5 +190,52 @@ describe('the Chrome harness presses on what the tab drew', { skip }, () => {
       await page.close();
       await other.close();
     }
+  });
+});
+
+// #201: the suites find buttons by their English names, and the Shell speaks the browser's language
+// (`navigator.language`). Chrome on a computer set to Chinese started in Chinese, so `header button[aria-label="Share"]`
+// was never there and a contributor's run failed all over. Here a Chrome that starts in Chinese by itself (a script
+// that puts `--lang=zh-CN` before the harness's switches, as the computer's language would be) still speaks English; a
+// case that asks for a language with its own `--lang` gets that one.
+describe('the Chrome harness speaks English whatever Chrome speaks by itself', { skip: skip || (process.platform === 'win32' && 'a shell script stands in for Chrome') }, () => {
+  const ctx = {};
+
+  before(async () => {
+    ctx.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-artifacts-e2e-lang-'));
+    ctx.chrome = path.join(ctx.dir, 'chrome');
+    fs.writeFileSync(ctx.chrome, `#!/bin/sh\nexec "${findChrome()}" --lang=zh-CN --accept-lang=zh-CN "$@"\n`, { mode: 0o755 });
+    ctx.server = http.createServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(`<!doctype html><title>lang</title><script>window.asked = ${JSON.stringify(String(req.headers['accept-language'] ?? ''))};</script>`);
+    });
+    await new Promise(resolve => ctx.server.listen(0, '127.0.0.1', resolve));
+    ctx.url = `http://127.0.0.1:${ctx.server.address().port}/`;
+  });
+
+  after(() => {
+    ctx.server?.closeAllConnections?.();
+    ctx.server?.close();
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  });
+
+  const languages = async args => {
+    const browser = await launch({ chrome: ctx.chrome, width: 400, height: 300, args });
+    try {
+      const page = await browser.load(ctx.url, { ready: "document.title === 'lang'", ignore: [/favicon/] });
+      const seen = await page.evaluate('({ language: navigator.language, header: window.asked.split(",")[0] })');
+      await page.close();
+      return seen;
+    } finally {
+      await browser.close();
+    }
+  };
+
+  it('a Chrome in Chinese runs the cases in English', T, async () => {
+    assert.deepEqual(await languages([]), { language: 'en-US', header: 'en-US' });
+  });
+
+  it('a case that asks for a language gets it', T, async () => {
+    assert.deepEqual(await languages(['--lang=pt-BR', '--accept-lang=pt-BR']), { language: 'pt-BR', header: 'pt-BR' });
   });
 });
