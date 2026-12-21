@@ -535,9 +535,10 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
     const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates/notebook%40mine`, { ready: "!!document.querySelector('[data-testid=gallery-detail-standing]')", ignore: IGNORE });
     try {
       assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-standing]')?.textContent === 'Published from this computer'", 20000), `not published from here: ${await text(page, '[data-testid=gallery-detail]')}`);
-      // It was not installed, and yet Uninstall is there, beside the name; no Install.
+      // It was not installed, and yet Uninstall is there, beside the name; no Install. Being the person's own, it has
+      // Export too (it packs the folder as a .zip).
       assert.equal(installedVersion('notebook'), null);
-      assert.deepEqual(await buttons(page), ['Use this template', 'Uninstall'], 'no Uninstall on a template of the person’s own types folder');
+      assert.deepEqual(await buttons(page), ['Use this template', 'Export', 'Uninstall'], 'no Export and Uninstall on a template of the person’s own types folder');
       // It asks first, and names the folder; Cancel leaves everything.
       await clickOn(page, '[data-testid=gallery-uninstall]');
       assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-uninstall-dialog]')", 10000), 'no question before the uninstall');
@@ -561,6 +562,7 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-action-error]')"), false);
       // Gone from this computer, and so no longer a published-here card: the marketplace's card installs it, and that one uninstalls without a question.
       await clickOn(page, '[data-testid=gallery-install]');
+      // Installed from the marketplace, it is not the person's own: no Export.
       assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateUninstall'", 20000), `not installed: ${await text(page, '[data-testid=gallery-action-error]')}`);
       assert.equal(installedVersion('notebook'), '1.0.0');
       assert.equal(await text(page, '[data-testid=gallery-detail-standing]'), 'Installed');
