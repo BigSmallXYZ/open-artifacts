@@ -216,6 +216,7 @@ It answers `skill.get` (the protocol's template for your caps) and `commands.lis
   This preserves a Motion version and watch mode or a dashboard card. To edit a dashboard at a card, load the
   base URL and then call `goto("#traffic")`. An outer iframe created with the card fragment requests a read-only
   view. Clear the previous place on an empty hash.
+  The Shell may send its title while the editor still [waits for capabilities](../../docs/spec/embed.md#artifact-page--shell-initial-view-and-saving).
   A [trusted portal](../../docs/hosting.md#embedding-an-artifact-in-a-portal) can use a site's `/a/<id>` in a plain
   iframe. It hears which artifact is shown and cannot answer. See [docs/spec/embed.md](../../docs/spec/embed.md).
 - `./legacy` (also exported from `.`): the names from before 0.23, when Open Artifacts was "Open Artifact", that

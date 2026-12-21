@@ -15,7 +15,7 @@
  *   page → Shell  cap {id, cap, method, args, gen}       every call
  *   Shell → page  cap_r {id, result | error}  ·  cap_ack {id}  ·  cap_ev {cap, event, data}  ·  cap_rewired {gen, caps?}
  *
- * A Shell that does not answer the first `cap_want` (an older daemon, or a
+ * A Shell that answers none of the initial requests (an older daemon, or a
  * page framed by something else under the Shell's frame name) leaves the
  * page on its fallback provider, the local type server.
  */
@@ -262,6 +262,8 @@ export function createShellProvider(options: ShellProviderOptions = {}): Capabil
   const want = (cap: CapabilityName): Promise<Extract<CapToPage, { openArtifacts: 'cap_grant' }> | null> =>
     new Promise((resolve) => {
       const timer = setTimeout(() => {
+        // Any grant or refusal confirms the Shell. Each remaining capability then has until its use() deadline.
+        if (brokered === true) return;
         const waiting = grants.get(cap);
         if (!waiting?.includes(done)) return;
         waiting.splice(waiting.indexOf(done), 1);

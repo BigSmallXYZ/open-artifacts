@@ -118,6 +118,11 @@ declared host, the Shell shows that notice over the top of the page instead.
 
 ## Artifact page → Shell: initial view and saving
 
+An editor using `@openartifactsai/runtime` can request several capabilities at once. If the Shell answers none
+within 1.5 seconds, the editor falls back to its local provider. Any `cap_grant`, including a refusal, confirms
+that the Shell handles these requests. Each `use()` then waits for its own reply for up to 10 seconds by default,
+measured from the call. A refusal or timeout returns `null` for that capability for the rest of the page load.
+
 The page's `connectShell()` connection from `@openartifactsai/runtime` sends `ChromeReport` with
 `report(...)` (chrome protocol 1). These reports are between the artifact page and the Shell, separately from the
 host messages above.

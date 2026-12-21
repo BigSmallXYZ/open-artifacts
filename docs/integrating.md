@@ -28,7 +28,8 @@ and how to check it.
   or `$OPEN_ARTIFACTS_HOME`). It owns the artifact library, the three agent tools, the type servers and the inbox of
   messages for agent sessions. Every agent app on the computer shares it.
 - **The Shell** is the daemon's page at `http://127.0.0.1:<port>/a/<id>`. It frames the artifact's editor and draws
-  the title bar, comments, share and export. It talks to whoever embeds it.
+  the title bar, comments, share and export. It talks to whoever embeds it. The title can appear while the
+  editor is still [waiting for capabilities](spec/embed.md#artifact-page--shell-initial-view-and-saving).
 - **Your adapter** is the code you write. It connects to the daemon as your harness (a name such as `my-agent`), tells
   it which sessions exist, gives your agent the tools, takes wakes, and shows pages.
 - **The kit** (`@openartifactsai/harness-kit`, Node 22.18+ or Electron's Node) does the connection for a JavaScript

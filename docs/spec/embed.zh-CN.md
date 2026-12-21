@@ -78,6 +78,10 @@ Motion 可接收 `#page-<id>`、`#version-<id>`、`#watch` 和 `#t2.5` 这样的
 
 ## 作品页面 → Shell：初始视图与保存
 
+使用 `@openartifactsai/runtime` 的编辑器可以同时申请多项能力。1.5 秒内一项答复都没收到时，编辑器会回退到本地提供方。
+只要收到一条 `cap_grant`（包括拒绝），就能确认 Shell 在处理申请。每项 `use()` 从调用时起默认最多等 10 秒，等各自的答复。
+某项被拒绝或超时后，本次页面加载期间再次申请该项仍会得到 `null`。
+
 页面通过 `@openartifactsai/runtime` 的 `connectShell()` 连接调用 `report(...)`，发送 `ChromeReport`（chrome 协议 1）。这些报告在作品页面与 Shell 之间传递，与上面的宿主消息分开。
 
 - `peers` 和 `following` 说明在场的人及当前跟随对象。`leading` 存在时，成员菜单可发送 `{cmd: "lead", on: true}` 邀请大家跟随，`false` 取消邀请。`{cmd: "follow", key}` 用成员键选择对象，用 `null` 停止。

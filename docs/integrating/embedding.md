@@ -343,6 +343,7 @@ The Electron example (`examples/harness-electron/src/pane.mjs`) follows each ite
 ([limits](limits.md)).
 
 - [ ] Load only `embedOrigins()` and follow `embed/origins`. Never all of loopback.
+- [ ] Test a slow connection. Check that the editor displays the artifact itself. The Shell can show the title before the editor receives its [capabilities](../spec/embed.md#artifact-page--shell-initial-view-and-saving).
 - [ ] With an allowlist of your own, let a remote origin in only after the person agreed (`allowRemote`, under `ask`), for that view, or never (`deny`). `allow` only if your pane is already a general browser.
 - [ ] No Node, no preload of yours, sandbox on, context isolation on, a storage partition of the pages' own.
 - [ ] Allow `blob:` and `about:srcdoc` subframes; check a subframe again at each server redirect, not only where it starts; grant no permission but clipboard writes, and only to allowed origins.

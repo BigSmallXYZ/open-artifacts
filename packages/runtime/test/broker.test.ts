@@ -4,15 +4,17 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { createShellProvider } from '../src/broker.ts';
 import { validByteLimit, type ArtifactCapability, type AssetsCapability, type McpCapability, type RoomCapability } from '../src/capabilities.ts';
-import type { CapabilityProvider } from '../src/client.ts';
+import { createRuntime, type CapabilityProvider } from '../src/client.ts';
 
 function withFakeWindow<T>(fn: (env: {
   posted: { openArtifacts: string; id?: string; cap?: string; method?: string; args?: unknown[]; gen?: number }[];
   answer: (data: unknown) => void;
   provider: CapabilityProvider;
-}) => Promise<T>, wantTimeoutMs = 1000): Promise<T> {
+  fallbacks: string[];
+}) => Promise<T>, wantTimeoutMs?: number): Promise<T> {
   const posted: { openArtifacts: string; id?: string; cap?: string; method?: string; args?: unknown[]; gen?: number }[] = [];
   const handlers: ((event: MessageEvent) => void)[] = [];
   const parent = { postMessage: (message: (typeof posted)[number]) => posted.push(message) } as unknown as Window;
@@ -23,17 +25,91 @@ function withFakeWindow<T>(fn: (env: {
     value: { parent, addEventListener: (_: string, h: (event: MessageEvent) => void) => handlers.push(h) },
     configurable: true,
   });
-  const provider = createShellProvider({ origin: 'http://shell.test', target: parent, fallback: { get: () => null }, wantTimeoutMs });
+  const fallbacks: string[] = [];
+  const fallback: CapabilityProvider = {
+    get(name) {
+      fallbacks.push(name);
+      return null;
+    },
+  };
+  const provider = createShellProvider({ origin: 'http://shell.test', target: parent, fallback, wantTimeoutMs });
   const answer = (data: unknown): void => {
     for (const h of handlers) h({ source: parent, origin: 'http://shell.test', data } as MessageEvent);
   };
-  return fn({ posted, answer, provider }).finally(() => {
+  return fn({ posted, answer, provider, fallbacks }).finally(() => {
     if (realWindow) Object.defineProperty(globalThis, 'window', realWindow);
     else delete (globalThis as { window?: unknown }).window;
     if (realLocation) Object.defineProperty(globalThis, 'location', realLocation);
     else delete (globalThis as { location?: unknown }).location;
   });
 }
+
+test('the editor can use an artifact granted after another capability found the Shell', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withFakeWindow(async ({ answer, provider, fallbacks }) => {
+    const runtime = createRuntime(provider);
+    const room = runtime.use('room');
+    const artifact = runtime.use('artifact');
+    await Promise.resolve();
+    answer({ openArtifacts: 'cap_grant', cap: 'room', ok: true, gen: 0 });
+    assert.ok(await room);
+    t.mock.timers.tick(1501);
+    answer({ openArtifacts: 'cap_grant', cap: 'artifact', ok: true, gen: 0, config: { id: 'art_deck000001' } });
+    assert.equal((await artifact)?.id, 'art_deck000001');
+    assert.equal(await runtime.use('artifact'), await artifact);
+    assert.deepEqual(fallbacks, []);
+  });
+});
+
+test('a Shell refusal confirms the broker and a later refusal never falls back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withFakeWindow(async ({ answer, provider, fallbacks }) => {
+    const runtime = createRuntime(provider);
+    const room = runtime.use('room');
+    await Promise.resolve();
+    answer({ openArtifacts: 'cap_grant', cap: 'room', ok: false, gen: 0 });
+    assert.equal(await room, null);
+    const artifact = runtime.use('artifact');
+    await Promise.resolve();
+    t.mock.timers.tick(1501);
+    assert.equal(await Promise.race([artifact, nextTurn('pending')]), 'pending');
+    answer({ openArtifacts: 'cap_grant', cap: 'artifact', ok: false, gen: 0 });
+    assert.equal(await artifact, null);
+    assert.deepEqual(fallbacks, []);
+  });
+});
+
+test('an unanswered capability still expires ten seconds after use even when the Shell answered another', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withFakeWindow(async ({ answer, provider, fallbacks }) => {
+    const runtime = createRuntime(provider);
+    const room = runtime.use('room');
+    const artifact = runtime.use('artifact');
+    await Promise.resolve();
+    answer({ openArtifacts: 'cap_grant', cap: 'room', ok: true, gen: 0 });
+    assert.ok(await room);
+    t.mock.timers.tick(9999);
+    assert.equal(await Promise.race([artifact, nextTurn('pending')]), 'pending');
+    t.mock.timers.tick(1);
+    assert.equal(await artifact, null);
+    answer({ openArtifacts: 'cap_grant', cap: 'artifact', ok: true, gen: 0 });
+    assert.equal(await runtime.use('artifact'), null);
+    assert.deepEqual(fallbacks, []);
+  });
+});
+
+test('a silent Shell still falls back after discovery', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withFakeWindow(async ({ provider, fallbacks }) => {
+    const runtime = createRuntime(provider);
+    const artifact = runtime.use('artifact');
+    await Promise.resolve();
+    t.mock.timers.tick(1500);
+    assert.equal(await artifact, null);
+    assert.equal(await runtime.use('room'), null);
+    assert.deepEqual(fallbacks, ['artifact', 'room']);
+  });
+});
 
 test('want clears its timeout once cap_grant arrives', async () => {
   const realSetTimeout = globalThis.setTimeout;
