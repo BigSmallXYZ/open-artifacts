@@ -499,7 +499,8 @@ when its controller is released, another replaces it or the page reloads.
     [Sharing to the web](#sharing-to-the-web-webshare)). The hosted MCP (`packages/host`) answers it `unsupported`.
     `read {type_url}` returns a type's instructions (its `SKILL.md` body: the part every artifact needs), and
     `read {type_url, path: "reference/<file>"}` one of the reference files those instructions name, on the daemon
-    and on the hosted MCP alike; only the type's `reference/` folder is read that way (see
+    and on the hosted MCP alike; only the type's `reference/` folder is read that way (for a template on the daemon,
+    a file absent from the template's `reference/` falls back to its base type's `reference/` folder; see
     [artifact-types.md](artifact-types.md), "What goes in `SKILL.md`").
     `quickstart` with an intent scores the enabled types only to gather candidates: `types` is the best
     `QUICKSTART_CANDIDATES` (8) and `types_total` counts them all (`list scope: "types"` has every one); without an

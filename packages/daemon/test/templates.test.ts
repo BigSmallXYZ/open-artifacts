@@ -281,6 +281,27 @@ describe('making an artifact with a template', () => {
     assert.equal(broken.code, 'type_not_runnable');
   });
 
+  test('reading a template reference falls back to its base type when absent from the template', async () => {
+    const own = await tool({ action: 'read', type_url: 'open-artifacts://type/docs-kit', path: 'reference/style.md' });
+    assert.equal(own.type_url, 'open-artifacts://type/docs-kit');
+    assert.match(String(own.content), /# Style/);
+    // A reference that lives on the base type (docs) is resolved through the template's type_url too.
+    const fromBase = await tool({ action: 'read', type_url: 'open-artifacts://type/docs-kit', path: 'reference/writing.md' });
+    assert.equal(fromBase.type_url, 'open-artifacts://type/docs');
+    assert.equal(fromBase.path, 'reference/writing.md');
+    assert.match(String(fromBase.content), /Writing a tab/);
+    // A third-party template reading a built-in base reference carries no third-party notice.
+    const fromPageBase = await tool({ action: 'read', type_url: 'open-artifacts://type/page-kit', path: 'reference/from-a-page.md' });
+    assert.equal(fromPageBase.type_url, 'open-artifacts://type/page');
+    assert.equal(fromPageBase.third_party_notice, undefined);
+    // A missing reference reports both the template's own files and its base's files.
+    const missing = await post('tools.call', { name: 'Artifact', arguments: { action: 'read', type_url: 'open-artifacts://type/docs-kit', path: 'reference/nope.md' }, caller }, token());
+    const err = missing.body.error as { code: string; fix?: string };
+    assert.equal(err.code, 'not_found');
+    assert.match(String(err.fix), /reference\/style\.md/);
+    assert.match(String(err.fix), /Base reference files:.*docs:.*reference\/writing\.md/);
+  });
+
   test("a docs template's starter Markdown becomes the doc, through the docs type's own create", { timeout: 90_000 }, async () => {
     const made = await tool({ action: 'publish', type_url: 'open-artifacts://type/docs-kit', title: 'Field notes', open: 'never' });
     const id = artifactIdOf(String(made.url))!;
@@ -550,7 +571,7 @@ describe('check, pack and install', () => {
 
   test("to share, the starter passes its base type's own check (on a copy)", { timeout: 120_000 }, () => {
     const dir = writeTemplate(join(root, 'good-deck'), { id: 'good-deck', base: 'slides' });
-    cpSync(join(repo, 'test-artifacts', 'slides', 'locks'), join(dir, 'starter'), { recursive: true });
+    cpSync(join(repo, 'test-artifacts', 'slides', 'locks', 'project'), join(dir, 'starter', 'project'), { recursive: true });
     const good = checkType(dir, options(true));
     assert.equal(good.ok, true, JSON.stringify(good.errors));
     assert.equal(existsSync(join(dir, 'starter', '.artifact.json')), false, 'the check ran on a copy');

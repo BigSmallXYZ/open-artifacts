@@ -126,7 +126,8 @@ parts are placeholders. End with a short "Before you finish" checklist the agent
 
 Never repeat the base type's format, file names or commands. Long material (a style guide, a glossary, worked
 examples) goes in `reference/<file>.md`; name each file in `SKILL.md` and say when to read it. Agents are told those
-files belong to the template and how to read them.
+files belong to the template and how to read them (reading a `reference/<file>` absent from the template falls back
+to its base type's `reference/` folder).
 
 ## 5. Its starting content (optional)
 

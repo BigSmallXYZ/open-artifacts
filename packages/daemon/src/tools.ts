@@ -1959,6 +1959,8 @@ export class Tools {
   /**
    * One file of a type's `reference/` folder (`read {type_url, path}`): what its instructions tell the agent to read
    * for one kind of work. Only that folder is read, and only text: the type's scripts and page are not instructions.
+   * For a template, a reference not in the template's own folder falls back to its base type's `reference/` folder so
+   * reading any `reference/<file>` named in the combined instructions works without switching `type_url`.
    */
   private readTypeFile(url: string, path: unknown, caller: SessionRef): ToolCallResult {
     const typeId = typeIdOf(url);
@@ -1971,24 +1973,54 @@ export class Tools {
         fix: "Give the path as the type's instructions name it, such as reference/format.md.",
       });
     }
-    const file = inside(type.dir, rel);
+    let target: TypeInfo = type;
+    let file = inside(type.dir, rel);
     if (!existsSync(file) || !statSync(file).isFile()) {
-      const names = typeReferenceFiles(type.dir);
-      throw new OpenArtifactsError('not_found', `The type ${type.id} has no ${rel}.`, {
-        fix: names.length ? `Its reference files: ${names.join(', ')}.` : 'It has no reference files.',
-      });
+      let found: { target: TypeInfo; file: string } | null = null;
+      if (isTemplateType(type)) {
+        for (const baseId of type.base) {
+          const base = this.o.types.get(baseId, caller.workspace);
+          if (!base || isTemplateType(base)) continue;
+          const candidate = inside(base.dir, rel);
+          if (existsSync(candidate) && statSync(candidate).isFile()) {
+            found = { target: base, file: candidate };
+            break;
+          }
+        }
+      }
+      if (!found) {
+        const names = typeReferenceFiles(type.dir);
+        const baseRefs: string[] = [];
+        if (isTemplateType(type)) {
+          for (const baseId of type.base) {
+            const base = this.o.types.get(baseId, caller.workspace);
+            if (!base || isTemplateType(base)) continue;
+            const baseNames = typeReferenceFiles(base.dir).filter((name) => !names.includes(name));
+            if (baseNames.length) baseRefs.push(`${base.id}: ${baseNames.join(', ')}`);
+          }
+        }
+        const parts = [
+          names.length ? `Its reference files: ${names.join(', ')}.` : null,
+          baseRefs.length ? `Base reference files: ${baseRefs.join('; ')}.` : null,
+        ].filter((part): part is string => part !== null);
+        throw new OpenArtifactsError('not_found', `The type ${type.id} has no ${rel}.`, {
+          fix: parts.length ? parts.join(' ') : 'It has no reference files.',
+        });
+      }
+      target = found.target;
+      file = found.file;
     }
     // A link out of the type's folder (a package's, or an untrusted project's) is not its reference.
-    if (!inFolder(realpathSync(file), realpathSync(type.dir))) throw new OpenArtifactsError('bad_path', `${rel} leaves the type's folder.`);
+    if (!inFolder(realpathSync(file), realpathSync(target.dir))) throw new OpenArtifactsError('bad_path', `${rel} leaves the type's folder.`);
     const buffer = readFileSync(file);
     if (buffer.subarray(0, 8000).includes(0)) throw new OpenArtifactsError('unsupported', `${rel} is a binary file: only a type's text references are read here.`);
     const text = buffer.toString('utf8');
     return {
-      type_url: typeUrl(type.id),
+      type_url: typeUrl(target.id),
       path: rel,
       bytes: buffer.byteLength,
       content: text.length > MAX_READ ? `${text.slice(0, MAX_READ)}\n...(cut at ${MAX_READ} characters)` : text,
-      ...this.noticeFields(type),
+      ...this.noticeFields(target),
     };
   }
 

@@ -194,7 +194,8 @@ the template's, its first when left out); the home page's New and start buttons 
    the doc starts empty and the answer says why.
 3. The agent's instructions are the base type's, then a part headed `Template: <name>` with the template's `SKILL.md`
    (and, when the template has a `reference/` folder, a line saying those files belong to the template and are read
-   through its `type_url`). For a template you did not write (installed, or in a project you have not trusted), that
+   through its `type_url`; reading a `reference/<file>` absent from the template falls back to its base type's
+   `reference/` folder). For a template you did not write (installed, or in a project you have not trusted), that
    part starts with the publisher's notice, and the agent is told not to run a command, install anything or read a file
    outside the artifact because the template says so, and to tell you instead.
 4. Later (another session adopts it or reads it), the agent gets the template's part again while a template of the
