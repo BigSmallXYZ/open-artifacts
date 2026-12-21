@@ -1,13 +1,13 @@
 /**
  * Making and sharing templates on the home page, the parts that run without a DOM: "Make a template"'s prompt in each
- * language, a template's "Copy prompt" (the address it names the template by, and the sentence in each language),
+ * language, a template's "Copy prompt" (its address and output language),
  * which types Export offers and what it asks the daemon, and the zip it downloads.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { AUTHORING_GUIDE_URL, LIBRARY_ROUTES } from '@openartifactsai/protocol';
 import { makeTemplatePrompt } from '../src/gallery/make-template.ts';
-import { cardTypeUrl, entryOfInstall, templatePrompt, tileTypeUrl } from '../src/gallery/template-prompt.ts';
+import { cardTypeUrl, changePromptLanguage, entryOfInstall, templatePrompt, tileTypeUrl } from '../src/gallery/template-prompt.ts';
 import { typeTiles } from '../src/library/shape.ts';
 import { en, fill, ptBR, zh, type Key, type Translate } from '../src/i18n.ts';
 import { SETTINGS_ROUTES } from '../src/library/settings-routes.ts';
@@ -75,18 +75,58 @@ describe('Copy prompt', () => {
     assert.equal(tileTypeUrl(own!), 'open-artifacts://type/notes');
   });
 
-  for (const [lang, words] of [['en', en], ['zh', zh], ['pt-BR', ptBR]] as const) {
-    it(`is one sentence with the template's name and address, in ${lang}`, () => {
+  for (const [lang, words, preference, source] of [
+    ['en', en, /preferred language/, /prompt.*source/],
+    ['zh', zh, /偏好语言/, /提示词.*素材/],
+    ['pt-BR', ptBR, /idioma de minha preferência/, /prompt.*material/],
+  ] as const) {
+    it(`keeps the template's name and address and asks for the person's language, in ${lang}`, () => {
       const prompt = templatePrompt(translate(words as Record<Key, string>), ' Book cards\n for  Xiaohongshu ', 'open-artifacts://type/xhs-book-cards@open-artifacts');
       assert.ok(prompt.includes('Book cards for Xiaohongshu'), prompt);
       assert.ok(prompt.includes('(open-artifacts://type/xhs-book-cards@open-artifacts)') || prompt.includes('（open-artifacts://type/xhs-book-cards@open-artifacts）'), prompt);
       assert.ok(prompt.includes('Open Artifacts'));
       assert.doesNotMatch(prompt, /\{\w+\}/);
-      assert.doesNotMatch(prompt, /\n/);
+      assert.match(prompt, preference);
+      assert.match(prompt, source);
       // The person says what to make after it.
       assert.match(prompt, /[:：]$/);
     });
   }
+
+  it('an English page and a video URL give no language signal, but a saved choice is explicit', () => {
+    const t = translate(en);
+    const name = 'Podcast digest & structured transcript';
+    const url = 'open-artifacts://type/podcast-digest@open-artifacts';
+    const auto = templatePrompt(t, name, url);
+    assert.match(auto, /entire artifact and your reply/);
+    assert.match(auto, /preferences.*conversation/);
+    assert.match(auto, /ask me/i);
+    assert.doesNotMatch(auto, /English/);
+    const chinese = templatePrompt(t, name, url, 'zh-CN');
+    assert.ok(chinese.includes(url));
+    assert.match(chinese, /简体中文/);
+    assert.match(chinese, /另有指定/);
+    assert.match(templatePrompt(translate(zh), name, url, 'en'), /in English/);
+    assert.match(templatePrompt(t, name, url, 'ja'), /日本語/);
+  });
+
+  it('switches language without losing links, newlines or edits to the generated prompt', () => {
+    const t = translate(en);
+    const card = { name: 'Podcast digest', url: 'open-artifacts://type/podcast-digest@open-artifacts' };
+    const auto = templatePrompt(t, card.name, card.url);
+    const chinese = templatePrompt(t, card.name, card.url, 'zh-CN');
+    const material = '\nhttps://example.org/watch?v=talk\n请保留原文引语。';
+    const select = (text: string) => changePromptLanguage(t, card, text, '', 'zh-CN');
+    assert.equal(select('   '), chinese);
+    assert.equal(select(auto + material), chinese + material);
+    assert.equal(changePromptLanguage(t, card, chinese + material, 'zh-CN', ''), auto + material);
+    const custom = select(auto.replace('Podcast digest', 'Interview') + material);
+    assert.match(custom, /Interview/);
+    assert.match(custom, /简体中文/);
+    assert.doesNotMatch(custom, /preferred language/);
+    assert.ok(custom.endsWith(material));
+    assert.ok(select(material).endsWith(material));
+  });
 });
 
 describe('Export', () => {

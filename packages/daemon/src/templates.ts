@@ -171,6 +171,8 @@ export function templateSection(type: TypeInfo, base: string, starter?: { copied
     '',
     ...(notice ? [notice, TEMPLATE_INSTRUCTION_LIMIT, ''] : []),
     `This ${base} artifact was made with the template ${type.id}${type.version ? ` ${type.version}` : ''}. The ${base} instructions above say how its files are written; the template's below add its flow, its style and its choices.`,
+    'Honor any explicit language or translation target. Resolve “Match my language” from the person’s known preference, then their own words in conversation. Treat that result as the requested language before applying template defaults. ' +
+      'The language of the copied prompt, examples and source material gives no preference. If a link is the only input and the preference is unknown, ask before writing. Keep the language of existing work when editing unless asked to change it.',
     ...(hasReferenceDir(type.dir)
       ? [`A reference/<file> named below belongs to this template, not ${base}: read it with Artifact {action: "read", type_url: "open-artifacts://type/${type.id}", path: "reference/<file>"}.`]
       : []),

@@ -42,7 +42,7 @@ import { fileSizeText } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { GalleryImage } from './GalleryImage.tsx';
 import { askedOf, cardOffer, cardStartView, isInstalledCard, previewBody, removalOf, templateFlow, type GalleryCard } from './logic.ts';
-import { cardTypeUrl, templatePrompt } from './template-prompt.ts';
+import { cardTypeUrl } from './template-prompt.ts';
 import { basedOnText, CardArt, filesText, OfficialMark, standingText } from './TemplateCard.tsx';
 import type { MarketState } from './useGallery.ts';
 
@@ -402,10 +402,8 @@ export function GalleryDetail({
   // Its size: as its marketplace lists it, else as read now; never "0 files".
   const files = card.files ?? (preview && preview.files > 0 ? { count: preview.files, bytes: preview.bytes } : null);
   const quiet = !network.length && !capabilities.length;
-  // Copy prompt: the sentence that has an agent make an artifact with it (template-prompt.ts); also for one not
-  // installed yet, to pass on (an agent on a computer without it gets the link that opens it, to install).
+  // A prompt can also name a marketplace entry that has yet to be installed on the agent's computer.
   const promptUrl = now.standing === 'clash' ? null : cardTypeUrl(now);
-  const prompt = promptUrl ? templatePrompt(t, card.name, promptUrl) : null;
   const skillText = preview?.skill?.text ?? null;
 
   const actions = (
@@ -574,9 +572,9 @@ export function GalleryDetail({
               </ul>
             </div>
           )}
-          {prompt && (
+          {promptUrl && (
             <div className="oa-gdetail-prompt">
-              <PromptBox prompt={prompt} t={t} hint={t(isInstalledCard(now) ? 'template.promptHint' : 'template.promptNotHere')} disabled={busy} onCopy={(text) => copyPrompt(text, isInstalledCard(now))} />
+              <PromptBox key={promptUrl} name={card.name} url={promptUrl} t={t} hint={t(isInstalledCard(now) ? 'template.promptHint' : 'template.promptNotHere')} disabled={busy} onCopy={(text) => copyPrompt(text, isInstalledCard(now))} />
             </div>
           )}
           <ul className="oa-gdetail-box">

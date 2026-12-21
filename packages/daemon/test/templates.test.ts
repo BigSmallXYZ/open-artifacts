@@ -248,6 +248,8 @@ describe('making an artifact with a template', () => {
     const section = text.indexOf('# Template: Deck kit');
     assert.ok(section > 0 && /slides/i.test(text.slice(0, section)), text.slice(0, 400));
     assert.ok(text.indexOf('Use big numbers.') > section);
+    assert.match(text.slice(section), /Match my language.*known preference.*conversation/);
+    assert.match(text.slice(section), /copied prompt.*source material/);
     assert.match(text, /first content was copied from the template's starter \(2 files\)/);
     assert.equal(text.includes('A reference/<file> named below'), false, 'no reference/ folder: no reference hint');
     assert.equal(text.includes(THIRD_PARTY_NOTICE), false, 'the person\'s own template has no notice');
@@ -452,6 +454,7 @@ describe('later: adopt and read', () => {
     const read = await tool({ action: 'read', url: made.url }, other);
     assert.equal((read.template as Record<string, unknown>).installed, true);
     assert.match(String(read.template_instructions), /Keep it short\./);
+    assert.match(String(read.template_instructions), /Keep the language of existing work/);
 
     rmSync(join(userTypes, 'gone-kit'), { recursive: true, force: true });
     const later = await until(async () => {

@@ -195,7 +195,8 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
 - `i18n`：其他语言的文字，按语言标签分（`"zh-CN": {…}`）：`name`、`title`、`summary`、`description`、`gallery`
   （`title`、`summary`、`tags`）、`inputs`（按输入 id，每项的 `label`、`placeholder`、`help` 和 `options` 的显示名）和
   `templates`（按 id，每个开始提示词的 `name`）。首页用它所用语言的那一份，没有就用去掉地区的语言，再没有就用清单本身的
-  文字；开始提示词本身照原样给 agent。
+  文字，开始提示词本身照原样给 agent。自动选择输出语言时，优先采用用户的已知偏好，其次参考用户自己写的消息。
+  开始提示词和示例所用的语言不代表用户偏好。[复制提示词](templates.zh-CN.md#使用)时可以单独指定输出语言，表单设置保持不变。
 - 以 `page` 为底的模板：`openArtifacts.network`（它的页面能访问的 `https://` 来源）和 `openArtifacts.capabilities`
   （`{"db": {}}`，或者只写名字 `["db"]`），每个新页面都带上这些能力。
 

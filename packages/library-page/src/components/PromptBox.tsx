@@ -1,7 +1,6 @@
 /**
- * A template's prompt, in a box the person reads before copying it: the sentence that has their agent make an artifact
- * with the template (gallery/template-prompt.ts), with Copy beside it. The box is a text field: what is in it is what
- * Copy copies, so the person can say what to make right after the sentence, or copy it as it is and say it to their
+ * A template's prompt, with the output language for the agent (gallery/template-prompt.ts) and Copy beside it.
+ * Copy takes exactly what is shown, so the person can add their request here or say it to their
  * agent after pasting. A template's details, its start form and an official template's install-and-start dialog show
  * it; the last one's button installs the template first (`action`).
  *
@@ -9,12 +8,13 @@
  * own first control keeps it.
  */
 import { useEffect, useId, useState } from 'react';
+import { changePromptLanguage, PROMPT_LANGUAGES, readPromptLanguage, savePromptLanguage, templatePrompt, type PromptLanguage } from '../gallery/template-prompt.ts';
 import type { Translate } from '../i18n.ts';
 import { Icon, ICON } from '../look.tsx';
 
 export interface PromptBoxProps {
-  /** The sentence the box starts with. */
-  prompt: string;
+  name: string;
+  url: string;
   t: Translate;
   /** Under the box: what to do with it. */
   hint: string;
@@ -28,33 +28,49 @@ export interface PromptBoxProps {
 /** How long the button says Copied. */
 const COPIED_MS = 2000;
 
-export function PromptBox({ prompt, t, hint, action, disabled, onCopy }: PromptBoxProps) {
+export function PromptBox({ name, url, t, hint, action, disabled, onCopy }: PromptBoxProps) {
   const id = useId();
-  const [text, setText] = useState(prompt);
+  const [language, setLanguage] = useState(readPromptLanguage);
+  const [edited, setEdited] = useState<string | null>(null);
+  const prompt = templatePrompt(t, name, url, language);
+  const text = edited ?? prompt;
   const [copied, setCopied] = useState(false);
-  useEffect(() => setText(prompt), [prompt]);
+  useEffect(() => setCopied(false), [text]);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), COPIED_MS);
     return () => clearTimeout(timer);
   }, [copied]);
+  function chooseLanguage(next: PromptLanguage) {
+    setEdited(changePromptLanguage(t, { name, url }, text, language, next));
+    setLanguage(next);
+    savePromptLanguage(next);
+  }
   const empty = text.trim() === '';
   return (
     <div className="oa-prompt" data-testid="template-prompt" data-no-autofocus="true">
-      <label className="oa-prompt-title" htmlFor={id}>
-        {t('template.promptTitle')}
-      </label>
-      <div className="oa-prompt-box">
-        <textarea
-          id={id}
-          className="oa-prompt-text"
-          data-testid="template-prompt-text"
-          value={text}
-          rows={2}
-          dir="auto"
-          spellCheck={false}
-          onChange={(event) => setText(event.target.value)}
-        />
+      <div className="oa-prompt-head">
+        <label className="oa-prompt-title" htmlFor={id}>{t('template.promptTitle')}</label>
+        <label className="oa-prompt-language" title={t('template.languageHint')}>
+          {t('template.outputLanguage')}
+          <select data-testid="template-prompt-language" disabled={disabled} value={language} onChange={(event) => chooseLanguage(event.target.value as PromptLanguage)}>
+            <option value="">{t('template.autoLanguage')}</option>
+            {Object.entries(PROMPT_LANGUAGES).map(([code, label]) => <option key={code} value={code} lang={code}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      <textarea
+        id={id}
+        className="oa-prompt-text"
+        data-testid="template-prompt-text"
+        value={text}
+        rows={4}
+        dir="auto"
+        spellCheck={false}
+        onChange={(event) => setEdited(event.target.value)}
+      />
+      <div className="oa-prompt-footer">
+        <p className="oa-prompt-hint" data-testid="template-prompt-hint">{hint}</p>
         <button
           type="button"
           className="oa-btn"
@@ -67,9 +83,6 @@ export function PromptBox({ prompt, t, hint, action, disabled, onCopy }: PromptB
           {copied ? t('template.copied') : (action ?? t('template.copy'))}
         </button>
       </div>
-      <p className="oa-prompt-hint" data-testid="template-prompt-hint">
-        {hint}
-      </p>
     </div>
   );
 }

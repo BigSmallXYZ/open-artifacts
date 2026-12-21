@@ -7,7 +7,7 @@
  *   installed type's is). Install and start reads the package (`types.preview {entry}`), installs those bytes
  *   (`types.install {sha256}`) and starts: with the values filled in, or, when the installed type asks otherwise, its
  *   own form with the values that still apply (the store's `startInstalled`). A failure stays in the dialog with what
- *   was typed. Above the form, the way round it: a box with the sentence that has the person's agent make an artifact
+ *   was typed. Above the form, the way round it: a box with the prompt that has the person's agent make an artifact
  *   with it (template-prompt.ts, PromptBox.tsx), whose Install and copy installs it the same way and copies what is in
  *   the box.
  * - A third party's (another marketplace's entry, a connected site's type), from its card: what it would install, all
@@ -36,7 +36,7 @@ import { fileSizeText, startFormView } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { confirmFacts, entryTile, previewBody, type ConfirmFacts, type GalleryCard } from './logic.ts';
 import { basedOnText, builtinName, CardArt, filesText, OfficialMark } from './TemplateCard.tsx';
-import { cardTypeUrl, templatePrompt } from './template-prompt.ts';
+import { cardTypeUrl } from './template-prompt.ts';
 
 /** A stand-in for a value in a sentence of the page's words, where a node (bold text, a button) goes in its place. */
 export const hole = (i: number): string => `\u0001${i}\u0001`;
@@ -166,7 +166,7 @@ function InstallStart({ card, onClose }: { card: GalleryCard; onClose(): void })
       {busy ? t('template.installing') : t('template.installAndStart')}
     </button>
   );
-  const promptBox = <PromptBox prompt={templatePrompt(t, card.name, cardTypeUrl(card)!)} t={t} hint={t('template.promptHintInstall')} action={t('template.installAndCopy')} disabled={busy} onCopy={installAndCopy} />;
+  const promptBox = <PromptBox key={card.key} name={card.name} url={cardTypeUrl(card)!} t={t} hint={t('template.promptHintInstall')} action={t('template.installAndCopy')} disabled={busy} onCopy={installAndCopy} />;
 
   return (
     <Dialog label={title} onClose={onClose} wide panel={narrow} testId="template-start-install">

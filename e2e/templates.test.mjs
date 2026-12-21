@@ -158,11 +158,12 @@ describe('templates between two computers', { skip: skip() }, () => {
     assert.equal('starter' in manifest, false);
     assert.deepEqual(fs.readdirSync(path.join(dir, 'starter')), [], 'an empty starter/');
     ctx.uid = manifest.uid;
-    fs.cpSync(DECK, path.join(dir, 'starter'), { recursive: true });
+    // Opening the fixture locally can leave editor history and a library marker beside the deck.
+    fs.cpSync(path.join(DECK, 'project'), path.join(dir, 'starter', 'project'), { recursive: true });
     fs.appendFileSync(path.join(dir, 'SKILL.md'), `\n## House rule\n\n${SKILL_LINE}\n`);
 
     const checked = await cli(ctx.a, ['types', 'check', 'deck-kit', '--for-share']);
-    assert.equal(checked.code, 0, checked.stderr);
+    assert.equal(checked.code, 0, checked.stderr || checked.stdout);
     assert.equal(checked.json.ok, true, JSON.stringify(checked.json.errors));
     // A starter the slides type's own check refuses (a script in a slide) is refused for sharing too.
     const slide = path.join(dir, 'starter', 'project', 'slides', 'second.html');

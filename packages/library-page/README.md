@@ -252,6 +252,11 @@ yet; its Install only and Install and use act at that click, and Install and use
 clash opens its details. `templatesChanged()` counts the installs these dialogs make, so the cards read how they stand
 again.
 
+The start form, install dialog and template details share **Ask your agent** (`components/PromptBox.tsx`).
+The editable prompt names the template by its address and asks for the person's preferred language. A language
+chosen here is kept in this browser for future copies. **Auto** clears the choice. The prompt and the start
+form are independent, so copying sends no field values or files. See [Use it](../../docs/templates.md#use-it).
+
 The start form (`components/StartDialog.tsx`: `useStartForm` and `StartFields`, which the install-and-start dialog
 draws too) opens on its first start prompt; a start prompt that names one of a template's bases (`base` in its
 `templates`) picks that base when it is chosen (`selectStartPrompt` in `start-form.ts`), and the form opens on the

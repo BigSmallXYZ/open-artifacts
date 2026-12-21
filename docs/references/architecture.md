@@ -534,8 +534,10 @@ when its controller is released, another replaces it or the page reloads.
     with stop words), ranks that type first (`namesBuiltin`); when the pick is a template, `next` asks the agent to
     say which one it used (`chosenTemplateNote`; `packages/daemon/src/template-discovery.ts`).
     A `type_url` may name a template by its marketplace entry, `open-artifacts://type/<slug>@<marketplace>`
-    (`TYPE_ENTRY_REF` in `refs.ts`; the home page's prompt box writes it: `library-page/src/components/PromptBox.tsx`,
-    the sentence from `library-page/src/gallery/template-prompt.ts`):
+    (`TYPE_ENTRY_REF` in `refs.ts`). The home page's `library-page/src/components/PromptBox.tsx` uses
+    `library-page/src/gallery/template-prompt.ts` to include this address and the output language in the copied prompt.
+    A language selection is stored in `localStorage` under `open-artifacts.template-prompt.language` for copied prompts
+    only. **Auto** clears the key and asks the agent to use the person's preferred language.
     `Tools.typeNamed` finds the type installed from that entry (`types.json`'s `marketplace`) whatever its id, else the
     one with the uid the marketplace lists (`Marketplaces.lookup`, the cache only), in `publish`, `quickstart {type}`,
     `read {type_url}`, `adopt` and `list {type}`. None: `missingType` answers `type_missing` with `current.entry`,
@@ -1431,7 +1433,10 @@ when its controller is released, another replaces it or the page reloads.
   `types from-skill <folder> --base <type>` (`types.from` with `skill`, an absolute path, token only,
   `templateFromSkill`), all in `packages/daemon/src/template-authoring.ts`. `Artifact publish` with a template's
   `type_url` (and `base`) makes an artifact of the base type with `template` in its record and marker
-  (`packages/daemon/src/templates.ts`). `open-artifacts unrestrict <id>` (`artifacts.unrestrict`, restricted to the owner
+  (`packages/daemon/src/templates.ts`). In the instructions for the agent, `templateSection` explains how to interpret
+  “Match my language” using the person's preferences and conversation, including when the prompt contains only a link
+  after the generated text. Edits preserve the existing language unless the person requests a change.
+  `open-artifacts unrestrict <id>` (`artifacts.unrestrict`, restricted to the owner
   or full access in an agent session, `personOnly` `artifact-unrestrict`) clears `ArtifactRecord.restricted`, logs an `audit:` line, reopens the page and broadcasts
   `artifacts/changed`; frame-host reads the restriction from the Type API (`TypeApiArtifact.restricted`) at each mount.
   The Shell says so above the page (`RestrictedNotice.tsx`, with **Lift restriction…** behind a `ConfirmDialog` for the

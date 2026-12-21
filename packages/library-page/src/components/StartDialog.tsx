@@ -11,7 +11,7 @@
  * On a narrow page (a side panel) the form takes the whole page: back, the name (and Official for an official
  * template's), its picture, what it is and what it is based on, the fields, then the note and Start at the foot.
  *
- * Above the fields, the way round the form: a box with the sentence that has the person's agent make an artifact with
+ * Above the fields, the way round the form: a box with the prompt that has the person's agent make an artifact with
  * this template (gallery/template-prompt.ts) and Copy (PromptBox.tsx). The person can add what to make in the box
  * first; the agent asks for what the template needs.
  *
@@ -28,7 +28,7 @@ import { isKey, type Translate } from '../i18n.ts';
 import { Doodle, Icon, ICON, TileIcon, tileLook, TypeIcon, typeStyle } from '../look.tsx';
 import { usePage } from '../store.ts';
 import { basedOnText, CardArt, OfficialMark } from '../gallery/TemplateCard.tsx';
-import { cardTypeUrl, templatePrompt, tileTypeUrl } from '../gallery/template-prompt.ts';
+import { cardTypeUrl, tileTypeUrl } from '../gallery/template-prompt.ts';
 import { fileSizeText, initialStartForm, selectStartPrompt, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState, type StartFormView, type StartProblem } from '../start-form.ts';
 import { Dialog } from './Dialog.tsx';
 import { PromptBox } from './PromptBox.tsx';
@@ -148,8 +148,9 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
   const narrow = useNarrow();
   const card = usePage((s) => (s.startCard?.local?.id === tile.id || s.startCard?.id === tile.id ? s.startCard : null));
   const copyPrompt = usePage((s) => s.copyPrompt);
-  // In place of the form: the sentence that has an agent make it with this template (template-prompt.ts), to copy.
-  const promptBox = <PromptBox prompt={templatePrompt(t, view.name, (card && cardTypeUrl(card)) ?? tileTypeUrl(tile))} t={t} hint={t('template.promptHintForm')} onCopy={(text) => copyPrompt(text)} />;
+  // The box moves among the form's children when the panel changes width. Keep its draft with this template.
+  const promptUrl = (card && cardTypeUrl(card)) ?? tileTypeUrl(tile);
+  const promptBox = <PromptBox key={promptUrl} name={view.name} url={promptUrl} t={t} hint={t('template.promptHintForm')} onCopy={(text) => copyPrompt(text)} />;
   const submit = (
     <button type="submit" className="oa-btn" data-primary="true" data-testid="start-submit">
       {t('start.submit')}
@@ -217,9 +218,9 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
           </span>
           <h2>{view.name}</h2>
         </div>
-        {view.about && <p className="oa-start-about">{view.about}</p>}
-        {promptBox}
         <div className="oa-start-body">
+          {view.about && <p className="oa-start-about">{view.about}</p>}
+          {promptBox}
           <StartFields form={form} t={t} />
         </div>
         <p className="oa-start-note">{t('start.note')}</p>

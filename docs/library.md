@@ -64,11 +64,11 @@ artifact at once, with your files in its `sources/` folder, and what you filled 
 agent that builds it: hand it to an agent from the artifact's page, or copy the prompt there. See
 [Start one from the home page](custom-types.md#start-one-from-the-home-page).
 
-To skip the form, ask your agent instead: the start form and the template's details show **Ask your agent**, a box
-with the template's prompt. Write what to make after it in the box, press **Copy** and paste it to your agent (or copy
-it as it is and say what to make there); the prompt names the template by its address
-(`open-artifacts://type/<id>@<marketplace>` for a marketplace's), so the agent uses exactly that one. See
-[Use it](templates.md#use-it).
+To skip the form, use **Ask your agent** in the start form or the template's details. Leave **Output language** on
+**Auto** to use your usual language, or pick a language for the artifact and the reply. This browser remembers the
+choice for copied template prompts only. Press **Copy** and paste the prompt into your chat. You can add your request
+at the end before or after copying. The template's address (`open-artifacts://type/<id>@<marketplace>` for a
+marketplace template) tells the agent exactly which one to use. See [Use it](templates.md#use-it).
 
 **Use** on an official template that is not installed yet opens a single dialog that says what installs first and asks
 its form; **Install and start** installs it and makes the artifact, and **Install and copy**, in its prompt box,

@@ -217,7 +217,9 @@ The same commands work on both (`types list`, `check`, `pack`, `install`…); `t
   `gallery` (`title`, `summary`, `tags`), `inputs` (each one's `label`, `placeholder`, `help` and `options` names, by
   input id) and `templates` (each start prompt's `name`, by id). The home page shows the ones of its language, falling
   back to the language without its region, then to the manifest's own words; the start prompts themselves stay as
-  written, for the agent.
+  written, for the agent. For an automatic output language, use the person's known preference and their own messages.
+  The language of a start prompt or an example gives no information about that preference. The
+  [copied prompt](templates.md#use-it) can specify an output language independently of the form.
 - A template on `page`: `openArtifacts.network` (the `https://` origins its pages may reach) and
   `openArtifacts.capabilities` (`{"db": {}}`, or the names alone, `["db"]`), which each new page gets.
 

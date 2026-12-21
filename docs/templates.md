@@ -77,16 +77,20 @@ When you have an example you like (a file, a link, an artifact), give it to your
 
 - Ask any agent in your own words: the template says when it fits, and agents pick it.
 - Type `/open-artifacts <id> <what to make>`.
-- **Ask your agent** and skip the form: on the home page, its start form (**Use**) and its details show its prompt in
-  a box. Write what to make after it in the box, press **Copy** and paste it to your agent (or copy it as it is and say
-  what to make there):
+- To skip the form, open **Use** or the template's details and find **Ask your agent**. Press **Copy** and paste the
+  prompt into your chat. You can add your request at the end of the prompt before or after copying.
 
-  ```text
-  Use the Open Artifacts template “Book cards for Xiaohongshu” (open-artifacts://type/xhs-book-cards@open-artifacts) to make: Poor Charlie's Almanack, 8 cards
-  ```
+  **Output language** defaults to **Auto**. The prompt asks the agent to use your preferred language for the whole
+  artifact and its reply. If it doesn't know your preference, it goes by your own words in the conversation or
+  request. If it's still unsure, it asks. For example, if you usually chat in Chinese, you can paste just a link to
+  an English podcast and get a Chinese digest, even with the app in English.
 
-  The address names exactly this template, so your agent does not guess among the others; it asks for anything the
-  template needs that you did not say. A template from a marketplace is named by its entry (`<id>@<marketplace>`), which
+  To get Simplified Chinese even in a new chat, choose **简体中文** in the box. The prompt names the language and this
+  browser remembers your choice for future template prompts. The interface and the start form keep their own settings.
+  For a one-time change or a language outside the list, name the language in your request.
+
+  The prompt includes the template's address, so the agent uses exactly that template and asks for any missing
+  inputs. A template from a marketplace is named by its entry (`<id>@<marketplace>`), which
   finds it whatever id it was installed under. The same prompt works on another computer: where the template is not
   installed, the agent says so and gives a link that opens it on that computer's home page, where its owner installs it
   with one click. You can also explicitly ask an agent with [full access](settings.md#agent-permissions) to install it.
