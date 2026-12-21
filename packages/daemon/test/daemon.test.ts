@@ -319,6 +319,47 @@ test('MCP from OpenCode: one shared bridge, the session of each call from `ai.op
   for (const bad of [42, '']) assert.equal((await publish({ 'ai.opencode/sessionID': bad }, 'OpenCode None')).owner?.session ?? null, null);
 });
 
+test('list project: one project\'s artifacts from any folder, wherever their folders are, paged past the first 50', async () => {
+  const shop = tempDir('open-artifacts-shop-');
+  const blog = tempDir('open-artifacts-blog-');
+  const elsewhere = tempDir('open-artifacts-elsewhere-');
+  const owner = { harness: 'dsh', session: 'shop-1', workspace: shop };
+  // 53 of the shop: most in its folder, one kept for it outside (the record says so), one there before `project` was kept.
+  for (let n = 0; n < 51; n++) daemon.store.create({ root: join(shop, 'artifacts', `card-${n}`), type: 'design', owner, project: shop, title: `Shop card ${n}` });
+  const outside = daemon.store.create({ root: join(elsewhere, 'shop-outside'), type: 'design', owner, project: shop, title: 'Shop outside' });
+  const older = daemon.store.create({ root: join(shop, 'artifacts', 'older'), type: 'design', title: 'Shop older' });
+  const other = daemon.store.create({ root: join(blog, 'artifacts', 'post'), type: 'design', project: blog, title: 'Blog post' });
+  // An app's own list: a caller that works in neither project.
+  const app = { harness: 'dsh', session: 'app-1', workspace: elsewhere };
+  const list = (args: Record<string, unknown>): Promise<ToolCallResult> => api<ToolCallResult>(state, 'tools.call', { name: 'Artifact', arguments: { action: 'list', ...args }, caller: app });
+  type Row = { url: string; project: string | null };
+  const urls: string[] = [];
+  let cursor: string | undefined;
+  let pages = 0;
+  do {
+    const page = await list({ scope: 'all', project: shop, ...(cursor ? { cursor } : {}) });
+    assert.equal(page.error, undefined, JSON.stringify(page.error));
+    assert.equal(page.total, 53);
+    for (const row of page.artifacts as Row[]) urls.push(row.url);
+    cursor = page.next_cursor as string | undefined;
+    pages++;
+  } while (cursor);
+  assert.equal(pages, 2, 'the default page is 50');
+  assert.equal(new Set(urls).size, 53);
+  assert.ok(urls.includes(`open-artifacts://artifact/${outside.id}`), 'kept for the project, outside its folder');
+  assert.ok(urls.includes(`open-artifacts://artifact/${older.id}`), 'in its folder, with no project on the record');
+  assert.ok(!urls.includes(`open-artifacts://artifact/${other.id}`));
+  // Each listed artifact says its project.
+  const rows = (await list({ scope: 'all', project: shop, query: 'shop o' })).artifacts as Row[];
+  assert.deepEqual(rows.map((r) => r.project).sort(), [null, shop].sort());
+  // It narrows the other filters and the default scope too.
+  assert.equal((await list({ scope: 'all', project: shop, query: 'card 5', limit: 200 })).total, 2);
+  assert.equal((await list({ scope: 'all', project: blog })).total, 1);
+  assert.deepEqual(((await list({ project: shop })).artifacts as Row[]).map((r) => r.url), [`open-artifacts://artifact/${outside.id}`], 'scope mine: of the shop, only the one in the folder this caller works in');
+  assert.equal((await list({ scope: 'all', project: join(shop, 'no-such-project') })).total, 0);
+  for (const bad of ['shop', 7, '']) assert.equal((await list({ scope: 'all', project: bad })).error?.code, 'invalid_argument', String(bad));
+});
+
 test('direct MCP calls resolve a named conversation without inheriting the previous folder', async () => {
   const seen: unknown[] = [];
   await handleMcp({ id: 1, method: 'tools/call', params: { name: 'Artifact', arguments: {}, _meta: { conversationId: 'b' } } }, {

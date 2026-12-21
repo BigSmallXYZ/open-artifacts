@@ -167,6 +167,25 @@ such an artifact.
 An artifact records the `uid` of its type. When the type here of that id has another uid, `open` and every write are
 refused with `type_mismatch`; reads still work.
 
+## Listing one project's artifacts
+
+`Artifact {action: "list"}` answers 50 artifacts a page (`limit`, at most 200) and `next_cursor` while more remain;
+`total` counts all that match. `scope: "mine"` (the default) is the calling session's artifacts and those of the
+project it works in; `scope: "all"` is every artifact.
+
+`project` narrows either to one project, named by the absolute path of a folder in it:
+
+```json
+{ "action": "list", "scope": "all", "project": "/Users/me/code/shop" }
+```
+
+An artifact is the project's when its record says so (`project`, kept since it was made or adopted, wherever its folder
+is) or when its folder is inside the folder you named. A linked Git working tree names the project of its main working
+tree, so the artifacts made in every worktree of a checkout list together. `total` and `next_cursor` count the narrowed
+list. Every listed artifact carries its `project` (or `null`), so an app that shows several projects need not guess from
+`root`. A path that is not absolute is `invalid_argument`. This is for an app that lists artifacts itself, from outside
+the project's folder; an agent that works in the project already gets them with the default scope.
+
 ## Session permissions
 
 A session may be limited, for example a sub-agent that may read but not delete. Say it when you attach (feature
