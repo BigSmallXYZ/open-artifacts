@@ -179,6 +179,7 @@ daemon 拿这份描述做两件事：
 | `text`、`language?`、`segments?` | 转写：`segments: [{start, end, text, words?}]`；没有 segments 时，daemon 用 `text` 做一段 |
 | `revisedPrompt?` | 图片、视频：你的模型改写后的提示词 |
 
+- 如果 MP3 的 Xing 或 Info 头里有可识别的编码器标签，计算时长时会扣除编码器延迟和末尾填充。时长按 0.01 秒向上取整。
 - 每个文件 daemon 都自己测量：WAV、MP3 的秒数，PNG、JPEG、GIF、WebP 的像素，MP4、MOV 的尺寸、秒数和有没有音轨（读它的
   `moov` 盒子，不用解码器）。你给的 `dur`、`w`、`h` 只在它量不出时才用。
   能识别文件头时，实际格式优先于扩展名和 `mime`。例如，工具把 PNG 存成 `.jpg`，作品收到的文件扩展名仍是 `.png`，类型为 `image/png`。

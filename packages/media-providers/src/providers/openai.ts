@@ -49,10 +49,10 @@ const COMPATIBLE_TRANSCRIPT_MODELS = ['whisper-1'];
 const IMAGE_MODELS = ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'];
 const DEFAULT_VOICE = 'alloy';
 
-/** The GPT Image models' sizes; the 2.5 and 2.6 ones also make any size (both sides multiples of 16), so 16:9 and 9:16; DALL·E 3's. */
+/** Both the advertised aspects and the size sent to the service must include the wide formats. */
 const GPT_IMAGE_SIZES = ['1024x1024', '1536x1024', '1024x1536'];
 const WIDE_SIZES = [...GPT_IMAGE_SIZES, '1536x864', '864x1536'];
-const anySize = (model: string): boolean => /^gpt-image-2\.[5-9]/.test(model);
+const supportsWide = (model: string): boolean => /^gpt-image-2\.[5-9]/.test(model) || /^doubao-seedream-5-(?:0-(?:flash|pro)|5)(?:-\d{6})?$/.test(model);
 const DALLE3_SIZES = ['1024x1024', '1792x1024', '1024x1792'];
 
 /** OpenAI itself (no `baseUrl`, or OpenAI's own), not a server that copies its API. */
@@ -92,7 +92,7 @@ function caps(config: MediaSourceSettings): MediaSourceDescription {
     image: {
       references: !dalle,
       transparent: !dalle,
-      aspects: dalle ? ['1:1', '7:4', '4:7'] : anySize(imageModel) ? ['1:1', '3:2', '2:3', '16:9', '9:16'] : ['1:1', '3:2', '2:3'],
+      aspects: dalle ? ['1:1', '7:4', '4:7'] : supportsWide(imageModel) ? ['1:1', '3:2', '2:3', '16:9', '9:16'] : ['1:1', '3:2', '2:3'],
       maxCount: 4,
       models: unique([imageModel, ...IMAGE_MODELS]),
     },
@@ -172,7 +172,7 @@ interface ImagesAnswer {
 
 /** The size to ask for: the nearest the model makes to what the request asks. */
 function sizeFor(request: ImageRequest, model: string): string | undefined {
-  const sizes = model === 'dall-e-3' ? DALLE3_SIZES : isDalle(model) ? ['1024x1024'] : anySize(model) ? WIDE_SIZES : GPT_IMAGE_SIZES;
+  const sizes = model === 'dall-e-3' ? DALLE3_SIZES : isDalle(model) ? ['1024x1024'] : supportsWide(model) ? WIDE_SIZES : GPT_IMAGE_SIZES;
   const ratio = ratioOf(request);
   return ratio === null ? sizes[0] : nearest(ratio, sizes, sizeRatio);
 }

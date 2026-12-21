@@ -152,6 +152,21 @@ describe('token accuracy', () => {
 });
 
 describe('the AI mark', () => {
+  it('shows media calls for a media-only artifact without treating them as model calls or tokens', () => {
+    const image = { calls: 2, images: 2, chars: 0, seconds: 0 };
+    const speech = { calls: 1, images: 0, chars: 12, seconds: 0 };
+    const media = { today: { image, speech }, month: { image, speech }, total: { image, speech } };
+    const only = badgeOf(summary({ media }), null);
+    assert.ok(only);
+    assert.equal(only.today.calls, 0);
+    assert.equal(badgeText(only, say, 'en').full, 'AI · Media · 3 today');
+    assert.equal(badgeText(only, say, 'en').short, 'AI · 3');
+    const past = badgeOf(summary({ media: { ...media, today: {} } }), null);
+    assert.equal(badgeText(past!, say, 'en').detail, 'Media · 0 today');
+    assert.equal(badgeOf(summary({ media: { today: {}, month: {}, total: {} } }), null), null);
+    assert.deepEqual(badgeOf(summary({ media }), used()), badgeOf(null, used()), 'a live model call keeps its own counts');
+  });
+
   it('shows only for an artifact that called a model', () => {
     assert.equal(badgeOf(null, null), null);
     assert.equal(badgeOf(summary(), null), null, 'a summary of nothing');
@@ -458,7 +473,7 @@ describe('words', () => {
     const keys = [
       'usageToday', 'usageTokens', 'usageTokensApprox', 'usageBadgeTitle', 'usageBadgeRunning', 'usageEstimatedNote', 'usageUnreportedNote',
       'usageNoticeText', 'usageNoticeWhyType', 'usageNoticeWhyAll', 'usageManage', 'usageNotThisPage', 'usageNoticeDenied', 'aiModelsMenu',
-      'aiModelsTitle', 'usageTierArtifact', 'usageTierType', 'usageTierAll', 'usageSubscription', 'usageNever', 'usageHour', 'usageStopPage',
+      'aiModelsTitle', 'usageTierArtifact', 'usageTierType', 'usageTierAll', 'usageSubscription', 'usageNever', 'usageTextSource', 'usageMediaBadgeTitle', 'usageHour', 'usageStopPage',
       'usageStopType', 'usageStopAll', 'usageChangeSource', 'settings', 'modelsHeading', 'modelsAlwaysAllow', 'modelsAlwaysOn', 'modelsAlwaysOff',
       'modelsExportCsv', 'modelsExportJson', 'modelsTypeAllowances', 'modelsPerHour', 'modelsMaxOutput', 'modelsUsage',
       'sourceViaApp', 'sourceViaAppMcp', 'sourceViaCli', 'usageBadgeViaApp', 'usageBadgeViaAppMcp', 'usageBadgeViaCli', 'modelsEdit', 'sourceFormEditTitle', 'sourceKeyKeepHint',

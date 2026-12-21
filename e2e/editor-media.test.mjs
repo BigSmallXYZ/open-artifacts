@@ -39,6 +39,7 @@ import { enableMotionTools } from './lib/motion.mjs';
 import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 120000 };
+const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
 const SOURCE = path.join(repoRoot, 'packages', 'daemon', 'test', 'fixtures', 'media-source.mjs');
 const KEY = 'sk-e2e-editor-media-SECRET-27182818';
 /** In the Slides editor's own frame. */
@@ -278,6 +279,11 @@ describe('the editors make media again with the source that made it (Slides, Mot
     assert.equal(record?.by, 'editor');
     assert.equal(record?.maker, 'source');
     assert.equal(record?.request?.prompt, 'A lighthouse at night');
+    await ctx.page.click(...(await pointOf(stageNode('0'))));
+    await ctx.page.press('z', mod);
+    await until(() => srcs()[0] === ctx.sourceRef, 10000, 'undo restores the slide’s original picture');
+    await ctx.page.press('z', { ...mod, shift: true });
+    await until(() => srcs()[0] === now, 10000, 'redo restores the generated picture');
     assert.equal(fs.readFileSync(path.join(ctx.deck.root, '_blobs', 'media-provenance.json'), 'utf8').includes(KEY), false);
     assert.equal(ctx.logs.some(line => line.includes(KEY)), false);
   });
@@ -431,6 +437,11 @@ kit.scene('talk', {
       assert.ok(await waitDoc(`(document.querySelectorAll('.doc-media img')[0]?.getAttribute('src') ?? '').includes('${blobId(remade)}')`), 'the new picture takes the old one’s place');
       assert.ok((await srcOf(1)).includes(blobId(appRef)), 'the other picture stays');
       assert.equal(await inDoc(`document.querySelectorAll('.doc-media img').length`), 2, 'still two pictures');
+      await clickDoc(PICTURE(0));
+      await page.press('z', mod);
+      await until(async () => (await srcOf(0)).includes(blobId(sourceRef)), 10000, 'undo restores the document’s original picture');
+      await page.press('z', { ...mod, shift: true });
+      await until(async () => (await srcOf(0)).includes(blobId(remade)), 10000, 'redo restores the generated picture');
 
       // Another image source chosen since: the dialog says which makes it now, and that one does, asking first.
       await useSource('other', 'image');

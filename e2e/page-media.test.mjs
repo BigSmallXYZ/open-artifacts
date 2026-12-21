@@ -174,12 +174,14 @@ describe('a page makes a picture (media)', { skip: skip() }, () => {
 
   it('the first picture asks in the Shell; allowed, it is stored, loads from /_blob/, and says how it was made', T, async () => {
     const page = ctx.pageA;
+    assert.equal(await page.evaluate("!!document.querySelector('[data-shell-ai-badge]')"), false);
     const n = await picture(page);
     await waitDialog(page);
     assert.equal(asksOf(ctx.a.id).length, 1);
     const text = await page.evaluate("document.querySelector('[role=dialog]').textContent");
     assert.match(text, /Lighthouse wants to make pictures/);
     assert.match(text, /Fixture pictures/);
+    assert.match(text, /blocks all media requests from this page/);
     assert.equal(await page.evaluate("document.querySelector('[data-grant-media]').dataset.grantMedia"), 'image');
     await tap(page, "document.querySelector('[data-grant-allow]')", 'Allow this page');
     await waitNoDialog(page);
@@ -192,6 +194,7 @@ describe('a page makes a picture (media)', { skip: skip() }, () => {
     assert.equal(run.provenance?.by, 'page');
     assert.equal(run.provenance?.request?.prompt, 'A lighthouse at dusk');
     assert.equal(run.provenance?.name, 'fixture');
+    assert.ok(await page.waitFor("window === window.top && document.querySelector('[data-shell-ai-badge]')?.getAttribute('aria-label').includes('Media · 1 today')", 10000), 'the media count appears without a reload');
     // Kept with the artifact, without the key; the key in no log line either.
     const file = path.join(ctx.a.root, '_blobs', 'media-provenance.json');
     assert.ok(fs.existsSync(file));
@@ -205,6 +208,12 @@ describe('a page makes a picture (media)', { skip: skip() }, () => {
     const run = await ended(page, n);
     assert.equal(run.error, undefined, JSON.stringify(run.error));
     assert.equal(asksOf(ctx.a.id).length, 1);
+    assert.ok(await page.waitFor("window === window.top && document.querySelector('[data-shell-ai-badge]')?.getAttribute('aria-label').includes('Media · 2 today')", 10000), 'a call without a dialog refreshes the count');
+    await tap(page, "document.querySelector('[data-shell-ai-badge]')", 'the AI mark');
+    assert.ok(await page.waitFor("window === window.top && document.querySelector('[data-usage-media-kind=image]')?.textContent.includes('2 pictures')", 10000));
+    assert.match(await page.evaluate("document.querySelector('[data-usage-empty]').textContent"), /text model/);
+    await page.press('Escape');
+    await waitNoDialog(page);
   });
 
   it('"Don’t allow" on another artifact: not_granted, as an Error', T, async () => {

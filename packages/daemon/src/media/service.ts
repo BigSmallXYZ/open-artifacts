@@ -192,6 +192,8 @@ export interface MediaChoice {
 export interface MediaServiceOptions {
   /** The usage log (shared with the model gateway: one file, records with a `kind`). */
   usage: UsageLog;
+  /** A call ended and the artifact's media totals may have changed. */
+  usageChanged?(artifactId: string): void;
   log(line: string): void;
   env?: NodeJS.ProcessEnv;
   now?: () => number;
@@ -817,6 +819,7 @@ export class MediaService {
       throw message === failure.message ? failure : new MediaFailure(failure.code, message, failure.fix ? { fix: failure.fix } : {});
     } finally {
       release();
+      this.#o.usageChanged?.(context.artifactId);
     }
   }
 

@@ -30,7 +30,9 @@ import {
   mediaTestRequestOf,
   mediaUsageText,
   newMediaDraft,
+  sortUsageRows,
   splitCommandLine,
+  usageCsv,
   usageJson,
   usageRows,
   withMediaCommand,
@@ -366,6 +368,7 @@ describe("Settings → Usage's media line", () => {
     assert.equal(mediaUsageText(period, say(en), 'en'), 'Speech 3 calls · 42 s · Image 2 pictures');
     assert.equal(mediaUsageText(period, say(zh), 'zh-CN'), '语音 3 次 · 42 s · 图片 2 张');
     assert.equal(mediaUsageText({ transcript: totals(1, { seconds: 125 }) }, say(en), 'en'), 'Transcription 1 calls · 2 min 5 s');
+    assert.equal(mediaUsageText({ sfx: totals(2, { seconds: 1.48 }) }, say(en), 'en'), 'Sound effects 2 calls · 1.48 s');
     // Nothing used, or no media at all: no line.
     assert.equal(mediaUsageText({ speech: totals(0) }, say(en), 'en'), '');
     assert.equal(mediaUsageText(undefined, say(en), 'en'), '');
@@ -379,6 +382,28 @@ describe("Settings → Usage's media line", () => {
     assert.deepEqual(rows[0]?.media, media);
     assert.equal('media' in rows[1]!, false);
     assert.deepEqual((JSON.parse(usageJson(rows, '2026-12-20T00:00:00.000Z')) as { artifacts: { media?: unknown }[] }).artifacts[0]?.media, media);
+  });
+
+  it('sorts by calls including media and appends their separate counts and units to the CSV', () => {
+    const sample = { calls: 0, input: 0, output: 0, estimated: 0, unreported: 0 };
+    const period = { speech: totals(1, { chars: 16, seconds: 4.05 }), image: totals(1, { images: 3 }), sfx: totals(1, { seconds: 1.48 }) };
+    const summary = { artifactId: 'a', today: sample, month: sample, total: { ...sample, calls: 2, input: 6 }, hour: { calls: 0, limit: 30 }, recent: [] };
+    const rows = usageRows([summary, { ...summary, artifactId: 'b', total: sample, media: { today: {}, month: period, total: period } }], new Map(), null);
+    assert.equal(sortUsageRows(rows, { by: 'calls', period: 'total' })[0]?.artifactId, 'b');
+    assert.equal(sortUsageRows(rows, { by: 'tokens', period: 'total' })[0]?.artifactId, 'a');
+    const [header, first, second] = usageCsv(rows).trimEnd().split('\r\n').map((line) => line.split(','));
+    assert.equal(header?.length, first?.length);
+    assert.equal(header?.length, second?.length);
+    assert.equal(header?.includes('today_media_music_calls'), false);
+    assert.equal(first![header!.indexOf('total_media_image_calls')], '0');
+    const row = Object.fromEntries(header!.map((key, i) => [key, second![i]]));
+    assert.equal(row.total_calls, '0');
+    assert.equal(row.today_media_image_calls, '0');
+    assert.equal(row.month_media_image_calls, '1');
+    assert.equal(row.total_media_image_images, '3');
+    assert.equal(row.total_media_speech_chars, '16');
+    assert.equal(row.total_media_speech_seconds, '4.05');
+    assert.equal(row.total_media_sfx_seconds, '1.48');
   });
 });
 

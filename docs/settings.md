@@ -296,7 +296,7 @@ open **Configurações** and choose a section such as **Compartilhamento** (Shar
 | **Sharing** | The sites artifacts are shared to (this network, the official site, the ones you added): adding a site, signing in, the default site, automatic sharing, turning a site off, removing one ([Sites](sharing.md#sites)). In Open Artifacts Desktop a site's **…** menu also has **Open site**: a site with live sharing opens in a Desktop tab, another opens its page in your browser ([Sites in Desktop](sharing.md#sites-in-desktop)). |
 | **Models** | Your model sources: add, edit, test, make one the default, remove. The model and effort of each agent app's command line ([below](#models-permissions-and-connectors)). Under **Media**, who makes speech, transcripts, pictures, music, sound effects and video for artifacts ([Media](#media-sound-pictures-and-video)). |
 | **Access & limits** | [Agent permissions](#agent-permissions) and [Remote access](#open-your-library-over-https) for the local library, then, under **Model use by pages**, **Always allow** and the source it uses, the types you allowed as a whole (each can be taken back), the calls per artifact per hour and the output tokens per answer. |
-| **Usage** | Each artifact's model calls and tokens today, this month and in all, and under them its media calls (such as "Speech 3 calls · 42 s · Image 2 pictures"); **Export JSON** or **Export CSV**. |
+| **Usage** | Text model calls, tokens and media use for each artifact today, this month and in all. Sorting by **Calls** includes both text and media. **Export JSON** and **Export CSV** keep the counts separate. |
 | **Types** | Where types are found, **Install type**, **New type**, turning a type on or off, updating or uninstalling an installed type, trusting a project's types ([Your own types](custom-types.md)). The types on the sites you connected are in **Templates**, which this section links to. |
 | **About** | The version running, **Check for updates**, the update mode (**Automatic**, **Notify me**, or **Off**), an update or **Restart now** when a newer version is offered or waiting, and the changelog. Clicking the `v…` badge next to the home page title opens the same update controls above the changelog. |
 
@@ -538,6 +538,10 @@ is not set; and "Used by …", the types whose `artifact-type.json` names the ki
   (`OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`, …), the row asks whether to use that provider. The key is
   not used until you click **Use it**.
 
+For Doubao Seedream pictures, choose `openai` for the compatible API, select only **Image generation**, set **Address** to
+`https://ark.cn-beijing.volces.com/api/v3` and enter the model ID from Ark, for example `doubao-seedream-5-0-flash-260915`.
+Seedream 5.0 Flash, 5.0 Pro and 5.5 support 16:9 and 9:16 here. The file's details keep the model ID and the requested aspect ratio.
+
 Below, **Media sources** lists every source you saved, with **Edit** and **Remove** (an agent app is not listed there). Removing one leaves the kinds it
 made with no source until you choose another. On a site both groups are your browser's, with **Forget** in place of
 **Remove**: see [Media on a site](#media-on-a-site).
@@ -548,13 +552,16 @@ A page that declares `media`, and an editor that asks for it, can make speech, t
 effects and video itself, while
 you use it (an agent's calls never ask). The first call of each kind opens a dialog in the Open Artifacts window: it
 names the artifact, the kind, the source that will make it, and whether that source sends what it is given off this
-computer. **Allow this page** lets that kind through from then on; **Don’t allow** refuses it until you take it back.
+computer. **Allow this page** permits that kind with that source. **Don’t allow** blocks all media requests from the
+page until you let it ask again in **AI models**.
 Only the artifact's owner is asked, and a guest's view has no media. On a site, see
 [Media on a site](#media-on-a-site).
 
-The artifact's **AI models** panel (the window's **AI** mark) has a **Speech, transcripts, pictures, music, sound and
-video** section: the artifact's calls of each kind (calls, characters, seconds of audio, pictures, seconds of music,
-sound and video), and per kind:
+Open **AI models** from the artifact title menu or the **AI** mark. An artifact that has only used media shows
+**AI · Media** with today's media call count in the bar. Text model usage and tokens are counted separately.
+The **Speech, transcripts, pictures, music, sound and video** section shows each kind's calls, characters, seconds
+and pictures. Audio durations show up to two decimal places. Narrow screens show all-time totals.
+The panel also has two controls for each kind.
 
 - the source for this artifact only (the agent's calls included): **Default (<source>)**, or one of your sources, an
   agent app (`harness:<name>`) among them; one that cannot answer now is greyed out. Picking another source asks the
@@ -661,6 +668,10 @@ width times its height, summed). Never the text, the audio, the prompt or the ke
 (**Settings → Usage**, under each artifact's model calls; the usage summary's `media`: calls, characters, seconds,
 pictures and pixels per kind, today, this month and in all), never in the model calls'. A test is
 not counted.
+
+The CSV keeps the text model columns first. For each media kind used by any listed artifact it adds columns
+for today, this month and all time, such as `today_media_speech_chars`, `month_media_music_seconds` and
+`total_media_image_images`. Each row has zeros for unused kinds. Libraries with no media calls keep the original columns.
 
 How an agent uses a source, and what it does without one, is in the
 [agent guide](agent-guide.md#sound-pictures-and-video-media).

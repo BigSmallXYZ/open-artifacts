@@ -34,6 +34,7 @@ interface Setup {
   file: string;
   usage: UsageLog;
   logs: string[];
+  usageChanges: string[];
   ended: Array<{ typeId: string; body: TypeApiTask }>;
   context(extra?: Partial<MediaCallContext>): MediaCallContext;
   stored: string;
@@ -45,10 +46,12 @@ function setup(config: MediaConfig, options: { env?: NodeJS.ProcessEnv; answerWa
   writeModels({ providers: {}, media: config }, file);
   const usage = new UsageLog({ file: join(dir, 'usage', 'models.jsonl') });
   const logs: string[] = [];
+  const usageChanges: string[] = [];
   const ended: Setup['ended'] = [];
   const stored = join(dir, 'stored');
   const media = new MediaService({
     usage,
+    usageChanged: (artifactId) => usageChanges.push(artifactId),
     log: (line) => logs.push(line),
     env: options.env ?? { PATH: process.env.PATH, HOME: process.env.HOME, SystemRoot: process.env.SystemRoot, TEST_UNRELATED_SECRET: 'do-not-pass-me' },
     modelsFile: file,
@@ -73,7 +76,7 @@ function setup(config: MediaConfig, options: { env?: NodeJS.ProcessEnv; answerWa
     },
     ...extra,
   });
-  return { media, file, usage, logs, ended, context, stored };
+  return { media, file, usage, logs, usageChanges, ended, context, stored };
 }
 
 test('media config: checks, the first source of a kind answers it, a key kept on edit, views without the key', () => {
@@ -243,6 +246,7 @@ test('the hourly limit per artifact and kind', async () => {
   assert.equal(summary.total.calls, 0);
   assert.equal(summary.media?.total.speech?.calls, 1);
   assert.equal(summary.media?.total.image?.images, 1);
+  assert.deepEqual(s.usageChanges, ['art_media_test', 'art_media_test', 'art_other'], 'only calls that reached a source refresh the matching artifact');
 });
 
 test('a source over its time limit is stopped; a cancel stops it too', async () => {

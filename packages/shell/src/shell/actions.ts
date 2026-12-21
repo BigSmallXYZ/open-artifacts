@@ -41,7 +41,7 @@ import { filesChanged, openExternal, renameInPage, toHost } from './bridge.ts';
 import { hostPickThumbnail, hostRename } from './details-host.ts';
 import { useShell, type WebShareState } from './store.ts';
 import { previewPlace, sharedPlace } from './place.ts';
-import { loadUsage, loadUsagePanel, onSampleUsed } from './usage-actions.ts';
+import { onSampleUsed, refreshUsage } from './usage-actions.ts';
 import { refreshShares, showSnapshotProgress } from './share-actions.ts';
 import { models as modelRoutes, modelsServed, onSiteModelEvent, siteModels, siteModelsLoaded } from '../lib/models-backend.ts';
 import { onSiteMediaEnded, onSiteMediaEvent } from '../lib/media-backend.ts';
@@ -1315,6 +1315,9 @@ export function startEvents(): () => void {
         // The AI mark's numbers, the notice of a page that started unasked, the panel read again (`usage-actions.ts`).
         onSampleUsed(event);
         break;
+      case 'media/used':
+        refreshUsage(event.artifactId);
+        break;
       case 'webshare/progress': {
         // An upload to the share service: the section shows how far it is, open or not (and after it opens again).
         if (event.id !== boot.id) return;
@@ -1348,11 +1351,7 @@ export function startEvents(): () => void {
     if (event.type === 'grant/ask') useShell.getState().addGrantAsk(event);
     else useShell.getState().removeGrantAsks([event.ask]);
   });
-  const stopMediaEnded = onSiteMediaEnded((artifactId) => {
-    if (artifactId !== useShell.getState().boot?.id) return;
-    void loadUsage();
-    if (useShell.getState().usagePanelOpen) void loadUsagePanel();
-  });
+  const stopMediaEnded = onSiteMediaEnded(refreshUsage);
   void loadPendingAsks();
   return () => {
     document.removeEventListener('visibilitychange', visible);

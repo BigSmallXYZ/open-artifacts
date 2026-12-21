@@ -112,7 +112,7 @@ export function mediaRows(
 /** What a kind made, in a few words: calls and the units of the kind (characters, seconds, pictures). */
 export function mediaUsageText(kind: MediaKind, totals: MediaUsageTotals | undefined, say: Say, locale?: string): string {
   if (!totals || !totals.calls) return '—';
-  const n = (value: number): string => new Intl.NumberFormat(locale).format(Math.round(value));
+  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format;
   const calls = say('usageMediaCalls', { count: n(totals.calls) });
   if (kind === 'speech' && totals.chars) return `${calls} · ${say('usageMediaChars', { count: n(totals.chars) })}`;
   if (kind === 'transcript' && totals.seconds) return `${calls} · ${say('usageMediaSeconds', { count: n(totals.seconds) })}`;

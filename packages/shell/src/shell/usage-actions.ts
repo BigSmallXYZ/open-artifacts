@@ -89,13 +89,19 @@ export function onSampleUsed(event: SampleUsedEvent): void {
   store.setSampleUsed(event);
   if (event.artifactId !== store.boot?.id) return;
   if (!store.usageModels) void loadUsageModels();
-  if (event.phase !== 'end') return;
-  // A burst of calls reads once.
+  if (event.phase === 'end') refreshUsage(event.artifactId);
+}
+
+/** A burst of model or media calls reads the current artifact's totals once. */
+export function refreshUsage(artifactId: string): void {
+  if (artifactId !== useShell.getState().boot?.id) return;
   if (refresh) clearTimeout(refresh);
   refresh = setTimeout(() => {
     refresh = null;
-    void loadUsage();
-    if (useShell.getState().usagePanelOpen) void loadUsagePanel();
+    const store = useShell.getState();
+    if (artifactId !== store.boot?.id) return;
+    if (store.usagePanelOpen) void loadUsagePanel();
+    else void loadUsage();
   }, 400);
 }
 

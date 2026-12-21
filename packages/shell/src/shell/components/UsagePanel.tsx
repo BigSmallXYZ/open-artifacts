@@ -119,7 +119,7 @@ export function UsagePanel() {
   const today: SampleUsageTotals = live?.today && (!summary || live.today.calls >= summary.today.calls) ? live.today : (summary?.today ?? NO_USAGE);
   const periods: Record<'today' | 'month' | 'total', SampleUsageTotals> = { today, month: summary?.month ?? NO_USAGE, total: summary?.total ?? NO_USAGE };
   // Speech, transcripts, pictures, music, sound effects and video: the daemon's media sources (none on a site), by kind.
-  const mediaKinds = media ? mediaRows(boot.id, media, grants, summary, t) : [];
+  const mediaKinds = mediaRows(boot.id, media, grants, summary, t);
 
   const act = async (run: () => Promise<string>, done?: string): Promise<void> => {
     if (busy) return;
@@ -164,7 +164,7 @@ export function UsagePanel() {
     >
       <div data-shell-usage-panel="" className="-m-1 min-h-0 flex-1 overflow-y-auto p-1 text-[13px]">
         <dl className="m-0">
-          <Fact label={t('usageSource')}>
+          <Fact label={t('usageTextSource')}>
             {source || <span className="text-fg-muted">{t('usageNoSource')}</span>}
             {appDetail.length ? <span data-usage-source-app="" className="ml-1.5 text-xs text-fg-muted">· {appDetail.join(' · ')}</span> : null}
             {appChoice?.applies ? (
@@ -260,53 +260,55 @@ export function UsagePanel() {
                 <thead>
                   <tr className="text-xs text-fg-muted">
                     <th className="py-1 pr-3 font-medium" />
-                    <th className="py-1 pr-3 font-medium">{t('usageSource')}</th>
+                    {media ? <th className="py-1 pr-3 font-medium">{t('usageSource')}</th> : null}
                     {PERIODS.map(([period, label]) => (
-                      <th key={period} className="py-1 pr-3 text-right font-medium max-sm:hidden">{t(label)}</th>
+                      <th key={period} className={cn('py-1 pr-3 text-right font-medium', period !== 'total' && 'max-sm:hidden')}>{t(label)}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {mediaKinds.map((row) => (
                     <tr key={row.kind} data-usage-media-kind={row.kind} className="border-t border-line align-top">
-                      <th className="py-1.5 pr-3 font-normal text-fg-muted">{t(MEDIA_KIND_LABELS[row.kind])}</th>
-                      <td className="py-1.5 pr-3">
-                        <SelectInput
-                          aria-label={t('usageMediaSourceOf', { kind: t(MEDIA_KIND_LABELS[row.kind]) })}
-                          value={row.value}
-                          options={row.options}
-                          className="w-full min-w-40 max-w-64"
-                          onChange={(next) => {
-                            if (next === row.value) return;
-                            const label = next ? mediaSourceLabel(next, media) : t('usageMediaDefaultShort');
-                            void act(() => changeMedia(mediaSourceChangeOf(boot.id, row.kind, next)), t('usageMediaSourceChanged', { kind: t(MEDIA_KIND_LABELS[row.kind]), source: label }));
-                          }}
-                        />
-                        <span data-usage-media-allowed={row.allowed ? 'yes' : row.denied ? 'denied' : 'no'} className={cn('mt-0.5 flex flex-wrap items-center gap-x-2 text-xs', row.denied ? 'text-danger' : 'text-fg-muted')}>
-                          {row.allowed ? t('usageMediaAllowed', { source: mediaSourceLabel(row.allowed, media) }) : row.denied ? t('usageMediaDenied') : t('usageMediaNotAllowed')}
-                          {row.allowed || row.denied ? (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              data-usage-media-forget={row.kind}
-                              className="text-accent underline-offset-2 hover:underline disabled:opacity-50"
-                              // A refusal holds for every kind: forgetting it forgets the artifact's media answers.
-                              onClick={() => void act(() => changeMedia(mediaForgetOf(boot.id, row.denied ? undefined : row.kind)), t('usageMediaForgotten'))}
-                            >
-                              {row.denied ? t('usageAllowAsking') : t('usageMediaForget')}
-                            </button>
-                          ) : null}
-                        </span>
-                      </td>
+                      <th className="whitespace-nowrap py-1.5 pr-3 font-normal text-fg-muted max-sm:pr-2">{t(MEDIA_KIND_LABELS[row.kind])}</th>
+                      {media ? (
+                        <td className="py-1.5 pr-3">
+                          <SelectInput
+                            aria-label={t('usageMediaSourceOf', { kind: t(MEDIA_KIND_LABELS[row.kind]) })}
+                            value={row.value}
+                            options={row.options}
+                            className="w-full min-w-40 max-w-64 max-sm:min-w-28"
+                            onChange={(next) => {
+                              if (next === row.value) return;
+                              const label = next ? mediaSourceLabel(next, media) : t('usageMediaDefaultShort');
+                              void act(() => changeMedia(mediaSourceChangeOf(boot.id, row.kind, next)), t('usageMediaSourceChanged', { kind: t(MEDIA_KIND_LABELS[row.kind]), source: label }));
+                            }}
+                          />
+                          <span data-usage-media-allowed={row.allowed ? 'yes' : row.denied ? 'denied' : 'no'} className={cn('mt-0.5 flex flex-wrap items-center gap-x-2 text-xs', row.denied ? 'text-danger' : 'text-fg-muted')}>
+                            {row.allowed ? t('usageMediaAllowed', { source: mediaSourceLabel(row.allowed, media) }) : row.denied ? t('usageMediaDenied') : t('usageMediaNotAllowed')}
+                            {row.allowed || row.denied ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                data-usage-media-forget={row.kind}
+                                className="text-accent underline-offset-2 hover:underline disabled:opacity-50"
+                                // A refusal holds for every kind: forgetting it forgets the artifact's media answers.
+                                onClick={() => void act(() => changeMedia(mediaForgetOf(boot.id, row.denied ? undefined : row.kind)), t('usageMediaForgotten'))}
+                              >
+                                {row.denied ? t('usageAllowAsking') : t('usageMediaForget')}
+                              </button>
+                            ) : null}
+                          </span>
+                        </td>
+                      ) : null}
                       {PERIODS.map(([period]) => (
-                        <td key={period} className="py-1.5 pr-3 text-right text-xs max-sm:hidden">{mediaUsageText(row.kind, row.usage?.[period], t, locale)}</td>
+                        <td key={period} className={cn('py-1.5 pr-3 text-right text-xs max-sm:pr-0', period !== 'total' && 'max-sm:hidden')}>{mediaUsageText(row.kind, row.usage?.[period], t, locale)}</td>
                       ))}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="mb-0 mt-1 text-xs text-fg-muted">{t('usageMediaHint')}</p>
+            {media ? <p className="mb-0 mt-1 text-xs text-fg-muted">{t('usageMediaHint')}</p> : null}
           </>
         ) : null}
 

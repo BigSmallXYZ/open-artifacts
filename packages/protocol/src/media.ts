@@ -663,7 +663,9 @@ export function mediaProvenanceOf(value: unknown, by: MediaProvenance['by'], at:
   const source = typeof value.source === 'string' ? provenanceText(value.source.trim(), 200) : '';
   if (!source) return { problem: 'provenance.source: what made the file (the service or tool, as the person would name it).' };
   const name = typeof value.name === 'string' && value.name.trim() ? provenanceText(value.name.trim(), 200) : source;
-  const model = typeof value.model === 'string' && value.model.trim() ? provenanceText(value.model.trim(), 200) : undefined;
+  // This public model id with its six-digit date reaches the 32-character key threshold.
+  const id = typeof value.model === 'string' ? value.model.trim() : '';
+  const model = value.kind === 'image' && /^doubao-seedream-5-0-flash-\d{6}$/.test(id) ? id : provenanceText(id, 200);
   const raw = isRecord(value.request) ? value.request : {};
   const request: MediaProvenance['request'] = {};
   const text = (key: 'prompt' | 'text' | 'say' | 'voice' | 'instructions' | 'language', max: number): void => {

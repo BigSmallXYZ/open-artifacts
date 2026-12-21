@@ -788,7 +788,10 @@ when its controller is released, another replaces it or the page reloads.
   measured by `videoInfo` (`media-measure.ts`: the `moov` box, no decoder). Their default hourly limits are lower
   (music 10, video 4); the Settings test of a video source only describes it. One record per call goes into the usage log shared with `sample` (`usage/models.jsonl`), with `kind`
   and `units` (`chars`, `seconds`, `images`, `pixels` for a video's frames), never the text, audio, prompt or key; model-gateway's `UsageBook` keeps
-  them out of the model totals and sums them in `ArtifactUsageSummary.media`. The person's routes
+  them out of the model totals and sums them in `ArtifactUsageSummary.media`. When a media call ends, the daemon
+  sends `media/used` with just the artifact ID to Library streams. Its Shell refreshes the summary and any open
+  usage panel. For an artifact that has only used media, the AI mark shows today's media calls across kinds.
+  The person's routes
   (`MEDIA_LIBRARY_ROUTES`: `media.list`, `.set`, `.remove`, `.test`, `.describe`, `.install`; config in
   `media/config.ts`, the `media` part of `models.json`) refuse every write, the test and the description from another
   origin and inside an agent's session, and write an `audit:` line; `open-artifacts media` (`cli-media.ts`) calls

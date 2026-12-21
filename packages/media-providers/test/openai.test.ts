@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { after, before, test } from 'node:test';
+import { describeSource } from '../src/index.ts';
 import { commandRequest, formOf, inputFile, jsonOf, KEY, PNG, resultOf, run, smallWav, startVendor, type FakeVendor } from './helpers.ts';
 
 let vendor: FakeVendor;
@@ -166,6 +167,24 @@ test('image: pictures from a prompt, base64 answers written as PNG files; qualit
     background: 'transparent',
     n: 2,
   });
+});
+
+test('image: Seedream 5 advertises both wide aspects and sends matching dimensions to the compatible API', async () => {
+  vendor.answer(() => ({ body: { data: [{ b64_json: Buffer.from(PNG).toString('base64') }] } }));
+  for (const [model, aspect, size] of [
+    ['doubao-seedream-5-0-flash-260915', '16:9', '1536x864'],
+    ['doubao-seedream-5-0-pro-260628', '9:16', '864x1536'],
+    ['doubao-seedream-5-5-261028', '1:1', '1024x1024'],
+  ] as const) {
+    const source = { ...config(), image: { model } };
+    const { image } = await describeSource(source, {});
+    assert.ok(image?.aspects?.includes('16:9') && image.aspects.includes('9:16'), model);
+    const ran = await run(commandRequest('image', { prompt: 'a lighthouse', aspect }, source));
+    assert.equal(ran.code, 0, ran.stderr);
+    assert.equal(jsonOf(vendor.seen.at(-1)!).size, size);
+  }
+  const other = await describeSource({ ...config(), image: { model: 'custom-image' } }, {});
+  assert.deepEqual(other.image?.aspects, ['1:1', '3:2', '2:3']);
 });
 
 test('image: a reference picture goes to the edits endpoint as a file; a picture answered as a link is downloaded', async () => {

@@ -160,9 +160,22 @@ export function mp3Seconds(bytes: Uint8Array): number | null {
   const side = first.v1 ? (first.mono ? 17 : 32) : first.mono ? 9 : 17;
   const xing = at + 4 + side;
   const tag = ascii(bytes, xing, 4);
-  if ((tag === 'Xing' || tag === 'Info') && xing + 12 <= bytes.length && data.getUint32(xing + 4) & 1) {
-    const frames = data.getUint32(xing + 8);
-    if (frames > 0) return hundredths((frames * first.samples) / first.rate);
+  const end = Math.min(at + first.length, bytes.length);
+  if ((tag === 'Xing' || tag === 'Info') && xing + 12 <= end) {
+    const flags = data.getUint32(xing + 4);
+    const frames = flags & 1 ? data.getUint32(xing + 8) : 0;
+    if (frames > 0) {
+      const samples = frames * first.samples;
+      // The optional byte count, seek table and quality field precede the encoder tag.
+      const encoder = xing + 12 + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
+      if (encoder + 24 <= end && ['LAME', 'Lavf', 'Lavc'].includes(ascii(bytes, encoder, 4))) {
+        // Two 12-bit sample counts describe the delay at the start and padding at the end.
+        const packed = (data.getUint16(encoder + 21) << 8) | bytes[encoder + 23]!;
+        const skip = (packed >> 12) + (packed & 0xfff);
+        if (skip < samples) return hundredths((samples - skip) / first.rate);
+      }
+      return hundredths(samples / first.rate);
+    }
   }
   // VBRI: 32 bytes after the header.
   if (ascii(bytes, at + 36, 4) === 'VBRI' && at + 36 + 18 <= bytes.length) {

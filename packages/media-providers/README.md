@@ -130,7 +130,8 @@ OpenAI and servers that answer its API. `Authorization: Bearer <key>`. Key varia
 - Image: `POST {base}/images/generations`, or `POST {base}/images/edits` with reference pictures. Model: `image.models`
   for the quality, else `image.model`, else `gpt-image-2.6-flare` (also `gpt-image-2.6-sunburst`, finer detail, and
   the 2.5 pair). The size is the nearest of `1024x1024`, `1536x1024`, `1024x1536`, `1536x864` (16:9) and `864x1536`
-  (9:16) to the request's aspect (other models: the first three); quality draft → `low`, standard → `medium`, high →
+  (9:16) to the request's aspect. Doubao Seedream 5.0 Flash, 5.0 Pro and 5.5 on a compatible server also get these
+  five sizes. Other models get the first three. Quality draft → `low`, standard → `medium`, high →
   `high`; transparent backgrounds. A `dall-e-*` model, where a server still has one, gets one picture a request, no
   references and no transparency.
 - No music, sound effects or video: OpenAI has no music or sound-effect API, and its Videos API and every Sora model

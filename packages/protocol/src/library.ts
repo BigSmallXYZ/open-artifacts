@@ -541,6 +541,8 @@ export type LibraryEvent =
   | { type: 'webshare/account' }
   /** `grant/ask`, `grant/answered`, `sample/used`: a page's use of a model (sample.ts). */
   | SampleLibraryEvent
+  /** A media call ended. The artifact's Shell reads its usage summary again. */
+  | { type: 'media/used'; artifactId: string }
   /** `mcp/ask`, `mcp/answered`, `mcp/used`: a page's use of a connector (page-mcp.ts). */
   | PageMcpLibraryEvent
   /**

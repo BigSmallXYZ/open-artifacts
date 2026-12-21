@@ -199,6 +199,8 @@ The result:
 | `text`, `language?`, `segments?` | transcript: `segments: [{start, end, text, words?}]`; without segments the daemon makes one of `text` |
 | `revisedPrompt?` | image, video: the prompt as your model rewrote it |
 
+- For MP3 files with a recognized encoder tag in the Xing or Info header, the duration excludes encoder delay
+  and end padding. Durations are rounded up to the nearest hundredth of a second.
 - The daemon measures every file itself: the seconds of a WAV or an MP3, the pixels of a PNG, JPEG, GIF or WebP, the
   size, seconds and sound track of an MP4 or a MOV (from its `moov` box, no decoder). The
   `dur`, `w` and `h` you give are used only when it cannot. Recognized file headers take priority over the extension

@@ -188,7 +188,7 @@ export function mediaUsageText(totals: Partial<Record<MediaKind, MediaUsageTotal
       continue;
     }
     parts.push(`${name} ${say('modelsCellCalls', { count: compactNumber(used.calls, lang) })}`);
-    if (used.seconds > 0) parts.push(durationText(used.seconds * 1000));
+    if (used.seconds > 0) parts.push(used.seconds < 60 ? `${used.seconds.toLocaleString(lang, { maximumFractionDigits: 2 })} s` : durationText(used.seconds * 1000));
   }
   return parts.join(' · ');
 }
@@ -339,14 +339,19 @@ export interface UsageSort {
 /** The default order: most tokens of all time first. */
 export const DEFAULT_USAGE_SORT: Readonly<UsageSort> = Object.freeze({ by: 'tokens', period: 'total' });
 
-const metric = (totals: SampleUsageTotals, by: UsageSort['by']): number => (by === 'calls' ? totals.calls : totals.input + totals.output);
+function metric(row: UsageRow, period: UsageSort['period'], by: UsageSort['by']): number {
+  const totals = row[period];
+  if (by === 'tokens') return totals.input + totals.output;
+  const media = row.media?.[period];
+  return media ? MEDIA_KINDS.reduce((calls, kind) => calls + (media[kind]?.calls ?? 0), totals.calls) : totals.calls;
+}
 
 /** The rows sorted, most first; ties by the other measure, then by title. A new list. */
 export function sortUsageRows(rows: readonly UsageRow[], sort: UsageSort): UsageRow[] {
   const other: UsageSort['by'] = sort.by === 'calls' ? 'tokens' : 'calls';
   return [...rows].sort((a, b) =>
-    metric(b[sort.period], sort.by) - metric(a[sort.period], sort.by)
-    || metric(b[sort.period], other) - metric(a[sort.period], other)
+    metric(b, sort.period, sort.by) - metric(a, sort.period, sort.by)
+    || metric(b, sort.period, other) - metric(a, sort.period, other)
     || (a.title || a.artifactId).localeCompare(b.title || b.artifactId));
 }
 
@@ -357,6 +362,14 @@ export function usageJson(rows: readonly UsageRow[], exportedAt: string): string
 
 const PERIODS = ['today', 'month', 'total'] as const;
 const FIELDS = ['calls', 'input', 'output', 'estimated', 'unreported'] as const;
+const MEDIA_FIELDS: Record<MediaKind, readonly (keyof MediaUsageTotals)[]> = {
+  speech: ['calls', 'chars', 'seconds'],
+  transcript: ['calls', 'seconds'],
+  image: ['calls', 'images'],
+  music: ['calls', 'seconds'],
+  sfx: ['calls', 'seconds'],
+  video: ['calls', 'seconds', 'pixels'],
+};
 
 /** One CSV field: quoted when it holds a comma, a quote or a line break; a leading formula character is defused. */
 export function csvField(value: string | number): string {
@@ -367,8 +380,16 @@ export function csvField(value: string | number): string {
 
 /** "Export usage" as CSV: one line per artifact, a header first (`today_calls`, `month_input`, …). */
 export function usageCsv(rows: readonly UsageRow[]): string {
+  // Leave the model columns in place and append the same media columns to every row.
+  const kinds = MEDIA_KINDS.filter((kind) => rows.some((row) => row.media?.total[kind]?.calls));
+  const columns = PERIODS.flatMap((period) => kinds.flatMap((kind) => MEDIA_FIELDS[kind].map((field) => ({ period, kind, field }))));
   const header = ['artifact_id', 'title', 'source', ...PERIODS.flatMap((p) => FIELDS.map((f) => `${p}_${f}`))];
-  const lines = rows.map((row) => [row.artifactId, row.title, row.source, ...PERIODS.flatMap((p) => FIELDS.map((f) => row[p][f]))].map(csvField).join(','));
+  header.push(...columns.map(({ period, kind, field }) => `${period}_media_${kind}_${field}`));
+  const lines = rows.map((row) => [
+    row.artifactId, row.title, row.source,
+    ...PERIODS.flatMap((p) => FIELDS.map((f) => row[p][f])),
+    ...columns.map(({ period, kind, field }) => row.media?.[period][kind]?.[field] ?? 0),
+  ].map(csvField).join(','));
   return `${[header.join(','), ...lines].join('\r\n')}\r\n`;
 }
 

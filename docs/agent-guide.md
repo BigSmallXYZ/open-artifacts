@@ -221,6 +221,10 @@ including transcription, because a call can spend the person's quota.
 
 - `say` is what the voice is sent instead of `text` (a reading, a number written out); `instructions` is the manner,
   never the words. `timestamps: "require"` fails on a source without word times; `"prefer"` gets them where it can.
+- For transcripts, give the spelling of easily confused words in `hints` when the source supports it. For example,
+  `hints: ["海雾"]` can help distinguish the word for sea fog from a similar sound.
+- For music, plan edits around the returned clip's `dur`. The Gemini provider puts the requested `seconds` in
+  Lyria's prompt, so the music can run longer or shorter.
 - One call takes up to 100 lines (3,000 characters a line, 12,000 in all), a prompt of 8,000 characters, 4 pictures
   and 4 references (20 MB each), a recording of 25 MB and 100 hints; music up to 600 seconds, a sound effect up to 30,
   a video up to 60, 4 clips a call and a prompt of 4,000 characters for those three. `options: {"<source or provider>": {...}}`

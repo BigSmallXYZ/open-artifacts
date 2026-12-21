@@ -105,7 +105,7 @@ export function UsageSection() {
               <thead>
                 <tr>
                   <th>{t('modelsColArtifact')}</th>
-                  <th>{t('usageSource')}</th>
+                  <th>{t('usageTextSource')}</th>
                   {PERIOD_HEADS.map(([period, label]) => (
                     <th key={period} aria-sort={sort.period === period ? 'descending' : undefined}>
                       <button type="button" className="oa-set-sort" data-on={sort.period === period} onClick={() => setSort({ ...sort, period })}>

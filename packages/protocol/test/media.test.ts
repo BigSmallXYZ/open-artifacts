@@ -20,6 +20,7 @@ import {
   mediaExtension,
   mediaLimitsOf,
   mediaMetadata,
+  mediaProvenanceOf,
   mediaRequestProblem,
   mediaSettingsOf,
   mediaSourceProblem,
@@ -31,6 +32,22 @@ import {
   type MediaRequest,
   type MediaSourceDescription,
 } from '../src/index.ts';
+
+test('image provenance keeps dated Seedream model ids and still removes key-like values', () => {
+  const model = 'doubao-seedream-5-0-flash-260915';
+  const key = 'sk-test-QWERTYUIOPASDFGHJKL0987';
+  const read = (id: string) => {
+    const input = { kind: 'image', source: 'Ark', model: id, request: { prompt: 'A lighthouse ' + key } };
+    const saved = mediaProvenanceOf(input, 'agent', '2026-12-01T00:00:00Z');
+    assert.ok(!('problem' in saved));
+    assert.equal(saved.request.prompt, 'A lighthouse [removed]');
+    return saved.model;
+  };
+  assert.equal(read(model), model);
+  assert.equal(read(key), '[removed]');
+  assert.equal(read(model + '-private'), '[removed]');
+  assert.equal(read('doubao-seedream-5-0-flash-abcdef'), '[removed]');
+});
 
 test('error codes: sample\'s, and no_source and unsupported', () => {
   for (const code of SAMPLE_ERROR_CODES) assert.ok(MEDIA_ERROR_CODES.includes(code));
@@ -142,6 +159,27 @@ test('seconds of audio: WAV from its header, MP3 by its frames; rounded up to hu
   assert.ok(seconds !== null && Math.abs(seconds - (100 * 1152) / 44100) < 0.02, String(seconds));
   assert.equal(wavSeconds(new Uint8Array([1, 2, 3])), null);
   assert.equal(audioSeconds(new Uint8Array(10), 'audio/ogg'), null);
+});
+
+test('MP3 duration excludes encoder delay and end padding when a Xing or Info frame identifies the encoder', () => {
+  const tagged = (frames: number, flags: number, mono: boolean, encoder: string, padding: number) => {
+    const bytes = Buffer.from(mp3(frames + 1));
+    if (mono) bytes[3] = 0xc0;
+    const at = mono ? 21 : 36;
+    bytes.write(mono ? 'Xing' : 'Info', at);
+    bytes.writeUInt32BE(flags, at + 4);
+    bytes.writeUInt32BE(frames, at + 8);
+    const tag = at + 12 + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
+    bytes.write(encoder, tag);
+    bytes.writeUIntBE((576 << 12) | padding, tag + 21, 3);
+    return bytes;
+  };
+  assert.equal(mp3Seconds(tagged(58, 15, false, 'Lavf', 972)), 1.48);
+  assert.equal(mp3Seconds(tagged(131, 1, true, 'LAME', 832)), 3.4);
+  assert.equal(mp3Seconds(tagged(58, 3, false, 'Lavc', 972)), 1.48);
+  assert.equal(mp3Seconds(tagged(58, 15, false, 'other', 972)), 1.52);
+  assert.equal(mp3Seconds(tagged(58, 15, false, 'Lavf', 972).subarray(0, 179)), 1.52);
+  assert.equal(mp3Seconds(tagged(1, 15, false, 'Lavf', 972)), 0.03, 'invalid padding leaves frame duration intact');
 });
 
 function chunk(type: string, data: Buffer): Buffer {

@@ -111,6 +111,11 @@ describe('the AI models panel’s media rows', () => {
     assert.equal(image.denied, false);
     assert.equal(mediaUsageText('image', image.usage?.today, say, 'en'), '2 calls · 3 pictures');
     assert.equal(mediaUsageText('image', image.usage?.month, say, 'en'), '—');
+    assert.equal(mediaUsageText('sfx', { calls: 2, chars: 0, images: 0, seconds: 1.48 }, say, 'en'), '2 calls · 1.48 s of audio');
+    assert.equal(mediaUsageText('transcript', { calls: 2, chars: 0, images: 0, seconds: 8.1 }, say, 'en'), '2 calls · 8.1 s of audio');
+    const history = mediaRows(ART, null, null, summary, say);
+    assert.deepEqual(history.map((r) => r.kind), ['image'], 'usage remains visible without a list of sources');
+    assert.deepEqual(history[0]?.usage, image.usage);
     const speech = rows.find((r) => r.kind === 'speech')!;
     assert.equal(speech.value, MEDIA_DEFAULT);
     assert.equal(speech.allowed, null);

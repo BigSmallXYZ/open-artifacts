@@ -887,6 +887,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     this.media = new MediaService({
       // One usage log for models and media: media records carry their kind.
       usage: this.models.usage,
+      usageChanged: (artifactId) => this.libraryEvent({ type: 'media/used', artifactId }),
       log,
       // The hub is made below; it is there before any call asks.
       adapters: () =>
@@ -1797,7 +1798,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
    * page's model use (`grant/ask`, `grant/answered`, `sample/used`) goes this way: the question is the person's to
    * answer, so it is not handed to the agent apps. So is where an upload to the share service stands (`webshare/*`).
    */
-  libraryEvent(event: SampleLibraryEvent | PageMcpLibraryEvent | Extract<LibraryEvent, { type: 'webshare/progress' | 'webshare/account' | 'folders/progress' }>): void {
+  libraryEvent(event: SampleLibraryEvent | PageMcpLibraryEvent | Extract<LibraryEvent, { type: 'media/used' | 'webshare/progress' | 'webshare/account' | 'folders/progress' }>): void {
     const line = `data: ${JSON.stringify(event)}\n\n`;
     for (const res of this.eventClients) res.write(line);
   }
