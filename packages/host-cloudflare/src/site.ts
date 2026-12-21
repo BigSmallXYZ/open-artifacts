@@ -258,7 +258,7 @@ export class Site {
     }
   }
 
-  /** The catalog, migrated (once per isolate). */
+  /** The catalog after this isolate has checked its schema. */
   async ready(): Promise<Catalog> {
     await ensureMigrated(this.driver, this.env.DB);
     return this.catalog;

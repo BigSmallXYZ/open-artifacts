@@ -68,6 +68,23 @@ test('the catalog migrates over D1, once per isolate: the next call costs nothin
   assert.equal((await catalog.getUser(user.id))?.name, 'Ada');
 });
 
+test('a request can open the catalog while an earlier request on the same D1 binding is stuck', async (t) => {
+  const db = fakeD1();
+  const stalled = d1Driver(db);
+  stalled.all = () => new Promise<never>(() => {});
+  void ensureMigrated(stalled, db);
+
+  const next = d1Driver(db);
+  const reads = t.mock.method(next, 'all');
+  const ready = ensureMigrated(next, db);
+  assert.equal(reads.mock.callCount(), 1, 'the second request starts its own schema check');
+  await ready;
+  assert.deepEqual(await migrate(next), []);
+  const before = db.queries;
+  await ensureMigrated(d1Driver(db), db);
+  assert.equal(db.queries, before, 'a completed check is shared');
+});
+
 test('two isolates migrating one database at once both succeed, each migration applied once', async () => {
   for (let round = 0; round < 5; round++) {
     const d1 = fakeD1();

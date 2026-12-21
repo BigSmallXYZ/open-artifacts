@@ -747,8 +747,8 @@ artifact, and an agent on the site's MCP is told that the type's text is its pub
 - **Where its SKILL.md is kept.** In the `type_skills` table (`uid`, `version`, `skill`), made on first use like the
   package tables: the file the manifest's `skill` names (else `SKILL.md`), at most 256 KiB, written in the same batch
   that marks the version complete, and deleted with the version's rows. The type page and an MCP create read that one
-  row, never the package. For a version stored before the table existed, the first view (or MCP create) reads it from
-  the package once and keeps it.
+  row. For versions stored before the table existed, each request that finds the row missing reads the package
+  independently. Once a request saves the text, later requests read the saved row.
 - **What a download costs.** The package route (`GET /api/open-artifacts.types.package?id=`, also what
   `types install https://<site>/t/<id>` fetches from a computer with no remote of the site, and what someone signed
   out may fetch for a `link` type) streams the package: `HEAD` answers from the head row (the size, with no chunk read);
@@ -819,7 +819,11 @@ git pull && npm ci && npm run build && cd deploy/cloudflare && npm ci && npm run
 ./node_modules/.bin/wrangler deploy -c wrangler.local.jsonc
 ```
 
-The catalog migrates on the first request after the deploy. A deploy restarts every object, so open pages reconnect
+The Worker checks the D1 catalog on first use after a deploy. Concurrent requests can each run the check.
+Each migration and its version record commit together. The Worker remembers success per database binding in
+each isolate, so an interrupted request cannot leave later requests waiting on its database work.
+
+A deploy restarts every object, so open pages reconnect
 once, as they do on any deploy. A code-only change can be undone with
 `wrangler rollback`. Neither an upgrade nor a rollback was run, here or on the 2026-11-22 deployment.
 

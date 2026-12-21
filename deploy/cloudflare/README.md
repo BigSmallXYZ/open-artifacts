@@ -372,8 +372,8 @@ The site keeps the types people publish (`open-artifacts types publish`) and run
 ## Upgrades and migrations
 
 - Pull the new version, `npm run build` at the root and here, then `wrangler deploy` **(not run)**. The catalog's
-  schema migrates on the first request after the deploy; each artifact object creates the tables it lacks when it is
-  next used.
+  schema migrates on first use after the deploy. Requests that arrive together check D1 independently. Each isolate
+  remembers the successful check for that binding. Each artifact object creates any missing tables on next use.
 - The Durable Object classes are declared with the `migrations` array in `wrangler.jsonc`. A class that is renamed
   or deleted needs a new migration entry with a new tag (`renamed_classes`, `deleted_classes`); a `deleted_classes`
   migration deletes every object of that class with its storage. Migrations are atomic and cannot be gradually

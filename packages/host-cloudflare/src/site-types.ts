@@ -166,23 +166,19 @@ export const policyOf = (row: Pick<SiteTypeRow, 'network'>): { contentSecurityPo
   allowedNetworkOrigins: [...row.network],
 });
 
-const tables = new WeakMap<object, Promise<void>>();
+const tables = new WeakSet<SqlDriver>();
 
-/** Makes the package tables, once per driver (a failure is tried again on the next call). */
-export function ensureTypeTables(driver: SqlDriver): Promise<void> {
-  let done = tables.get(driver);
-  if (!done) {
-    done = driver.batch([
-      {
-        sql: 'CREATE TABLE IF NOT EXISTS type_packages (uid TEXT NOT NULL, version TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, chunks INTEGER NOT NULL, complete INTEGER NOT NULL DEFAULT 0, written_at TEXT NOT NULL, PRIMARY KEY (uid, version))',
-      },
-      { sql: 'CREATE TABLE IF NOT EXISTS type_package_chunks (uid TEXT NOT NULL, version TEXT NOT NULL, n INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (uid, version, n))' },
-      { sql: 'CREATE TABLE IF NOT EXISTS type_skills (uid TEXT NOT NULL, version TEXT NOT NULL, skill TEXT, PRIMARY KEY (uid, version))' },
-    ]);
-    done.catch(() => tables.delete(driver));
-    tables.set(driver, done);
-  }
-  return done;
+/** Overlapping requests can each create the tables. Only a completed batch is safe to share. */
+export async function ensureTypeTables(driver: SqlDriver): Promise<void> {
+  if (tables.has(driver)) return;
+  await driver.batch([
+    {
+      sql: 'CREATE TABLE IF NOT EXISTS type_packages (uid TEXT NOT NULL, version TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, chunks INTEGER NOT NULL, complete INTEGER NOT NULL DEFAULT 0, written_at TEXT NOT NULL, PRIMARY KEY (uid, version))',
+    },
+    { sql: 'CREATE TABLE IF NOT EXISTS type_package_chunks (uid TEXT NOT NULL, version TEXT NOT NULL, n INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (uid, version, n))' },
+    { sql: 'CREATE TABLE IF NOT EXISTS type_skills (uid TEXT NOT NULL, version TEXT NOT NULL, skill TEXT, PRIMARY KEY (uid, version))' },
+  ]);
+  tables.add(driver);
 }
 
 const mib = (bytes: number): string => `${(bytes / MIB).toFixed(1)} MiB`;
@@ -346,16 +342,12 @@ export interface CloudflareSiteTypesOptions {
   log?: (line: string) => void;
 }
 
-/** The SKILL.md reads of older versions under way, per driver. */
-const skillReads = new WeakMap<object, Map<string, Promise<string | null>>>();
-
 /** The Link's `SiteTypeServices` over D1 (see the module comment). */
 export function cloudflareSiteTypeServices(options: CloudflareSiteTypesOptions): SiteTypeServices {
   const { driver } = options;
   const now = options.now ?? (() => new Date());
-  // Per driver (an isolate's), not per services object: the site makes one of these per request.
-  const backfills = skillReads.get(driver) ?? new Map<string, Promise<string | null>>();
-  skillReads.set(driver, backfills);
+  // Site makes these services per request. Its driver lives across requests and cannot own pending reads.
+  const backfills = new Map<string, Promise<string | null>>();
   const tell = async (type: string): Promise<void> => {
     await options.changed(type).catch((error: unknown) => options.log?.(`types: telling the rooms of ${type} failed: ${error instanceof Error ? error.message : String(error)}`));
   };
@@ -425,8 +417,7 @@ export function cloudflareSiteTypeServices(options: CloudflareSiteTypesOptions):
       await ensureTypeTables(driver);
       const kept = await driver.get<{ skill: string | null }>('SELECT skill FROM type_skills WHERE uid = ? AND version = ?', [uid, version]);
       if (kept) return kept.skill;
-      // Stored before SKILL.md was kept on its own: read from the package once (one read per version an isolate asks
-      // for at a time), then kept. `INSERT OR IGNORE`: a store of this version meanwhile wrote the newer text.
+      // Share the package read within this request. INSERT OR IGNORE preserves a concurrent write.
       const key = `${uid}\n${version}`;
       let reading = backfills.get(key);
       if (!reading) {
