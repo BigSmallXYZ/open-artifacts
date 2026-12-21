@@ -11,9 +11,9 @@
  * On a narrow page (a side panel) the form takes the whole page: back, the name (and Official for an official
  * template's), its picture, what it is and what it is based on, the fields, then the note and Start at the foot.
  *
- * Copy prompt, beside Cancel and Start, is the way round the form: it copies the sentence that has the person's agent
- * make an artifact with this template (gallery/template-prompt.ts) and closes the form; the agent asks for what the
- * template needs.
+ * Above the fields, the way round the form: a box with the sentence that has the person's agent make an artifact with
+ * this template (gallery/template-prompt.ts) and Copy (PromptBox.tsx). The person can add what to make in the box
+ * first; the agent asks for what the template needs.
  *
  * Every word the type's publisher wrote (names, labels, placeholders, help, choices) is shown as text, cut to its limit
  * (start-form.ts): React puts it in as text, never as HTML. A `source` input is one box: type or paste text or an
@@ -31,6 +31,7 @@ import { basedOnText, CardArt, OfficialMark } from '../gallery/TemplateCard.tsx'
 import { cardTypeUrl, templatePrompt, tileTypeUrl } from '../gallery/template-prompt.ts';
 import { fileSizeText, initialStartForm, selectStartPrompt, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState, type StartFormView, type StartProblem } from '../start-form.ts';
 import { Dialog } from './Dialog.tsx';
+import { PromptBox } from './PromptBox.tsx';
 import { PanelBar, useNarrow } from './Panel.tsx';
 import { sentences } from '../narrow.ts';
 
@@ -147,22 +148,8 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
   const narrow = useNarrow();
   const card = usePage((s) => (s.startCard?.local?.id === tile.id || s.startCard?.id === tile.id ? s.startCard : null));
   const copyPrompt = usePage((s) => s.copyPrompt);
-  // Copy prompt: in place of the form, the sentence that has an agent make it with this template (template-prompt.ts).
-  const copy = (
-    <button
-      type="button"
-      className="oa-btn oa-start-copy"
-      data-testid="start-copy-prompt"
-      title={t('template.promptHint')}
-      onClick={() => {
-        const url = (card && cardTypeUrl(card)) ?? tileTypeUrl(tile);
-        void copyPrompt(templatePrompt(t, view.name, url)).then((copied) => copied && onClose());
-      }}
-    >
-      <Icon d={ICON.copy} size={14} />
-      {t('template.copyPrompt')}
-    </button>
-  );
+  // In place of the form: the sentence that has an agent make it with this template (template-prompt.ts), to copy.
+  const promptBox = <PromptBox prompt={templatePrompt(t, view.name, (card && cardTypeUrl(card)) ?? tileTypeUrl(tile))} t={t} hint={t('template.promptHintForm')} onCopy={(text) => copyPrompt(text)} />;
   const submit = (
     <button type="submit" className="oa-btn" data-primary="true" data-testid="start-submit">
       {t('start.submit')}
@@ -201,12 +188,12 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
                 {line}
               </p>
             )}
+            {promptBox}
             <StartFields form={form} t={t} />
           </div>
           <footer className="oa-pfoot">
             <p className="oa-start-note">{t('start.note')}</p>
             {submit}
-            {copy}
           </footer>
         </form>
       </Dialog>
@@ -231,12 +218,12 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
           <h2>{view.name}</h2>
         </div>
         {view.about && <p className="oa-start-about">{view.about}</p>}
+        {promptBox}
         <div className="oa-start-body">
           <StartFields form={form} t={t} />
         </div>
         <p className="oa-start-note">{t('start.note')}</p>
         <div className="oa-dialog-actions">
-          {copy}
           <button type="button" className="oa-btn" onClick={onClose}>
             {t('dialog.cancel')}
           </button>

@@ -80,8 +80,8 @@ or `.html`). `types pack` writes `<id>-<version>.zip`; `types install` takes a `
 (`types publish` puts a type of this computer in a site's catalog, so artifacts of it publish there; `types install
 https://<site>/t/<id>` installs one from its page on a site, through that site's remote when there is one;
 `marketplace add` adds a list of types someone keeps, whose entries `types search` finds and `types install
-<slug>@<marketplace>` installs: [Marketplaces](../docs/custom-types.md#marketplaces)). A template's Copy prompt on
-the home page names it as `open-artifacts://type/<slug>@<marketplace>`; the agent creates with that `type_url` as given,
+<slug>@<marketplace>` installs: [Marketplaces](../docs/custom-types.md#marketplaces)). The prompt box (Ask your
+agent) of a template's start form and details on the home page names it as `open-artifacts://type/<slug>@<marketplace>`; the agent creates with that `type_url` as given,
 and a template not installed on that computer answers `type_missing` with `current.install_url`, the home page link
 where the person installs it ([Templates: use it](../docs/templates.md)). An agent
 on a site's MCP lists and makes artifacts of the types published there, never publishes or changes one. `open-artifacts import <zip>` brings an artifact's archive in from

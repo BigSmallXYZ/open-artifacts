@@ -21,8 +21,6 @@ export const MOVE_DIALOG_CSS = `
 .oa-dialog input{box-sizing:border-box;width:100%;height:38px;padding:0 12px;border:1px solid var(--oa-page-border);border-radius:10px;background:none;color:var(--oa-page-text-primary);font:inherit;outline:none}
 .oa-dialog input:focus{border-color:var(--oa-page-accent)}
 .oa-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
-.oa-dialog-actions>.oa-start-copy{display:inline-flex;align-items:center;gap:6px;margin-right:auto}
-.oa-pfoot>.oa-start-copy{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .oa-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:0;border-radius:9px;background:var(--oa-page-hover-bg);color:var(--oa-page-text-primary);font:inherit;font-weight:500;cursor:pointer}
 .oa-btn:hover{background:color-mix(in srgb,var(--oa-page-text-primary) 12%,var(--oa-page-bg))}
 .oa-btn:disabled{color:var(--oa-page-text-caption);cursor:default;background:var(--oa-page-hover-bg)}
@@ -86,6 +84,16 @@ export const START_FORM_CSS = `
 .oa-menu-note{max-width:280px;padding:4px 10px 6px;color:var(--oa-page-text-tertiary);font-size:12px;line-height:16px;white-space:normal;overflow-wrap:anywhere}
 .oa-menu-item.oa-menu-tall{height:auto;min-height:34px;align-items:flex-start;white-space:normal}
 .oa-menu-tall .oa-menu-label{max-width:250px;white-space:normal}
+.oa-prompt{flex:none;margin:0 0 14px;padding:10px 12px 10px;border-radius:12px;background:color-mix(in srgb,var(--oa-page-accent) 6%,var(--oa-page-bg));box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--oa-page-accent) 24%,transparent)}
+.oa-prompt-title{display:block;margin:0 0 6px;color:var(--oa-page-text-primary);font-size:13px;font-weight:600;line-height:18px}
+.oa-prompt-box{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:flex-end;gap:8px}
+.oa-prompt-text{flex:1 1 240px;min-width:0;box-sizing:border-box;min-height:62px;max-height:180px;padding:7px 10px;border:1px solid var(--oa-page-border);border-radius:9px;background:var(--oa-page-bg);color:var(--oa-page-text-primary);font:inherit;font-size:13px;line-height:20px;resize:vertical;field-sizing:content;outline:none}
+.oa-prompt-text:focus{border-color:var(--oa-page-accent)}
+.oa-prompt-box>.oa-btn{flex:none}
+.oa-prompt-box>.oa-btn[data-copied=true]{color:var(--oa-page-accent)}
+.oa-prompt .oa-prompt-hint{margin:6px 0 0;color:var(--oa-page-text-tertiary);font-size:12px;line-height:18px}
+.oa-pbody>.oa-gstart-banner+.oa-prompt{margin-top:10px}
+.oa-gdetail-prompt>.oa-prompt{margin:0}
 `;
 
 /** The Open Artifacts page. */

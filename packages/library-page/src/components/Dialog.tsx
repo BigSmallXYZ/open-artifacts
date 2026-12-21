@@ -76,8 +76,9 @@ export function Dialog({
   useEffect(() => {
     const node = panel.current;
     if (node === null || node.contains(document.activeElement)) return;
-    // Not a link, and not the back button of a whole-page dialog's bar unless it is all there is.
-    const stops = initialFocus === 'first' ? tabbablesIn(node).filter((element) => !element.matches('a[href]')) : [];
+    // Not a link, nothing a part of the dialog keeps out (`data-no-autofocus`: a template's prompt box, PromptBox.tsx),
+    // and not the back button of a whole-page dialog's bar unless it is all there is.
+    const stops = initialFocus === 'first' ? tabbablesIn(node).filter((element) => !element.matches('a[href]') && !element.closest('[data-no-autofocus]')) : [];
     const first = stops.find((element) => !element.matches('[data-panel-back]')) ?? stops[0];
     (first ?? node).focus({ preventScroll: initialFocus === 'panel' });
   }, []);

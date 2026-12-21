@@ -77,9 +77,9 @@ When you have an example you like (a file, a link, an artifact), give it to your
 
 - Ask any agent in your own words: the template says when it fits, and agents pick it.
 - Type `/open-artifacts <id> <what to make>`.
-- **Copy its prompt** and skip the form: on the home page, press the copy button beside **Use** on its card in the
-  Templates tab, **Copy prompt** in its start form, or the prompt in its details. Paste it to your agent and say what
-  to make after it:
+- **Ask your agent** and skip the form: on the home page, its start form (**Use**) and its details show its prompt in
+  a box. Write what to make after it in the box, press **Copy** and paste it to your agent (or copy it as it is and say
+  what to make there):
 
   ```text
   Use the Open Artifacts template “Book cards for Xiaohongshu” (open-artifacts://type/xhs-book-cards@open-artifacts) to make: Poor Charlie's Almanack, 8 cards
@@ -89,7 +89,8 @@ When you have an example you like (a file, a link, an artifact), give it to your
   template needs that you did not say. A template from a marketplace is named by its entry (`<id>@<marketplace>`), which
   finds it whatever id it was installed under. The same prompt works on another computer: where the template is not
   installed, the agent says so and gives a link that opens it on that computer's home page, where its owner installs it
-  with one click. An official template not installed here has **Install and copy prompt** in its Use dialog.
+  with one click. An official template not installed here has **Install and copy** in the prompt box of its Use
+  dialog.
 - On the home page, press **Use** on its card in **Templates**, under the **New** tiles (or find it in the Templates tab,
   under **This computer**). Its start form
   asks what it needs; **Start** makes the artifact, and what you filled in becomes the first request to the agent that

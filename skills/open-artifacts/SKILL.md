@@ -106,8 +106,8 @@ that alone is no reason to refuse an artifact they asked for.
 
 1. **Type.** Take the type id from the first word after `/open-artifacts`, or from the request (see above). A
    type's address in the request (`open-artifacts://type/<id>`, or `open-artifacts://type/<slug>@<marketplace>` for a
-   marketplace's template, as a prompt copied from a template's card on the home page gives it) names that type
-   exactly: create it with that `type_url` as given, skip `quickstart`, and choose no other. When that answers
+   marketplace's template, as the prompt in a template's start form or details on the home page gives it) names that
+   type exactly: create it with that `type_url` as given, skip `quickstart`, and choose no other. When that answers
    `type_missing`, the template is not installed here: give the person the link its `fix` gives (it opens the
    template for them to install; you cannot install it) and stop until they say it is installed. The
    built-in types are `design` (a canvas of HTML artboards: screens, mockups, prototypes, diagrams), `slides` (a

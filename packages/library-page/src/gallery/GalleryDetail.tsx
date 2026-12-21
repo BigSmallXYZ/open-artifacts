@@ -7,8 +7,9 @@
  * update changes from the installed copy and the package's warnings; at the foot, a note when it is not installed yet
  * and how big it is.
  *
- * Under what the start form asks, the prompt to use it from an agent instead (template-prompt.ts), with Copy prompt;
- * for one not installed yet it says the agent needs it installed first.
+ * Under what the start form asks, the prompt to use it from an agent instead (template-prompt.ts), in a box the person
+ * can add what to make to, with Copy (PromptBox.tsx); for one not installed yet it says the agent needs it installed
+ * first.
  *
  * Beside its name, at the top right, where they stay as the details scroll: Use this template (as the card's Use),
  * Install (under another id, for one whose id another type has here), Update to <version>, Export (one of the
@@ -30,6 +31,7 @@ import type { TypePackagePreview } from '@openartifactsai/protocol';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { PanelBar, useNarrow } from '../components/Panel.tsx';
+import { PromptBox } from '../components/PromptBox.tsx';
 import type { Translate } from '../i18n.ts';
 import { Icon, ICON } from '../look.tsx';
 import { SettingsButton, SettingsNote } from '../settings/primitives.tsx';
@@ -573,18 +575,8 @@ export function GalleryDetail({
             </div>
           )}
           {prompt && (
-            <div className="oa-gdetail-asks" data-testid="template-detail-prompt">
-              <h3>{t('template.promptTitle')}</h3>
-              <div className="oa-set-copy">
-                <code data-testid="template-detail-prompt-text" dir="auto">
-                  {prompt}
-                </code>
-                <button type="button" className="oa-btn" data-testid="gallery-copy-prompt" disabled={busy} onClick={() => void copyPrompt(prompt, isInstalledCard(now))}>
-                  <Icon d={ICON.copy} size={14} />
-                  {t('template.copyPrompt')}
-                </button>
-              </div>
-              <span className="oa-set-hint">{t(isInstalledCard(now) ? 'template.promptHint' : 'template.promptNotHere')}</span>
+            <div className="oa-gdetail-prompt">
+              <PromptBox prompt={prompt} t={t} hint={t(isInstalledCard(now) ? 'template.promptHint' : 'template.promptNotHere')} disabled={busy} onCopy={(text) => copyPrompt(text, isInstalledCard(now))} />
             </div>
           )}
           <ul className="oa-gdetail-box">

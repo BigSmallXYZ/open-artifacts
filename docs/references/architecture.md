@@ -508,7 +508,8 @@ when its controller is released, another replaces it or the page reloads.
     with stop words), ranks that type first (`namesBuiltin`); when the pick is a template, `next` asks the agent to
     say which one it used (`chosenTemplateNote`; `packages/daemon/src/template-discovery.ts`).
     A `type_url` may name a template by its marketplace entry, `open-artifacts://type/<slug>@<marketplace>`
-    (`TYPE_ENTRY_REF` in `refs.ts`; the home page's Copy prompt writes it, `library-page/src/gallery/template-prompt.ts`):
+    (`TYPE_ENTRY_REF` in `refs.ts`; the home page's prompt box writes it: `library-page/src/components/PromptBox.tsx`,
+    the sentence from `library-page/src/gallery/template-prompt.ts`):
     `Tools.typeNamed` finds the type installed from that entry (`types.json`'s `marketplace`) whatever its id, else the
     one with the uid the marketplace lists (`Marketplaces.lookup`, the cache only), in `publish`, `quickstart {type}`,
     `read {type_url}`, `adopt` and `list {type}`. None: `missingType` answers `type_missing` with `current.entry`,
