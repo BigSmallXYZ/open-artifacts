@@ -57,6 +57,12 @@ An artifact's card says, in **More actions**, which template it was made with. A
 template runs restricted until you lift it there (**Lift restriction…**, which asks first). **Save as template…** keeps
 an artifact of a built-in type as a template of your own ([Make one](custom-types.md#make-one)).
 
+To make a template from nothing, press **Make your own template** under the cards in **Templates**: say in a sentence
+what each artifact made with it should be, and **Copy prompt** gives you the prompt for your agent, which makes the
+whole template. **Export**, in your own template's details or beside it in **Settings → Types**, downloads it as a
+`.zip` to share; **Install from a file or GitHub…** installs one someone shared, from its `.zip` or its GitHub
+repository. See [Templates: make, share and install](templates.md).
+
 ## In a side panel
 
 When the page is narrower than 600 pixels, as in an agent app's side panel, it lays itself out for the panel. It goes

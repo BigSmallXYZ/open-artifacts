@@ -67,6 +67,7 @@ documentation in the same change—both English (`*.md`) and Simplified Chinese 
 
 | If you change… | Update these docs |
 | --- | --- |
+| How templates are made, shared or installed (`/open-artifacts new-template`, Make a template, Export, `types pack`, `types install` sources) | `skills/open-artifacts/reference/new-template.md`, `docs/templates.md` & `.zh-CN.md`, `docs/custom-types.md` & `.zh-CN.md`, the skill's text in `packages/protocol/src/skill.ts` (then `node scripts/build-skill.mjs`), and `plugins/README.md`. |
 | An artifact type's features, commands, format, imports, or exports | `artifact-types/<type>/SKILL.md` (+ `reference/`), `artifact-types/<type>/artifact-type.json`, `docs/types/<type>.md` & `.zh-CN.md`, and `docs/artifact-types.md` & `.zh-CN.md` (plus `README.md` & `README.zh-CN.md` if summary/exports change). |
 | Add or remove an artifact type | All of the above, plus `skills/open-artifacts/SKILL.md`, `docs/README.md` & `.zh-CN.md`, `README.md` & `README.zh-CN.md`, `plugins/README.md`, `docs/references/artifact-types.md`, and the type lists in `.github/ISSUE_TEMPLATE/bug.yml` & `feature.yml`. |
 | MCP tools, CLI commands, hooks, or comment/wake behavior | `skills/open-artifacts/SKILL.md`, `docs/agent-guide.md` & `.zh-CN.md`, `plugins/README.md`, and `docs/references/architecture.md`. |

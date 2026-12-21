@@ -83,7 +83,7 @@ daemon 写文件时先用随机名、独占创建（`wx`）写临时文件，所
 
 ### 类型包
 
-类型包（`.oatype`，`types install`）和作品压缩包（`open-artifacts import`）可能来自任何人：
+类型包（`.zip`，`types install`）和作品压缩包（`open-artifacts import`）可能来自任何人：
 
 - **解压。** 写入任何东西之前先把整个 zip 读一遍：只能有一个顶层文件夹，只能是普通文件（按 Unix 模式判断，不能是
   符号链接、设备或 FIFO），不能有绝对路径、`..`、反斜杠、NUL 或控制字符，不能有只差大小写或 Unicode 形式的两个

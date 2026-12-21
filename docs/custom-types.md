@@ -109,6 +109,9 @@ from your terminal or your agent, not from a web page.
 
 ## Templates
 
+Making, sharing and installing templates, step by step and without the details below, is in
+[Templates: make, share and install](templates.md).
+
 A template is a type with no page of its own. Its manifest names a built-in type in `base`, and an artifact made with
 it is an artifact of that type: it opens in that type's editor, with everything the editor does and every export it
 has. The template adds its `SKILL.md` to the built-in type's instructions (its flow, its style, its choices) and, for
@@ -286,12 +289,16 @@ open-artifacts types from-skill ~/.claude/skills/translate --base docs --id tran
   Markdown files. Scripts and other programs are not copied; the answer lists them as `skipped`, and the steps that ran
   them are the agent's to do or leave out.
 
-Or press **Make your own template** under the cards in the home page's **Templates** (or **New type** in **Settings →
-Types**, and choose **On a built-in type**): give an id, a name and the built-in type it is built on, and the dialog
-shows its folder and a prompt to give your agent, as for any new type.
+Or press **Make your own template** under the cards in the home page's **Templates** (also on the line at the top of
+**New type** in **Settings → Types**): write in a sentence what each artifact made with it should be, and **Copy
+prompt** gives you the prompt that has your agent make the whole template (`/open-artifacts new-template`): it picks
+the id, the built-in type and the inputs, writes the template, checks it and makes one example. **Set it up myself**
+there opens the form instead (an id, a name, the built-in type and where it goes), which shows its folder and a prompt
+to give your agent, as for any new type.
 
 A template's `SKILL.md` says only what the template adds: the built-in type's instructions, given with it, already say
-how its files are written. `/open-artifacts new-type` (its part on templates) is the guide your agent follows.
+how its files are written. `/open-artifacts new-template` ([the guide](../skills/open-artifacts/reference/new-template.md))
+is what your agent follows.
 
 ### Check and share it
 
@@ -301,7 +308,9 @@ a built-in type's id is a warning (where an agent picks a type, the built-in one
 no `scripts/` or `bin/` folder, no program (`.sh`, `.py`, `.exe`, …), JavaScript only inside the starter (a page's own
 files), and a slides, design or design-system starter that passes that type's own check, run on a copy. `types pack`
 and `types install` refuse the same, and the install's preview names the base and how many starter files each new
-artifact gets.
+artifact gets. **Export**, beside it in **Settings → Types** and in its details in **Templates**, runs the same check
+before it downloads the `.zip`, and says what to fix when it does not pass. To share it from GitHub, see
+[Share a type](#share-a-type).
 
 ## Check it
 
@@ -359,13 +368,19 @@ yours to do, and refused from inside an agent's session in the same way. `OPEN_A
 ## Share a type
 
 ```bash
-open-artifacts types pack trip-planner                 # writes trip-planner-<version>.oatype here
+open-artifacts types pack trip-planner                 # writes trip-planner-<version>.zip here
 open-artifacts types pack ./path/to/folder --out ~/Desktop
 ```
 
 `types pack` runs `types check --for-share` first and refuses on any error, then zips the folder into one file,
-`<id>-<version>.oatype`, and prints its sha256. Give that file to the other person, or put it on an `https://`
-address they can download.
+`<id>-<version>.zip`, and prints its sha256. Give that file to the other person, or put it on an `https://` address
+they can download. On the home page, **Export** beside one of your own types in **Settings → Types** (or in a
+template's details in **Templates**) does the same and downloads the file; when the check does not pass it shows what
+to fix, with a prompt for your agent. Packages made before 0.34 end in `.oatype`; they install the same way.
+
+Or keep the type in a GitHub repository, with no package at all: its folder's files at the repository's top, or in a
+folder of it. Anyone installs it from its address (`open-artifacts types install <owner>/<repo>[/<path>]`, below), at
+its newest commit. A repository that lists several types is a [marketplace](#marketplaces) instead.
 
 The `uid` in `artifact-type.json` is what makes it the same type everywhere: keep it when you change the type, so
 artifacts made with it keep opening. A type whose page reaches other sites lists them in `openArtifacts.network`
@@ -376,15 +391,22 @@ loads: those fields are read as `openArtifacts` and `engines.openArtifacts`.
 ## Install someone else's type
 
 ```bash
-open-artifacts types install ./trip-planner-1.2.0.oatype
-open-artifacts types install https://example.com/trip-planner-1.2.0.oatype
+open-artifacts types install ./trip-planner-1.2.0.zip
+open-artifacts types install ./trip-planner                               # a folder
+open-artifacts types install https://example.com/trip-planner-1.2.0.zip
+open-artifacts types install jim/trip-planner                             # a GitHub repository, at its newest commit
+open-artifacts types install jim/kits/trip-planner#v1.2                   # a folder in one, at a branch or tag
+open-artifacts types install https://github.com/jim/kits/tree/main/trip-planner
 open-artifacts types install https://oa.example.com/t/trip-planner       # a type's page on a site (see below)
-open-artifacts types install ./trip-planner-1.2.0.oatype --as trips      # under another id
+open-artifacts types install ./trip-planner-1.2.0.zip --as trips         # under another id
 open-artifacts types update trip-planner                                  # read its source again
 open-artifacts types uninstall trip-planner
 ```
 
-Or press **Install type** in **Settings → Types** and choose the file or give its address. Before anything is installed you
+Or press **Install type** in **Settings → Types** (or **Install from a file or GitHub…** under the cards in
+**Templates**) and choose the file or give its address: an `https://` address, or a GitHub repository or folder. A zip
+made by hand may have its files at its top, and Finder's `__MACOSX/` and `.DS_Store` are left out (the preview says
+so). A GitHub repository that is a marketplace is refused, with the address to add as one. Before anything is installed you
 see what the package is: its id, version, where it came from, its sha256, the capabilities its page asks for, the
 sites it may reach, and its `SKILL.md` in full (what agents will be told when they make one). The command line asks
 `[y/N]`; `--yes` skips the question once you have read it. Installing, updating and uninstalling are yours to do:
@@ -566,7 +588,7 @@ marketplace** stays off:
 - **No marketplace.json** at the top of the repository: add the folder that holds it to the address (the dialog gives
   `owner/repo/templates` as an example).
 - **The repository is not there, or is not public**: only public repositories can be added. A private template can be
-  downloaded as a `.oatype` file and installed in **Settings → Types**.
+  exported as a `.zip` file and installed in **Settings → Types**.
 - **This computer's settings allow only certain marketplaces** (`allowedMarketplaces`): whoever manages the computer can
   add it; the dialog shows the list allowed.
 - **Added already**: under which name and how many templates it has, with **Show it**.
@@ -603,7 +625,7 @@ click **Install** or **Use this template**, or close them.
   "entries": [
     { "source": "./types/memo" },
     { "source": "github:someone/their-repo/types/board", "ref": "v1.2.0" },
-    { "package": "https://example.com/zine-1.0.0.oatype", "sha256": "<its sha256>" }
+    { "package": "https://example.com/zine-1.0.0.zip", "sha256": "<its sha256>" }
   ]
 }
 ```

@@ -66,6 +66,10 @@ adapters. Apps not written in JavaScript use the stdio bridge (`open-artifacts h
 Each type folder is a self-contained skill: `SKILL.md` tells the agent how to write it, `reference/` documents the
 file format, `artifact-type.json` describes it to hosts, and `scripts/` (built) holds the CLI and editors.
 
+**Templates** build on these types: a reusable way to make one kind of artifact (a translation in your style, a weekly
+report, a deck in your look). Describe one in a sentence and your agent makes it; share it as a `.zip` or from a GitHub
+repository, and install others' the same way. See [Templates: make, share and install](docs/templates.md).
+
 ## Quick start
 
 ### 1. As a plugin in your agent app (recommended)

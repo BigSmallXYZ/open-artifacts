@@ -65,12 +65,16 @@ the same way as **Send to agent**. Docs follow-ups submitted with that box check
 For an empty artifact handed to a local session, the Ask history shows the person’s brief. The agent gets the brief
 followed by the instructions for taking over the artifact.
 
-`/open-artifacts new-type` asks the agent to make a type of its own rather than an artifact, with the skill's
-`reference/new-type.md` and the `open-artifacts types new | check | from | list | pack` commands
-([Making your own artifact types](../docs/custom-types.md)); `types from` takes a page artifact or a page saved from
-claude.ai (a folder or `.html`). A template (a type with no page, whose artifacts are of a built-in type) comes from
-`types new <id> --base <type>`, `types from <artifact> --as-template --id <id>` or `types from-skill <folder> --base
-<type> --id <id>` ([Templates](../docs/custom-types.md#templates)). `types enable`, `types disable`, `types trust`,
+`/open-artifacts new-template` (or asking for an Open Artifacts template in plain words) asks the agent to make a
+template from the person's sentence, with the skill's `reference/new-template.md` ([Templates: make, share and
+install](../docs/templates.md)): a type with no page, whose artifacts are of a built-in type, from `types new <id>
+--base <type>`, `types from <artifact> --as-template --id <id>` or `types from-skill <folder> --base <type> --id <id>`,
+checked with `types check <id> --for-share`. `/open-artifacts new-type` asks for a type with a page of its own, with
+`reference/new-type.md` and the `open-artifacts types new | check | from | list | pack` commands ([Making your own
+artifact types](../docs/custom-types.md)); `types from` takes a page artifact or a page saved from claude.ai (a folder
+or `.html`). `types pack` writes `<id>-<version>.zip`; `types install` takes a `.zip` (or a `.oatype` from before
+0.34), a folder, an `https://` address, a GitHub repository or folder (`<owner>/<repo>[/<path>][#<ref>]`, or its
+`github.com` address, read at its newest commit) or a site's type page. `types enable`, `types disable`, `types trust`,
 `types untrust`, `types install`, `types update`, `types uninstall`, `types publish`, `types unpublish`,
 `publish --with-type`, `marketplace add | update | remove` and `unrestrict` (lifting the limits of a page made with someone else's template) are the person's: like `cloud`, `remote` and `site`, they refuse to run inside an agent's session
 (`types publish` puts a type of this computer in a site's catalog, so artifacts of it publish there; `types install

@@ -1290,8 +1290,21 @@ when its controller is released, another replaces it or the page reloads.
   `audit:` line.
 
 - **Type packages** (`packages/protocol/src/type-package.ts` for the rules, `packages/daemon/src/type-packages.ts`,
-  `packages/daemon/src/artifact-import.ts`): `types pack` (in the CLI process: `types check --for-share`, then
-  `zipBytes`), `types install | update | uninstall` and `import` (through the daemon's routes `types.preview`,
+  `packages/daemon/src/artifact-import.ts`): a package is `<id>-<version>.zip` (`packageFileName`; `.oatype` before
+  0.34, still read). `types pack` (in the CLI process: `types check --for-share`, then `zipBytes`) and the home page's
+  Export (`types.pack {id, scope?, project?, as?}`: one of the person's own types, user or project scope, refused for a
+  built-in or installed one with `unsupported`; `check_failed` 422 with the check in `current` when `--for-share`
+  fails; the zip as `application/zip` with `Content-Disposition`, or as JSON `{name, sha256, bytes, files, data}` with
+  `as: "json"`, which the page's hosts pass; an `audit:` line). A local install reads a zip leniently
+  (`checkTypePackage(…, {lenient: true})`: files at its top read as if in one folder, `ZipRules.flatTop`; Finder's
+  `__MACOSX/`, dotfiles, `Thumbs.db` left out, `ZipRules.skip`, named in a warning); a site's upload stays strict. A
+  folder installs as the zip `folderPackageBytes` makes of it. `types.preview {url}` with a GitHub source
+  (`parseGithubTypeSource`: `owner/repo[/path][#ref]`, `github:…`, a repository's `github.com` page, `/tree/`, or a
+  `/blob/…/artifact-type.json`) reads that folder at its newest commit (`githubTypePackage` in `marketplaces.ts`, the
+  marketplaces' GitHub reader: dot files left out, links refused), records `github:owner/repo[/path][#ref]` as its
+  source and the commit in the preview, and `types update` reads it there again; a repository holding
+  `marketplace.json` but no `artifact-type.json` is refused with `is_marketplace` and the source to add.
+  `types install | update | uninstall` and `import` go through the daemon's routes `types.preview`,
   `types.install`, `types.update`, `types.uninstall` (with `scope: 'user'`: a type of the user types folder moved to the trash), `artifacts.import`, so each is an `audit:` line). A preview reads
   and checks the whole package (`checkZip`, `packageEntryProblems`, `manifestPackageProblems`, the declaration with
   `readStaticDeclaration`) and stages the bytes by sha256 in `<home>/types-staging`; install takes `{sha256}` and

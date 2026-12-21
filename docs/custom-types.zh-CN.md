@@ -98,6 +98,8 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
 
 ## 模板
 
+一步步制作、分享和安装模板（不讲下面这些细节），见[模板：制作、分享与安装](templates.zh-CN.md)。
+
 模板是没有自己页面的类型。它的清单在 `base` 里写一个内置类型，用它做出来的作品就是那个类型的作品：在那个类型的
 编辑器里打开，编辑器能做的、能导出的都有。模板往内置类型的说明后面加上自己的 `SKILL.md`（它的流程、风格、取舍），
 对内容是普通文件的类型，再给每个新作品一份起始内容（`starter/`）。
@@ -253,11 +255,13 @@ open-artifacts types from-skill ~/.claude/skills/translate --base docs --id tran
   最前面加一段「产出写进这个作品」）、`reference/` 里的文本文件和其他 Markdown 文件。脚本和其他程序不复制，返回里列在
   `skipped`；原来靠它们做的步骤，由 agent 自己做或者略过。
 
-也可以在首页**模板库**里卡片下面点 **做一个自己的模板**（或者在**设置 → 类型**里点 **新建类型**，选 **建在内置类型上**）：
-填 id、名称和建在哪个内置类型上。和新建别的类型一样，对话框接着显示它的文件夹和一段交给 agent 的提示。
+也可以在首页**模板库**里卡片下面点 **做一个自己的模板**（**设置 → 类型**里 **新建类型** 表单的最上面也有）：用一句话
+写下用它做的每件作品是什么，点 **复制提示词**，得到的提示词会让你的 agent 做出整个模板（`/open-artifacts new-template`）：
+它自己定 id、内置类型和要填的内容，写好模板、检查，再做一个示例。那里的 **自己填写 id 和内置类型** 会打开原来的表单
+（id、名称、内置类型、放在哪里）；和新建别的类型一样，接着显示它的文件夹和一段交给 agent 的提示。
 
 模板的 `SKILL.md` 只写模板加了什么：内置类型的说明会一起给 agent，文件格式那里已经讲了。agent 照着
-`/open-artifacts new-type`（其中讲模板的一节）来做。
+`/open-artifacts new-template`（[制作指南](../skills/open-artifacts/reference/new-template.md)）来做。
 
 ### 检查和分享
 
@@ -266,6 +270,8 @@ open-artifacts types from-skill ~/.claude/skills/translate --base docs --id tran
 内置的排在前面）。`--for-share` 再加：没有 `scripts/`、`bin/` 文件夹，没有程序（`.sh`、`.py`、`.exe`……），
 JavaScript 只能在 starter 里（那是页面自己的文件），slides、design、design-system 的 starter 要通过那个类型自己的
 检查（在副本上跑）。`types pack` 和 `types install` 照样拒绝这些，安装前的预览会写出 base，以及每个新作品带几个起始文件。
+**设置 → 类型**里它旁边、**模板库**里它的详情中的 **导出**，下载 `.zip` 之前也跑同样的检查，没通过时会说明要修什么。
+放到 GitHub 上分享，见[分享一个类型](#分享一个类型)。
 
 ## 检查
 
@@ -319,12 +325,18 @@ open-artifacts types untrust ~/code/my-app
 ## 分享一个类型
 
 ```bash
-open-artifacts types pack trip-planner                 # 在当前目录写出 trip-planner-<version>.oatype
+open-artifacts types pack trip-planner                 # 在当前目录写出 trip-planner-<version>.zip
 open-artifacts types pack ./path/to/folder --out ~/Desktop
 ```
 
 `types pack` 先跑一遍 `types check --for-share`，有任何错误就拒绝；通过后把文件夹压成一个文件
-`<id>-<version>.oatype`，并打印它的 sha256。把这个文件交给对方，或者放到一个对方能下载的 `https://` 地址上。
+`<id>-<version>.zip`，并打印它的 sha256。把这个文件交给对方，或者放到一个对方能下载的 `https://` 地址上。在首页，
+**设置 → 类型**里你自己的类型旁边（或者**模板库**里模板的详情中）的 **导出** 做同样的事，并下载这个文件；检查没通过时，
+会说明要修什么，并给一段交给 agent 的提示词。0.34 以前打出的包以 `.oatype` 结尾，照样能装。
+
+也可以不打包，直接把类型放进 GitHub 仓库：文件夹里的文件放在仓库最上层，或者仓库里的某个文件夹。别人用地址就能从最新
+一次提交安装（`open-artifacts types install <owner>/<repo>[/<path>]`，见下文）。列出多个类型的仓库则是一个
+[市场](#市场)。
 
 `artifact-type.json` 里的 `uid` 决定它在哪里都是同一个类型：改类型时保留它，用它做的作品才能一直打开。页面要访问
 别的网站时，把它们列在 `openArtifacts.network` 里（`["https://api.example.com"]`，只能是 `https://` 源）；安装后的
@@ -334,15 +346,21 @@ open-artifacts types pack ./path/to/folder --out ~/Desktop
 ## 安装别人的类型
 
 ```bash
-open-artifacts types install ./trip-planner-1.2.0.oatype
-open-artifacts types install https://example.com/trip-planner-1.2.0.oatype
+open-artifacts types install ./trip-planner-1.2.0.zip
+open-artifacts types install ./trip-planner                               # 一个文件夹
+open-artifacts types install https://example.com/trip-planner-1.2.0.zip
+open-artifacts types install jim/trip-planner                             # GitHub 仓库，最新一次提交
+open-artifacts types install jim/kits/trip-planner#v1.2                   # 仓库里的文件夹，指定分支或标签
+open-artifacts types install https://github.com/jim/kits/tree/main/trip-planner
 open-artifacts types install https://oa.example.com/t/trip-planner       # 网站上一个类型的页面（见下文）
-open-artifacts types install ./trip-planner-1.2.0.oatype --as trips      # 换一个 id 安装
+open-artifacts types install ./trip-planner-1.2.0.zip --as trips         # 换一个 id 安装
 open-artifacts types update trip-planner                                  # 从记录的来源重新读取
 open-artifacts types uninstall trip-planner
 ```
 
-也可以在**设置 → 类型**里点 **安装类型**，选文件或者填地址。安装之前你会先看到这个包是什么：id、版本、来源、sha256、
+也可以在**设置 → 类型**里点 **安装类型**（或者在**模板库**卡片下面点 **从文件或 GitHub 安装…**），选文件或者填地址：
+`https://` 地址，或者 GitHub 仓库、仓库里的文件夹。自己压缩的 zip，文件可以直接在压缩包最上层，访达加的 `__MACOSX/`
+和 `.DS_Store` 会被略过（预览里会说）。GitHub 仓库是一个市场时会被拒绝，并告诉你该添加哪个市场地址。安装之前你会先看到这个包是什么：id、版本、来源、sha256、
 页面要用的能力、能访问的网站，以及完整的 `SKILL.md`（agent 新建这种作品时会读到的内容）。命令行会问 `[y/N]`；
 读过之后可以加 `--yes` 跳过提问。安装、更新、卸载都由你来做：和停用类型一样，在 agent 的会话里、从别的网页发来时
 都会被拒绝。
@@ -483,7 +501,7 @@ Open Artifacts 取来，页面不会直接访问市场。发布者写的名字�
 并给出 **取消读取**。添加不了时，对话框说明原因，**添加市场** 按不了：
 
 - **仓库根目录里没有 marketplace.json**：把放着它的文件夹加在地址后面（对话框会举例 `owner/repo/templates`）。
-- **仓库不存在，或者不是公开的**：只能添加公开仓库。私有的模板可以下载成 `.oatype` 文件，在 **设置 → 类型** 里安装。
+- **仓库不存在，或者不是公开的**：只能添加公开仓库。私有的模板可以导出成 `.zip` 文件，在 **设置 → 类型** 里安装。
 - **这台电脑的设置只允许添加指定的市场**（`allowedMarketplaces`）：需要的话请管理这台电脑的人加进去；对话框会列出允许的。
 - **已经添加过**：写明它在这里叫什么、有几个模板，并给出 **去看看**。
 - **名字被占用**：写明这里哪个市场用了这个名字，并给一个能用的名字（市场自己的名字被占用时直接填好）。
@@ -513,7 +531,7 @@ Open Artifacts 取来，页面不会直接访问市场。发布者写的名字�
   "entries": [
     { "source": "./types/memo" },
     { "source": "github:someone/their-repo/types/board", "ref": "v1.2.0" },
-    { "package": "https://example.com/zine-1.0.0.oatype", "sha256": "<它的 sha256>" }
+    { "package": "https://example.com/zine-1.0.0.zip", "sha256": "<它的 sha256>" }
   ]
 }
 ```

@@ -235,10 +235,24 @@ on an open dashboard. The optional `filters` go to the owner only. An empty obje
 ends navigation. Standalone, use `node artifact-types/data/scripts/cli.mjs show <root> --at traffic --in breakdown`.
 See [Data](types/data.md) for more examples.
 
+### Making a template (`/open-artifacts new-template`)
+
+When the person types `/open-artifacts new-template`, asks for an Open Artifacts template, or wants something they
+will make again and again that a built-in editor can hold (a translation in their style, a weekly report, a deck in
+one look), make a template rather than an artifact. One sentence from them is enough: decide the id, the built-in type
+it builds on, its inputs and the rest yourself. The guide is the skill's `reference/new-template.md` (published at
+https://open-artifacts.ai/llms/skills/open-artifacts/reference/new-template.md for an agent without the skill), and
+`Artifact {action: "quickstart", type: "new-template"}` answers with where it is. In short: `types new <id> --base
+<built-in type>` (or `types from <artifact> --as-template`, `types from-skill <folder>`), fill in its
+`artifact-type.json` and `SKILL.md`, run `types check <id> --for-share`, make one example with it, then tell the person
+how to use it and how to share it (Export on the home page, or its folder in a GitHub repository, which anyone installs
+with `open-artifacts types install <owner>/<repo>[/<path>]`). Exporting, pushing and installing are the person's.
+
 ### Making a new artifact type (`/open-artifacts new-type`)
 
-When the person types `/open-artifacts new-type`, or wants a kind of artifact they will make again and again and no
-installed type fits, make a type rather than an artifact. The guide is the skill's `reference/new-type.md`:
+When the person types `/open-artifacts new-type`, or wants a kind of artifact they will make again and again, no
+installed type fits and no built-in editor can hold it, make a type rather than an artifact. The guide is the skill's
+`reference/new-type.md`:
 
 ```bash
 open-artifacts types new <id> --template page|data [--scope user|project] [--name "<Name>"]
@@ -249,7 +263,7 @@ open-artifacts types from <artifact> --as-template --id <id> [--base <type>] # a
 open-artifacts types from-skill <folder> --base docs --id <id>                # an agent skill as a template (scripts left out)
 open-artifacts types check <id|folder> [--for-share]                          # errors exit with 1
 open-artifacts types list                                                     # scope, source, version, uid, dir
-open-artifacts types pack <id|folder> [--out <file|folder>]                   # <id>-<version>.oatype, to give to others
+open-artifacts types pack <id|folder> [--out <file|folder>]                   # <id>-<version>.zip, to give to others
 ```
 
 Publishing a type to a site (`open-artifacts types publish <id> [--remote <site>] [--visibility private|site|link]`,
@@ -275,7 +289,7 @@ then try it with `Artifact {action: "publish", type_url: "open-artifacts://type/
 
 A template (`--base`) has no page: write its `SKILL.md` (the flow, the style and the choices it adds, never the base
 type's format) and its `starter/` in the base type's own format; `types check --for-share` runs the base type's check
-on the starter and refuses scripts and programs. The guide's "Make a template" and
+on the starter and refuses scripts and programs. `reference/new-template.md` and
 [Templates](custom-types.md#templates) say more.
 
 `types from <folder|.html>` turns a page saved from elsewhere (a claude.ai artifact template) into a type: it strips

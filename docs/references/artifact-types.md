@@ -94,8 +94,11 @@ artifact's folder, and `artifact.publish(html)` is refused.
   only `var`; `types check` reports `let`/`const` (`declaration_lexical`). `packages/server-sdk/test/declaration-parity.test.ts`
   keeps the two in step.
 - `manifest.uid` names a type apart from others of the same id (`types new` and `types from` write one).
-- The guide for agents is `skills/open-artifacts/reference/new-type.md` (`/open-artifacts new-type`, the `NEW_TYPE_TEXT`
-  section of `packages/protocol/src/skill.ts`; templates in its section 11). People's guide: `docs/custom-types.md`.
+- The guides for agents are `skills/open-artifacts/reference/new-template.md` (`/open-artifacts new-template`: a
+  template from the person's sentence) and `skills/open-artifacts/reference/new-type.md` (`/open-artifacts new-type`;
+  templates' reference in its section 11), both in the `NEW_TYPE_TEXT` sections of `packages/protocol/src/skill.ts`;
+  `new-template` and `new-type` are reserved ids (`RESERVED_TYPE_IDS`), and quickstart for one answers with the guide's
+  path and published address (`AUTHORING_GUIDE_URL`). People's guides: `docs/templates.md` and `docs/custom-types.md`.
 
 ## Templates (types with `base`)
 
