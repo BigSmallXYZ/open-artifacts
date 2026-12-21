@@ -104,8 +104,7 @@ write:
 | Pi | Nothing to set. | 1.6.1 |
 
 These were measured on macOS, in each app's headless mode. Not measured: Antigravity, Grok Build, ZCode, Devin, WorkBuddy, Doubao Work, Kimi Work, MiniMax Code, DeepSeek Harness, OMP, OpenCode, the
-apps' interactive prompts, the Cursor editor, the Claude desktop app, Windows and Linux. Open Artifacts never changes
-another app's permission settings for you.
+apps' interactive prompts, the Cursor editor, the Claude desktop app, Windows and Linux. Open Artifacts leaves these folder permissions to you.
 
 When an artifact's folder is outside the agent's working folder, the create result says so. An agent that cannot
 write there can still fill the artifact: `Artifact {action: "publish", url, files: {...}}` has the daemon write the
@@ -329,11 +328,17 @@ in Kimi Work's Personal plugins with the command line inside the app; the row's 
 Work (**Plugins**, the **Personal** tab: install it, or **Update**) until Kimi Work runs that version, and there is no
 **Uninstall**: remove it in Kimi Work. MiniMax Code's **Install**, **Update** and **Uninstall** copy the plugin
 folder into its plugins folder, or remove it, as for Cursor; the row's note says when another folder there holds Open
-Artifacts too, which MiniMax Code would not load beside it. The Gemini app's **Install** and **Update** put a light
-plugin in the Open Artifacts home (`gemini/open-artifacts/`), whose `mcp.sh` runs the newest runtime on the computer;
-**Steps** give the `/bin/sh …/mcp.sh` line to add in Gemini once, and the row's notes say, from Gemini's own store, when
-Gemini does not run it yet, runs another command, misses `--harness gemini` or lacks full file access. Orca installs its plugin itself, so when it is not
-running, **Install**, **Update** and **Uninstall** open it in the background first. When Orca asks you
+Artifacts too, which MiniMax Code would not load beside it.
+
+For the [Gemini app](../plugins/gemini/README.md), open Gemini once before installing. **Install** adds the
+launcher under `gemini/open-artifacts/` in the Open Artifacts home and registers the local MCP connector after
+you choose **Allow Full Access** for file and network access. Desktop checks both parts. If a previous install left the launcher
+without a connector, click **Repair**. **Update** keeps the same command. **⋯ → Uninstall** removes the launcher
+and the connector that uses its exact command, leaving other commands alone. Quit and reopen Gemini after a change
+and check **Customize → Connectors → Custom apps**.
+
+Orca installs its plugin itself. If it’s closed, **Install**, **Update** and **Uninstall** open it in the
+background first. When Orca asks you
 to approve what the plugin may do, the page asks with what it may do and **Approve** goes on. Under **Skill for other agents** it
 lists every global skills folder (installed or not) and every project with a copy of the skill, each with its version
 and Install, Update or Uninstall; **Add Projects…** puts a whole copy into several projects at once (in `.agents/skills`

@@ -55,13 +55,17 @@ segments, no Windows device names, no two that differ only in case); `.minimax-p
 `plugin.json`; the MCP file's schema, with `./` arguments inside the plugin; hooks of known events, `type: "command"`,
 an integer timeout of 1 to 10 seconds and no `args`, `shell`, `if` or `async`; each skill's `name` and `description`.
 
-`plugins/gemini` (the Gemini app on macOS, which has no plugins: a person adds one command line as a local MCP server)
+`plugins/gemini` (a local MCP connector for the Gemini app on macOS)
 is in `LIGHT_SKILL` too, with no `harness`, laid out as MiniMax Code's: the skill's `SKILL.md` and `reference/`, and
 `scripts/open-artifacts.mjs` bundled from `plugins/gemini/src/launcher.ts`. Beside them, `mcp.sh` (kept executable) is
 the line Gemini runs, `/bin/sh <folder>/mcp.sh`: it finds Node.js 22.18+ (PATH, Homebrew, Volta, nvm, fnm), else Open
 Artifacts Desktop's executable with `ELECTRON_RUN_AS_NODE=1`, and runs the launcher with `mcp --harness gemini`.
 `LEFT_OUT` keeps its `src/` and READMEs out. `agents install gemini` copies its `vendor/agent-plugins/gemini/` into
-`<home>/gemini/open-artifacts/`. It has no repository: the release attaches `open-artifacts-gemini.zip` like the others.
+`<home>/gemini/open-artifacts/` and registers the launcher in Gemini’s existing local connector store after approval.
+For a manual check on macOS, open Gemini once, install from Desktop’s **Agent plugins**, choose **Allow Full Access**,
+then quit and reopen Gemini. Check **Customize → Connectors → Custom apps** for **Open Artifacts**. Uninstall from
+Desktop, reopen Gemini and check that the connector is gone and other connectors remain.
+Each release also includes `open-artifacts-gemini.zip`. The Gemini connector has no separate repository.
 
 ### Partial builds
 

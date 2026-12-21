@@ -16,9 +16,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { describe, it } from 'node:test';
-import { AGENT_CODES, DOUBAO_PROMPT, errorArgs, mcpText, projectDirOf, rowActions } from '../src/agent-contract.ts';
+import { AGENT_CODES, DOUBAO_PROMPT, agentText, errorArgs, mcpText, projectDirOf, rowActions } from '../src/agent-contract.ts';
 import { AgentApps, agentsEnv, appUpdates, noticeDue, reportOf, signInOf, skillUpdates, updatable, type AgentAppsOptions, type AgentsAnswer, type AgentsReportView } from '../src/agent-apps.ts';
-import { APP_WORDS, wordsFor } from '../renderer/src/words.ts';
+import { APP_WORDS, agentConfirmWord, wordsFor } from '../renderer/src/words.ts';
 import { APP } from './lib/env.ts';
 
 const HOME = '/test-home';
@@ -416,12 +416,35 @@ describe('Agent plugins, as the main process keeps them', () => {
     const asked = confirmOf(await agents.do({ act: 'run', id: 'orca', action: 'install' }));
     assert.equal(asked.retry, true);
     assert.deepEqual(asked.reasons, [{ code: 'approve', args: { title: 'Orca', access: 'trusted-worker: agent:read, workspace:read', fingerprint: 'ap1-3f9a' } }]);
+    assert.equal(agentConfirmWord(asked.subject, asked.reasons[0].code), 'approve');
     assert.equal(resultOf(await agents.do({ act: 'confirm', ticket: asked.ticket })).ok, true);
     // A fingerprint that would read as a flag is not asked about: the failure is shown as it came.
     const odd = resultOf(await agents.do({ act: 'run', id: 'cursor', action: 'install' }));
     assert.equal(odd.ok, false);
     assert.equal(odd.error?.code, 'needs_approval');
     assert.deepEqual(actions(), ['agents install orca --json', 'agents install orca --approve ap1-3f9a --json', 'agents install cursor --json']);
+  });
+
+  it('Gemini explains local MCP permissions in both languages and only retries with approval after confirmation', async () => {
+    const message = agentText({ code: 'needs_approval', args: { title: 'Gemini', access: 'full file and network access', fingerprint: 'gemini-abcd' } });
+    const { agents, actions } = fake(
+      (args) => args.includes('--approve') ? ok({ ok: true, steps: [] }) : { code: 1, stdout: JSON.stringify({ ok: false, error: { code: 'needs_approval', message } }), stderr: '' },
+      { ...LIST, apps: [app('gemini', 'Gemini', 'broken', ['repair', 'uninstall'])] },
+    );
+    await agents.open();
+    const asked = confirmOf(await agents.do({ act: 'run', id: 'gemini', action: 'repair' }));
+    assert.deepEqual(actions(), ['agents repair gemini --json']);
+    assert.equal(asked.reasons[0].code, 'approve');
+    const word = agentConfirmWord(asked.subject, asked.reasons[0].code);
+    assert.equal(word, 'approveGemini');
+    assert.equal(agentConfirmWord(asked.subject, 'uninstall'), 'uninstall');
+    for (const locale of ['en', 'zh']) {
+      const description = wordsFor(locale)(`agents.confirm.${word}`, asked.reasons[0].args);
+      assert.match(description, locale === 'en' ? /local MCP connector.*read, write, and execute.*network.*trust/ : /本地 MCP 连接器.*读取、写入和执行.*网络.*信任/);
+      assert.doesNotMatch(description, /gemini-abcd/);
+    }
+    assert.equal(resultOf(await agents.do({ act: 'confirm', ticket: asked.ticket })).ok, true);
+    assert.deepEqual(actions(), ['agents repair gemini --json', 'agents repair gemini --approve gemini-abcd --json']);
   });
 
   it('a guide app opens its steps; a step is copied and shown by its place; prepare is an action', async () => {
@@ -1050,7 +1073,7 @@ describe('Agent plugins: the words', () => {
     const source = ['renderer/src/AgentApps.tsx', 'renderer/src/Sidebar.tsx', 'src/main.ts', 'src/menu.ts'].map((file) => readFileSync(join(APP, file), 'utf8')).join('\n');
     const keys = new Set([...source.matchAll(/\bt\('((?:agents|menu\.agents|nav\.agents)[\w.-]*)'/g)].map((m) => m[1]));
     for (const action of ['install', 'update', 'uninstall', 'migrate', 'repair', 'remove-legacy', 'prepare']) keys.add(`agents.action.${action}`);
-    for (const code of ['uninstall', 'migrate', 'remove-legacy', 'remove-skill', 'replace', 'restart', 'approve']) {
+    for (const code of ['uninstall', 'migrate', 'remove-legacy', 'remove-skill', 'replace', 'restart', 'approve', 'approveGemini']) {
       keys.add(`agents.confirm.title.${code}`);
       keys.add(`agents.confirm.yes.${code}`);
       keys.add(`agents.confirm.${code}`);

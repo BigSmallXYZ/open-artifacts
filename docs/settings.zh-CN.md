@@ -90,7 +90,7 @@ agent 用自己的文件工具写作品的文件。多数 agent 应用只让这�
 | Pi | 不用设置。 | 1.6.1 |
 
 以上是在 macOS 上、用各应用的无界面模式测的。没有测：Antigravity、Grok Build、ZCode、Devin、WorkBuddy、豆包工作、Kimi Work、MiniMax Code、DeepSeek Harness、OMP、OpenCode、各应用交互界面里的
-确认弹窗、Cursor 编辑器、Claude 桌面应用、Windows 和 Linux。Open Artifacts 不会替你改别的应用的权限设置。
+确认弹窗、Cursor 编辑器、Claude 桌面应用、Windows 和 Linux。这些文件夹权限由你自己设置。
 
 作品的文件夹在 agent 的工作文件夹之外时，新建的结果里会说明。写不进去的 agent 仍然可以填内容：
 `Artifact {action: "publish", url, files: {...}}` 让 daemon 代写这些文件。
@@ -278,7 +278,16 @@ open-artifacts config set agentAccess protected
 （与 [`open-artifacts agents`](../plugins/README.md#install-and-upgrade) 相同）。豆包工作的插件在找得到豆包的开发者命令行（`dbx`）时用它上传：
 第一次会在那一行显示验证码和 **打开登录页**，在那里同意授权后再点一次 **安装**（或 **升级**）。它的 **查看步骤**（那一行的按钮是 **安装** 或 **升级** 时，或者插件已是最新、那一行和别的应用一样没有按钮时，在那一行的 **⋯** 菜单里）里有 **下载 ZIP 包**，
 把插件 ZIP 存到「下载」文件夹，文件名是 `open-artifacts-doubao-<版本>.zip`，并显示出来；还有 **复制提示词**，按这个应用的语言给出一段话，
-贴进「本地电脑」任务，让豆包的 agent 自己安装。手动安装时直接上传 ZIP，无需解压。首次使用时如果缺少兼容的运行时，启动器会自动下载。Kimi Work 的 **安装** 和 **升级** 用应用里自带的命令行把插件登记到 Kimi Work 的个人插件；之后那一行的提示会说明要在 Kimi Work 里点什么（「插件」→「个人」：安装，或者「更新」），直到 Kimi Work 用上这个版本；没有 **卸载**，要在 Kimi Work 里移除。MiniMax Code 的 **安装**、**升级** 和 **卸载** 和 Cursor 一样，把插件文件夹复制进它的插件文件夹，或者删掉；那里另有文件夹也装着 Open Artifacts 时，那一行的提示会说明，因为 MiniMax Code 不会同时加载两份。Gemini 应用的 **安装** 和 **升级** 会在 Open Artifacts 的主文件夹里放一个轻量插件（`gemini/open-artifacts/`），它的 `mcp.sh` 运行这台电脑上最新的运行时；**查看步骤** 给出要在 Gemini 里加一次的 `/bin/sh …/mcp.sh` 那一行，那一行的提示会根据 Gemini 自己的存储说明：Gemini 还没运行它、运行的是别的命令、少了 `--harness gemini`，或者没有全盘访问权限。Orca 的插件由 Orca 自己装，所以它没开时，**安装**、**升级**和**卸载**会先在后台把它打开。Orca 请你批准插件可以做的事时，页面会列出
+贴进「本地电脑」任务，让豆包的 agent 自己安装。手动安装时直接上传 ZIP，无需解压。首次使用时如果缺少兼容的运行时，启动器会自动下载。Kimi Work 的 **安装** 和 **升级** 用应用里自带的命令行把插件登记到 Kimi Work 的个人插件；之后那一行的提示会说明要在 Kimi Work 里点什么（「插件」→「个人」：安装，或者「更新」），直到 Kimi Work 用上这个版本；没有 **卸载**，要在 Kimi Work 里移除。MiniMax Code 的 **安装**、**升级** 和 **卸载** 和 Cursor 一样，把插件文件夹复制进它的插件文件夹，或者删掉；那里另有文件夹也装着 Open Artifacts 时，那一行的提示会说明，因为 MiniMax Code 不会同时加载两份。
+
+使用 [Gemini 应用](../plugins/gemini/README.zh-CN.md)时，请先打开一次 Gemini。
+点 **安装** 会把启动器放在 Open Artifacts 主文件夹的 `gemini/open-artifacts/` 下，
+待你核对文件和网络访问权限并点 **允许完全访问** 后，添加本地 MCP 连接器。Desktop 会同时检查这两项。
+旧版只装了启动器却没有连接器时，点 **修复**。**升级** 保留原命令。
+**⋯ → 卸载** 会移除启动器以及命令与它完全匹配的连接器，保留使用其他命令的连接器。
+改动后退出并重新打开 Gemini，在 **Customize → Connectors → Custom apps** 里查看结果。
+
+Orca 的插件由 Orca 自己装，所以它没开时，**安装**、**升级**和**卸载**会先在后台把它打开。Orca 请你批准插件可以做的事时，页面会列出
 这些事来问你，点**批准**才继续。**给其他 Agent 的 Skill** 下面列出每个全局
 Skill 文件夹（装没装都列）和每个装了 Skill 的项目，各自显示版本，可以安装、升级或卸载；**添加项目…** 一次给多个项目各装一份完整的 Skill
 （默认装在 `.agents/skills`，再从 `.claude/skills` 以及你勾选或添加的其他文件夹放一个指向它的链接），**全部升级** 把所有

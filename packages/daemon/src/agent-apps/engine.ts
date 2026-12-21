@@ -286,7 +286,7 @@ export interface ActionOptions {
   replace?: boolean;
   /** Stop the daemon when it runs from a folder the action changes, and start it again after (`--restart-daemon`). */
   restartDaemon?: boolean;
-  /** The fingerprint the person approved for an app that asks for one (`--approve`, Orca). */
+  /** The fingerprint the person approved for an app that asks for one (`--approve`, Orca or Gemini). */
   approve?: string;
 }
 
@@ -328,7 +328,7 @@ function verified(action: AgentAction, after: Inspection): boolean {
     case 'migrate':
       return state === 'current' && source === installSource(after.driver);
     case 'uninstall':
-      return !after.detection.current;
+      return !after.detection.current && !after.detection.registrationUnknown;
     case 'remove-legacy':
       return !hasLegacy(after.detection.legacy);
     case 'prepare':
@@ -412,14 +412,14 @@ export async function runAgentAction(ctx: AgentsContext, id: string, action: Age
     }
     if (action === 'prepare' || driver.method === 'guide') await prepareManaged(ctx, driver, steps, swaps);
     else if (driver.method === 'cli') await runCli(ctx, before, action, options, steps, swaps, said, kept);
-    else await runCopy(ctx, before, action, steps, swaps);
+    else await runCopy(ctx, before, action, options.approve ?? null, steps, swaps);
   } catch (thrown) {
     error = thrown instanceof AgentsError ? thrown : new AgentsError('step_failed', { label: 'the action', command: (thrown as Error)?.message ?? String(thrown) });
   }
 
   // An app whose files do not say (or say it only later): its commands did, and the ledger is what finding it again reads.
   const unrecord = !error && (driver.recorded || kept.entry) && (INSTALLING.includes(action) || action === 'uninstall') ? recordInstall(ctx, driver, action, kept.entry) : null;
-  let after = await inspect(ctx, driver, { profiles });
+  let after = error ? before : await inspect(ctx, driver, { profiles });
   const ok = !error && verified(action, after);
   if (!ok) {
     for (const swap of swaps.reverse()) {
@@ -430,6 +430,8 @@ export async function runAgentAction(ctx: AgentsContext, id: string, action: Age
       }
     }
     unrecord?.();
+    // Report the state after rollback. A stopped daemon is checked again after it restarts below.
+    if (!stopped && (error || swaps.length || unrecord)) after = await inspect(ctx, driver, { profiles });
     if (!error) error = new AgentsError('verify_failed', {}, 'See the steps; run `open-artifacts agents list` to see the app as it is now.');
   } else {
     for (const swap of swaps) swap.commit();
@@ -505,6 +507,7 @@ async function fileStep<T>(steps: AgentStep[], label: AgentCode, work: () => Pro
   } catch (thrown) {
     const message = (thrown as Error)?.message ?? String(thrown);
     steps.push({ label, command: null, code: null, tail: message.slice(-TAIL_CHARS) });
+    if (thrown instanceof AgentsError) throw thrown;
     throw failure === 'copy_failed' ? new AgentsError('copy_failed', {}, message) : new AgentsError('step_failed', { label: agentText({ code: label }), command: message });
   }
 }
@@ -623,9 +626,10 @@ async function runCli(
 }
 
 /** A `copy` app's action: the folder in its plugin folder, put in place or taken away by the engine itself. */
-async function runCopy(ctx: AgentsContext, before: Inspection, action: AgentAction, steps: AgentStep[], swaps: FolderSwap[]): Promise<void> {
+async function runCopy(ctx: AgentsContext, before: Inspection, action: AgentAction, approve: string | null, steps: AgentStep[], swaps: FolderSwap[]): Promise<void> {
   const { driver, detection } = before;
   const copy = driver.copy!;
+  const register = action === 'remove-legacy' ? null : copy.prepareRegistration?.(ctx, action, approve);
   const target = copy.target(ctx);
   const legacyTarget = copy.legacyTarget(ctx);
   // Where the new folder is built and the old one set aside: beside it, unless the app would load them there.
@@ -657,18 +661,19 @@ async function runCopy(ctx: AgentsContext, before: Inspection, action: AgentActi
     case 'install':
     case 'update':
     case 'repair':
-      return place();
     case 'migrate':
       await place();
-      return removeLegacy().catch(() => undefined);
+      if (action === 'migrate') await removeLegacy().catch(() => undefined);
+      break;
     case 'uninstall':
       swaps.push(await fileStep(steps, 'step-remove-folder', () => removeFolder(ctx, target, aside)));
-      return;
+      break;
     case 'remove-legacy':
       return removeLegacy();
     default:
       throw new AgentsError('not_available', { action, title: before.status.title, state: before.status.plugin.state });
   }
+  if (register) await fileStep(steps, action === 'uninstall' ? 'step-plugin-uninstall' : 'step-plugin-install', register);
 }
 
 /** `agents update --all`: every app whose plugin is older than this one (never a migration, never a replacement). */

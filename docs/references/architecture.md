@@ -135,8 +135,11 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   --json` (`open -g`, at most 15 s; its failure is tolerated and the install then says `app_not_running`); approval by
   fingerprint) install from
   npm or the repository, pinned to the carried version (`AgentDriver.installs` is the source that counts as theirs). These
-  also offer `guide` after their actions (`byHand`). `copy` apps (Cursor, Antigravity, MiniMax Code, Gemini) get the plugin folder copied into
-  their own plugin folder with `.open-artifacts-install.json`. MiniMax Code (`drivers/minimax.ts`, found by
+  also offer `guide` after their actions (`byHand`). For `copy` apps (Cursor, Antigravity, MiniMax Code, Gemini),
+  the engine puts the plugin folder and `.open-artifacts-install.json` at the driver's target. An optional
+  `CopyTarget.prepareRegistration` checks for approval before copying files and returns a function to add or
+  remove the registration after the folder swap. A failed registration restores the previous folder.
+  MiniMax Code (`drivers/minimax.ts`, found by
   `MiniMax Code.app` or its data folder) loads every folder of `<data>/plugins/`, dot folders too, and one plugin of a
   name, so its driver passes `aside` (`CopyTarget.aside`): the new folder is built, and the old one set aside, in
   `<data>` beside `plugins/`. `<data>` is `$MINIMAX_DATA_DIR`, else `$MAVIS_DATA_DIR`, else `config.localRuntimeDataParentDir`
@@ -144,15 +147,20 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   in Electron's `userData`) followed by `/.minimax`, else `~/.minimax`. Its notes: `minimax-name-taken` for another
   folder there whose first manifest MiniMax Code reads (`plugin.json`, `.minimax-plugin/plugin.json`,
   `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`) names `open-artifacts`, and `minimax-link-skipped` when
-  ours is a link, which MiniMax Code never loads; its next step `minimax-new-session`. The Gemini app
-  (`drivers/gemini.ts`, found by `Gemini.app` or, on macOS only, its `Application Support/com.google.GeminiMacOS`
-  folder) is a `copy` app with `byHand` whose plugin folder is the engine's own, `<home>/gemini/open-artifacts/`: Gemini
-  has no plugins, only MCP servers a person adds by hand, one command line each, so it is given `/bin/sh <that
-  folder>/mcp.sh` (`guide`), which finds Node.js 22.18+ or Open Artifacts Desktop's executable (`ELECTRON_RUN_AS_NODE`)
-  and runs the light launcher. Detection also reads Gemini's Core Data store
-  (`Data/custom-local-mcp-servers.store`, table `ZPERSISTENTCUSTOMLOCALMCPSERVER`) read-only with `node:sqlite`, never
-  writing it: `gemini-not-added`, `gemini-other-command` or `gemini-runs` (another line, with ours), `gemini-npx`,
-  `gemini-no-harness`, `gemini-file-access`; next steps `gemini-restart` and `gemini-remove-connector`. ZCode is the `guide` app, given steps only (it has no
+  ours is a link, which MiniMax Code never loads; its next step `minimax-new-session`.
+  The Gemini app (`drivers/gemini.ts`) is a macOS `copy` app with `byHand`, found by `Gemini.app` or
+  `~/Library/Application Support/com.google.GeminiMacOS`. Its local MCP connector runs
+  `/bin/sh <home>/gemini/open-artifacts/mcp.sh`, which finds Node.js 22.18+ or Open Artifacts Desktop’s executable
+  (`ELECTRON_RUN_AS_NODE`) and runs the light launcher. Detection reads Gemini’s existing Core Data store
+  (`Data/custom-local-mcp-servers.store`, table `ZPERSISTENTCUSTOMLOCALMCPSERVER`) with `node:sqlite` in read-only
+  mode. Detection checks the launcher files, the exact command, file and network access, and cached tools with
+  input schemas. Missing parts make the install `broken`. Granting access requires explicit approval
+  (`needs_approval`, `--approve`) tied to the command, version and requested permissions.
+  `drivers/gemini-store.ts` uses macOS Core Data through JavaScript for Automation. It checks model compatibility
+  before saving a transaction, including the server's tool definitions and Core Data history. The driver never
+  creates or migrates a store. Uninstall removes the launcher folder and only non-bundled records whose command
+  exactly matches the launcher. Quit and reopen Gemini to see the change in **Customize → Connectors → Custom apps**.
+  ZCode is the `guide` app, given steps only (it has no
   command line for plugins), detected and never reported. Doubao Work (`drivers/doubao.ts`, macOS only,
   `detection-other-system` elsewhere) is a `cli` app whose command line is not the app's own: `AgentDriver.tool` (`dbx`,
   Doubao's developer command line) is looked for only once the app is found, as `dbx` (`OPEN_ARTIFACTS_DBX_BIN`; one
@@ -201,7 +209,7 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   `open-artifacts-doubao.zip`, written by `writeDoubaoZip` from the carried wrapper. It is offered while the app is
   found, the plugin is not installed and what was prepared is missing, older or broken; for a ZIP app whatever the
   plugin's state (`AgentAppStatus.prepared` says where it is and its state). A link to a folder elsewhere (`dev`) is
-  never changed, and no app's permission settings are.
+  never changed. Gemini’s local connector gets full file access only with the person’s approval.
 - **Plugin files**: the engine installs the plugin the runtime carries, with no download. The skill (and so the npm package
   `@openartifactsai/cli`, Desktop's runtime and every plugin's copy of the skill) carries `vendor/agent-plugins/<name>/`
   (each plugin's own files without the skill) and `vendor/agent-plugins/marketplace/`, written by `scripts/plugin-wrappers.mjs`,
@@ -210,10 +218,10 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   `skillAt`, which `files.ts` assembles and reads the runtime version by; the launcher takes a skill folder holding
   plugin files, `kimi.plugin.json` among them, for the plugin): WorkBuddy loads every `SKILL.md` under a plugin's
   `skills/`, the type skills in `vendor/artifact-types/` too, and at the root only `SKILL.md`; Kimi Work takes the root
-  `SKILL.md` as a plugin's only skill when its manifest names no `skills`. A `LIGHT_SKILL` plugin (`doubao`, `minimax`) is whole there: Doubao
+  `SKILL.md` as a plugin's only skill when its manifest names no `skills`. A `LIGHT_SKILL` plugin (`doubao`, `minimax`, `gemini`) is whole there: Doubao
   Work's carries its own light skill. `renderLightSkill` isolates both the OS home and the app home so the list includes
-  only built-in types, even if the builder has installed private types. MiniMax Code carries the skill's `SKILL.md` and `reference/`
-  with the launcher as its `scripts/open-artifacts.mjs`. `minimax-package.ts` (`miniMaxPluginProblems`) holds the
+  only built-in types, even if the builder has installed private types. MiniMax Code and Gemini carry the skill’s `SKILL.md`
+  and `reference/` with the launcher as `scripts/open-artifacts.mjs`. `minimax-package.ts` (`miniMaxPluginProblems`) holds the
   rules MiniMax Code loads a plugin by, which `build-plugins.mjs` and `build-skill.mjs` check both copies against.
 - **Programs** (`programs.ts`, `context.ts`): a command line is found through `OPEN_ARTIFACTS_<PROGRAM>_BIN`, this process's
   PATH, the login shell's PATH, the usual places and the app's own bundle (only there for Orca, WorkBuddy and Kimi

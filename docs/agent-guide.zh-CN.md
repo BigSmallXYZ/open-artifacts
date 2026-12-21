@@ -405,4 +405,9 @@ PNG，或者重画；数据看板按它的数据来源重做成一个 `data` 作
   - `open-artifacts config` 和 `config get <key>` 只读。`config set | unset` 需要完整访问权限。不要直接编辑设置文件来绕过拒绝。
   - 0.23 之前（Open Artifacts 还叫「Open Artifact」时）的名字仍然有效，原样留着：`~/.agents/open-artifact`（daemon 会自己搬它的 home）、`~/OpenArtifact`、项目里的 `.agents/open-artifact/settings.json`、`OPEN_ARTIFACT_*` 环境变量。不要自己把它们改名、搬走或复制成新名字。见 [0.23 之前的名字](settings.zh-CN.md#023-之前的名字)。
   - 安装类型、信任项目、`daemon restart` 和更改插件或 skill 的 `open-artifacts agents` 命令需要完整访问权限。重启会断开所有应用和页面。另有一个例外，豆包工作的 agent 和它自己的插件：用户在豆包工作的任务里（harness `doubao`）请你安装或升级它时（也就是贴进 `agents guide doubao` 给出的提示词），运行 `open-artifacts agents install doubao`（或 `update doubao`），不带任何参数。它停下来报 `doubao_sign_in` 时，把链接和验证码发给用户，等用户说已经同意授权，再运行一次；显示 Done 之后，提醒用户新建一个「本地电脑」任务。`open-artifacts agents list`、`agents guide <应用>` 和 `agents skill list` 只读，随处可用：用 `agents list` 看每个应用里装的是哪个版本的插件（ZCode 读不到已装的插件；Devin 的只有经 `agents install` 装的才显示；豆包工作的从它复制过去的 skill 里读，刚上传、还没有任务加载时显示刚上传的版本），再请用户运行它给出的命令（或用 Desktop 侧边栏的 **Agent 插件**）。见[安装与升级插件](../plugins/README.md#install-and-upgrade)。
+  - 在 macOS 上，`agents list` 会同时检查 Gemini 的启动器和本地 MCP 连接器。只有启动器却没有对应连接器时，状态为 `broken`。
+    请用户在 Desktop 里点 **修复**，或运行 `open-artifacts agents repair gemini`。安装或修复连接器时可能会返回 `needs_approval`。
+    告诉用户，本地服务器请求完整文件访问权限和网络访问权限。请用户核对请求，在 Desktop 里批准，
+    或用命令行打印的指纹通过 `--approve` 授权。卸载会移除与启动命令完全匹配的连接器和启动器文件夹。
+    改动后，退出并重新打开 Gemini，在 **Customize → Connectors → Custom apps** 里查看结果。
 - **拒绝冒充与欺诈**：不得制作冒充真实个人或机构的页面、伪造真实收据/评论/记录，或伪装收集密码与支付信息的表单。

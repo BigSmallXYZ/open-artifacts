@@ -196,7 +196,7 @@ open-artifacts agents install | update | uninstall | migrate | repair | remove-l
                                                      folder; doubao: uploaded with Doubao's dbx, install also updates);
                                                      --replace: one from elsewhere is replaced; --restart-daemon: the
                                                      daemon runs from a folder this changes; --approve: what the app
-                                                     asked you to approve (Orca prints the fingerprint)
+                                                     asked you to approve (Orca or Gemini, using the printed fingerprint)
 open-artifacts agents prepare <app> [--restart-daemon] [--json]
                                                      make the plugin folder that hermes, devin or zcode is given to
                                                      install by hand, or the ZIP doubao is given to upload (see agents

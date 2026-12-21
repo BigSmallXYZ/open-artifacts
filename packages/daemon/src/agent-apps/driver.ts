@@ -52,6 +52,8 @@ export interface Detection {
   conflict: { path: string; source: AgentPluginSource } | null;
   /** More folders the app may run the plugin from (its caches): the daemon may run from one. */
   folders: string[];
+  /** When the registry cannot be read, a missing folder cannot confirm that an uninstall succeeded. */
+  registrationUnknown?: boolean;
   notes: AgentMessage[];
 }
 
@@ -148,6 +150,8 @@ export interface CopyTarget {
    * them from its plugin folder (MiniMax Code: its data folder, the plugin folder's parent); left out: beside it.
    */
   aside?(ctx: AgentsContext): string;
+  /** Check approval before changing any files. The returned step runs after the folder swap and before verification. */
+  prepareRegistration?(ctx: AgentsContext, action: AgentAction, approve: string | null): (() => Promise<void>) | null;
 }
 
 /** A `guide` app whose manual install needs a local plugin folder: `prepare` assembles it in the managed folder. */

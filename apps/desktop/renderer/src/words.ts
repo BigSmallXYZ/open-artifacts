@@ -2,6 +2,7 @@ export type Translate = (key: string, params?: Record<string, string>) => string
 // The app's own words (the sidebar, the tab bar, the new-artifact dialog), in Chinese and English. The home page's
 // words are the package's (`@openartifactsai/library-page/words`); `translate` reads both, the app's first.
 import { fill, en as pageEn, zh as pageZh } from '@openartifactsai/library-page/words';
+import type { AgentsSubject, ConfirmCode } from '../../src/agent-apps.ts';
 
 const zh = {
   'appUpdate.title': '桌面应用更新',
@@ -572,6 +573,7 @@ const zh = {
   'agents.confirm.title.replace': '替换 {title} 里的插件？',
   'agents.confirm.title.restart': '要重启 Open Artifacts 服务',
   'agents.confirm.title.approve': '批准 {title} 里的插件？',
+  'agents.confirm.title.approveGemini': '将 Open Artifacts 连接到 Gemini？',
   'agents.confirm.uninstall': '会从 {title} 里移除 Open Artifacts 插件。作品和作品库不受影响。',
   'agents.confirm.migrate': '会移除旧名（open-artifact）的插件，再用新名装上 Open Artifacts 带的版本。',
   'agents.confirm.remove-legacy': '会从 {title} 移除旧名（open-artifact）的插件。',
@@ -582,6 +584,7 @@ const zh = {
   'agents.confirm.restart': 'Open Artifacts 服务正从 {path} 运行。改动时会重启它，连着的应用会自动重新连上。',
   'agents.confirm.restartUnknown': 'Open Artifacts 服务正从要改动的文件运行。改动时会重启它，连着的应用会自动重新连上。',
   'agents.confirm.approve': '{title} 请你批准插件可以做的事：{access}。批准后会带上指纹 {fingerprint} 再运行一次。',
+  'agents.confirm.approveGemini': 'Open Artifacts 将作为本地 MCP 连接器添加到 Gemini。它可以读取、写入和执行这台 Mac 上的文件，也可以访问网络。请仅在信任 Open Artifacts 时授权。',
   'agents.confirm.yes.uninstall': '卸载',
   'agents.confirm.yes.migrate': '迁移',
   'agents.confirm.yes.remove-legacy': '移除',
@@ -589,6 +592,7 @@ const zh = {
   'agents.confirm.yes.replace': '替换',
   'agents.confirm.yes.restart': '重启并继续',
   'agents.confirm.yes.approve': '批准',
+  'agents.confirm.yes.approveGemini': '允许完全访问',
   'agents.error.agents_busy': '还有一个操作在进行，等它做完再试。',
   'agents.error.agents_stale': '列表刚刚变了，已经重新读取，请再试一次。',
   'agents.error.agents_unknown': '这一项已经不在列表里了，点「重新检测」看看现在的情况。',
@@ -639,15 +643,19 @@ const zh = {
   'agents.code.kimi-update-in-app': '在 Kimi Work 里打开「插件」→「个人」，点 Open Artifacts 的「更新」。',
   'agents.code.minimax-link-skipped': 'MiniMax Code 会跳过插件文件夹里的链接，所以不会加载 {path}：请在那里放一份文件夹的拷贝。',
   'agents.code.minimax-name-taken': '{path} 里也有一份 Open Artifacts，而同名的插件 MiniMax Code 只加载一个：请删掉那个文件夹。',
-  'agents.code.gemini-not-added': 'Gemini 还没运行它：在 Gemini 里把它加成本地 MCP 服务器（Customize → Connectors → + Custom），勾选 Allow full file access，Command 填：{command}',
-  'agents.code.gemini-other-command': 'Gemini 运行的 Open Artifacts 是 {command}，这里不会更新它。想改用这里装的这一份，请把那个连接器的 Command 改成 {ours}',
-  'agents.code.gemini-runs': 'Gemini 运行的 Open Artifacts 是 {command}，这里不会更新它。在这里安装，再把那个连接器的 Command 改成 {ours}，之后就由这里保持更新。',
+  'agents.code.gemini-not-added': '启动脚本已安装，但 Gemini 里还没有对应的连接器。点「修复」添加 Open Artifacts。',
+  'agents.code.gemini-tools-missing': 'Gemini 连接器缺少 Open Artifacts 工具。点「修复」恢复。',
+  'agents.code.gemini_store_missing': 'Gemini 尚未创建连接器数据库。请先打开 Gemini，进入 Customize → Connectors，然后重试。',
+  'agents.code.gemini_store_unavailable': '无法访问 Gemini 的连接器数据库或识别其格式。请退出 Gemini 后重试。如果仍有问题，请在 Gemini 中检查连接器。',
+  'agents.code.gemini_launcher_missing': 'Gemini 的启动脚本缺失。请修复插件或重新安装 Open Artifacts。',
+  'agents.code.gemini_path_spaces': 'Gemini 按空格拆分命令。请使用路径中不含空格的 Open Artifacts 主文件夹。',
+  'agents.code.gemini-other-command': 'Gemini 里还有独立的 Open Artifacts 命令（{command}），本次操作会保留它。',
+  'agents.code.gemini-runs': 'Gemini 使用单独的 Open Artifacts 命令（{command}）。在这里安装会另加一个连接器。',
   'agents.code.gemini-npx': 'Gemini 通过 npx 运行 Open Artifacts（{command}），每次启动都用最新发布的版本。在这里安装的话，就改用这台电脑自己的运行时，不用下载。',
   'agents.code.gemini-no-harness': 'Gemini 的连接器 {name} 运行 Open Artifacts 时没带 --harness gemini，Gemini 就拿不到它专用的规则：请在 Command 末尾加上它。',
-  'agents.code.gemini-file-access': 'Gemini 的连接器 {name} 没开 Allow full file access，服务器起不来：请打开它（或者删掉这个连接器，勾上它再重新添加）。',
+  'agents.code.gemini-file-access': 'Gemini 连接器 {name} 需要完整文件访问权限才能运行。请在这里修复或在 Gemini 中检查权限。',
   'agents.code.minimax-new-session': '在 MiniMax Code 里开一个新会话：它会自己读到插件文件夹的变化，不用重启。',
-  'agents.code.gemini-restart': '退出并重新打开 Gemini：它的下一个对话就会启动这个版本。',
-  'agents.code.gemini-remove-connector': '也请在 Gemini 的 Connectors 里删掉 Open Artifacts：它运行的命令已经不在了。',
+  'agents.code.gemini-restart': '退出并重新打开 Gemini，刷新 Customize → Connectors 里的连接器列表。',
   'agents.code.pi-reload': '在 Pi 里运行 /reload，或者开一个新会话。',
   'agents.code.omp-new-session': '开一个新的 OMP 会话。',
   'agents.code.opencode-reload': 'OpenCode 会自己读到配置的变化（稍等片刻）：开一个新会话；没生效就运行 opencode reload。',
@@ -698,10 +706,9 @@ const zh = {
   'agents.code.guide-kimi-register': '在终端里用 Kimi Work 自带的命令行，把文件夹 {path} 登记到 Kimi Work 的个人插件：',
   'agents.code.guide-kimi-install': '在 Kimi Work 里打开「插件」→「个人」，安装 Open Artifacts（＋）；以后登记了新版本，在同一处点「更新」。有对话正在运行时 Kimi Work 会推迟：等对话结束后再点一次。',
   'agents.code.guide-kimi-remove': '要移除的话：在 Kimi Work 的「插件」→「个人」里卸载 Open Artifacts，再点「删除」把它从列表里去掉（文件夹会留着）。',
-  'agents.code.guide-gemini-install': '先用 Open Artifacts 安装（点这一页的「安装」，或运行：{command}）：它会把 Gemini 要运行的文件夹放进 Open Artifacts 的主文件夹。',
-  'agents.code.guide-gemini-connectors': '在 Gemini 左侧栏点 Customize，打开 Connectors，再点 + Custom。',
-  'agents.code.guide-gemini-command': '保持选中 Local MCP，名字填 Open Artifacts，把下面这行粘贴到 Command：{command}',
-  'agents.code.guide-gemini-access': '勾选 Allow full file access，点 Next；再勾选风险提示，点 Connect。以后更新不用在 Gemini 里改什么，退出并重新打开它就行。',
+  'agents.code.guide-gemini-install': '先打开一次 Gemini。在 Desktop 的 Gemini 行点「安装」或「修复」，也可以运行 {command}',
+  'agents.code.guide-gemini-connectors': '在 Customize → Connectors → Custom apps 中查找 Open Artifacts。在 Desktop 中卸载会移除这个连接器和启动脚本。',
+  'agents.code.guide-gemini-access': '如果你信任 Open Artifacts，请允许这个本地 MCP 服务完整访问文件和网络。使用命令行时，给原命令加上 --approve 和提示的指纹后再运行一次。',
   'agents.code.step-assemble': '拼装插件文件夹',
   'agents.code.step-zip': '把插件打成 ZIP 包',
   'agents.code.step-doubao-check': '按豆包的规则检查插件',
@@ -1335,6 +1342,7 @@ const en = {
   'agents.confirm.title.replace': 'Replace the plugin in {title}?',
   'agents.confirm.title.restart': 'The Open Artifacts service restarts',
   'agents.confirm.title.approve': 'Approve the plugin in {title}?',
+  'agents.confirm.title.approveGemini': 'Connect Open Artifacts to Gemini?',
   'agents.confirm.uninstall': 'The Open Artifacts plugin is removed from {title}. Your artifacts and the library are not touched.',
   'agents.confirm.migrate': 'The plugin under its old name (open-artifact) is removed, and the one Open Artifacts carries is installed under the new name.',
   'agents.confirm.remove-legacy': 'The plugin under its old name (open-artifact) is removed from {title}.',
@@ -1345,6 +1353,7 @@ const en = {
   'agents.confirm.restart': 'The Open Artifacts service runs from {path}. It restarts for this change, and the apps connected to it reconnect.',
   'agents.confirm.restartUnknown': 'The Open Artifacts service runs from the files this changes. It restarts for this change, and the apps connected to it reconnect.',
   'agents.confirm.approve': '{title} asks you to approve what the plugin may do: {access}. On your yes it runs again, approving {fingerprint}.',
+  'agents.confirm.approveGemini': 'Adding Open Artifacts to Gemini as a local MCP connector lets it read, write, and execute files across your Mac and access the network. Only allow this if you trust Open Artifacts.',
   'agents.confirm.yes.uninstall': 'Uninstall',
   'agents.confirm.yes.migrate': 'Migrate',
   'agents.confirm.yes.remove-legacy': 'Remove',
@@ -1352,6 +1361,7 @@ const en = {
   'agents.confirm.yes.replace': 'Replace',
   'agents.confirm.yes.restart': 'Restart and Continue',
   'agents.confirm.yes.approve': 'Approve',
+  'agents.confirm.yes.approveGemini': 'Allow Full Access',
   'agents.error.agents_busy': 'Another action is under way; try again when it is done.',
   'agents.error.agents_stale': 'The list had just changed and was read again: try again.',
   'agents.error.agents_unknown': 'It is no longer in the list: click Re-detect to see how things are now.',
@@ -1402,15 +1412,19 @@ const en = {
   'agents.code.kimi-update-in-app': 'In Kimi Work, open Plugins, the Personal tab, and click Update on Open Artifacts.',
   'agents.code.minimax-link-skipped': 'MiniMax Code skips links in its plugins folder, so it does not load {path}: put a copy of the folder there instead.',
   'agents.code.minimax-name-taken': '{path} holds Open Artifacts too, and MiniMax Code loads only one plugin of a name: remove that folder.',
-  'agents.code.gemini-not-added': 'Gemini does not run it yet: add it in Gemini as a local MCP server (Customize, Connectors, + Custom), with Allow full file access and this Command: {command}',
-  'agents.code.gemini-other-command': 'Gemini runs Open Artifacts with {command}, which this page does not update: to run the copy installed here, change that connector’s Command to {ours}',
-  'agents.code.gemini-runs': 'Gemini runs Open Artifacts with {command}, which this page does not update. Install here and change that connector’s Command to {ours} to have it kept up to date.',
+  'agents.code.gemini-not-added': 'The launcher is installed, but Gemini has no connector for it. Click Repair to add Open Artifacts.',
+  'agents.code.gemini-tools-missing': 'The Gemini connector is missing Open Artifacts tools. Click Repair to restore them.',
+  'agents.code.gemini_store_missing': 'Open Gemini and go to Customize → Connectors, then try again. Gemini has not created its connector store yet.',
+  'agents.code.gemini_store_unavailable': 'Cannot access the Gemini connector store or recognize its format. Quit Gemini and try again. If this continues, check the connector in Gemini.',
+  'agents.code.gemini_launcher_missing': 'The Gemini launcher is missing. Repair the plugin or reinstall Open Artifacts.',
+  'agents.code.gemini_path_spaces': 'Gemini splits commands at spaces. Use an Open Artifacts home folder with no spaces in its path.',
+  'agents.code.gemini-other-command': 'Gemini also has a separate Open Artifacts command ({command}). This action leaves it unchanged.',
+  'agents.code.gemini-runs': 'Gemini uses a separate Open Artifacts command ({command}). Installing here adds a connector of its own.',
   'agents.code.gemini-npx': 'Gemini runs Open Artifacts with npx ({command}), which starts the latest release each time Gemini starts it. Install here to run this computer’s own runtime instead, with no download.',
   'agents.code.gemini-no-harness': 'Gemini’s connector {name} runs Open Artifacts without --harness gemini, so Gemini misses its own rules: add it to the end of the Command.',
-  'agents.code.gemini-file-access': 'Gemini’s connector {name} does not have Allow full file access, so the server cannot start: turn it on (or remove the connector and add it again with it ticked).',
+  'agents.code.gemini-file-access': 'The Gemini connector {name} needs full file access to run. Repair it here or check its permissions in Gemini.',
   'agents.code.minimax-new-session': 'Start a new session in MiniMax Code: it picks up the change to its plugins folder by itself, with no restart.',
-  'agents.code.gemini-restart': 'Quit and reopen Gemini: its next chat starts this version.',
-  'agents.code.gemini-remove-connector': 'Remove Open Artifacts from Gemini’s Connectors too: the command it runs is gone.',
+  'agents.code.gemini-restart': 'Quit and reopen Gemini to refresh Customize → Connectors.',
   'agents.code.pi-reload': 'In Pi, run /reload or start a new session.',
   'agents.code.omp-new-session': 'Start a new OMP session.',
   'agents.code.opencode-reload': 'OpenCode picks up the change to its configuration by itself within a moment: start a new session, or run opencode reload if it does not.',
@@ -1461,10 +1475,9 @@ const en = {
   'agents.code.guide-kimi-register': 'Register the folder {path} in Kimi Work’s Personal plugins with the command line inside Kimi Work, in a terminal:',
   'agents.code.guide-kimi-install': 'In Kimi Work, open Plugins, the Personal tab, and install Open Artifacts (+); when a newer version is registered, click Update there. While a chat runs, Kimi Work defers it: try again when the chat finishes.',
   'agents.code.guide-kimi-remove': 'To remove it: in Kimi Work’s Plugins, the Personal tab, uninstall Open Artifacts, then Delete it to take it off the list (its folder stays).',
-  'agents.code.guide-gemini-install': 'Install it with Open Artifacts first (Install on this page, or: {command}): it puts the folder Gemini runs in the Open Artifacts home.',
-  'agents.code.guide-gemini-connectors': 'In Gemini’s sidebar, click Customize, open Connectors, and click + Custom.',
-  'agents.code.guide-gemini-command': 'Leave Local MCP selected, name it Open Artifacts, and paste this as its Command: {command}',
-  'agents.code.guide-gemini-access': 'Tick Allow full file access and click Next; then tick the note about the risks and click Connect. Later updates need no change in Gemini: quit and reopen it.',
+  'agents.code.guide-gemini-install': 'Open Gemini at least once. In Desktop, click Install or Repair on the Gemini row, or run {command}',
+  'agents.code.guide-gemini-connectors': 'Look for Open Artifacts under Customize → Connectors → Custom apps. Uninstall in Desktop removes this connector and its launcher.',
+  'agents.code.guide-gemini-access': 'If you trust Open Artifacts, approve full file and network access for the local MCP server. On the command line, repeat the command with --approve and the fingerprint it prints.',
   'agents.code.step-assemble': 'Assemble the plugin folder',
   'agents.code.step-zip': 'Zip the plugin',
   'agents.code.step-doubao-check': 'Check the plugin against Doubao’s rules',
@@ -1528,6 +1541,11 @@ const en = {
 };
 
 export const APP_WORDS = { zh, en };
+
+/** Gemini asks for full file and network access when registering a local connector. */
+export function agentConfirmWord(subject: AgentsSubject, code: ConfirmCode) {
+  return code === 'approve' && subject.kind === 'app' && subject.id === 'gemini' ? 'approveGemini' : code;
+}
 
 /** The file manager's name, as Windows says it. */
 const EXPLORER = { zh: '在文件资源管理器中显示', en: 'Show in File Explorer' };

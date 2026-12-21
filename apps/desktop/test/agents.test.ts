@@ -21,16 +21,19 @@ import type { TestProfile } from './lib/env.ts';
  * While one row installs, the others can be clicked, and each result shows under its own row. Update all (plain, off while
  * every plugin is up to date, the version it goes to said beside it) brings two older plugins up to date together. With fake command lines
  * (`e2e/lib/fake-agent-bin.mjs`), Pi and OpenCode install with one click, and on macOS Orca's request for approval is a question
- * whose Approve runs it again with the fingerprint.
+ * whose Approve runs it again with the fingerprint. Gemini's local MCP connector is added to a temporary Core Data
+ * store only after approval, and removed with the launcher on Uninstall.
  *
  * Copy, Show in Finder and links are only logged in test mode.
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { GEMINI_MODEL } from '../../../packages/daemon/src/agent-apps/drivers/gemini-store.ts';
 import { launchApp } from './lib/app.ts';
-import { APP, freePort, leftovers, makeProfile, stopDaemon, until } from './lib/env.ts';
+import { APP, cleanEnv, freePort, leftovers, makeProfile, stopDaemon, until } from './lib/env.ts';
 
 const T = { timeout: 180_000 };
 const js = (value: unknown) => JSON.stringify(value);
@@ -560,6 +563,80 @@ describe('Agent plugins', () => {
     assert.equal(await ui.run<number>(`document.querySelectorAll('[data-testid=agents-batch-item][data-ok=true]').length`), 2);
     assert.ok(await ui.waitFor(`document.querySelector(${js(button)}).disabled`));
     assert.equal(await ui.text(hint), `All up to date, ${VERSION}`);
+  });
+
+  it('Gemini adds a connector after approval, reuses it on Repair and removes it with the launcher on Uninstall', { ...T, skip: process.platform !== 'darwin' }, async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const file = join(profile.home, 'Library', 'Application Support', 'com.google.GeminiMacOS', 'Data', 'custom-local-mcp-servers.store');
+    const folder = join(profile.oaHome, 'gemini', 'open-artifacts');
+    const script = join(folder, 'mcp.sh');
+    mkdirSync(join(profile.root, 'Applications', 'Gemini.app', 'Contents'), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true });
+    const create = GEMINI_MODEL + `
+      function run(argv) {
+        const coordinator = $.NSPersistentStoreCoordinator.alloc.initWithManagedObjectModel(connectorModel());
+        const options = $.NSMutableDictionary.alloc.init;
+        options.setObjectForKey($(true), $.NSPersistentHistoryTrackingKey);
+        const error = Ref();
+        const store = coordinator.addPersistentStoreWithTypeConfigurationURLOptionsError(
+          $.NSSQLiteStoreType, $(), $.NSURL.fileURLWithPath(argv[0]), options, error);
+        if (!store.js) throw new Error(ObjC.unwrap(error[0].localizedDescription));
+      }`;
+    execFileSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', create, file], { env: cleanEnv(profile, 0) });
+    const connectors = () => {
+      const db = new DatabaseSync(file, { readOnly: true });
+      try {
+        return db.prepare('SELECT ZID, ZNAME, ZCOMMAND, ZISBUNDLED, CAST(ZSANDBOXCONFIGDATA AS TEXT) AS access, CAST(ZSUPPORTEDOPERATIONSDATA AS TEXT) AS tools FROM ZPERSISTENTCUSTOMLOCALMCPSERVER').all();
+      } finally {
+        db.close();
+      }
+    };
+
+    await ui.open();
+    await ui.idle();
+    const row = ui.row('gemini');
+    const result = `${ui.under(row)} [data-testid=agents-result]`;
+    if (!(await ui.state('gemini'))) assert.equal(await ui.click('[data-testid=agents-redetect]'), true);
+    assert.ok(await ui.waitFor(`!!document.querySelector('${row} [data-testid=agent-primary][data-action=install]:enabled')`), 'Gemini offers no Install');
+    assert.equal(await ui.click(`${row} [data-testid=agent-primary]`), true);
+    const reason = '[data-testid=agents-confirm-reason][data-code=approve]';
+    assert.ok(await ui.waitFor(`!!document.querySelector('${reason}')`), (await ui.text(result)) ?? 'Gemini did not ask for approval');
+    assert.match(present(await ui.text(reason)), /local MCP connector.*read, write, and execute.*network/);
+    assert.equal(await ui.text('[data-testid=agents-confirm-yes]'), 'Allow Full Access');
+    assert.deepEqual(connectors(), [], 'a connector was registered before approval');
+    assert.equal(existsSync(folder), false, 'a launcher was installed before approval');
+    await ui.yes();
+    assert.ok(await ui.waitFor(`document.querySelector('${row}')?.dataset.state === 'current' && document.querySelector('${result}')?.dataset.ok === 'true'`), (await ui.text(result)) ?? 'Gemini was not installed');
+    assert.ok(existsSync(script));
+    const rows = connectors();
+    assert.equal(rows.length, 1);
+    const connector = rows[0];
+    assert.deepEqual([connector.ZNAME, connector.ZCOMMAND, connector.ZISBUNDLED], ['Open Artifacts', `/bin/sh ${script}`, 0]);
+    const access = JSON.parse(String(connector.access));
+    assert.deepEqual([access.allowAllFileReads, access.allowAllFileWrites, access.allowAllFileExecutes, access.allowNetwork], [true, true, true, true]);
+    const tools = JSON.parse(String(connector.tools)) as Array<{ name: string; inputSchemaJSON: string }>;
+    assert.deepEqual(tools.map((tool) => tool.name).sort(), ['Artifact', 'ArtifactComments', 'ArtifactData']);
+    for (const tool of tools) assert.equal(JSON.parse(Buffer.from(tool.inputSchemaJSON, 'base64').toString('utf8')).type, 'object', tool.name);
+
+    await ui.idle();
+    rmSync(script);
+    assert.equal(await ui.click('[data-testid=agents-redetect]'), true);
+    assert.ok(await ui.waitFor(`!!document.querySelector('${row} [data-testid=agent-primary][data-action=repair]:enabled')`), 'Gemini offers no Repair');
+    assert.equal(await ui.click(`${row} [data-testid=agent-primary]`), true);
+    assert.ok(await ui.waitFor(`document.querySelector('${row}')?.dataset.state === 'current' && document.querySelector('${result}')?.dataset.ok === 'true'`), (await ui.text(result)) ?? 'Gemini was not repaired');
+    assert.ok(existsSync(script));
+    assert.deepEqual(connectors(), rows);
+
+    await ui.idle();
+    assert.equal(await ui.click(`${row} [data-testid=agent-more]`), true);
+    assert.ok(await ui.waitFor(`!!document.querySelector('[data-testid=agent-menu-uninstall]')`));
+    assert.equal(await ui.click('[data-testid=agent-menu-uninstall]'), true);
+    assert.ok(await ui.waitFor(`!!document.querySelector('[data-testid=agents-confirm-reason][data-code=uninstall]')`));
+    assert.equal(connectors().length, 1);
+    await ui.yes();
+    assert.ok(await ui.waitFor(`document.querySelector('${row}')?.dataset.state === 'absent' && document.querySelector('${result}')?.dataset.ok === 'true'`), (await ui.text(result)) ?? 'Gemini was not uninstalled');
+    assert.deepEqual(connectors(), []);
+    assert.equal(existsSync(folder), false);
   });
 });
 

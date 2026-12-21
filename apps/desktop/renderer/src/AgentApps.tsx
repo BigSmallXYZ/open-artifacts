@@ -1,6 +1,6 @@
 import type { AgentAppView, AgentGuideView, AgentResultView, AgentsAnswer, AgentsBusy, AgentsConfirm, AgentsQueue, AgentsReportView, AgentsRequest, AgentsView, SkillTargetView, SkillView } from '../../src/agent-apps.ts';
 import type { WordsProps } from './types.ts';
-import type { Translate } from './words.ts';
+import { agentConfirmWord, type Translate } from './words.ts';
 // Agent plugins (the home tab's page of that name, opened from the sidebar's row, the app menu or the notice of a new
 // version): the agent apps on this computer and the Open Artifacts plugin in each (one main button per app, the rest in
 // its ⋯ menu; Update all, a plain button with the version it goes to said beside it, is off once every plugin is up to
@@ -566,7 +566,7 @@ function BatchNote({ t, kind, results, onCopy, onDismiss }: WordsProps & { kind:
 
 /** The question before an action: what it changes, and the person's yes. */
 function ConfirmDialog({ t, confirm, onYes, onClose }: WordsProps & { confirm: AgentsConfirm; onYes(): void; onClose(): void }) {
-  const first = confirm.reasons[0]?.code ?? 'restart';
+  const first = agentConfirmWord(confirm.subject, confirm.reasons[0]?.code ?? 'restart');
   const subject: Record<string, string> =
     confirm.subject.kind === 'app'
       ? { title: confirm.subject.title }
@@ -581,7 +581,7 @@ function ConfirmDialog({ t, confirm, onYes, onClose }: WordsProps & { confirm: A
       {confirm.reasons.map((reason, i) => {
         const args = { ...subject, ...reason.args };
         const known = (reason.code !== 'replace' && reason.code !== 'restart') || !!args.path;
-        const word = reason.code === 'replace' && args.source === 'copy' && args.path ? 'replaceCopy' : known ? reason.code : `${reason.code}Unknown`;
+        const word = reason.code === 'replace' && args.source === 'copy' && args.path ? 'replaceCopy' : known ? agentConfirmWord(confirm.subject, reason.code) : `${reason.code}Unknown`;
         return (
           <p key={i} data-testid="agents-confirm-reason" data-code={reason.code}>
             {t(`agents.confirm.${word}`, { source: '', ...args })}

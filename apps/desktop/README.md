@@ -307,9 +307,12 @@ page shows and does is the carried command line's `open-artifacts agents … --j
   it has no Uninstall (its Steps… say how to remove it in the app). MiniMax Code's Install, Update and Uninstall copy
   the plugin folder into its plugins folder, or remove it, as for Cursor; its row's note says when another folder there
   holds Open Artifacts too (`minimax-name-taken`) or when its folder is a link MiniMax Code never loads
-  (`minimax-link-skipped`), and the next step is a new MiniMax Code session. When Orca
-  asks to approve what the plugin may do, the page asks you with what it may do and the fingerprint, and Approve runs
-  it again with `--approve`; an app that must be signed in or running first says so under its row. The apps not found are folded under "Not detected",
+  (`minimax-link-skipped`), and the next step is a new MiniMax Code session.
+  For Gemini on macOS, Install copies the launcher and registers a local MCP connector after **Allow Full Access**
+  (file and network access). Repair fixes a copy left without a connector. Uninstall removes the exact launcher
+  registration and folder. Quit and reopen Gemini after a change to refresh **Customize → Connectors → Custom apps**.
+  When Orca requests approval, the page shows you the permissions and fingerprint. Approve runs the command again
+  with `--approve`. An app that must be signed in or running first says so under its row. The apps not found are folded under "Not detected",
   each with a link to its setup page. Re-detect reads the list again; so does opening the page, the window coming
   back to the front (at most every 30 seconds, once the page was opened) and every action.
 - **Skill for other agents**: a list of places, each with its state and buttons. **Global folders**: every known
@@ -338,11 +341,11 @@ page shows and does is the carried command line's `open-artifacts agents … --j
   holds each app it updates (their buttons are off meanwhile; the other apps and the skill's actions still run). A
   failure does not stop the rest, the list is read again at the end, and the result shows each folder or app. A copy the
   service runs from, or a plugin that replaces an install from elsewhere, comes back asking: asked once for all of
-  them, then those run again; an app that asks for the person's approval (Orca) is left to its own row, as the
+  them, then those run again; an app that asks for the person’s approval (Orca or Gemini) is left to its own row, as the
   fingerprint is its own. Closing the app stops the queue.
 - **Questions**: Uninstall, Migrate, Remove old version and uninstalling a copy of the skill are asked first, as is replacing an
   install that came from elsewhere (`--replace`) and changing the plugin the service runs from (`--restart-daemon`);
-  an action that comes back `needs_replace` or `daemon_in_use` is asked about and run again. The main process decides
+  an action that comes back `needs_replace`, `daemon_in_use` or `needs_approval` is asked about and run again. The main process decides
   them from the list and answers the page with a question and a ticket; only that ticket's yes runs it.
 - **What the page sends** (`window.desktop.agents`: `get(refresh)`, `do(request)`, `onChange`): an app by id, an action
   from that app's actions, a skills folder by id, an installed copy by its place in the list shown (with the list's
@@ -669,7 +672,8 @@ npm test         # builds, then runs test/*.test.ts one file at a time
   while it runs, the result under Cursor's row, put away with ×) and Uninstall (asked first) on Cursor, the old name's
   folder moved with Migrate (the dot meanwhile), DeepSeek Harness's Steps, Hermes's Prepare the Folder, Pi and OpenCode
   installed with one click and Orca's approval asked and given (fake command lines from `e2e/lib/fake-agent-bin.mjs`; Orca on
-  macOS only), the skill's
+  macOS only), Gemini on macOS (a temporary Core Data store, no files or connector before approval, three tools
+  registered after **Allow Full Access**, both the connector and launcher gone after Uninstall), the skill's
   global folders listed not installed (the MCP entry says to install one), Install in `~/.agents/skills`, the MCP entry
   in each format and Copy, an older copy in `~/.claude/skills` (the dot) updated, a whole copy into two projects at once
   (`desktop.test.pickNext` twice: the folder dialog picks every path given) each linked from `.claude/skills`, one
