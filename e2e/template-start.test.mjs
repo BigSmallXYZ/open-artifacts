@@ -135,7 +135,7 @@ describe('starting from a template on the home page', { skip: skip() }, () => {
   });
 
   it('types install --yes installs the template packed from its folder', T, async () => {
-    const packed = await cli(['types', 'pack', FIXTURE, '--out', path.join(ctx.tmp, 'talk-brief.oatype')]);
+    const packed = await cli(['types', 'pack', FIXTURE, '--out', path.join(ctx.tmp, 'talk-brief.zip')]);
     assert.equal(packed.code, 0, packed.stderr);
     const installed = await cli(['types', 'install', packed.json.file, '--yes']);
     assert.equal(installed.code, 0, installed.stderr);

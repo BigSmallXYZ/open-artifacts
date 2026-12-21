@@ -367,7 +367,7 @@ describe('cloudflare: a person\'s own type on the product Worker under wrangler 
     const got = await fetch(pkgUrl);
     assert.equal(got.status, 200);
     assert.equal(got.headers.get('content-length'), String(stored.bytes), 'GET says its length (a fixed-length stream)');
-    assert.equal(got.headers.get('content-disposition'), 'attachment; filename="team-tally-1.0.0.oatype"');
+    assert.equal(got.headers.get('content-disposition'), 'attachment; filename="team-tally-1.0.0.zip"');
     const body = new Uint8Array(await got.arrayBuffer());
     assert.equal(body.byteLength, stored.bytes);
     assert.equal(createHash('sha256').update(body).digest('hex'), stored.sha256);

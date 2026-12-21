@@ -175,7 +175,7 @@ describe('templates between two computers', { skip: skip() }, () => {
 
     const packed = await cli(ctx.a, ['types', 'pack', 'deck-kit']);
     assert.equal(packed.code, 0, packed.stderr);
-    assert.equal(packed.json.file, path.join(ctx.a.cwd, 'deck-kit-0.1.0.oatype'));
+    assert.equal(packed.json.file, path.join(ctx.a.cwd, 'deck-kit-0.1.0.zip'));
     ctx.deckPackage = packed.json.file;
   });
 
@@ -228,7 +228,7 @@ describe('templates between two computers', { skip: skip() }, () => {
     assert.equal(rec.type, 'slides');
     assert.equal(rec.template.slug, 'deck-kit');
     assert.equal(rec.template.uid, ctx.uid);
-    assert.equal(rec.template.source, 'deck-kit-0.1.0.oatype', 'where B got it, by the package name');
+    assert.equal(rec.template.source, 'deck-kit-0.1.0.zip', 'where B got it, by the package name');
     assert.equal(rec.restricted, undefined, 'only a page is restricted');
     assert.deepEqual(marker(made.root).template, rec.template);
     for (const file of ['project/deck.json', 'project/slides/elements.html', 'project/slides/second.html']) {

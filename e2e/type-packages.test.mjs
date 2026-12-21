@@ -170,7 +170,7 @@ describe('a type shared between two computers', { skip: skip() }, () => {
     assert.equal(checked.json.ok, true, JSON.stringify(checked.json.errors));
     const packed = await cli(ctx.a, 'types', 'pack', 'trip-kit');
     assert.equal(packed.code, 0, packed.stderr);
-    assert.equal(packed.json.file, path.join(ctx.a.cwd, 'trip-kit-0.1.0.oatype'));
+    assert.equal(packed.json.file, path.join(ctx.a.cwd, 'trip-kit-0.1.0.zip'));
     assert.match(packed.json.sha256, /^[0-9a-f]{64}$/);
     ctx.packageFile = packed.json.file;
     ctx.sha256 = packed.json.sha256;
@@ -233,7 +233,7 @@ describe('a type shared between two computers', { skip: skip() }, () => {
     const bytes = fs.readFileSync(ctx.packageFile);
     ctx.packageServer = http.createServer((_req, res) => res.writeHead(200, { 'Content-Type': 'application/zip' }).end(bytes));
     await new Promise(done => ctx.packageServer.listen(0, '127.0.0.1', done));
-    const address = `http://127.0.0.1:${ctx.packageServer.address().port}/trip-kit-0.1.0.oatype`;
+    const address = `http://127.0.0.1:${ctx.packageServer.address().port}/trip-kit-0.1.0.zip`;
     // Settings → Types on B's home page (the library page).
     const page = await ctx.browser.load(`${ctx.b.state.url}/#settings/types`, { ready: "!!document.querySelector('[data-testid=install-type]')", ignore: [/favicon\.ico/] });
     try {
@@ -289,7 +289,7 @@ describe('a type shared between two computers', { skip: skip() }, () => {
     assert.ok(imported.json.root.startsWith(ctx.a.workspace), imported.json.root);
     const marker = JSON.parse(fs.readFileSync(path.join(imported.json.root, '.artifact.json'), 'utf8'));
     assert.equal(marker.typeUid, ctx.uid);
-    assert.equal(marker.typeSource, 'trip-kit-0.1.0.oatype', 'where B got the type, by the package name');
+    assert.equal(marker.typeSource, 'trip-kit-0.1.0.zip', 'where B got the type, by the package name');
     const page = await ctx.browser.load(`${ctx.a.state.url}/a/${imported.json.id}`, { ready: `${IN_PAGE} && document.querySelectorAll('#sections section').length === 2`, ignore: [/favicon\.ico/] });
     try {
       assert.deepEqual(page.problems, []);

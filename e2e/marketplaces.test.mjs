@@ -13,7 +13,7 @@
 // and under the cards a row for each marketplace (the official one with no Remove). Add marketplace reads a GitHub
 // address first and shows what it would add (its publisher, repository, commit, entries and the name it gets here),
 // adds nothing until Add marketplace, then shows its chip and cards. It says why it cannot: no marketplace.json at the
-// top (with the folder to try), no such repository (a private template installs from a .oatype file in Settings →
+// top (with the folder to try), no such repository (a private template installs from a .zip file in Settings →
 // Types), not allowed by this computer's settings (`allowedMarketplaces`, in the daemon's words), added already (Show
 // it), a name taken (which source has it, a free name to use; also when the daemon refuses one the page did not know),
 // and that GitHub is slow (after 8 s, with Stop reading). Below 720 px wide nothing spills sideways. A page in Chinese
@@ -460,7 +460,7 @@ describe('marketplaces on the home page', { skip: browserOff || !findChrome() ? 
       assert.equal(await text(page, '[data-testid=market-add-title]'), 'Kits');
       // No such repository (or a private one): a private template installs from its file, in Settings → Types.
       assert.equal(await read(page, 'acme/internal-kit'), 'no_source');
-      assert.equal(await text(page, '[data-testid=market-add-state]'), 'Couldn’t read acme/internal-kit: the repository isn’t there, or it isn’t public. Only public repositories can be added; a private template can be downloaded as a .oatype file and installed in Settings → Types.');
+      assert.equal(await text(page, '[data-testid=market-add-state]'), 'Couldn’t read acme/internal-kit: the repository isn’t there, or it isn’t public. Only public repositories can be added; a private template can be exported as a .zip file and installed in Settings → Types.');
       assert.equal(await page.evaluate("!!document.querySelector('[data-testid=market-add-preview]')"), false);
       await shots(page, 'marketplaces-no-source.png');
       await clickOn(page, '[data-testid=market-add-settings]');
@@ -600,7 +600,7 @@ describe('marketplaces on the home page', { skip: browserOff || !findChrome() ? 
       assert.equal(await text(page, '[data-testid=market-add-key]'), '安装时写 poster@posters。名字只在这台电脑上用。');
       await shots(page, 'marketplaces-zh-preview.png');
       assert.equal(await read(page, 'acme/internal-kit'), 'no_source');
-      assert.equal(await text(page, '[data-testid=market-add-state]'), '读不到 acme/internal-kit：仓库不存在，或者不是公开的。只能添加公开仓库；私有的模板可以下载成 .oatype 文件，在「设置 → 类型」里安装。');
+      assert.equal(await text(page, '[data-testid=market-add-state]'), '读不到 acme/internal-kit：仓库不存在，或者不是公开的。只能添加公开仓库；私有的模板可以导出成 .zip 文件，在「设置 → 类型」里安装。');
       assert.equal(await read(page, 'jim/awesome-templates'), 'added');
       assert.equal(await text(page, '[data-testid=market-add-state]'), '已经添加过这个市场，名字是 awesome，有 2 个模板。去看看');
       await shots(page, 'marketplaces-zh-added.png');
