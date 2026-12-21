@@ -26,10 +26,10 @@ import { fileURLToPath } from 'node:url';
 import type { Site, SiteContext, StreamResponse } from '../serve.ts';
 import { FrameCore, MARKER_FILE, colorOf, pageDeclaration, storedFile } from './core.ts';
 import { readDeclaration, type Declaration } from './declaration.ts';
-import { FRAME_MCP_ROUTES, FRAME_SAMPLE_ROUTES } from '@openartifactsai/protocol';
+import { FRAME_MCP_ROUTES, FRAME_MEDIA_ROUTES, FRAME_SAMPLE_ROUTES } from '@openartifactsai/protocol';
 import type { FrameMcpService } from './mcp-relay.ts';
 import type { TypeApi } from '../daemon.ts';
-import type { FrameEmbeds, FrameEnv, FrameFile, FrameReply, FrameRequest, FrameSampleService, FrameSampleStream, FrameTypeSource, FrameViewer } from './env.ts';
+import type { FrameEmbeds, FrameEnv, FrameFile, FrameMediaService, FrameReply, FrameRequest, FrameSampleService, FrameSampleStream, FrameTypeSource, FrameViewer } from './env.ts';
 import { FrameError, LINK_GUARD, staysInside } from './files.ts';
 import type { FrameEvent, FrameSession } from './wire.ts';
 
@@ -269,7 +269,8 @@ function localClientFile(name: string): FrameFile | null {
     const body = Buffer.from(scriptFromSource(join(CLIENT_DIR, name.replace(/\.js$/, '.ts'))), 'utf8');
     return { size: body.length, mtimeMs: null, body };
   }
-  if (name === 'comments.js' || name === 'comments.css') return storedFile(builtClientFile(name));
+  // media-shell.js imports the protocol's code (it runs only on a site, from the build): never from source.
+  if (name === 'comments.js' || name === 'comments.css' || name === 'media-shell.js') return storedFile(builtClientFile(name));
   return storedFile(join(CLIENT_DIR, name));
 }
 
@@ -291,6 +292,16 @@ function daemonMcp(daemon: TypeApi | null | undefined): FrameMcpService | undefi
     tools: (body) => daemon.mcpPageTools(body),
     describe: (body) => daemon.mcpPageDescribe(body),
     state: (id, view) => daemon.mcpPageState(id, view),
+  };
+}
+
+/** A page's media calls through the daemon's Type API, when there is a daemon to ask. */
+function daemonMedia(daemon: TypeApi | null | undefined): FrameMediaService | undefined {
+  if (!daemon?.available) return undefined;
+  return {
+    start: (body, signal) => daemon.mediaStream(body, signal),
+    limits: (id) => daemon.mediaLimits(id),
+    provenance: (id, ref) => daemon.mediaProvenance(id, ref),
   };
 }
 
@@ -432,6 +443,7 @@ export function localFrameEnv(root: string, ctx: SiteContext, options: LocalFram
     daemon: ctx.daemon,
     sample: daemonSample(ctx.daemon),
     mcp: daemonMcp(ctx.daemon),
+    media: daemonMedia(ctx.daemon),
     embeds: daemonEmbeds(ctx.daemon, ctx.id),
     agentHook: ctx.agentHook,
     ...(ctx.agentName !== undefined ? { agentName: ctx.agentName } : {}),
@@ -620,6 +632,7 @@ export class FrameSite extends FrameCore implements Site {
     if (refused) return sendReply(req, res, refused);
     if (new URL(plain.url || '/', 'http://local').pathname === FRAME_SAMPLE_ROUTES.call) return this.sample(req, plain, res);
     if (new URL(plain.url || '/', 'http://local').pathname === FRAME_MCP_ROUTES.call) return this.sample(req, plain, res, true);
+    if (new URL(plain.url || '/', 'http://local').pathname === FRAME_MEDIA_ROUTES.call) return this.sample(req, plain, res, 'media');
     const reply = await this.request(plain);
     if ('events' in reply) return snapshot ? this.quietEvents(req, plain, res) : this.events(req, plain, res);
     sendReply(req, res, reply);
@@ -629,13 +642,15 @@ export class FrameSite extends FrameCore implements Site {
    * `POST /api/frame/sample`: the call's NDJSON stream, written line by line as the daemon sends it. The inner shell
    * closing its request (the page cancelled, or went away) aborts the daemon's.
    */
-  private async sample(req: IncomingMessage, plain: FrameRequest, res: ServerResponse, mcp = false): Promise<void> {
+  private async sample(req: IncomingMessage, plain: FrameRequest, res: ServerResponse, mcp: boolean | 'media' = false): Promise<void> {
     const controller = new AbortController();
     res.on('close', () => {
       if (!res.writableEnded) controller.abort();
     });
     // `mcp`: a connector call (`POST /api/frame/mcp/call`), streamed the same way.
-    const answer: FrameReply | FrameSampleStream = mcp ? await this.mcpStream(plain, controller.signal) : await this.sampleStream(plain, controller.signal);
+    // `media`: a media call (`POST /api/frame/media`), streamed the same way.
+    const answer: FrameReply | FrameSampleStream =
+      mcp === 'media' ? await this.mediaStream(plain, controller.signal) : mcp ? await this.mcpStream(plain, controller.signal) : await this.sampleStream(plain, controller.signal);
     if (!('stream' in answer)) return sendReply(req, res, answer);
     res.writeHead(answer.status, answer.headers);
     res.flushHeaders();

@@ -21,6 +21,9 @@ import {
   type TypeApiSystemSource,
   type TypeApiEvent,
   type TypeApiPresence,
+  type MediaOffers,
+  type MediaProvenanceResponse,
+  type TypeApiMediaRequest,
   type TypeApiSampleLimitsQuery,
   type TypeApiSampleRequest,
   type TypeApiSampleToolRequest,
@@ -255,6 +258,53 @@ export class TypeApi {
   /** A view's `sample` limits. */
   sampleLimits(query: TypeApiSampleLimitsQuery): Promise<SampleLimits> {
     return this.call<SampleLimits>(TYPE_API_ROUTES.sampleLimits, { query: { ...query } });
+  }
+
+  /**
+   * A page's or an editor's media call (`open-artifacts.type.media`): resolves with the answer's NDJSON body (one
+   * `MediaStreamEvent` per line, open until `done` or `error`). Aborting `signal` cancels the call. Throws an
+   * {@link OpenArtifactsError} when it could not be started (`no_daemon`, `daemon_failed`, `not_found` from a daemon
+   * without the route).
+   */
+  async mediaStream(body: TypeApiMediaRequest, signal: AbortSignal): Promise<AsyncIterable<Uint8Array>> {
+    if (!this.available) throw new OpenArtifactsError('no_daemon', 'This server was not started by an Open Artifacts daemon.');
+    let response: Response;
+    try {
+      response = await this.fetchApi(`${this.url}/api/open-artifacts.type.${TYPE_API_ROUTES.media}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json', accept: SAMPLE_STREAM_CONTENT_TYPE },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (error) {
+      throw new OpenArtifactsError('daemon_failed', `The Open Artifacts daemon did not answer (${error instanceof Error ? error.message : String(error)}).`);
+    }
+    if (!response.ok || !response.body) {
+      const out = (await response.json().catch(() => ({}))) as { code?: unknown; message?: unknown };
+      throw new OpenArtifactsError(typeof out.code === 'string' ? out.code : 'daemon_failed', typeof out.message === 'string' ? out.message : `open-artifacts.type.${TYPE_API_ROUTES.media}: HTTP ${response.status}`);
+    }
+    const reader = response.body.getReader();
+    return (async function* chunks(): AsyncGenerator<Uint8Array> {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          yield value;
+        }
+      } finally {
+        reader.cancel().catch(() => {});
+      }
+    })();
+  }
+
+  /** Each media kind's source for an artifact and what it can do (`MediaOffers`); no consent is asked. */
+  mediaLimits(id: string): Promise<MediaOffers> {
+    return this.call<MediaOffers>(TYPE_API_ROUTES.mediaLimits, { query: { id }, timeoutMs: 60_000 });
+  }
+
+  /** How one of an artifact's stored files was made, or null. */
+  mediaProvenance(id: string, ref: string): Promise<MediaProvenanceResponse> {
+    return this.call<MediaProvenanceResponse>(TYPE_API_ROUTES.mediaProvenance, { query: { id, ref } });
   }
 
   /** The daemon's connectors and their tools (all, or `server`), for this type's own editor. */

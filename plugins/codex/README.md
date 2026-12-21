@@ -93,6 +93,15 @@ On Windows, all three hooks use `commandWindows`. Node reads `PLUGIN_ROOT` direc
 same command works in PowerShell and `cmd.exe`, even when the plugin path contains spaces. Codex sets this variable
 for you.
 
+## Pictures
+
+Codex makes pictures with an image tool of its own, included with the app (its profile's
+[`agentMedia`](../../docs/spec/profile.md#agentmedia)). So an artifact's instructions tell its agent to use that first,
+at no extra cost to you, and store the file with `upload` (`provenance: {kind: "image", app: true}`); an image source
+set up in Settings → Models makes what the app's tool cannot (reference pictures, a transparent background), or every
+picture when you choose **Always this source** there
+([Media](../../docs/settings.md#media-sound-pictures-and-video)).
+
 ## Pages that ask a model
 
 A page can ask a model for text (`use("sample")`). The Codex CLI can answer it with your own Codex plan: the page's

@@ -12,7 +12,7 @@ plain folders on disk.
 | --- | --- |
 | `artifact-types/<type>/` | Self-contained type skills (`SKILL.md`, `reference/`, `artifact-type.json`, built `scripts/`). |
 | `skills/open-artifacts/` | Unified `/open-artifacts <type>` skill + vendored daemon. |
-| `packages/` | Core platform (`daemon`, `shell`, `protocol`, `runtime`, `type-server`, `server-sdk`, `live-store`, `host*`, `harness-kit`, `library-page`, `model-gateway`), 8 type pairs (`<type>-core` + `<type>-editor`), shared UI/canvas/export kits, and `wasm-*` bindings. |
+| `packages/` | Core platform (`daemon`, `shell`, `protocol`, `runtime`, `type-server`, `server-sdk`, `live-store`, `host*`, `harness-kit`, `library-page`, `model-gateway`, `media-providers`: the only place vendor media calls live: speech, transcripts, pictures, music, sound effects, video), 8 type pairs (`<type>-core` + `<type>-editor`), shared UI/canvas/export kits, and `wasm-*` bindings. |
 | `crates/` | Rust crates compiled to WebAssembly (`packages/wasm-*/generated/` is committed). |
 | `plugins/` | Per-app agent plugins (`claude-code`, `codex`, `cursor`, `copilot`, `antigravity`, `grok`, `zcode`, `devin`, `workbuddy`, `kimi`, `dsh`, `pi`, `omp`, `opencode`, `hermes`, `chatgpt`, `minimax`, a light plugin whose launcher runs the computer's runtime, and `doubao`, a light skill uploaded as a ZIP) and the Orca app plugin (`orca`). |
 | `examples/` | Runnable agent-app integrations (`harness-node`, `harness-electron`, `harness-stdio`) and host plugins. |
@@ -27,9 +27,9 @@ plain folders on disk.
 After changing Motion fonts or the stage, rebuild before checking both the player and the offline stills page. The `motion/night-trains` fixture exercises both.
 
 ```bash
-npm run build                  # Build CLI, support.js, all 8 editors, Shell, frame-host, DSH plugin, OpenCode GUI part
+npm run build                  # Build CLI, support.js, all 8 editors, Shell, frame-host, DSH plugin, OpenCode GUI part, media providers
 npm run desktop                # Fresh local Desktop + Vite React/CSS hot updates; runtime edits restart only the daemon, main/preload wait for `r` (--shared-home: your real library)
-npm run build -- --only cli    # Partial build: cli|support|editors|types|shell|frame|dsh|opencode (sea: single executable, only when asked)
+npm run build -- --only cli    # Partial build: cli|support|editors|types|shell|frame|dsh|opencode|media (sea: single executable, only when asked)
 node scripts/build-plugins.mjs # Build unified skill + dist/plugins/<name>/ (the skill also carries vendor/agent-plugins/)
 npm run typecheck              # TypeScript check across the workspace
 npm test                       # Unit tests (node --test)

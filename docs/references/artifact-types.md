@@ -24,7 +24,7 @@ Shared folder conventions across all types:
 
 | File / Dir | Tracked in git? | Purpose |
 | --- | --- | --- |
-| `artifact-type.json` | Yes | Machine-readable manifest read by the daemon and hosts: `slug`, `name`, `title`, `description`, `intents`, `when`, `detect`, `titleFrom`, `entry`, `openArtifacts` (`style`, `store`, `comments`, `exports`, `uses`, `openEarly`). |
+| `artifact-type.json` | Yes | Machine-readable manifest read by the daemon and hosts: `slug`, `name`, `title`, `description`, `intents`, `when`, `detect`, `titleFrom`, `entry`, `openArtifacts` (`style`, `store`, `comments`, `exports`, `uses`, `openEarly`), `media` (the kinds of generated media the type uses most, such as `["image"]`: only their order in the instructions' section on what can be generated, and Settings → Models' list of types per kind; every local type can use every kind; type and template checks warn `media_invalid` on a non-list, an unknown kind or a duplicate). |
 | `SKILL.md` | Yes | Authoritative instructions returned to agents when creating/editing an artifact of this type. Only what every artifact of the type needs: see "What goes in `SKILL.md`" below. |
 | `reference/` | Yes | Progressive-loading format/craft/workflow docs referenced by `SKILL.md`, one file per kind of work. |
 | `scripts/` | No (gitignored) | Built output copied from `dist/server/` by `npm run build` (`cli.mjs`, `support.js`, `editors/`, `sheets.wasm`, etc.) so the type folder can run standalone. |
@@ -41,7 +41,9 @@ artifact, whatever the artifact uses. Keep it to what every artifact of the type
   trust; what a first build needs (the essential format, the craft guidance, the steps); a short host-side paragraph
   each for comments, sharing and history; and a closing **The references** table (`| Read | Before |`) with one row
   per reference file. An agent cannot follow a pointer it does not know applies, so a rule that must hold *before*
-  the reference is read stays here, in a sentence.
+  the reference is read stays here, in a sentence. When the type uses generated media, a short section on what it
+  uses each kind for: the daemon already puts what can be generated now before the body (for a local type, after
+  the host's note), so `SKILL.md` never lists sources or capabilities.
 - **In `reference/`**: the type's own command line (`reference/cli.md`: the standalone path, plus history, archive,
   local sharing and git); work on an artifact that already exists when it is long (revising, requests sent from the
   page, the view context); and each capability only some artifacts use (a rare element, an import, a special

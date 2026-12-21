@@ -144,6 +144,8 @@ export interface RoomHost {
   revalidate?(artifactId: string, room: { holders(): Array<{ ref: PrincipalRef | null; role: Viewer['role'] }>; disconnectWhere(keep: (ref: PrincipalRef | null, role: Viewer['role']) => boolean): void }, options: { fresh: boolean }): Promise<void>;
   /** Page artifacts (the frame engine): who their requests are, their types and policy. Absent: none run here. */
   pages?: RoomPages;
+  /** The site makes media in the viewer's browser: an editor's files are kept here (`TypeServerHosting.media`). */
+  media?: boolean;
 }
 
 /** A Durable Object's state, as far as a room uses it (with the WebSocket Hibernation API where the platform has it). */
@@ -910,6 +912,7 @@ export class ArtifactRoom {
       shellUrl: () => host.shellUrl(id),
       appOrigin,
       frameAncestors: host.frameAncestors,
+      ...(host.media ? { media: true } : {}),
       ownerName: () => this.ownerName,
       ...(host.mayAskAgent ? { mayAskAgent: (_: string, viewer: Viewer) => host.mayAskAgent!(id, viewer) } : {}),
       ...(host.mayExport ? { mayExport: (_: string, viewer: Viewer) => host.mayExport!(id, viewer) } : {}),

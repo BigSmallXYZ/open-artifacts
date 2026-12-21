@@ -17,7 +17,9 @@ import type { TypeSourceKind } from './type-package.ts';
 import type { SessionRef } from './refs.ts';
 import type { ArtifactRole, ShareCloudView } from './type-server.ts';
 import type { WorkspaceDirectoryIdentity } from './workspace-files.ts';
+import type { SiteMediaConfig } from './media-site.ts';
 import { SAMPLE_LIBRARY_ROUTES, type SampleLibraryEvent } from './sample.ts';
+import { MEDIA_LIBRARY_ROUTES } from './media.ts';
 import type { PageMcpLibraryEvent } from './page-mcp.ts';
 import type { FolderProgressEvent } from './folder-shares.ts';
 import type { ArtifactDesignDefault } from './design-systems.ts';
@@ -1095,6 +1097,12 @@ export const LIBRARY_ROUTES = {
    * answers a key.
    */
   ...SAMPLE_LIBRARY_ROUTES,
+  /**
+   * Media sources (speech, transcription, image generation; {@link MEDIA_LIBRARY_ROUTES}, bodies in media.ts):
+   * `media.list`, `media.set`, `media.remove`, `media.test`, `media.describe`, `media.install`. The person's: every
+   * route but the list is refused from another origin and inside an agent's session, and none answers a key.
+   */
+  ...MEDIA_LIBRARY_ROUTES,
 } as const;
 
 /** `POST /api/open-artifacts.runtime.policy` body. */
@@ -1294,6 +1302,11 @@ export interface ShellCloud {
    * (`OA_SAMPLE=off`, or a host that predates it).
    */
   sample?: SiteSampleConfig;
+  /**
+   * How a page's and an editor's `media` is made on this site: with the viewer's own keys (kept in this browser, the
+   * vendor called from it), and by the site's own source for the kinds it makes. Absent: media is not made here.
+   */
+  media?: SiteMediaConfig;
   /**
    * The kinds of people the site lets an artifact be shared with by name (`OA_SHARE_PEOPLE`): the Share panel's "Add
    * people" field takes only these, and a member of another kind is shown as having no access. Empty: nobody by name.

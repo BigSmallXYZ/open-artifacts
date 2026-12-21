@@ -1,11 +1,16 @@
 import { useId, useState, type ReactElement } from 'react';
-import { isComposingKey, toast } from '@openartifactsai/ui';
+import { Button, isComposingKey, toast } from '@openartifactsai/ui';
+import { AudioLines } from 'lucide-react';
 import { cleanSaidText, saidLinesFit, spliceClipCaptions, splitSaidText, timeSaidLines, visibleCaptionIndices } from '@openartifactsai/motion-core';
 import { pause } from '../engine/actions.ts';
 import { FoldSection } from '../panels/FoldSection.tsx';
 import { sceneClip, useFilmDocuments } from '../clips/scene-clip.ts';
 import { useKeepOnLeave } from '../clips/keep-on-leave.ts';
 import { changeCaptions, useSceneCaptions } from './scene-captions.ts';
+import { captionClipFromSound, sceneClipUpload, useTranscribing } from './transcribe.ts';
+import { useWaitingCaptions } from './waiting.ts';
+import { agentName, useWorking } from '../stores/working.ts';
+import { useTimedTranscript } from '../media/sources.ts';
 import * as words from './words.ts';
 
 /** The text a video scene's captions say, one per line. */
@@ -20,6 +25,12 @@ export function SaidSection({ sceneId, off }: { sceneId: string; off: boolean })
   const scene = useSceneCaptions(sceneId);
   const fieldId = useId();
   const [draft, setDraft] = useState<string | null>(null);
+  const timed = useTimedTranscript();
+  const transcribing = useTranscribing((s) => s.key);
+  // Its captions came back while the agent worked: kept, and put in once it is done.
+  const waiting = useWaitingCaptions((s) => s.keys.includes(sceneId));
+  // While the agent works its captions could not be kept: the transcript waits until it is done.
+  const busy = useWorking((s) => s.activity === 'working');
   const kept = scene === null ? '' : linesText(visibleCaptionIndices(scene.lines, scene.clock.span).map((index) => scene.lines[index]!));
   const keep = (): void => {
     if (draft === null || scene === null) return;
@@ -76,6 +87,25 @@ export function SaidSection({ sceneId, off }: { sceneId: string; off: boolean })
             }
           }}
         />
+        {timed && sceneClipUpload(sceneId) !== null ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            data-said-transcribe=""
+            disabled={off || busy || waiting || transcribing !== null}
+            title={off ? words.WORDS_OFF : waiting ? words.captionsWaiting(agentName()) : busy ? words.BUSY : undefined}
+            aria-busy={transcribing === sceneId || waiting || undefined}
+            data-captions-waiting={waiting || undefined}
+            onClick={() => {
+              pause();
+              setDraft(null);
+              void captionClipFromSound(sceneId, scene.clock.span);
+            }}
+          >
+            <AudioLines className="size-3.5" aria-hidden />
+            {transcribing === sceneId ? words.CAPTIONING : waiting ? words.WAITING_FOR_AGENT : words.CAPTION_FROM_SOUND}
+          </Button>
+        ) : null}
       </div>
     </FoldSection>
   );

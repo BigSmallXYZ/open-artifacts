@@ -1,11 +1,11 @@
 /**
  * The bar over a selected picture: Replace, Crop, Align and its caption for writers, then Comment and React, then a menu
- * to copy or download it, describe it, caption it, size it or remove it.
+ * to copy or download it, describe it, caption it, make a generated one again, size it or remove it.
  */
 import { hostedVideoOf } from '@openartifactsai/docs-core';
 import { useExportAllowed, Card, ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, TipButton } from '@openartifactsai/editor-kit/react';
 import { announce, assertMayExport, saveFile } from '@openartifactsai/editor-kit';
-import { AlignCenter, AlignLeft, AlignRight, Captions, ChevronDown, Copy, Crop, Download, Ellipsis, Expand, ExternalLink, ImageUp, Link, Link2, Maximize2, Trash2, Type } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Captions, ChevronDown, Copy, Crop, Download, Ellipsis, Expand, ExternalLink, ImageUp, Link, Link2, Maximize2, Sparkles, Trash2, Type } from 'lucide-react';
 import { type FocusEvent, type MouseEvent, type ReactNode, useEffect, useState } from 'react';
 import { editorActions } from '../app/actions.ts';
 import { type SelectionActionKey, useSelectionActions } from '../app/selection-actions.ts';
@@ -23,6 +23,7 @@ import { IMAGE_SIZES, showsVideo, sizeOf } from './geometry.ts';
 import { type ImageTarget, getImages, setImages, useImages } from './store.ts';
 import { canAddImages, replaceImage } from './upload.ts';
 import { openVideoLink } from './video-link.ts';
+import { openRegenerate, useRegenerateOffer } from './regenerate.ts';
 import type { MediaBox } from './useMediaBox.ts';
 
 /** Height of the bar and its gap to the picture. */
@@ -215,6 +216,8 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
   const video = showsVideo(node?.attrs);
   const hosted = hostedVideoOf(node?.attrs);
   const hasHiddenCrop = !video && !suggesting && !!cropOf(node?.attrs.crop);
+  // A generated picture (one with a provenance record) can be made again; an ordinary photo gets nothing new.
+  const regenerate = useRegenerateOffer(writable && !video && !suggesting ? node?.attrs.blob : null);
   return (
     <>
       {canViewLarger(node) ? (
@@ -252,6 +255,11 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
               Edit alt text
             </ChromeMenuItem>
           )}
+          {regenerate ? (
+            <ChromeMenuItem icon={<Sparkles className="size-4" />} onSelect={() => openRegenerate(target, regenerate)}>
+              Regenerate image…
+            </ChromeMenuItem>
+          ) : null}
           {hasHiddenCrop ? (
             <ChromeMenuItem icon={<Crop className="size-4" />} onSelect={() => void removeHiddenCropPart(target)}>
               Remove hidden part

@@ -12,6 +12,7 @@ import type { PageApi, PageHost, SettingsApi } from '@openartifactsai/library-pa
 import { deleteAnswer, folderList, pageView, RouteError, type PageArtifact, type PageFolder, type SettingsRoute } from '@openartifactsai/library-page/library';
 import type { Key } from '@openartifactsai/library-page/words';
 import { LIBRARY_ROUTES, type ArtifactView, type FolderView, type HomeToHost, type LibraryEvent } from '@openartifactsai/protocol';
+import type { MediaDescribeRequest, MediaDescribeResult, MediaListResponse, MediaSetRequest, MediaTestRequest, MediaTestResult, UsageSummaryResponse } from '@openartifactsai/protocol';
 import { libraryText, type Locale, type MessageKey } from '../lib/i18n.ts';
 import type { ModelsApi } from '../lib/models-backend.ts';
 import type { HomeHost } from './host.ts';
@@ -196,20 +197,35 @@ export function siteWords(
 /** The model routes the settings view reaches on a site: this browser's (`models-backend.ts`'s `models`). */
 export type SiteModelRoutes = Pick<ModelsApi, 'modelsList' | 'modelsSet' | 'modelsRemove' | 'modelsTest' | 'grantsList' | 'grantsRevoke' | 'usageSummary'>;
 
+/** The media routes the settings view reaches on a site whose pages make media: this browser's (`media-backend.ts`). */
+export interface SiteMediaRoutes {
+  mediaList(): Promise<MediaListResponse>;
+  mediaSet(request: MediaSetRequest & { tabOnly?: boolean }): Promise<MediaListResponse>;
+  mediaRemove(name: string): Promise<MediaListResponse>;
+  mediaTest(request: MediaTestRequest): Promise<MediaTestResult>;
+  mediaDescribe(request: MediaDescribeRequest): Promise<MediaDescribeResult>;
+  usageSummary(artifactId?: string): Promise<UsageSummaryResponse>;
+}
+
 /**
  * The settings view's routes on a site. With `models` (a site whose `sample` the viewer's own key answers) the
  * Models, Access & limits and Usage sections read and write this browser's keys, permissions and usage through them,
- * and say the keys are kept here (`browserKeys`). A site lists no types of this computer: `types` answers none, so a
- * type's allowance is named by its id. Every other route is refused: no section that calls one is shown on a site.
+ * and say the keys are kept here (`browserKeys`). With `media` (a site whose pages make media) Settings → Models'
+ * media part reads and writes this browser's media sources (`browserMedia`; the media part alone, and Usage from it,
+ * without `models`). A site lists no types of this computer: `types` answers none, so a type's allowance is named by
+ * its id. Every other route is refused: no section that calls one is shown on a site.
  */
-export function siteSettings(models: SiteModelRoutes | null, endpoints?: readonly string[]): SettingsApi {
+export function siteSettings(models: SiteModelRoutes | null, endpoints?: readonly string[], media: SiteMediaRoutes | null = null): SettingsApi {
   const refuse = (route: string) => Promise.reject(new Error(`${route} is not offered on a site.`));
   return {
-    ...(models ? { browserKeys: endpoints?.length ? { endpoints } : {} } : {}),
+    ...(models || media ? { browserKeys: endpoints?.length ? { endpoints } : {} } : {}),
+    ...(media ? { browserMedia: models ? {} : { only: true } } : {}),
     call<T>(route: SettingsRoute, init?: { query?: Record<string, string>; body?: unknown }): Promise<T> {
-      if (!models) return refuse(route);
       const body = (init?.body ?? {}) as Record<string, unknown>;
       const id = init?.query?.id;
+      const forMedia = media ? siteMediaAnswer(media, route, body, id, !models) : null;
+      if (forMedia) return forMedia as Promise<T>;
+      if (!models) return refuse(route);
       const answer = ((): Promise<unknown> | null => {
         switch (route) {
           case 'models.list':
@@ -237,12 +253,34 @@ export function siteSettings(models: SiteModelRoutes | null, endpoints?: readonl
   };
 }
 
+/** A `media.*` route (and, with no model routes here, `usage.summary`) answered by this browser's media; null: not one. */
+function siteMediaAnswer(media: SiteMediaRoutes, route: SettingsRoute, body: Record<string, unknown>, id: string | undefined, alone: boolean): Promise<unknown> | null {
+  switch (route) {
+    case 'media.list':
+      return media.mediaList();
+    case 'media.set':
+      return media.mediaSet(body as unknown as Parameters<SiteMediaRoutes['mediaSet']>[0]);
+    case 'media.remove':
+      return media.mediaRemove(typeof body.name === 'string' ? body.name : '');
+    case 'media.test':
+      return media.mediaTest(body as unknown as MediaTestRequest);
+    case 'media.describe':
+      return media.mediaDescribe(body as unknown as MediaDescribeRequest);
+    case 'usage.summary':
+      return alone ? media.usageSummary(id) : null;
+    default:
+      return null;
+  }
+}
+
 /** What decides a site's Settings sections for the person: signed in, a type list is available, `sample` is the viewer's. */
 export interface SiteFacts {
   signedIn: boolean;
   siteAdmin?: boolean;
   types: boolean;
   models: boolean;
+  /** The site's pages make media (`cloud.media`): Models (its media part) and Usage, without `models`. */
+  media?: boolean;
 }
 
 /** A section of a site's Settings: the shared ones on this browser's models, and the site's own (types, member sessions, trash). */
@@ -257,6 +295,7 @@ export function siteSections(facts: SiteFacts): SiteSection[] {
   const sections: SiteSection[] = [];
   if (facts.types) sections.push('types');
   if (facts.models) sections.push('models', 'access', 'usage');
+  else if (facts.media) sections.push('models', 'usage');
   sections.push('default-folder');
   if (facts.siteAdmin) sections.push('member-sessions');
   return [...sections, 'trash'];

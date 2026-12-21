@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "आवाज शामिल नइखे",
   "Some animations aren’t included": "कुछ एनीमेशन शामिल नइखे",
   "Play sound": "आवाज चलाईं",
-  "Pause sound": "आवाज रोकीं"
+  "Pause sound": "आवाज रोकीं",
+  "Regenerate image…": "इमेज फेर से बनाईं…",
+  "Regenerate image": "इमेज फेर से बनाईं",
+  "{1} makes it again with the tool that made it ({2}).": "{1} एकरा के ओही टूल से फेर बनाई जवना से ई बनल रहे ({2})।",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1} से बनल; अब रउआ के इमेज स्रोत {2} बा, जवन एकरा जगह नया तस्वीर बनाई।",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} एकरा के फेर से बनाई, आ नया तस्वीर एकर जगह ले ली।",
+  "Making the picture…": "इमेज बन रहल बा…",
+  "Regenerate": "फेर से बनाईं",
+  "Prompt": "प्रॉम्प्ट",
+  "The source made no picture.": "स्रोत कवनो इमेज ना बनवलस।",
+  "Image regenerated": "इमेज फेर से बन गइल",
+  "The picture could not be made": "इमेज ना बन पावल"
 }

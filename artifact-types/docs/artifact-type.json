@@ -11,6 +11,7 @@
   "intents": ["document", "doc", "report", "proposal", "memo", "notes"],
   "when": "The person wants a document to keep, share, comment on or revise together: a report, plan, proposal, brief, memo, spec, handbook, guide, meeting notes or other writing, as a living doc with tabs; or wants to change a folder that holds doc/doc.json; or to import a Markdown, Word or PDF file as one.",
   "detect": ["doc/doc.json"],
+  "media": ["image", "transcript", "video"],
   "titleFrom": "doc/doc.json#/name",
   "entry": {
     "start": { "command": "node", "args": ["scripts/cli.mjs", "serve", "--type", "docs"] },

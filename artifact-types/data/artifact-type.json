@@ -11,6 +11,7 @@
   "intents": ["dashboard", "data", "report", "metrics", "kpi", "scorecard", "chart", "data visualization"],
   "when": "The person wants a dashboard, metrics page, KPI tracker, scorecard, data visualization or recurring report: a page or scroll story of charts, numbers and tables of data, whatever the data and wherever it comes from.",
   "detect": ["db/dash/meta.json"],
+  "media": ["transcript"],
   "titleFrom": "db/dash/meta.json#/title",
   "entry": {
     "start": { "command": "node", "args": ["scripts/cli.mjs", "serve", "--type", "data"] },

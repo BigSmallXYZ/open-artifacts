@@ -86,9 +86,11 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     mcp: [70_000, 'upstream_error', 0],
     // `resolve`: the inner shell asks frame-host which artifact a link names.
     embed: [20_000, 'upstream_error', 0],
+    // A call is acked at once (it may wait for the person, and run ten minutes); its progress keeps it alive.
+    media: [130_000, 'upstream_error', ACKED_MS],
   };
 
-  const PREFIX: Record<string, string> = { mcp: 'c', sample: 'a', downloads: 'd', assets: 'e', permissions: 'p', user: 'u', artifact: 's', room: 'r', comments: 'k', db: 'b', embed: 'm' };
+  const PREFIX: Record<string, string> = { media: 'g', mcp: 'c', sample: 'a', downloads: 'd', assets: 'e', permissions: 'p', user: 'u', artifact: 's', room: 'r', comments: 'k', db: 'b', embed: 'm' };
   /** Calls sent with the user's activation. */
   const ACTIVATED: Record<string, true> = { 'permissions.request': true, 'sample.request': true, 'sample.manage': true, 'room.sendToAgentSession': true };
 
@@ -98,6 +100,10 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     resolve(v: unknown): void;
     reject(e: unknown): void;
     timer: ReturnType<typeof setTimeout> | null;
+    /** The shell acked it: its progress keeps the long deadline. */
+    acked?: boolean;
+    /** What the call's progress (`__frame_cap_p` with `p`) is handed to. */
+    onProgress?: (progress: unknown) => void;
   }
 
   let seq = 0;
@@ -188,11 +194,19 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     }, ms);
   }
 
-  function call<Result = unknown>(cap: string, method: string, arg: unknown, errorName?: string, transfer?: Transferable[]): Promise<Result> {
+  function call<Result = unknown>(
+    cap: string,
+    method: string,
+    arg: unknown,
+    errorName?: string,
+    transfer?: Transferable[],
+    hooks?: { onProgress?: (progress: unknown) => void; onId?: (id: string) => void },
+  ): Promise<Result> {
     if (!framed) return Promise.reject(frameError('unavailable', 'This page is not inside its frame shell.', null, errorName));
     return new Promise((resolve, reject) => {
       crypto.getRandomValues(salt);
       const id = `${PREFIX[cap] || 'x'}${salt[0]!.toString(36)}.${++seq}`;
+      hooks?.onId?.(id);
       const p: Pending = {
         cap,
         method,
@@ -207,6 +221,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
           reject(frameError(e && e.code, e && e.message, e, errorName));
         },
         timer: null,
+        ...(hooks?.onProgress ? { onProgress: hooks.onProgress } : {}),
       };
       pending.set(id, p);
       const [ms, code] = timeoutOf(cap, method);
@@ -252,7 +267,20 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     if (d.__frame_cap_p === true) {
       // Progress of any other call: it is alive, its timer starts again.
       const p = typeof d.id === 'string' ? pending.get(d.id) : undefined;
-      if (p && typeof d.id === 'string') arm(d.id, p, ...timeoutOf(p.cap, p.method));
+      if (!p || typeof d.id !== 'string') return;
+      const t = TIMEOUTS[p.cap];
+      // An acked media call keeps its long deadline: a source may report seldom.
+      if (p.acked && p.cap === 'media' && t && t[2]) arm(d.id, p, t[2], t[1]);
+      else arm(d.id, p, ...timeoutOf(p.cap, p.method));
+      if (p.onProgress && d.p !== undefined) {
+        try {
+          p.onProgress(d.p);
+        } catch (e) {
+          setTimeout(() => {
+            throw e;
+          });
+        }
+      }
       return;
     }
     if (d.__frame_cap_r === true) {
@@ -268,7 +296,10 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
       if (typeof d.id !== 'string') return;
       const p = pending.get(d.id);
       const t = p && TIMEOUTS[p.cap];
-      if (p && t && t[2]) arm(d.id, p, t[2], t[1]);
+      if (p && t && t[2]) {
+        p.acked = true;
+        arm(d.id, p, t[2], t[1]);
+      }
       return;
     }
     if (d.__frame_cap_rewired === true) return onRewired(d);
@@ -2638,7 +2669,56 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
     );
   }
 
-  const namespaces = { db, artifact: self, assets, downloads, user, permissions, room, comments, network, embed } satisfies Omit<PageCapabilities, 'self' | 'hot' | 'sample'>;
+  // ---- media: speech, transcripts, pictures, music, sound and video from the person's sources ------------------------
+
+  /**
+   * One media call: the request (its kind added) goes to the inner shell, which streams it from frame-host; progress
+   * comes back as `__frame_cap_p`, the end as the answer. Aborting the signal asks the shell to cancel it.
+   */
+  /** A media failure as the page gets it: an `Error` whose `code` is a media error code (and its `fix`, when there is one). */
+  const mediaFailure = (e: unknown): never => {
+    if (e instanceof Error && typeof (e as { code?: unknown }).code === 'string') throw e;
+    const r = isRecord(e) ? e : {};
+    throw frameError(r.code, r.message ?? String(e), typeof r.fix === 'string' ? { fix: r.fix } : undefined, 'MediaError');
+  };
+
+  function mediaCall(kind: 'speech' | 'transcript' | 'image' | 'music' | 'sfx' | 'video', request: unknown, options: unknown): Promise<never> {
+    if (!isRecord(request) || Array.isArray(request)) return Promise.reject(frameError('invalid_request', `media.${kind}: the request is an object.`, null, 'MediaError'));
+    const o = isRecord(options) ? options : {};
+    const signal = typeof AbortSignal !== 'undefined' && o.signal instanceof AbortSignal ? o.signal : undefined;
+    const onProgress = typeof o.onProgress === 'function' ? (o.onProgress as (p: unknown) => void) : undefined;
+    if (signal?.aborted) return Promise.reject(frameError('cancelled', 'The call was cancelled before it was sent.', null, 'MediaError'));
+    const { kind: _kind, ...rest } = request;
+    let id = '';
+    const onAbort = (): void => {
+      if (id) call('media', 'cancel', { call: id }).catch(() => {});
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const progress = onProgress
+      ? (p: unknown): void => {
+          if (isRecord(p) && typeof p.done === 'number') onProgress({ done: p.done, ...(typeof p.total === 'number' ? { total: p.total } : {}), ...(typeof p.note === 'string' ? { note: p.note } : {}) });
+        }
+      : undefined;
+    return call<never>('media', 'call', { request: { ...rest, kind } }, 'MediaError', undefined, { onId: (given) => (id = given), ...(progress ? { onProgress: progress } : {}) })
+      .catch(mediaFailure)
+      .finally(() => signal?.removeEventListener('abort', onAbort));
+  }
+  const media: PageCapabilities['media'] = {
+    limits: () => call<never>('media', 'limits', {}, 'MediaError').catch(mediaFailure),
+    speech: (request, options) => mediaCall('speech', request, options),
+    transcript: (request, options) => mediaCall('transcript', request, options),
+    image: (request, options) => mediaCall('image', request, options),
+    music: (request, options) => mediaCall('music', request, options),
+    sfx: (request, options) => mediaCall('sfx', request, options),
+    video: (request, options) => mediaCall('video', request, options),
+    provenance: (ref) =>
+      call<{ provenance?: unknown }>('media', 'provenance', { ref: String(ref ?? '') }, 'MediaError').then(
+        (out) => (isRecord(out) && isRecord(out.provenance) ? (out.provenance as never) : null),
+        mediaFailure,
+      ),
+  };
+
+  const namespaces = { db, artifact: self, assets, downloads, user, permissions, room, comments, network, embed, media } satisfies Omit<PageCapabilities, 'self' | 'hot' | 'sample'>;
   const mounted: Record<string, object> = Object.create(null);
   
   function namespaceOf(key: string): object | null {

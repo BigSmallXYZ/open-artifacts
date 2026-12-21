@@ -378,7 +378,7 @@ function refused(file: File, error: unknown): void {
   errorToast({ title: couldNotAdd(video), description: error instanceof Error ? error.message : String(error) });
 }
 
-interface MediaAddress {
+export interface MediaAddress {
   id: string;
   path: NodePath;
   key: string;
@@ -404,6 +404,25 @@ function commitMedia(address: MediaAddress, title: string, apply: (node: ImageNo
   });
   if (!ok) toast.add({ title: uiText('The selected media changed before the replacement was ready.') });
   return ok;
+}
+
+/** Where the picture at `path` of the current slide is now, to put a new picture there later; null when it is none. */
+export function pictureAddress(path: NodePath): MediaAddress | null {
+  return mediaAddress(currentSlide(), path);
+}
+
+/**
+ * Puts a picture that is already one of the deck's uploads (`/_blob/<id>`, made by a media source) in place of the
+ * image `address` names, as a replacement from the picker does: its frame and alt text kept, its crop dropped. False
+ * (and said) when the image changed meanwhile.
+ */
+export async function placeMadePicture(address: MediaAddress, src: string, title: string): Promise<boolean> {
+  if (!editableEntry(address.id)) return false;
+  await waitForPlacement(address.id);
+  return commitMedia(address, title, current => {
+    const fresh = forNewPicture(current);
+    return setImageSource(setVideo(fresh, null), src, fresh.alt);
+  });
 }
 
 export async function chooseReplacement(path: NodePath, kind: 'image' | 'video' | 'poster' = 'image'): Promise<void> {

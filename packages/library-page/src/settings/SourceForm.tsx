@@ -30,8 +30,8 @@ type Tier = keyof SourceDraft['models'];
 
 const ENV_EXAMPLE = '${OPENAI_API_KEY}';
 
-/** A labelled field: the label above, the control, a hint below. */
-function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+/** A labelled field: the label above, the control, a hint below (`<id>-hint`, for the control's `aria-describedby`). */
+export function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return (
     <div className="oa-set-field">
       <label htmlFor={id} className="oa-set-field-label">

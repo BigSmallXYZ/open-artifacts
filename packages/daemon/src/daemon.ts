@@ -136,11 +136,20 @@ import {
   siteTypePageOf,
   siteTypePagePath,
   SAMPLE_LIBRARY_ROUTES,
+  MEDIA_LIBRARY_ROUTES,
   parseProviderRef,
   type SampleLibraryEvent,
   type PageMcpLibraryEvent,
   declaredMcpServers,
   type TypeApiSampleRequest,
+  type TypeApiMediaRequest,
+  type MediaStreamEvent,
+  type MediaArtifactRequest,
+  isMediaKind,
+  MEDIA_KINDS,
+  isMediaErrorCode,
+  pageMediaRequestProblem,
+  MEDIA_BLOB_REF,
   type TypeApiSampleToolRequest,
   SAMPLE_ROUND_TIMEOUT_MS,
   SESSION_START_TIMEOUT_MS,
@@ -222,6 +231,12 @@ import { FolderShares, checkedSource } from './folder-shares.ts';
 import { FolderStore } from './folders.ts';
 import { DesignDefaults } from './design-defaults.ts';
 import { ModelService, SAMPLE_BODY_LIMIT, type SampleArtifact } from './models/service.ts';
+import { MediaService } from './media/service.ts';
+import { MediaLinks } from './media/links.ts';
+import { MediaConsent } from './media/consent.ts';
+import { MediaFailure } from './media/command.ts';
+import type { MediaFetchOptions } from './media/tool-fetch.ts';
+import { provenanceOf, recordProvenance } from './media/provenance.ts';
 import { PageMcpService, routePageMcp, type McpArtifact } from './page-mcp.ts';
 import { HarnessSources } from './models/harness-sources.ts';
 import { McpSampling } from './models/mcp-sampling.ts';
@@ -651,6 +666,8 @@ export interface DaemonOptions {
   openInOrca?: ((workspace: string, url: string) => Promise<boolean>) | null;
   /** How long a closed `sample` consent dialog keeps an artifact from asking again, ms (tests). Default 30 s. */
   sampleConsentCooldownMs?: number;
+  /** How a media source that binds a tool fetches its files at `https` addresses (tests point a name at this computer). */
+  mediaToolFetch?: MediaFetchOptions;
   /** The bounds of an MCP event stream's heartbeat, ms (tests). Default `EVENT_HEARTBEAT` (`mcp-events.ts`). */
   mcpEventsHeartbeat?: { minMs: number; maxMs: number; defaultMs: number };
   /** The agent apps' command lines that can answer pages' model calls (tests). Default: the profiles' `generate`. */
@@ -757,6 +774,12 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   readonly runtime: RuntimeManager;
   /** Pages' `sample` calls: the model gateway, consent, `models.json`, `grants.json` and usage (`models/`). */
   readonly models: ModelService;
+  /** An artifact's `media` action (speech, transcripts, pictures, music, sound effects, video) and the `media.*` routes (`media/`). */
+  readonly media: MediaService;
+  /** One-time file addresses of `media.create` calls (`/__media/…`). */
+  readonly mediaLinks: MediaLinks;
+  /** The person's consent to pages' and editors' media calls (`grant/ask` with `cap: 'media'`). */
+  readonly mediaConsent: MediaConsent;
   /** Connectors (`connectors.json`), for type servers and for pages' `use("mcp")` (page-mcp.ts). */
   readonly pageMcp: PageMcpService;
   /** The agent apps that can answer pages' `sample` calls (adapter, MCP sampling, command line). */
@@ -856,6 +879,47 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       shellUrl: (id) => `${this.origin}/a/${id}`,
       log,
       ...(options.sampleConsentCooldownMs !== undefined ? { consentCooldownMs: options.sampleConsentCooldownMs } : {}),
+    });
+    this.mediaLinks = new MediaLinks(() => this.origin);
+    this.media = new MediaService({
+      // One usage log for models and media: media records carry their kind.
+      usage: this.models.usage,
+      log,
+      // The hub is made below; it is there before any call asks.
+      adapters: () =>
+        (this.harnesses?.mediaMakers() ?? []).map((conn) => ({
+          harness: conn.harness!,
+          title: (typeof conn.caps.agentName === 'string' && conn.caps.agentName) || this.harnesses.titleOf(conn.harness!) || conn.harness!,
+          caps: conn.caps.media ?? {},
+          create: (params, onProgress, signal, timeoutMs) => this.harnesses.mediaCreate(conn, params, { onProgress, signal, timeoutMs }),
+        })),
+      titleOf: (harness) => this.harnesses?.titleOf(harness) ?? harness,
+      artifactSource: (id, kind) => this.models.grants.mediaSource(id, kind),
+      artifactOf: (id) => {
+        const record = this.store.get(id);
+        if (!record) return undefined;
+        return { title: record.title, ...(record.owner?.harness ? { owner: { harness: record.owner.harness, session: record.owner.session ?? null, workspace: record.owner.workspace ?? null } } : {}) };
+      },
+      links: this.mediaLinks,
+      // A media call that answered `{task, pending: true}` ends as a task of the artifact's type.
+      taskEnded: (typeId, body) => this.taskEnded(typeId, body),
+      // Settings shows, for each kind, the types whose manifest says they use it.
+      typesUsing: () => this.types.list().filter((t) => t.enabled && t.media?.length).map((t) => ({ id: t.id, name: t.name, media: t.media ?? [] })),
+      // A source that binds a tool of a connector calls it through the one place connectors run (made below).
+      tools: {
+        problem: (server) => this.pageMcp.boundProblem(server),
+        tools: (server, artifact) => this.pageMcp.boundTools(server, artifact),
+        call: (server, tool, args, options) => this.pageMcp.boundCall(server, tool, args, options),
+        servers: (only) => this.pageMcp.boundServers(only),
+      },
+      ...(options.mediaToolFetch ? { toolFetch: options.mediaToolFetch } : {}),
+    });
+    this.mediaConsent = new MediaConsent({
+      grants: this.models.grants,
+      emit: (event) => this.libraryEvent(event),
+      shellShowing: (id) => this.shellShowing(id),
+      shellUrl: (id) => `${this.origin}/a/${id}`,
+      log,
     });
     this.pageMcp = new PageMcpService({
       grants: this.models.grants,
@@ -1128,6 +1192,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       },
       log,
       taskStarted: ({ record, type, task, action, effect, caller }) => this.taskStarted(type.id, task, { artifactId: record.id, action, caller, write: effect === 'write', at: Date.now() }),
+      media: this.media,
       agentActing: (id, phase) => this.agentActing(id, phase),
       openAfterFirstWrite: (record, caller) => this.openAfterFirstWrite(record, caller),
       cancelOpenAfterFirstWrite: (id) => this.pendingOpens.get(id)?.(),
@@ -1229,6 +1294,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
         // A deleted artifact's permissions go with it (grants.json); one put back asks again.
         if (this.models.forget(record.id)) this.log(`sample: forgot the model permissions of the deleted artifact ${record.id}`);
         this.pageMcp.forget(record.id);
+        this.mediaConsent.dropArtifact(record.id);
         this.requests.forget(record.id);
         this.webShare.removed(record.id);
         this.shares.removed(record.id);
@@ -1691,6 +1757,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     this.mcpSampling.close();
     this.mcpEvents.closeAll();
     this.models.close();
+    this.media.close();
     void this.pageMcp.close();
     for (const res of this.eventClients) res.end();
     this.types.close();
@@ -1955,6 +2022,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       // `openArtifact` too: a `harness-kit` from before the rename finds a running daemon by it.
       return sendJson(res, 200, withLegacyMarker(health));
     }
+    // A `media.create` call's one-time file addresses (an adapter whose files are not on this computer's disk).
+    if (this.mediaLinks.handle(req, res, p)) return;
     if (p === '/favicon.ico') {
       req.resume();
       res.writeHead(204).end();
@@ -3506,9 +3575,24 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       const record = theirs(request.id);
       return this.models.stream(this.sampleArtifact(record), request, res);
     }
+    if (name === TYPE_API_ROUTES.media) {
+      // Streamed as `sample` is: once the body names one of the type's artifacts, every outcome is a line.
+      if (get) throw new OpenArtifactsError('invalid_argument', `type.${name} is a POST.`, { status: 405 });
+      const request = await readJsonBody<TypeApiMediaRequest>(req, 256 * 1024);
+      return this.mediaStream(theirs(request.id), request, res);
+    }
     const body = get ? {} : await readJsonBody(req);
     if (get) req.resume();
     switch (name) {
+      case TYPE_API_ROUTES.mediaLimits: {
+        const record = theirs(url.searchParams.get('id'));
+        return sendJson(res, 200, await this.media.offers(record.id, { waitMs: 10_000, install: false }));
+      }
+      case TYPE_API_ROUTES.mediaProvenance: {
+        const record = theirs(url.searchParams.get('id'));
+        const ref = String(url.searchParams.get('ref') ?? '').slice(0, 300);
+        return sendJson(res, 200, { provenance: ref ? provenanceOf(record.root, ref) : null });
+      }
       case TYPE_API_ROUTES.artifact: {
         const record = theirs(url.searchParams.get('id'));
         const answer: TypeApiArtifact = {
@@ -3645,6 +3729,93 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     }
   }
 
+  /**
+   * `type.media`: a page's or an editor's media call, answered as NDJSON {@link MediaStreamEvent} lines until `done` or
+   * `error`. It waits for the call however long it takes (no task): the first call of a kind asks the person
+   * (`MediaConsent`), progress goes out as it comes, the files go in as the artifact's uploads, each with its
+   * provenance. The request names the artifact's uploads only, never a path; closing the request cancels the call.
+   */
+  private async mediaStream(record: ArtifactRecord, request: Partial<TypeApiMediaRequest>, res: ServerResponse): Promise<void> {
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    const cancel = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) cancel.abort();
+    });
+    const line = (event: MediaStreamEvent): void => {
+      if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(event)}\n`);
+    };
+    const end = (event: MediaStreamEvent): void => {
+      line(event);
+      if (!res.writableEnded) res.end();
+    };
+    const failed = (error: unknown): void => {
+      const failure =
+        error instanceof MediaFailure
+          ? error
+          : new MediaFailure(isMediaErrorCode((error as { code?: unknown })?.code) ? ((error as { code: MediaFailure['code'] }).code) : 'upstream_error', String((error as Error)?.message ?? error));
+      end({ t: 'error', code: failure.code, message: failure.message, ...(failure.fix ? { fix: failure.fix } : {}) });
+    };
+    try {
+      const runtime = request.runtime === 'editor' ? 'editor' : 'page';
+      const problem = pageMediaRequestProblem(request.request);
+      if (problem) return end({ t: 'error', code: 'invalid_request', message: problem });
+      const type = this.types.get(record.type, record.owner?.workspace ?? undefined);
+      if (!type) return end({ t: 'error', code: 'unsupported', message: `The type ${record.type} is not installed.` });
+      if (typeLocation(type).remote) return end({ t: 'error', code: 'unsupported', message: `${type.title || type.id} runs on another computer: media made here cannot be stored in it.` });
+      const files = await this.tools.mediaFiles(record, type, { paths: false });
+      const { typeNotice } = this.sampleArtifact(record);
+      const writes = request.request!.kind !== 'transcript';
+      const result = await this.media.run(
+        {
+          artifactId: record.id,
+          typeId: type.id,
+          input: (ref) => (MEDIA_BLOB_REF.test(ref) ? files.input(ref) : Promise.reject(new MediaFailure('invalid_request', `${ref} is not an upload of this artifact.`))),
+          store: files.store,
+          signal: cancel.signal,
+          by: runtime,
+          onProgress: (progress) => line({ t: 'progress', ...progress }),
+          authorize: (source) => this.mediaConsent.authorize({ artifactId: record.id, title: record.title, ...(typeNotice ? { typeNotice } : {}), stream: line }, source, cancel.signal),
+          provenance: (ref, p) => recordProvenance(record.root, ref, p),
+        },
+        request.request,
+      );
+      if (writes) this.broadcast({ type: 'artifacts/changed', id: record.id, author: 'owner', paths: [] });
+      end({ t: 'done', result });
+    } catch (error) {
+      if (cancel.signal.aborted && !res.writableEnded) return void res.end();
+      failed(error);
+    }
+  }
+
+  /** The person's media source or permission for one artifact and kind (`media.artifact`, the AI models panel). */
+  private mediaArtifact(body: Partial<MediaArtifactRequest>): { said: string; media: unknown } {
+    const id = typeof body.artifactId === 'string' ? body.artifactId : '';
+    const record = this.store.require(id);
+    const kind = body.kind;
+    if (kind !== undefined && !isMediaKind(kind)) throw new OpenArtifactsError('invalid_argument', `kind: ${MEDIA_KINDS.join(', ')}.`);
+    let said: string;
+    if (body.forget === true) {
+      const changed = this.mediaConsent.forget(record.id, kind);
+      said = `took back the media permission of ${record.id}${kind ? ` for ${kind}` : ''}${changed ? '' : ' (there was none)'}`;
+    } else if (body.source !== undefined) {
+      if (!kind) throw new OpenArtifactsError('invalid_argument', 'kind: the kind whose source changes.');
+      const source = body.source;
+      if (source !== null) {
+        if (typeof source !== 'string' || !source) throw new OpenArtifactsError('invalid_argument', 'source: a media source name, harness:<app>, or null for the default.');
+        if (!this.media.makes(source, kind)) throw new OpenArtifactsError('invalid_argument', `source: ${source} does not make ${kind} here.`);
+      }
+      this.models.grants.setMedia(record.id, (m) => {
+        if (source === null) {
+          if (m.sources) delete m.sources[kind];
+        } else m.sources = { ...m.sources, [kind]: source };
+      });
+      said = source === null ? `made ${record.id} use the default ${kind} source` : `made ${record.id} use the media source ${source} for ${kind}`;
+    } else {
+      throw new OpenArtifactsError('invalid_argument', 'source (with kind) or forget: true.');
+    }
+    return { said, media: this.models.grants.read().artifacts?.[record.id]?.media ?? {} };
+  }
+
   /** An artifact as a page's connector call needs it. */
   private mcpArtifact(record: ArtifactRecord): McpArtifact {
     const { typeNotice } = this.sampleArtifact(record);
@@ -3712,7 +3883,11 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       }
       const raw = url.searchParams.get('id');
       const one = raw ? (artifactIdOf(raw) ?? raw) : undefined;
-      if (name === S.grantsList) return sendJson(res, 200, { ...this.models.grantsList(raw ? this.sampleArtifact(this.store.require(raw)) : undefined), mcpPending: this.pageMcp.pending(one) });
+      if (name === S.grantsList) {
+        const list = this.models.grantsList(raw ? this.sampleArtifact(this.store.require(raw)) : undefined);
+        // The media questions open now go with the model ones: a Shell that knows only `sample` leaves them alone.
+        return sendJson(res, 200, { ...list, pending: [...(list.pending ?? []), ...this.mediaConsent.pending(one)], mcpPending: this.pageMcp.pending(one) });
+      }
       return sendJson(res, 200, { ...this.models.usageSummary(one), connectors: this.pageMcp.usage(one) });
     }
     if (get) throw new OpenArtifactsError('invalid_argument', `${name} is a write (POST).`, { status: 405 });
@@ -3741,6 +3916,11 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         return sendJson(res, 200, result);
       }
       case S.grantsAnswer: {
+        if (this.mediaConsent.owns(body.ask)) {
+          const answered = this.mediaConsent.answer(body);
+          this.log(`audit: ${answered.what}, asked by ${by()}`);
+          return sendJson(res, 200, { ok: true, allowed: answered.allowed });
+        }
         if (this.pageMcp.owns(body.ask)) {
           const answered = this.pageMcp.answer(body);
           this.log(`audit: ${answered.what}, asked by ${by()}`);
@@ -3786,6 +3966,76 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
           : body.deny === true ? `refused model use for ${target}` : `took back the model permission of ${target}${changed ? '' : ' (there was none)'}`;
         this.log(`audit: ${what}, asked by ${by()}`);
         return sendJson(res, 200, { ok: true, changed });
+      }
+      default:
+        throw new OpenArtifactsError('not_found', `No call ${name}.`);
+    }
+  }
+
+  /**
+   * The person's media routes (`media.*`, media.ts). `media.list` is a read (no key in it); every other route writes
+   * `models.json`, runs a source with its key or downloads the provider package: only from the command line or this
+   * daemon's own pages, never from inside an agent's session, and each is an `audit:` line.
+   */
+  private async mediaCall(req: IncomingMessage, res: ServerResponse, name: string, get: boolean): Promise<void> {
+    const M = MEDIA_LIBRARY_ROUTES;
+    if (name === M.mediaList) {
+      if (!get) throw new OpenArtifactsError('invalid_argument', `${name} is a read (GET).`, { status: 405 });
+      return sendJson(res, 200, await this.media.list());
+    }
+    if (get) throw new OpenArtifactsError('invalid_argument', `${name} is a write (POST).`, { status: 405 });
+    const from = this.originRefusal(req, name);
+    const refusal =
+      from ??
+      (req.headers['x-open-artifacts-agent']
+        ? name === M.mediaTest || name === M.mediaDescribe
+          ? 'Testing a media source runs it with its key: the person tests it in the model settings of the home page.'
+          : name === M.mediaArtifact
+            ? "Choosing an artifact's media source, and allowing or refusing its page's media calls, are for the person to decide: they do it in the AI models panel of the artifact's page."
+            : 'Adding, changing and removing media sources, their limits, and whether a kind always comes from their source rather than your app\'s own tool, are for the person to decide: they do it in the model settings of the home page (or with open-artifacts media in their own terminal).'
+        : null);
+    if (refusal) {
+      req.resume();
+      return sendJson(res, 403, { code: 'not_granted', message: refusal });
+    }
+    const body = name === M.mediaInstall ? {} : await readJsonBody<Record<string, unknown>>(req);
+    const by = (): string => this.askedBy(req, name);
+    switch (name) {
+      case M.mediaSet: {
+        const { list, said } = await this.media.set(body);
+        this.log(`audit: ${said.join(', ')}, asked by ${by()}`);
+        return sendJson(res, 200, list);
+      }
+      case M.mediaRemove: {
+        const { list, said } = await this.media.remove(body);
+        this.log(`audit: ${said.join(', ')}, asked by ${by()}`);
+        return sendJson(res, 200, list);
+      }
+      case M.mediaTest: {
+        const label = typeof body.name === 'string' ? `the media source ${body.name}` : 'an unsaved media source';
+        const result = await this.media.test(body);
+        this.log(`audit: tested ${label} for ${String(body.kind)} (${result.ok ? 'it answered' : 'failed'}), asked by ${by()}`);
+        return sendJson(res, 200, result);
+      }
+      case M.mediaDescribe: {
+        const result = await this.media.describeSource(body);
+        this.log(`audit: asked ${typeof body.name === 'string' ? `the media source ${body.name}` : 'an unsaved media source'} what it can do, asked by ${by()}`);
+        return sendJson(res, 200, result);
+      }
+      case M.mediaArtifact: {
+        const { said, media } = this.mediaArtifact(body as Partial<MediaArtifactRequest>);
+        this.log(`audit: ${said}, asked by ${by()}`);
+        return sendJson(res, 200, { ok: true, media });
+      }
+      case M.mediaTools: {
+        const result = await this.media.toolList(body);
+        this.log(`audit: listed the connectors' tools for a media source${typeof body.server === 'string' ? ` (${body.server})` : ''}, asked by ${by()}`);
+        return sendJson(res, 200, result);
+      }
+      case M.mediaInstall: {
+        const result = await this.media.install();
+        this.log(`audit: downloaded the media providers package (${result.package.version ?? '?'}), asked by ${by()}`);
+        return sendJson(res, 200, result);
       }
       default:
         throw new OpenArtifactsError('not_found', `No call ${name}.`);
@@ -4297,6 +4547,15 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       case R.grantsRevoke:
       case R.usageSummary:
         return this.modelsCall(req, res, name, url, get);
+      case R.mediaList:
+      case R.mediaSet:
+      case R.mediaRemove:
+      case R.mediaTest:
+      case R.mediaDescribe:
+      case R.mediaInstall:
+      case R.mediaArtifact:
+      case R.mediaTools:
+        return this.mediaCall(req, res, name, get);
       case R.harnesses: {
         // With the apps the daemon can start a session of itself (a profile's `start`), unless an adapter of the app
         // is connected that starts sessions: that one is asked instead.
@@ -4394,6 +4653,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         // A Shell that loaded after a page's call asked still opens the dialog.
         for (const ask of this.models.consent.pending()) res.write(`data: ${JSON.stringify(ask)}\n\n`);
         for (const ask of this.pageMcp.pending()) res.write(`data: ${JSON.stringify(ask)}\n\n`);
+        for (const ask of this.mediaConsent.pending()) res.write(`data: ${JSON.stringify(ask)}\n\n`);
         this.eventClients.add(res);
         // The response's close: the request's fires once its (empty) body is read.
         res.on('close', () => this.eventClients.delete(res));

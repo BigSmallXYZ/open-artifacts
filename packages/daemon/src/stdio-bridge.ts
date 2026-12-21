@@ -16,7 +16,8 @@
  *  - bridge → host: requests `wake.deliver` (when `hello`'s caps say `wake`), `host.open` and `shell.event` (when they
  *    say `open`), `sample.create` (when they say `sample`, with the notification `sample.cancel`; the host's
  *    `sample.delta` notifications go on to the daemon), `mcp.listTools` and `mcp.callTool` (when they say `mcp`, with
- *    the notification `mcp.cancel`), `session.start` (when they say `sessions.start`) and
+ *    the notification `mcp.cancel`), `media.create` (when they say `media`, with the notification `media.cancel`; the
+ *    host's `media.progress` notifications go on to the daemon), `session.start` (when they say `sessions.start`) and
  *    `session.models` (when they say `sessions.models` too) (ids `d1`, `d2`, … the host answers with
  *    `{"jsonrpc":"2.0","id":"d1","result":…}` or `error`); the notification `event` (`params`: a `HarnessEvent`) once
  *    the host said `subscribe {on: true}`.
@@ -33,6 +34,7 @@ import type { Readable, Writable } from 'node:stream';
 import {
   HARNESS_NAME,
   OpenArtifactsError,
+  adapterMediaKinds,
   rpcErrorCode,
   errorBody,
   type AdapterCaps,
@@ -75,7 +77,7 @@ interface Incoming {
   error?: { code?: number; message?: string; data?: { code?: string; message?: string; fix?: string } };
 }
 
-const DAEMON_CALLS = ['wake.deliver', 'host.open', 'shell.event', 'sample.create', 'mcp.listTools', 'mcp.callTool', 'session.start', 'session.models'] as const satisfies ReadonlyArray<keyof DaemonToAdapter>;
+const DAEMON_CALLS = ['wake.deliver', 'host.open', 'shell.event', 'sample.create', 'mcp.listTools', 'mcp.callTool', 'session.start', 'session.models', 'media.create'] as const satisfies ReadonlyArray<keyof DaemonToAdapter>;
 
 /** Runs the bridge until `input` ends. */
 export async function runStdioBridge(options: StdioBridgeOptions): Promise<void> {
@@ -127,6 +129,8 @@ export async function runStdioBridge(options: StdioBridgeOptions): Promise<void>
       'session.start': declared.sessions?.start === true,
       // The models such a session can run on: asked only of a host that takes `session.start` too.
       'session.models': declared.sessions?.start === true && declared.sessions.models === true,
+      // Speech, transcripts, pictures, music, sound effects and video the app makes, and with them `media.cancel` down and `media.progress` up.
+      'media.create': adapterMediaKinds(declared.media).length > 0,
     };
     const handlers: DaemonCallHandlers & ClientCallHandlers = {};
     for (const method of DAEMON_CALLS) if (forwards[method]) (handlers as Record<string, (p: unknown) => Promise<unknown>>)[method] = (p) => callHost(method, p);
@@ -148,6 +152,15 @@ export async function runStdioBridge(options: StdioBridgeOptions): Promise<void>
           callHost('mcp.callTool', p).then(resolve, reject).finally(() => cancels.delete(call));
         })) as never;
     }
+    if (forwards['media.create']) {
+      // Like a round: a call the daemon cancels is answered by no one.
+      handlers['media.create'] = ((p: { id?: unknown }) =>
+        new Promise((resolve, reject) => {
+          const call = typeof p?.id === 'string' ? `media\n${p.id}` : '';
+          if (call) cancels.set(call, () => resolve(NO_REPLY));
+          callHost('media.create', p).then(resolve, reject).finally(() => cancels.delete(call));
+        })) as never;
+    }
     const made = new HarnessClient({
       harness,
       caps: declared,
@@ -164,6 +177,10 @@ export async function runStdioBridge(options: StdioBridgeOptions): Promise<void>
         if (method === 'mcp.cancel' && forwards['mcp.callTool']) {
           write({ method, params });
           cancels.get(`mcp\n${(params as { id?: string }).id ?? ''}`)?.();
+        }
+        if (method === 'media.cancel' && forwards['media.create']) {
+          write({ method, params });
+          cancels.get(`media\n${(params as { id?: string }).id ?? ''}`)?.();
         }
       },
       onState: (state) => write({ method: 'bridge.state', params: { state } }),
@@ -235,6 +252,18 @@ export async function runStdioBridge(options: StdioBridgeOptions): Promise<void>
     if (message.method === 'sample.delta' && (id === undefined || id === null)) {
       // More text of a round the daemon sent: straight on, as the notification it is.
       if (client && typeof params.id === 'string' && typeof params.text === 'string') client.notify('sample.delta', { id: params.id, text: params.text });
+      return;
+    }
+    if (message.method === 'media.progress' && (id === undefined || id === null)) {
+      // How far a media call the daemon sent is: straight on.
+      if (client && typeof params.id === 'string' && typeof params.done === 'number') {
+        client.notify('media.progress', {
+          id: params.id,
+          done: params.done,
+          ...(typeof params.total === 'number' ? { total: params.total } : {}),
+          ...(typeof params.note === 'string' ? { note: params.note } : {}),
+        });
+      }
       return;
     }
     void handle(message.method, params).then(

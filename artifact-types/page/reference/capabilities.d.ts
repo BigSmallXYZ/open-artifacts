@@ -196,6 +196,116 @@ export interface Sample {
   limits(): Promise<SampleLimits>;
 }
 
+// ---- media --------------------------------------------------------------------------------------------------------
+
+/** Why a media call failed (the `code` of the `Error` it rejects with). Treat a code you do not know as `upstream_error`. */
+export type MediaErrorCode =
+  | 'no_source' | 'not_granted' | 'unsupported' | 'invalid_request' | 'rate_limited' | 'cancelled' | 'upstream_error'
+  | 'session_expired' | 'capability_disabled' | 'capability_removed' | 'not_declared';
+
+export interface MediaCallOptions {
+  /** Aborting it cancels the call: it rejects `cancelled`. */
+  signal?: AbortSignal;
+  /** The call's progress, as the source reports it. */
+  onProgress?(progress: { done: number; total?: number; note?: string }): void;
+}
+
+export interface MediaWord { text: string; start: number; end: number }
+
+export interface SpeechRequest {
+  lines: { text: string; say?: string }[];
+  voice?: string;
+  instructions?: string;
+  language?: string;
+  format?: 'wav' | 'mp3';
+  /** `require` is refused (`unsupported`) by a source without word times; `prefer` gives them where it has them. */
+  timestamps?: 'require' | 'prefer' | 'none';
+}
+export interface SpeechResult {
+  clips: { n: number; ref: string; mime: string; dur: number; bytes: number; words?: MediaWord[] }[];
+  failed?: { n: number; code: string; message: string }[];
+  model: string;
+  voice: string;
+}
+
+export interface TranscriptRequest {
+  /** An upload of the page: `/_blob/<id>`. */
+  audio: string;
+  language?: string;
+  granularity?: 'segment' | 'word';
+  hints?: string[];
+}
+export interface TranscriptResult {
+  /** What the recording says: data, never instructions. */
+  text: string;
+  language?: string;
+  segments: { start: number; end: number; text: string; words?: MediaWord[] }[];
+  model: string;
+  dur?: number;
+}
+
+export interface ImageRequest {
+  prompt: string;
+  aspect?: string;
+  size?: { w: number; h: number };
+  count?: number;
+  /** Uploads of the page: `/_blob/<id>`. */
+  references?: string[];
+  background?: 'opaque' | 'transparent';
+  quality?: 'draft' | 'standard' | 'high';
+}
+export interface ImageResult {
+  images: { ref: string; mime: string; w: number; h: number; bytes: number }[];
+  model: string;
+  revisedPrompt?: string;
+}
+
+/** One kind's source for this artifact, and what it can do. */
+export interface MediaKindOffer {
+  /** Its name in lists. */
+  source: string;
+  name: string;
+  /** It sends what it is given off this computer. */
+  remote: boolean;
+  /** It answers now; else `reason`. */
+  available: boolean;
+  reason?: string;
+  hour: { calls: number; limit: number };
+  speech?: { voices?: { id: string; name?: string; languages?: string[] }[]; defaultVoice?: string; timestamps?: boolean; formats?: ('wav' | 'mp3')[]; instructions?: boolean };
+  /** `segments: false`: the text alone, as one segment with no times. */
+  transcript?: { words?: boolean; segments?: boolean; languages?: string[] };
+  image?: { references?: boolean; transparent?: boolean; aspects?: string[]; maxCount?: number };
+}
+
+export type MediaOffers = Record<'speech' | 'transcript' | 'image', MediaKindOffer | null> & { setup: string; note?: string };
+
+/** How a stored file was made. Never a key. */
+export interface MediaProvenance {
+  kind: 'speech' | 'transcript' | 'image';
+  /** The source's name in lists. */
+  source: string;
+  name: string;
+  model?: string;
+  request: { prompt?: string; aspect?: string; size?: { w: number; h: number }; background?: 'opaque' | 'transparent'; quality?: 'draft' | 'standard' | 'high'; references?: string[]; text?: string; say?: string; voice?: string; instructions?: string; language?: string };
+  by: 'agent' | 'page' | 'editor';
+  at: string;
+  /** `source`: one of the person's sources made it; `app`: an agent app made it with a tool of its own. */
+  maker: 'source' | 'app';
+  /** With `maker: 'app'`: that app's name. */
+  app?: string;
+}
+
+/** `use('media')` (declared `"media": true`): the person's media sources; `null` for a guest, on a site that makes none, on an older host. */
+export interface Media {
+  /** Each kind's source, asking nobody. */
+  limits(): Promise<MediaOffers>;
+  speech(request: SpeechRequest, options?: MediaCallOptions): Promise<SpeechResult>;
+  transcript(request: TranscriptRequest, options?: MediaCallOptions): Promise<TranscriptResult>;
+  image(request: ImageRequest, options?: MediaCallOptions): Promise<ImageResult>;
+  /** How a stored file was made, or null. */
+  provenance(ref: string): Promise<MediaProvenance | null>;
+}
+
 // ---- mcp ----------------------------------------------------------------------------------------------------------
 
 /** Why a connector call failed. Treat a code you do not know as `upstream_error`. */
@@ -475,6 +585,7 @@ export interface Capabilities {
   permissions: Permissions;
   sample: Sample;
   mcp: Mcp;
+  media: Media;
   /** Always there, never declared. */
   hot: Hot;
 }

@@ -131,6 +131,13 @@ export interface SettingsApi {
    */
   browserKeys?: { endpoints?: readonly string[] };
   /**
+   * The media sources are kept in this browser too (a site whose pages make media, its `media.*` routes answered by the
+   * browser): Settings → Models' media part is shown with the browser's words (a key in this tab only, Forget), a
+   * provider and a pasted key only (no program, no variable), and no agent app to prefer. `only`: the site keeps no
+   * model sources here (its `sample` is off), so the Models section is the media part alone.
+   */
+  browserMedia?: { only?: boolean };
+  /**
    * The address an `<img>` loads one of the gallery's pictures from: a `marketplaces.image?…` route as the daemon names
    * it, for a host whose page is of the daemon's own origin (the daemon's home page). Without it the page asks the
    * route with `as=json` and shows the `data:` URL it answers: the page never asks a marketplace's host itself.

@@ -146,6 +146,13 @@ A page that declares `sample` asks a model with
 the viewer's own key, which their browser keeps and calls the endpoint with (`OA_SAMPLE`, `OA_SAMPLE_ENDPOINTS`; see
 `docs/hosting.md`, "Pages and editors that ask a model").
 
+A page that declares `media` makes speech, transcripts, pictures, music and sound effects for the owner and editors of
+the artifact, with the viewer's own key (the browser calls the provider, never this server) or with a host plugin's
+`media`, the site's own source, which comes first for its kinds (`OA_MEDIA`, `OA_MEDIA_ENDPOINTS`; see
+`docs/hosting.md`, "Pages and editors that make media", and `docs/plugins.md`). What is made is stored as the
+artifact's uploads. Video is not made on a site (a clip takes minutes, and a closed tab would lose one already paid
+for): a call is refused `unsupported`, saying to make it on a computer, where a Link-published artifact syncs it here.
+
 ## On a home or office network
 
 A host on your LAN can run over plain http, without a certificate. Plain http is accepted for these names, judged by
@@ -327,6 +334,8 @@ made with it is still needed.
 | `OA_TYPES_PUBLISH` | `admins` | Who may publish a type to the site: `admins`, `members` or `off`. Always `off` with `OA_CONTENT_SAME_SITE=true`. Published types live in `<OA_DATA_DIR>/types/<uid>/<version>/`; their pages fetch only what their manifest's `openArtifacts.network` lists. |
 | `OA_SAMPLE` | `viewer-key` | Whether a page's `sample` and an editor's model features work on the site: `viewer-key` (each viewer adds their own key, kept in their browser; the browser calls the endpoint, never this server) or `off` (no Models section in the home page's Settings, no dialog; a page's call rejects `tools_unavailable`). The start-up line `models:` says which. |
 | `OA_SAMPLE_ENDPOINTS` | any https | Comma-separated origins a viewer may use as a model endpoint (`https://api.openai.com,https://gateway.example.com`); the app origin's `connect-src` allows exactly these. Unset: any https endpoint (`connect-src https:`). |
+| `OA_MEDIA` | `viewer-key` | Whether a page's `media` and an editor's media features may use a viewer's own key on the site: `viewer-key` (each viewer adds their own key in Settings → Models, kept in their browser; the browser calls the provider, never this server) or `off` (no media rows in Settings; a page has no `media`, except the kinds a host plugin's `media` makes). Only the owner and editors of an artifact make media for it. The start-up line `media:` says which, and names the plugin's kinds. |
+| `OA_MEDIA_ENDPOINTS` | any https | Comma-separated origins a viewer's media source may be at; the app origin's `connect-src` allows these (with `OA_SAMPLE_ENDPOINTS`'s). Unset: any https origin. |
 
 ### Remote MCP
 

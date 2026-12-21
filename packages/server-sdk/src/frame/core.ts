@@ -23,6 +23,9 @@ import {
   ARTIFACT_ID,
   FRAME_BACKED_CAPABILITIES,
   FRAME_MCP_ROUTES,
+  FRAME_MEDIA_ROUTES,
+  FRAME_SITE_MEDIA_ROUTES,
+  SITE_MEDIA_EDITORS_ONLY,
   FRAME_SAMPLE_ROUTES,
   declaredMcpServers,
   FRAME_STUBBED_CAPABILITIES,
@@ -38,6 +41,7 @@ import {
   type FrameSampleState,
   type SampleLimits,
   type TypeApiSampleRequest,
+  type TypeApiMediaRequest,
 } from '@openartifactsai/protocol';
 import type { ArtifactRef, ServerAction } from '../serve.ts';
 import { AGENT_AUTHOR, COMMENTS_FILE, CommentStore, agentView, pageAnnotation, type AgentViewOptions, type Author, type Thread } from './comments.ts';
@@ -47,6 +51,8 @@ import type { Declaration } from './declaration.ts';
 import type { FrameEnv, FrameEventsAsk, FrameFile, FrameLevel, FramePerson, FrameReply, FrameRequest, FrameSampleStream, FrameViewer } from './env.ts';
 import { SAMPLE_BODY_MAX, SAMPLE_STREAM_HEADERS, checkSampleRequest, checkToolRequest, relaySample, sampleError, sampleErrorReply } from './sample-relay.ts';
 import { FrameMcp, MCP_BODY_MAX, MCP_UNSERVED, mcpErrorReply, mcpServed } from './mcp-relay.ts';
+import { MEDIA_BODY_MAX, MEDIA_STREAM_HEADERS, checkMediaBody, mediaErrorLine, mediaErrorReply, relayMedia } from './media-relay.ts';
+import { keepSiteMediaProvenance, mediaProvenanceAnswer } from './media-provenance.ts';
 import { BlobStore, FileStore, blobClaims, type BlobMeta, FrameError, cleanPath, contentTypeOf, reservedPath, typePath, type FileWrite, type PublishResult } from './files.ts';
 import {
   STALE_GEN_MESSAGE,
@@ -308,7 +314,9 @@ export class FrameCore {
     this.declaration = declaration;
     const caps = declaration.capabilities ?? {};
     // `sample` is backed only where the environment serves it; elsewhere it answers as it did before it was.
-    const served = (c: string): boolean => BACKED.has(c) && (c !== 'sample' || !!this.env.sample || this.env.sampleBy === 'shell') && (c !== 'mcp' || mcpServed(this.env.mcp, caps));
+    // `media` only where the daemon's media gateway is (this computer): elsewhere the page is not granted it.
+    const served = (c: string): boolean =>
+      BACKED.has(c) && (c !== 'sample' || !!this.env.sample || this.env.sampleBy === 'shell') && (c !== 'mcp' || mcpServed(this.env.mcp, caps)) && (c !== 'media' || !!this.env.media || this.env.mediaBy === 'shell');
     const embeds = this.pageMode && this.env.embeds ? ['embed'] : [];
     this.grants = [...new Set([...Object.keys(caps).filter(served), 'artifact', 'permissions', ...embeds])];
     this.stubs = Object.fromEntries(
@@ -347,6 +355,9 @@ export class FrameCore {
     return this.grants.filter((cap) => {
       if (cap === 'comments') return viewer.canComment;
       if (cap === 'assets') return atLeast(viewer.level, uploadLevel(this.caps.assets));
+      // Media is made with the owner's sources and kept as the artifact's uploads: theirs alone. On a site it is made in
+      // each viewer's browser: every viewer has it, and a call of one who cannot edit is refused (`mediaBy`).
+      if (cap === 'media') return this.env.mediaBy === 'shell' || viewer.level === 'owner';
       return true;
     });
   }
@@ -637,6 +648,7 @@ export class FrameCore {
     if (p === '/' || p === '/index.html') return this.sendClientFile(req, 'shell.html');
     if (p === '/shell.js' || p === '/shell.css' || p === '/comments.js' || p === '/comments.css') return this.sendClientFile(req, p.slice(1));
     if (p === '/mcp-shell.js') return this.sendScript(req, 'mcp-shell');
+    if (p === '/media-shell.js') return this.sendScript(req, 'media-shell');
     if (!p.startsWith('/api/frame/')) return deny(404, 'Not found');
     if (!this.sameOrigin(req)) return deny(403, 'Not from this page.');
     const name = p.slice('/api/frame/'.length);
@@ -647,6 +659,9 @@ export class FrameCore {
       if (p === FRAME_SAMPLE_ROUTES.limits && req.method === 'GET') return json(200, await this.sampleLimits(String(url.searchParams.get('client') ?? ''), viewer));
       if (p === FRAME_SAMPLE_ROUTES.state && req.method === 'GET') return json(200, await this.sampleState(viewer));
       if (p === FRAME_MCP_ROUTES.state && req.method === 'GET') return json(200, await this.mcp.answer(p, {}, url.searchParams, viewer));
+      if (p === FRAME_MEDIA_ROUTES.limits && req.method === 'GET') return json(200, await this.mediaLimits(viewer));
+      if (p === FRAME_MEDIA_ROUTES.provenance && req.method === 'GET') return json(200, await this.mediaProvenance(String(url.searchParams.get('ref') ?? ''), viewer));
+      if (p === FRAME_SITE_MEDIA_ROUTES.store && req.method === 'POST') return json(200, await this.siteMediaStore(req, url, viewer));
       if (req.method !== 'POST') return deny(405, 'Method not allowed');
       if (name === 'upload') {
         const stale = this.gate('assets', numberOrUndefined(url.searchParams.get('gen')));
@@ -665,6 +680,12 @@ export class FrameCore {
         const call = this.sampleCall(isObject(body) ? body : {}, viewer);
         return sampleErrorReply('code' in call ? call : sampleError('upstream_error', 'This host does not stream sample calls.'));
       }
+      if (p === FRAME_MEDIA_ROUTES.call) {
+        // As sample: an adapter that streams answers this route with mediaStream().
+        const body: unknown = JSON.parse(bufferOf(await req.body(MEDIA_BODY_MAX)).toString('utf8') || '{}');
+        const call = this.mediaCall(body, viewer);
+        return mediaErrorReply('code' in call ? call : { code: 'upstream_error', message: 'This host does not stream media calls.' });
+      }
       if (p === FRAME_MCP_ROUTES.call) {
         // As sample: an adapter that streams answers this route with mcpStream().
         const body = JSON.parse(bufferOf(await req.body(MCP_BODY_MAX)).toString('utf8') || '{}') as Args;
@@ -678,6 +699,7 @@ export class FrameCore {
       const body = JSON.parse(bufferOf(await req.body(BODY_MAX)).toString('utf8') || '{}') as Args;
       if (name === 'cap') return json(200, await this.call(body, viewer, req));
       if (p === FRAME_SAMPLE_ROUTES.tool) return json(200, await this.sampleTool(isObject(body) ? body : {}, viewer));
+      if (p === FRAME_SITE_MEDIA_ROUTES.keep) return json(200, this.siteMediaKeep(body, viewer));
       if (name === 'title') return json(200, await this.proposeTitle(body, viewer));
       if (name === 'agent') return json(200, await this.askAgent(body, viewer));
       if (name === 'activity') return json(200, await this.activity(viewer));
@@ -703,6 +725,122 @@ export class FrameCore {
       return this.mcp.stream(isObject(parsed) ? parsed : {}, viewer, signal);
     } catch (error) {
       return json((error as FrameError)?.status ?? 500, { error: errorOf(error) });
+    }
+  }
+
+  // ---- media (media-relay.ts holds the checks and the relay) -------------------------------------------------------
+
+  /** Why one view may not use `media`, or null: not granted (undeclared, or not the owner), no gateway, a snapshot. */
+  private mediaUnusable(viewer: FrameViewer, forReads = false): { code: string; message: string } | null {
+    if (!this.grantsFor(viewer).includes('media')) return { code: 'not_declared', message: `media: ${UNDECLARED_MESSAGE}` };
+    if (!this.env.media) return { code: 'capability_disabled', message: 'media is not available here.' };
+    if (!forReads && this.sampleDisabled(viewer)) return { code: 'capability_disabled', message: 'media is not available in this view (a snapshot of the page).' };
+    return null;
+  }
+
+  /** A `POST /api/frame/media` body as the daemon is asked, or why it is refused before the daemon sees it. */
+  private mediaCall(body: unknown, viewer: FrameViewer): TypeApiMediaRequest | { code: string; message: string } {
+    if (isObject(body) && typeof body.brokerGen === 'number' && body.brokerGen !== this.brokerGen) return { code: 'upstream_error', message: STALE_GEN_MESSAGE };
+    const unusable = this.mediaUnusable(viewer);
+    if (unusable) return unusable;
+    const checked = checkMediaBody(body);
+    if ('code' in checked) return checked;
+    return { id: this.id, view: checked.client, runtime: 'page', request: checked.request };
+  }
+
+  /**
+   * `POST /api/frame/media`, for an adapter that can stream: the checks, then the daemon's NDJSON stream (see
+   * media-relay.ts), or one `error` line. Aborting `signal` (the inner shell closed the request) cancels the call.
+   */
+  async mediaStream(req: FrameRequest, signal: AbortSignal): Promise<FrameReply | FrameSampleStream> {
+    if (!this.env.admit(req)) return deny(403, 'Frame pages open on this computer only.');
+    if (this.readOnly(req) !== false) return deny(403, 'Not with this token.');
+    if (!this.sameOrigin(req)) return deny(403, 'Not from this page.');
+    if (req.method !== 'POST') return deny(405, 'Method not allowed');
+    if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return deny(415, 'JSON only.');
+    try {
+      const viewer = this.viewerOf(req);
+      const parsed: unknown = JSON.parse(bufferOf(await req.body(MEDIA_BODY_MAX)).toString('utf8') || '{}');
+      const call = this.mediaCall(parsed, viewer);
+      if ('code' in call) return mediaErrorReply(call);
+      const media = this.env.media!;
+      const log = (line: string): void => this.log(line);
+      const stream = (async function* (): AsyncGenerator<Uint8Array> {
+        let source: AsyncIterable<Uint8Array>;
+        try {
+          source = await media.start(call, signal);
+        } catch (error) {
+          if (signal.aborted) return;
+          log(`media: not started: ${(error as Error)?.message ?? error}`);
+          const code = (error as { code?: unknown })?.code === 'not_found' ? 'capability_removed' : 'upstream_error';
+          yield mediaErrorLine(code, code === 'capability_removed' ? "This computer's Open Artifacts does not make media for pages." : String((error as Error)?.message ?? error));
+          return;
+        }
+        yield* relayMedia(source, signal);
+      })();
+      return { status: 200, headers: { ...MEDIA_STREAM_HEADERS }, stream };
+    } catch (error) {
+      const reply = json((error as FrameError)?.status ?? 500, { error: errorOf(error) });
+      reply.headers['Referrer-Policy'] = 'no-referrer';
+      return reply;
+    }
+  }
+
+  /** `GET /api/frame/media/limits`: each kind's source for the artifact (`MediaOffers`), or `{error}`. */
+  private async mediaLimits(viewer: FrameViewer): Promise<unknown> {
+    const unusable = this.mediaUnusable(viewer, true);
+    if (unusable) return { error: unusable };
+    try {
+      return await this.env.media!.limits(this.id);
+    } catch (error) {
+      return { error: errorOf(error) };
+    }
+  }
+
+  /** Why one view may not store what the outer Shell made (`mediaBy`), or null: not where the Shell makes media, or not an editor. */
+  private siteMediaRefusal(viewer: FrameViewer): { code: string; message: string } | null {
+    if (this.env.mediaBy !== 'shell' || !this.grantsFor(viewer).includes('media')) return { code: 'not_declared', message: `media: ${UNDECLARED_MESSAGE}` };
+    if (this.sampleDisabled(viewer)) return { code: 'capability_disabled', message: 'media is not available in this view (a snapshot of the page).' };
+    if (!FrameCore.edits(viewer)) return { code: 'not_granted', message: SITE_MEDIA_EDITORS_ONLY };
+    return null;
+  }
+
+  /**
+   * `POST /api/frame/media/store?type=&name=`: one file the outer Shell made for the page (in the viewer's browser),
+   * kept as an upload of the artifact as `upload` keeps one. Answers `{result: {url, id, contentType, sizeBytes}}`.
+   */
+  private async siteMediaStore(req: FrameRequest, url: URL, viewer: FrameViewer): Promise<unknown> {
+    const refused = this.siteMediaRefusal(viewer);
+    if (refused) return { error: refused };
+    const data = bufferOf(await req.body(UPLOAD_MAX));
+    const out = this.blobs.upload(data, url.searchParams.get('type') ?? req.headers['content-type'], viewer.id);
+    this.touched(['_blobs'], viewer);
+    return { result: { url: out.url, id: out.id, contentType: out.contentType, sizeBytes: out.sizeBytes } };
+  }
+
+  /** `POST /api/frame/media/keep`: the provenance of the files one call stored (`media-provenance.ts`). */
+  private siteMediaKeep(body: Args, viewer: FrameViewer): unknown {
+    const refused = this.siteMediaRefusal(viewer);
+    if (refused) return { error: refused };
+    const kept = keepSiteMediaProvenance(this.root, body, 'page', (id) => !!this.blobs.meta(id));
+    if ('problem' in kept) return { error: { code: 'invalid_request', message: kept.problem } };
+    return { result: kept };
+  }
+
+  /** `GET /api/frame/media/provenance?ref=`: how a stored file was made (`{provenance}`), or `{error}`. */
+  private async mediaProvenance(ref: string, viewer: FrameViewer): Promise<unknown> {
+    // On a site the records are the artifact's own file, written by the site (`media-provenance.ts`).
+    if (this.env.mediaBy === 'shell' && !this.env.media) {
+      if (!this.grantsFor(viewer).includes('media')) return { error: { code: 'not_declared', message: `media: ${UNDECLARED_MESSAGE}` } };
+      return mediaProvenanceAnswer(this.root, ref);
+    }
+    const unusable = this.mediaUnusable(viewer, true);
+    if (unusable) return { error: unusable };
+    if (!ref || ref.length > 300) return { error: { code: 'invalid_request', message: 'ref: a file the artifact keeps (/_blob/<id>).' } };
+    try {
+      return await this.env.media!.provenance(this.id, ref);
+    } catch (error) {
+      return { error: errorOf(error) };
     }
   }
 
@@ -893,6 +1031,7 @@ export class FrameCore {
       shellOrigin: origins.shell,
       ...(outer?.length ? { outerOrigins: [...outer] } : {}),
       ...(this.env.sampleBy === 'shell' ? { sampleBy: 'shell' as const } : {}),
+      ...(this.env.mediaBy === 'shell' ? { mediaBy: 'shell' as const, mediaEdits: FrameCore.edits(viewer) } : {}),
       brokerGen: this.brokerGen,
       grants: this.grantsFor(viewer),
       stubs: this.stubs,
@@ -1776,7 +1915,7 @@ export class FrameCore {
   }
 
   /** A browser script: the built `<name>.js`, or one the environment makes (from source, locally). */
-  private sendScript(req: FrameRequest, name: 'runtime' | 'page' | 'review' | 'translate' | 'shell' | 'imports' | 'sample' | 'mcp' | 'mcp-shell'): FrameReply {
+  private sendScript(req: FrameRequest, name: 'runtime' | 'page' | 'review' | 'translate' | 'shell' | 'imports' | 'sample' | 'mcp' | 'mcp-shell' | 'media-shell'): FrameReply {
     let file: FrameFile | null;
     try {
       file = this.env.client.file(`${name}.js`);
@@ -1959,6 +2098,18 @@ export const frameActions: Record<string, ServerAction> = {
       throw new FrameError('unsupported', 'capture runs only for a page artifact on the person\'s computer: a site never fetches a page for an agent.', 400, {
         fix: 'Work on the page in its folder on this computer (the working copy) and capture there, or follow from-a-page.md with your own browser.',
       });
+    },
+  },
+  // A file the daemon's media gateway made for the page (`FRAME_MEDIA_STORE_ACTION`): kept as one of its uploads, which
+  // the page loads as /_blob/<id>. Only the daemon calls it (reserved names are never an agent's to call).
+  'open-artifacts.media.store': {
+    hidden: true,
+    run: (artifact, a) => {
+      const site = frameOf(artifact);
+      const file = typeof a.file === 'string' ? a.file : '';
+      if (!file || resolve(file) !== file) throw new FrameError('invalid_request', 'file: an absolute path.');
+      const out = site.blobs.upload(readFileSync(file), typeof a.type === 'string' ? a.type : '');
+      return { upload: { url: out.url, id: out.id, contentType: out.contentType, sizeBytes: out.sizeBytes } };
     },
   },
   'open-artifacts.db.read': { hidden: true, run: (artifact, a) => frameOf(artifact).db.readDb(a.path || undefined, { query: a.query, limit: a.limit, cursor: a.cursor }) },

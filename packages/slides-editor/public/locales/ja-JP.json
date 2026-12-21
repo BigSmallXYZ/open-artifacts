@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "音声は含まれていません",
   "Some animations aren’t included": "一部のアニメーションは含まれていません",
   "Play sound": "音声を再生",
-  "Pause sound": "音声を一時停止"
+  "Pause sound": "音声を一時停止",
+  "Regenerate image…": "画像を再生成…",
+  "Regenerate image": "画像を再生成",
+  "{1} makes it again with the tool that made it ({2}).": "{1}が、この画像を作ったツール（{2}）で作り直します。",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1}で作成。現在の画像ソースは{2}で、新しい画像を作成してこの画像と置き換えます。",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1}が再作成し、新しい画像がこの画像に置き換わります。",
+  "Making the picture…": "画像を作成中…",
+  "Regenerate": "再生成",
+  "Prompt": "プロンプト",
+  "The source made no picture.": "ソースは画像を作成しませんでした。",
+  "Image regenerated": "画像を再生成しました",
+  "The picture could not be made": "画像を作成できませんでした"
 }

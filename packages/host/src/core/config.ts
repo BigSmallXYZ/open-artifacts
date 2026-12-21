@@ -39,7 +39,7 @@
  */
 
 import { FOLDER_ID, isHttpsOrigin, isPrivateNetworkHostName, PRIVATE_NETWORK_HTTP_RULE, TYPES_PUBLISH_POLICIES, type TypesPublishPolicy } from '@openartifactsai/protocol';
-import type { AccountLinking, AuthConfig, HostConfig, SharePeopleKind, ShareRole, SignupPolicy, SiteSampleSetting } from './types.ts';
+import type { AccountLinking, AuthConfig, HostConfig, SharePeopleKind, ShareRole, SignupPolicy, SiteMediaSetting, SiteSampleSetting } from './types.ts';
 import { OIDC_PROVIDER_ID, parseGroupSubject } from './auth/groups.ts';
 import { MAX_LABEL_SUFFIX } from './page-host.ts';
 
@@ -107,6 +107,7 @@ export function parseConfig(env: Record<string, string | undefined>): HostConfig
   const siteIcon = parseSiteIcon(value('OA_SITE_ICON'));
   const typesPublish = parseTypesPublish(value('OA_TYPES_PUBLISH'), contentSameSite);
   const sample = parseSample(value('OA_SAMPLE'), value('OA_SAMPLE_ENDPOINTS'), allowHttp);
+  const media = parseMedia(value('OA_MEDIA'), value('OA_MEDIA_ENDPOINTS'), allowHttp);
   const pageCdnOrigins = parsePageCdnOrigins(value('OA_PAGE_CDN_ORIGINS'));
   const frameAncestors = parseFrameAncestors(env.OA_FRAME_ANCESTORS, contentOrigin);
 
@@ -125,6 +126,7 @@ export function parseConfig(env: Record<string, string | undefined>): HostConfig
     ...(groupFolders ? { groupFolders } : {}),
     typesPublish,
     sample,
+    media,
     ...(siteName !== undefined ? { siteName } : {}),
     ...(siteIcon !== undefined ? { siteIcon } : {}),
     ...(ownerKey !== undefined ? { ownerKey } : {}),
@@ -470,6 +472,30 @@ function parseSample(mode: string | undefined, endpoints: string | undefined, al
   const list = [...new Set(endpoints.split(',').map((e) => e.trim()).filter(Boolean).map((e) => parseOrigin('OA_SAMPLE_ENDPOINTS', e.replace(/\/+$/, ''), allowHttp)))];
   if (!list.length) throw new ConfigError('OA_SAMPLE_ENDPOINTS', 'lists no origin (leave it unset for any https origin).');
   return { mode: 'viewer-key', endpoints: list };
+}
+
+/**
+ * `OA_MEDIA` (`viewer-key`, the default, or `off`) and `OA_MEDIA_ENDPOINTS` (comma-separated origins a viewer's media
+ * source may be at; http only for a private network name, or any with OA_ALLOW_HTTP).
+ */
+function parseMedia(mode: string | undefined, endpoints: string | undefined, allowHttp: boolean): SiteMediaSetting {
+  const m = (mode ?? 'viewer-key').toLowerCase();
+  if (m !== 'viewer-key' && m !== 'off') throw new ConfigError('OA_MEDIA', `must be viewer-key or off, not "${mode}".`);
+  if (m === 'off') return { mode: 'off' };
+  if (endpoints === undefined) return { mode: 'viewer-key' };
+  const list = [...new Set(endpoints.split(',').map((e) => e.trim()).filter(Boolean).map((e) => parseOrigin('OA_MEDIA_ENDPOINTS', e.replace(/\/+$/, ''), allowHttp)))];
+  if (!list.length) throw new ConfigError('OA_MEDIA_ENDPOINTS', 'lists no origin (leave it unset for any https origin).');
+  return { mode: 'viewer-key', endpoints: list };
+}
+
+/**
+ * The startup line that says how `media` is made (`media: viewer key (any https endpoint)`), and the kinds the site's
+ * own source (a host plugin) makes, which come first.
+ */
+export function mediaSummary(media: SiteMediaSetting | undefined, plugin?: { label: string; kinds: readonly string[] } | null): string {
+  const own = plugin?.kinds.length ? `; ${plugin.kinds.join(', ')} by ${plugin.label} (the site's own source)` : '';
+  if (media?.mode === 'off') return `media: off for viewers' keys (OA_MEDIA=off)${own}`;
+  return `${media?.endpoints?.length ? `media: viewer key (${media.endpoints.join(', ')})` : 'media: viewer key (any https endpoint)'}${own}`;
 }
 
 /** The startup line that says how `sample` is answered (`models: viewer key (any https endpoint)`). */

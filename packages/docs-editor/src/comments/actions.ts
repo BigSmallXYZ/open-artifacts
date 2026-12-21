@@ -506,6 +506,14 @@ function refusedSuggestionReply(composer: Composer & { suggestion: string }, tex
   showRefused('The reply could not be saved', text, 'reply', error, suggestionReplyAdvice(place));
 }
 
+/** Asks the agent about the selection (a picture, words): a thread on it, sent to the agent. False when it could not go. */
+export async function askAgentOnSelection(text: string): Promise<boolean> {
+  const composer = selectionComposer();
+  if (!composer || typeof composer === 'string' || !canAskAgent()) return false;
+  showMargin();
+  return createThread(text, composer, true);
+}
+
 /** Reacts to the selection: a thread whose only message is the emoji. */
 export async function reactOnSelection(emoji: string): Promise<boolean> {
   const composer = selectionComposer();

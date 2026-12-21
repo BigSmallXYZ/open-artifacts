@@ -42,8 +42,10 @@ import {
   BUILTIN_TYPE_IDS,
   galleryOf,
   inputsOf,
+  isMediaKind,
   isTemplateManifest,
   templateBases,
+  type MediaKind,
 } from '@openartifactsai/protocol';
 import { files, readJson } from './paths.ts';
 
@@ -165,6 +167,8 @@ export interface TypeInfo {
   runtime: TypeRuntime;
   runnable: boolean;
   dependencies: string[];
+  /** The media its artifacts may ask for (`artifact-type.json` `media`): creating one says who answers each now. */
+  media?: MediaKind[];
   detect: string[];
   titleFrom: string | null;
   /** Document store the type keeps, from `openArtifacts.store`. */
@@ -424,6 +428,7 @@ export function readTypeFolder(dir: string, where: TypeRoot): TypeInfo | null {
     // A template runs on its base: runnable when every base is a built-in type (the base itself is checked on create).
     runnable: template ? problems.length === 0 : !!entry,
     dependencies: Array.isArray(m.dependencies) ? m.dependencies.map(String) : [],
+    media: Array.isArray(m.media) ? [...new Set(m.media.filter(isMediaKind))] : [],
     detect: Array.isArray(m.detect) ? m.detect.map(String) : [],
     titleFrom: str(m.titleFrom),
     store: str(m.openArtifacts?.store),

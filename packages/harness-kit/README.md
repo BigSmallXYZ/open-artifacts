@@ -123,6 +123,21 @@ then. Throw an error whose `code` is `rate_limited` (with `retryAfterMs`), `need
 `timeout` to refuse for that reason (`MCP_REFUSAL_CODES`); anything else answers `server_unavailable`. Without `mcp`
 the methods are `method_not_found`. Walk-through: [docs/integrating/connectors.md](../../docs/integrating/connectors.md).
 
+### Making media for artifacts
+
+`media: { speech?, transcript?, image?, music?, sfx?, video?, remote? }` makes the app a source of speech,
+transcripts, pictures, music, sound effects and video for artifacts (a video call waits up to 30 minutes: report
+progress): `hello` declares `caps.media` (daemon feature `media.create`), one entry per kind, each `{ caps, run }`.
+Each `media.create` call goes to the kind's `run(request, { inputs, outDir, options, artifactId, artifact, session?,
+workspace?, onProgress, signal })`, which writes its files into `outDir` and resolves a media command's result
+(`{ files?, model?, voice?, failed?, text?, language?, segments?, revisedPrompt? }`). The kit moves the files: by path
+when the daemon's folder is on this computer, else by the daemon's one-time addresses (it fetches the inputs and puts
+the files). `onProgress(done, total?, note?)` becomes `media.progress`; `signal` aborts on `media.cancel` and when the
+connection drops, and nothing is answered then. Throw an error whose `code` is one of `MEDIA_REFUSAL_CODES`
+(`rate_limited`, `unavailable`, `not_granted`, `session_expired`, `unsupported`, `invalid_request`) to refuse for that
+reason; anything else answers `error`. Without `media` the method is `method_not_found`. Walk-through:
+[docs/integrating/media-adapter.md](../../docs/integrating/media-adapter.md).
+
 ### Starting a new session for the person
 
 `startSession: ({ text, artifact }) => …` lets the person start a new session of your app from an artifact's page:
@@ -195,6 +210,8 @@ const round = fake.sample({ turns: [{ role: 'user', content: 'Hi' }] });   // sa
 await round.result; round.deltas; round.cancel();            // its answer, its sample.delta texts, sample.cancel
 const call = fake.mcpCall({ server: 'notes', tool: 'add_note', arguments: { text: 'Hi' } });   // mcp.callTool to your `mcp.callTool`
 await call.result; call.cancel();                            // its answer (rejects a refusal), mcp.cancel
+const made = fake.media({ kind: 'image', request: { kind: 'image', prompt: 'A kite' } });   // media.create to your `media.image.run`
+await made.result; made.files(); made.progress; made.cancel();   // its answer, the files it handed over, media.progress, media.cancel
 await fake.startSession({ text: 'Make a deck' });            // session.start to your `startSession`: { started, session? }
 await fake.sessionModels();                                  // session.models to your `sessionModels`: { models, default? }
 fake.calls;                                                  // every call it took, in order
@@ -207,10 +224,10 @@ It answers `skill.get` (the protocol's template for your caps) and `commands.lis
 
 ## Entry points
 
-- `.`: `createHarness`, `HarnessClient`, `NO_REPLY`, `SAMPLE_REFUSAL_CODES`, `MCP_REFUSAL_CODES`, `ensureDaemon`, `readDaemon`, `daemonHealth`, `restartDaemon`, `stopDaemon`, `api`, `isOlderVersion`, `openArtifactsHome`,
+- `.`: `createHarness`, `HarnessClient`, `NO_REPLY`, `SAMPLE_REFUSAL_CODES`, `MCP_REFUSAL_CODES`, `MEDIA_REFUSAL_CODES`, `mediaCapsOf`, `ensureDaemon`, `readDaemon`, `daemonHealth`, `restartDaemon`, `stopDaemon`, `api`, `isOlderVersion`, `openArtifactsHome`,
   the runtime choice (`selectRuntime`, `rankRuntimes`, `runtimeCandidates`, …) and copies (`keepRuntimeCopy`), `remoteGate`, `contextBlock`,
   `installSkill`, `renderSkill`, `commands`.
-- `./testing`: `startFakeDaemon` (with `sample()` and `sampleDeltas` for `sample.create`, `mcpCall()` for `mcp.callTool`, `startSession()` for `session.start`, and `sessionModels()` for `session.models`).
+- `./testing`: `startFakeDaemon` (with `sample()` and `sampleDeltas` for `sample.create`, `mcpCall()` for `mcp.callTool`, `media()` and `mediaProgress` for `media.create` (`{ files: 'url' }` hands only addresses), `startSession()` for `session.start`, and `sessionModels()` for `session.models`).
 - `./embed`: browser code with no Node imports, for the app's renderer: `embedArtifact` (a Shell page in an iframe or a
   top-level view; `switcher` hides the Shell's artifact switcher, `home` puts a home button that calls `onClose` in
   place of its close button, `onOpenBrowser` gets the title menu's "Open in browser" in place of "Open in new tab",

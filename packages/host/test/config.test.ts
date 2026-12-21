@@ -30,6 +30,7 @@ test('defaults', () => {
     sharePeople: ['email', 'domain', 'group'],
     typesPublish: 'admins',
     sample: { mode: 'viewer-key' },
+    media: { mode: 'viewer-key' },
   });
 });
 

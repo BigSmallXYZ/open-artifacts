@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "未包含聲音",
   "Some animations aren’t included": "未包含部分動畫",
   "Play sound": "播放音訊",
-  "Pause sound": "暫停音訊"
+  "Pause sound": "暫停音訊",
+  "Regenerate image…": "重新產生圖片…",
+  "Regenerate image": "重新產生圖片",
+  "{1} makes it again with the tool that made it ({2}).": "{1} 會用當初產生它的工具（{2}）重新產生。",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "由 {1} 產生；你現在的圖片來源是 {2}，將由它產生新圖片取代這張。",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} 會重新產生，新圖片會取代這張。",
+  "Making the picture…": "正在產生圖片…",
+  "Regenerate": "重新產生",
+  "Prompt": "提示詞",
+  "The source made no picture.": "來源沒有產生圖片。",
+  "Image regenerated": "已重新產生圖片",
+  "The picture could not be made": "無法產生圖片"
 }

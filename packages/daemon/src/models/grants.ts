@@ -12,6 +12,8 @@ import {
   type GrantsFile,
   type GrantsRevokeRequest,
   type McpServerGrant,
+  type MediaArtifactGrants,
+  type MediaKind,
   type ProviderRef,
   type SampleGrantLookup,
 } from '@openartifactsai/protocol';
@@ -81,6 +83,31 @@ export class GrantStore {
     file.artifacts = artifacts;
     this.#write(file);
     return true;
+  }
+
+  /**
+   * Changes an artifact's `media` entry: `change` gets a copy and edits it in place (an empty one is dropped, and the
+   * artifact's entry with it when nothing else is left).
+   */
+  setMedia(artifactId: string, change: (media: MediaArtifactGrants) => void): void {
+    const file = this.read();
+    const artifacts = { ...file.artifacts };
+    const entry: ArtifactGrants = { ...artifacts[artifactId] };
+    const media: MediaArtifactGrants = structuredClone(isRecord(entry.media) ? entry.media : {});
+    change(media);
+    for (const key of ['allow', 'sources'] as const) if (media[key] && !Object.keys(media[key]!).length) delete media[key];
+    if (Object.keys(media).length) entry.media = media;
+    else delete entry.media;
+    if (Object.keys(entry).length) artifacts[artifactId] = entry;
+    else delete artifacts[artifactId];
+    file.artifacts = artifacts;
+    this.#write(file);
+  }
+
+  /** The source the person chose for an artifact's `kind` (`media.sources`), or undefined. */
+  mediaSource(artifactId: string, kind: MediaKind): string | undefined {
+    const chosen = this.read().artifacts?.[artifactId]?.media?.sources?.[kind];
+    return typeof chosen === 'string' && chosen ? chosen : undefined;
   }
 
   /** Drops a deleted artifact's entry (its connector permissions too). Answers whether there was one. */

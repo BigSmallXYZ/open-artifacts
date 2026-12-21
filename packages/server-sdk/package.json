@@ -20,6 +20,8 @@
     "./frame/core": "./src/frame/core.ts",
     "./frame/env": "./src/frame/env.ts",
     "./frame/sample-relay": "./src/frame/sample-relay.ts",
+    "./frame/media-relay": "./src/frame/media-relay.ts",
+    "./frame/media-provenance": "./src/frame/media-provenance.ts",
     "./connectors": "./src/connectors/index.ts",
     "./connectors/connectors": "./src/connectors/connectors.ts",
     "./connectors/mcp-client": "./src/connectors/mcp-client.ts",

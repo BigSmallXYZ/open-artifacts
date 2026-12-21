@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Ba a haɗa sauti ba",
   "Some animations aren’t included": "Ba a haɗa wasu tasirin motsi ba",
   "Play sound": "Kunna sauti",
-  "Pause sound": "Dakatar da sauti na ɗan lokaci"
+  "Pause sound": "Dakatar da sauti na ɗan lokaci",
+  "Regenerate image…": "Sake ƙirƙirar hoto…",
+  "Regenerate image": "Sake ƙirƙirar hoto",
+  "{1} makes it again with the tool that made it ({2}).": "{1} zai sake yin sa da kayan aikin da ya yi shi ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "An yi shi da {1}; tushen hotunanka yanzu {2} ne, wanda zai yi sabon hoto a madadin wannan.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} zai sake yin shi, kuma sabon hoton zai maye gurbin wannan.",
+  "Making the picture…": "Ana yin hoton…",
+  "Regenerate": "Sake ƙirƙira",
+  "Prompt": "Umarni",
+  "The source made no picture.": "Tushen bai yi wani hoto ba.",
+  "Image regenerated": "An sake ƙirƙirar hoton",
+  "The picture could not be made": "Ba a iya yin hoton ba"
 }

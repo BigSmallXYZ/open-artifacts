@@ -55,6 +55,7 @@ page and that you pick them up with `open-artifacts wait <root>` when they ask y
 
 ## Comments
 
+The Shell's Comments button starts comment mode or opens the thread list; selecting an item anchors a thread there.
 People comment in the open page: on a token, color, type style, component, asset, asset group or README section.
 Each comment lands in `<root>/comments.json` with what it is about; a thread's anchor is the page's focus as JSON
 (`{"kind":"token","family":"color","name":"ink"}`, `{"kind":"style","name":"body"}`,

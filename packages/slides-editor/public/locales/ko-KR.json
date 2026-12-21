@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "소리가 포함되지 않습니다",
   "Some animations aren’t included": "일부 애니메이션이 포함되지 않습니다",
   "Play sound": "소리 재생",
-  "Pause sound": "소리 일시 정지"
+  "Pause sound": "소리 일시 정지",
+  "Regenerate image…": "이미지 다시 생성…",
+  "Regenerate image": "이미지 다시 생성",
+  "{1} makes it again with the tool that made it ({2}).": "{1}이(가) 이 이미지를 만든 도구({2})로 다시 만듭니다.",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1}(으)로 만들었습니다. 현재 이미지 소스는 {2}이며, 이 소스가 새 이미지를 만들어 이 이미지를 대체합니다.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1}에서 다시 만들고, 새 이미지가 이 이미지를 대체합니다.",
+  "Making the picture…": "이미지 만드는 중…",
+  "Regenerate": "다시 생성",
+  "Prompt": "프롬프트",
+  "The source made no picture.": "소스가 이미지를 만들지 않았습니다.",
+  "Image regenerated": "이미지를 다시 생성했습니다",
+  "The picture could not be made": "이미지를 만들 수 없습니다"
 }

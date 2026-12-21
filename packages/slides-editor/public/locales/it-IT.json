@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "L’audio non è incluso",
   "Some animations aren’t included": "Alcune animazioni non sono incluse",
   "Play sound": "Riproduci audio",
-  "Pause sound": "Metti in pausa l’audio"
+  "Pause sound": "Metti in pausa l’audio",
+  "Regenerate image…": "Rigenera immagine…",
+  "Regenerate image": "Rigenera immagine",
+  "{1} makes it again with the tool that made it ({2}).": "{1} la ricrea con lo strumento che l’ha creata ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Creata con {1}; la tua fonte di immagini ora è {2}, che crea la nuova immagine al posto di questa.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} la ricrea e la nuova immagine prende il posto di questa.",
+  "Making the picture…": "Creazione dell’immagine…",
+  "Regenerate": "Rigenera",
+  "Prompt": "Prompt",
+  "The source made no picture.": "La fonte non ha creato alcuna immagine.",
+  "Image regenerated": "Immagine rigenerata",
+  "The picture could not be made": "Impossibile creare l’immagine"
 }

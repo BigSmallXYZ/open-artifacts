@@ -58,6 +58,7 @@ import {
 } from './capabilities.ts';
 import type { CapabilityProvider } from './client.ts';
 import { createLocalProvider } from './local-provider.ts';
+import { MEDIA_TRANSPORT_METHODS, createMediaCapability, type MediaEndEvent, type MediaTransport } from './media.ts';
 import { SAMPLE_TRANSPORT_METHODS, createSampleFunction, type SampleEndEvent, type SampleGrantState, type SampleTransport } from './sample.ts';
 import { PendingCalls } from '@openartifactsai/protocol/pending';
 import { SAMPLE_ACKED_WAIT_MS } from '@openartifactsai/protocol/sample';
@@ -84,6 +85,8 @@ export const BROKERED_METHODS: { readonly [K in CapabilityName]: readonly string
   sheet: ['read', 'send', 'widget', 'importFile'],
   // The transport under the page's `sample` function (sample.ts): the function itself runs in the page.
   sample: SAMPLE_TRANSPORT_METHODS,
+  // The transport under the editor's `media` (media.ts): the capability itself runs in the page.
+  media: MEDIA_TRANSPORT_METHODS,
 };
 
 /**
@@ -102,6 +105,7 @@ export const BROKERED_EVENTS = {
   sheet: { onFrame: 'frame', onWalkthrough: 'walkthrough' },
   doc: { onFrame: 'frame' },
   sample: { onEvent: 'event' },
+  media: { onEvent: 'event' },
 } as const satisfies Partial<Record<CapabilityName, Readonly<Record<string, string>>>>;
 
 const CALL_TIMEOUT: Partial<Record<CapabilityName, number>> = { downloads: 150_000, assets: 272_000, user: 20_000 };
@@ -110,6 +114,8 @@ const DEFAULT_CALL_TIMEOUT = 130_000;
 const ACKED_TIMEOUT = 900_000;
 /** How long `sample.request()` waits for the person to answer the Shell's dialog before it reads the state instead. */
 const SAMPLE_REQUEST_TIMEOUT = 900_000;
+/** How long a brokered media call may wait for its answer: the person's answer to the dialog, then the longest run. */
+const MEDIA_CALL_WAIT_MS = 1_800_000 /* the protocol's MEDIA_VIDEO_RUN_TIMEOUT_MS, the longest run */ + SAMPLE_ACKED_WAIT_MS + 60_000;
 /** Capabilities whose calls resolve `null` instead of rejecting when cut or timed out. */
 const RESOLVES_NULL = new Set<string>(['user']);
 
@@ -483,6 +489,21 @@ export function createShellProvider(options: ShellProviderOptions = {}): Capabil
           onEvent: (listener) => listen('sample', BROKERED_EVENTS.sample.onEvent, listener),
         };
         return createSampleFunction(transport, { ask: askSamplePermission });
+      }
+      case 'media': {
+        // The Shell runs the HTTP transport; the capability (kinds, options, errors) stays here, in the page.
+        const transport: MediaTransport = {
+          start: (id, request) =>
+            // No `cap_ack` comes (a consent dialog may be up, a call may run ten minutes): the call has its own deadline.
+            (call('media', 'start', [id, request], true, MEDIA_CALL_WAIT_MS) as Promise<MediaEndEvent>).catch(
+              (error: unknown): MediaEndEvent => ({ t: 'error', code: 'upstream_error', message: error instanceof Error ? error.message : String(error) }),
+            ),
+          cancel: (id) => c('cancel', [id]),
+          readLimits: () => c('readLimits'),
+          readProvenance: (ref) => c('readProvenance', [ref]),
+          onEvent: (listener) => listen('media', BROKERED_EVENTS.media.onEvent, listener),
+        };
+        return createMediaCapability(transport);
       }
       default:
         return null;

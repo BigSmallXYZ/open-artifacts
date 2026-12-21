@@ -18,6 +18,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   HARNESS_NAME,
+  isMediaKind,
+  MEDIA_KINDS,
   MODEL_EFFORTS,
   OpenArtifactsError,
   PROFILE_RULES_MAX,
@@ -34,6 +36,7 @@ import {
   type HarnessProfile,
   type HarnessProfileSource,
   type HookDialect,
+  type MediaKind,
   type SessionInfoName,
   type SessionMay,
   type SessionWorkspaceName,
@@ -213,9 +216,30 @@ function validHookDialect(value: unknown): HarnessProfile['hookDialect'] | null 
   return value as unknown as HookDialect;
 }
 
+/**
+ * A profile's `agentMedia` (the media kinds its agent makes with tools of its own) with the expected shape: a list of
+ * distinct kinds, or `null`.
+ */
+export function validAgentMedia(value: unknown): MediaKind[] | null {
+  if (!Array.isArray(value) || value.length > MEDIA_KINDS.length || !value.every(isMediaKind) || new Set(value).size !== value.length) return null;
+  return [...value];
+}
+
+/**
+ * The media kinds a harness's agent makes with tools of its own (its profile's `agentMedia`), in the order of
+ * `MEDIA_KINDS`; none for a harness with no profile, or one whose field is malformed (a hand-edited file: never an
+ * error, only the general advice).
+ */
+export function agentMediaOf(profile: Pick<HarnessProfile, 'agentMedia'>): MediaKind[] {
+  const kinds = validAgentMedia(profile.agentMedia) ?? [];
+  return MEDIA_KINDS.filter((kind) => kinds.includes(kind));
+}
+
 /** Checks one field of an adapter's profile: the field as kept, or `undefined` to drop it. */
 function validField(key: string, value: unknown): unknown {
   switch (key) {
+    case 'agentMedia':
+      return validAgentMedia(value) ?? undefined;
     case 'title':
     case 'agentName':
       return shortString(value, 100) ? value : undefined;
@@ -699,6 +723,9 @@ export function addUserProfile(raw: unknown): { name: string; file: string; repl
   }
   if (raw.markers !== undefined && !stringList(raw.markers, ENV_NAME)) {
     throw new OpenArtifactsError('invalid_argument', '"markers" is a list of environment variable names.');
+  }
+  if (raw.agentMedia !== undefined && !validAgentMedia(raw.agentMedia)) {
+    throw new OpenArtifactsError('invalid_argument', `"agentMedia" is a list of the media kinds the app's agent makes with tools of its own: some of ${MEDIA_KINDS.join(', ')}.`);
   }
   if (raw.hookDialect !== undefined && !validHookDialect(raw.hookDialect)) {
     throw new OpenArtifactsError('invalid_argument', '"hookDialect" is claude-code, cursor, copilot, antigravity, grok, or { events, answer }.');

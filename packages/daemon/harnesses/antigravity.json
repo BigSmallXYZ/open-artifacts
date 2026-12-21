@@ -2,6 +2,7 @@
   "name": "antigravity",
   "title": "Antigravity",
   "agentName": "Antigravity",
+  "agentMedia": ["image"],
   "level": "L2",
   "entry": "mcp",
   "plugin": "open-artifacts",

@@ -19,6 +19,7 @@
  *   open-artifacts chatgpt [--port <n>] [--workspace <dir>] [--rotate]   the tools over HTTP for ChatGPT on the web (behind an HTTPS tunnel)
  *   open-artifacts home                                   print the Open Artifacts home folder
  *   open-artifacts config [list] | get <key> | set <key> <value> | unset <key>   [--project | --local] [--workspace <dir>]   settings (config.ts)
+ *   open-artifacts media [list] | add | use | remove | test | limit | install   media sources: sound, pictures and video (cli-media.ts)
  *   open-artifacts skill render [--command X] [--harness H] [--form entry|full] | install --command X --dir D [...]   the skill for a harness
  *   open-artifacts harness add <profile.json> | list [--json] | remove <name>   harness profiles of your own
  *   open-artifacts harness --stdio --harness <name>       the Harness API as JSON-RPC lines on stdin/stdout (stdio-bridge.ts)
@@ -45,6 +46,7 @@ import { LIBRARY_ROUTES, MCP_PROTOCOL_VERSIONS, currentArtifactsUrl, parseEntryK
 import type { OwnerStatus } from '../owner-access.ts';
 import { agentSessionOf, dataChoice, dataLeftOut, DATA_QUESTION, personOnlyRefusal, saidYes, type PersonAct, type PluginAct } from '../agent-session.ts';
 import { api, ensureDaemon, readDaemon, restartDaemon } from '../client.ts';
+import { MEDIA_USAGE, mediaCommand } from '../cli-media.ts';
 import { harnessProfile, shippedProfilesDir } from '../harness.ts';
 import { addUserProfile, listProfiles, removeProfile } from '../harness-profiles.ts';
 import { hookDialectOf } from '../hook-dialects.ts';
@@ -156,6 +158,7 @@ open-artifacts hook <event> [--harness <name>]        harness hooks: SessionStar
 open-artifacts watch [--harness <name>]               print a line whenever comments wait for this session (a harness monitor)
 open-artifacts chatgpt [--port <n>] [--workspace <dir>] [--rotate]   the tools over HTTP for ChatGPT on the web (behind an HTTPS tunnel)
 open-artifacts home                                   print the Open Artifacts home folder
+${MEDIA_USAGE}
 open-artifacts config [list] [--workspace <dir>] [--harness <name>]   the settings in effect here (JSON): each value, who
                                                      set it (you for this project, the project, you, the app, nobody),
                                                      and what of the project's settings file is not used
@@ -992,6 +995,13 @@ async function importCommand(file: string | undefined): Promise<void> {
   out(answer);
 }
 
+/** All of standard input, as text. */
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 /** A Library API call whose failure (`{code, message}`) ends the command. */
 async function daemonCall<T>(name: string, body?: unknown): Promise<T> {
   const state = await ensureDaemon();
@@ -1568,6 +1578,16 @@ async function main(): Promise<void> {
           die(errorText(error));
         },
       );
+    case 'media':
+      return mediaCommand(sub, {
+        args: argv,
+        out,
+        say: (line) => void process.stderr.write(`${line}\n`),
+        personOnly: (act, command) => personOnly(act, command),
+        call: (name, body) => daemonCall(name, body),
+        stdin: () => readStdin(),
+        fail: (message) => die(message),
+      });
     case 'doctor': {
       if (sub) argv.unshift(sub);
       const json = argv.includes('--json');

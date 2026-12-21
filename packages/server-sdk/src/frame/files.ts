@@ -36,6 +36,12 @@ export const BLOB_TYPES: ReadonlySet<string> = new Set([
   'image/svg+xml',
   'video/mp4',
   'video/webm',
+  // Speech the media gateway made for a page (and recordings a page uploads).
+  'audio/mpeg',
+  'audio/wav',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/webm',
   'application/pdf',
   'font/woff2',
   'font/woff',

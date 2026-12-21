@@ -13,6 +13,7 @@ import type { ArtifactRole, CloudAgentView, CloudMember, CloudSiteUi, GeneralAcc
 import type { MessageKey } from './i18n.ts';
 import { typePageOf } from './site-types.ts';
 import { siteSampleOf } from './site-models.ts';
+import { siteMediaConfigOf } from './site-media.ts';
 
 export type { HomeBoot };
 
@@ -82,6 +83,7 @@ export function homeBootOf(value: unknown): HomeBootRead {
   const site = siteUiOf(c.site);
   const siteName = plainText(c.siteName, 80);
   const sample = siteSampleOf(c.sample);
+  const media = siteMediaConfigOf(c.media);
   const typePage = typePageOf(value);
   const siteAdmin = !!user && c.siteAdmin === true;
   const builtinTypes = [];
@@ -107,6 +109,7 @@ export function homeBootOf(value: unknown): HomeBootRead {
       ...(siteAdmin ? { siteAdmin: true } : {}),
       ...(builtinTypes.length ? { builtinTypes } : {}),
       ...(sample ? { sample } : {}),
+      ...(media ? { media } : {}),
     },
   };
 }

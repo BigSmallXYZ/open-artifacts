@@ -12,7 +12,7 @@ import type { ArtifactView, FolderMovePreview, FolderShareView, HomeToHost, Libr
 import { folderListHref, folderOfPath, keepReadingArtifact, openingFolder, pathFolderAddress, pathOfFolder, readingFolder, syncFolderAddress, type FolderStore } from '../src/home/folder-address.ts';
 import { hashFolderAddress } from '../src/home/library/page.ts';
 import type { HomeHost } from '../src/home/host.ts';
-import { siteApi, siteArtifact, siteHost, siteSections, siteSettings, siteWords, type SiteHostEnv, type SiteModelRoutes } from '../src/home/site-library.ts';
+import { siteApi, siteArtifact, siteHost, siteSections, siteSettings, siteWords, type SiteHostEnv, type SiteMediaRoutes, type SiteModelRoutes } from '../src/home/site-library.ts';
 import {
   applyFolderShareChange,
   FOLDER_ACCESS,
@@ -255,6 +255,10 @@ describe('site library: Settings', () => {
     assert.deepEqual(siteSections({ signedIn: true, types: false, models: false }), ['default-folder', 'trash']);
     assert.deepEqual(siteSections({ signedIn: true, types: true, models: false }), ['types', 'default-folder', 'trash']);
     assert.deepEqual(siteSections({ signedIn: true, types: true, models: true }), ['types', 'models', 'access', 'usage', 'default-folder', 'trash']);
+    // Media without `sample`: Models (its media part) and Usage; nothing of it before signing in.
+    assert.deepEqual(siteSections({ signedIn: true, types: false, models: false, media: true }), ['models', 'usage', 'default-folder', 'trash']);
+    assert.deepEqual(siteSections({ signedIn: true, types: false, models: true, media: true }), ['models', 'access', 'usage', 'default-folder', 'trash']);
+    assert.deepEqual(siteSections({ signedIn: false, types: false, models: false, media: true }), []);
   });
 
   it("answers the settings view's model routes from this browser's, and refuses the rest", async () => {
@@ -299,6 +303,49 @@ describe('site library: Settings', () => {
     const none = siteSettings(null);
     assert.equal(none.browserKeys, undefined);
     await assert.rejects(none.call('models.list'), /not offered on a site/);
+  });
+
+  it("answers the media rows from this browser's media routes: with the models, or alone (its usage too)", async () => {
+    const calls: unknown[][] = [];
+    const record = (name: string) => async (...args: unknown[]) => {
+      calls.push([name, ...args]);
+      return { from: name };
+    };
+    const media = {
+      mediaList: record('mediaList'),
+      mediaSet: record('mediaSet'),
+      mediaRemove: record('mediaRemove'),
+      mediaTest: record('mediaTest'),
+      mediaDescribe: record('mediaDescribe'),
+      usageSummary: record('mediaUsage'),
+    } as unknown as SiteMediaRoutes;
+    const models = { modelsList: record('modelsList'), usageSummary: record('usageSummary') } as unknown as SiteModelRoutes;
+    const both = siteSettings(models, undefined, media);
+    assert.deepEqual(both.browserMedia, {});
+    assert.deepEqual(both.browserKeys, {});
+    await both.call('media.list');
+    await both.call('media.set', { body: { name: 'openai', provider: 'openai', apiKey: 'k', tabOnly: true } });
+    await both.call('media.remove', { body: { name: 'openai' } });
+    await both.call('media.test', { body: { name: 'openai', kind: 'image' } });
+    await both.call('media.describe', { body: { provider: 'openai' } });
+    await both.call('usage.summary', { query: { id: 'art_1' } });
+    assert.deepEqual(calls, [
+      ['mediaList'],
+      ['mediaSet', { name: 'openai', provider: 'openai', apiKey: 'k', tabOnly: true }],
+      ['mediaRemove', 'openai'],
+      ['mediaTest', { name: 'openai', kind: 'image' }],
+      ['mediaDescribe', { provider: 'openai' }],
+      ['usageSummary', 'art_1'],
+    ]);
+    // Media alone: the Models section shows only its media part, and Usage is media's.
+    calls.length = 0;
+    const alone = siteSettings(null, undefined, media);
+    assert.deepEqual(alone.browserMedia, { only: true });
+    assert.deepEqual(alone.browserKeys, {});
+    await alone.call('usage.summary');
+    assert.deepEqual(calls, [['mediaUsage', undefined]]);
+    await assert.rejects(alone.call('models.list'), /not offered on a site/);
+    assert.equal(siteSettings(null).browserMedia, undefined);
   });
 });
 

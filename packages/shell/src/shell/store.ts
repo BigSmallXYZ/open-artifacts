@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand';
-import type { ArtifactDetail, ArtifactUsageSummary, ArtifactView, ChromeExportItem, ChromeReport, GrantAskEvent, GrantsListResponse, ModelsListResponse, SampleUsedEvent, ShareFacts, ShareView, SharesView, ShellBoot, SiteProbe, SiteSignInStart, SyncMode, WebShareAccountView, WebShareFacts, WebShareSignInStart, WebShareStatusView } from '@openartifactsai/protocol';
+import type { ArtifactDetail, ArtifactUsageSummary, ArtifactView, ChromeExportItem, ChromeReport, GrantAskEvent, GrantsListResponse, MediaListResponse, ModelsListResponse, SampleUsedEvent, ShareFacts, ShareView, SharesView, ShellBoot, SiteProbe, SiteSignInStart, SyncMode, WebShareAccountView, WebShareFacts, WebShareSignInStart, WebShareStatusView } from '@openartifactsai/protocol';
 import type { DataPublishInfo } from '../lib/api.ts';
 import type { CloudInfo, ConnectStart, RemoteInfo } from '../lib/publish.ts';
 import type { FailureAction } from '../lib/share-targets.ts';
@@ -221,6 +221,8 @@ export interface ShellState {
   usageGrants: GrantsListResponse | null;
   /** The model sources (`models.list`), for names and the source picker; `null` until read. */
   usageModels: ModelsListResponse | null;
+  /** The media sources (`media.list`), for the AI models panel's media rows; null until read, or where none is served. */
+  usageMedia: MediaListResponse | null;
   /** The AI models panel is open. */
   usagePanelOpen: boolean;
   /** The notice that the page started using a model without a dialog, while it shows (`usage.ts`). */
@@ -278,6 +280,7 @@ export interface ShellActions {
   setUsage(usage: ArtifactUsageSummary | null): void;
   setUsageGrants(grants: GrantsListResponse | null): void;
   setUsageModels(models: ModelsListResponse | null): void;
+  setUsageMedia(media: MediaListResponse | null): void;
   setUsagePanelOpen(open: boolean): void;
   setUsageNotice(notice: UsageNotice | null): void;
 }
@@ -321,6 +324,7 @@ export const useShell = create<ShellState & ShellActions>()((set, get) => ({
   usage: null,
   usageGrants: null,
   usageModels: null,
+  usageMedia: null,
   usagePanelOpen: false,
   usageNotice: null,
 
@@ -410,6 +414,7 @@ export const useShell = create<ShellState & ShellActions>()((set, get) => ({
   setUsage: (usage) => set({ usage }),
   setUsageGrants: (usageGrants) => set({ usageGrants }),
   setUsageModels: (usageModels) => set({ usageModels }),
+  setUsageMedia: (usageMedia) => set({ usageMedia }),
   setUsagePanelOpen: (usagePanelOpen) => set(usagePanelOpen ? { usagePanelOpen, menuOpen: false, shareOpen: false } : { usagePanelOpen }),
   setUsageNotice: (usageNotice) => set({ usageNotice }),
 }));

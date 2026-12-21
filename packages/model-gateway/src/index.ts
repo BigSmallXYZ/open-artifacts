@@ -76,5 +76,5 @@ export {
   type SourceEnv,
 } from './sources.ts';
 export { allowGrant, revokeGrant } from './grants.ts';
-export { callsOf, compactUsage, foldedRefusal, noUsage, tookTurn, UsageBook, type UsageBookOptions } from './usage.ts';
+export { callsOf, compactUsage, foldedRefusal, isMediaRecord, noMediaUsage, noUsage, tookTurn, UsageBook, type UsageBookOptions } from './usage.ts';
 export { ConsentHost, harnessChoices, preselectOf, type ConsentCallContext, type ConsentGrants, type ConsentHostOptions, type GrantWho } from './consent.ts';

@@ -34,3 +34,9 @@ export const startOfLine = (number: number): string => uiText('Start of line {0}
 export const MOVE_TO_PLAYHEAD = uiText('Move to playhead');
 export const moveLineToPlayhead = (number: number): string => uiText('Move to playhead, line {0}', number);
 export const lineStartsAt = (number: number, seconds: number): string => uiText('Line {0} starts at {1} s', number, Number(seconds.toFixed(2)).toLocaleString());
+export const RECORD_THIS_LINE = uiText('Record this line');
+export const recordingLine = (number: number): string => uiText('Recording line {0}…', number);
+export const lineRecorded = (number: number): string => uiText('Line {0} recorded again', number);
+export const lineNotRecorded = (number: number): string => uiText('Line {0} could not be recorded', number);
+export const RECORDING_UNDONE = uiText('Recording undone');
+export const RECORDING_REDONE = uiText('Recording redone');

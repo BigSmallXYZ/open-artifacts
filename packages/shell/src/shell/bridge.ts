@@ -88,6 +88,7 @@ import { pageBehindDialog } from './page-inert.ts';
 import { acceptsAnchor, gotoCommand, placeOf } from './place.ts';
 import { onSamplePermission } from './sample-permission.ts';
 import { onSampleCall } from './site-sample.ts';
+import { onMediaCall } from './site-media.ts';
 import { useShell } from './store.ts';
 import { onTranslateStatus, onTranslateText, resetTranslation, startProbing } from './translate.ts';
 import { startViewChannel, viewSend } from './view-channel.ts';
@@ -629,6 +630,10 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
     case 'sample_call':
       // A site's page: its inner shell hands this window the call, which only it can make with the viewer's key.
       onSampleCall(message, toPage);
+      break;
+    case 'media_call':
+      // As sample: media is made in this window (the viewer's key, or the site's own source); the inner shell stores it.
+      onMediaCall(message, toPage);
       break;
     case 'embed_size':
     case 'embed_emit':

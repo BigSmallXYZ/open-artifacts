@@ -5,12 +5,15 @@
  */
 
 import {
+  MEDIA_KINDS,
   parseProviderRef,
   type ArtifactUsageSummary,
   type GrantScope,
   type GrantsRevokeRequest,
   type HarnessSourceView,
   type HarnessWay,
+  type MediaKind,
+  type MediaUsageTotals,
   type ModelsListResponse,
   type ProviderRef,
   type SampleGrantLookup,
@@ -159,6 +162,37 @@ export function durationText(ms: number): string {
   return seconds ? `${minutes} min ${seconds} s` : `${minutes} min`;
 }
 
+/** Each media kind's short name in a usage line. */
+const MEDIA_USAGE_WORDS: Readonly<Record<MediaKind, SettingsKey>> = Object.freeze({
+  speech: 'usageMediaSpeech',
+  transcript: 'usageMediaTranscript',
+  image: 'usageMediaImage',
+  music: 'usageMediaMusic',
+  sfx: 'usageMediaSfx',
+  video: 'usageMediaVideo',
+});
+
+/**
+ * One period's media use as one short line, the kinds in their order: `Speech 3 calls · 42 s · Image 2 pictures` (a
+ * speech, transcript, music, sound-effect or video kind its calls and the seconds made or heard, an image kind its
+ * pictures); '' when there was none.
+ */
+export function mediaUsageText(totals: Partial<Record<MediaKind, MediaUsageTotals>> | null | undefined, say: Say, lang: string): string {
+  const parts: string[] = [];
+  for (const kind of MEDIA_KINDS) {
+    const used = totals?.[kind];
+    if (!used || !(used.calls > 0)) continue;
+    const name = say(MEDIA_USAGE_WORDS[kind]);
+    if (kind === 'image' && used.images > 0) {
+      parts.push(`${name} ${say('usageMediaPictures', { count: compactNumber(used.images, lang) })}`);
+      continue;
+    }
+    parts.push(`${name} ${say('modelsCellCalls', { count: compactNumber(used.calls, lang) })}`);
+    if (used.seconds > 0) parts.push(durationText(used.seconds * 1000));
+  }
+  return parts.join(' · ');
+}
+
 /** The tokens of one recent call: `1.2K in · 340 out`, with `estimated`, or `not reported`; cached calls say so. */
 export function recordTokensText(record: SampleUsageRecord, say: Say, lang: string): string {
   if (record.cached) return say('usageCached');
@@ -274,6 +308,8 @@ export interface UsageRow {
   today: SampleUsageTotals;
   month: SampleUsageTotals;
   total: SampleUsageTotals;
+  /** Its media calls by kind, per period (absent when it made none): the table's cells say them under the model's. */
+  media?: ArtifactUsageSummary['media'];
 }
 
 /** The rows: one per artifact of the summary, titled from the library, the source of its newest call named. */
@@ -290,6 +326,7 @@ export function usageRows(
     today: s.today,
     month: s.month,
     total: s.total,
+    ...(s.media ? { media: s.media } : {}),
   }));
 }
 

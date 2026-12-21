@@ -40,6 +40,7 @@ across modules must be accessible to the declaration emitter, even inside a libr
 | `packages/harness-kit` | The SDK an agent app builds its adapter on: `createHarness` (connect, start the newest compatible runtime, reconnect, sessions, tools, wakes, pages, `runtime.status()`/`runtime.update()`), `./embed` (Shell embedding in a renderer, no Node), `./testing` (a fake daemon that lists the real daemon's features). See `packages/harness-kit/README.md`. |
 | `packages/library-page` | The Open Artifacts library page (list, filters, new, rename/pin/delete, update panel, release notes, and the settings view: Models, Access & limits, Usage, Types, About) as a React component a host mounts. Hosts give it their routes and app through interfaces (`PageApi`, `PageHost`, `PageEnv`; `PageEnv.settings`, a `SettingsApi`, carries the settings view's calls; the optional `PageApi.importLink`, a copy of an artifact shared to the web or of a design canvas, slide deck, design system or page shared on claude.ai from its link through `artifacts.import`'s `{ url }`, turns on Import from link, its answer carrying the daemon's `notes` on what a copy left out (`ImportedArtifact`, made by `importedView`; the dialog says them before the copy opens) and its errors the daemon's code as `RouteError`), map its `--oa-page-*` tokens, and set `theme`/`platform` on its root. `./library` is the DOM-free half (route shapes, changelog parsing, the settings view's route table `SETTINGS_ROUTES` and `settingsRouteOf`); `./settings` is the settings view's DOM-free logic. Private, bundled into the DSH plugin's `lib/client.js`, into Open Artifacts Desktop's window page (its home tab, with `searchButton`/`createButton` off, `tileGroups` for the blank and agent groups, and `settingsSections` adding its own sections), and into the daemon's library page (`packages/shell/src/home/library/`, with `createSession` off, its New menu listing the types only; served at `/` and at `/_open-artifacts/home/library/`, which MCP Apps views such as Antigravity's sidebar frame). See `packages/library-page/README.md`. |
 | `packages/model-gateway` | The model gateway behind the page capability `sample` and the editor runtime's `sample`: the key-source providers (`models.json`), the command-line sources (`cliSources()`, a profile's `generate`), the round loop with page tools (sent as tools, or described in text), the framing around the page's prompt, the limits and the answer cache. The daemon runs it; on a site the Shell runs its browser-safe pieces with the viewer's key. Private; `./testing` holds fake providers. |
+| `packages/media-providers` | `@openartifactsai/media-providers`: the media gateway's built-in command source (`src/bin.ts`, built to `dist/media-providers/media.mjs`; `npm run build -- --only media`): `describe`, `run` and `providers` (its catalog) for the vendors it knows (`openai`, `elevenlabs`, `gemini`, and `speech-sdk`, which installs the Speech SDK library with npm on first use). The only vendor code of media: the daemon runs it as it runs any command source; its browser build (`src/browser.ts`, `browser-build.mjs`, no Node modules) is what a site's Shell calls vendors with. Desktop carries it in its runtime; a command-line install downloads it from the npm registry on first use (`packages/daemon/src/media/package.ts`). |
 
 ### Artifact type packages
 
@@ -271,8 +272,9 @@ It is a Harness API host like the examples, built on `@openartifactsai/harness-k
   (a guarded profile also gives its daemon `OPEN_ARTIFACTS_HOME_WORKSPACE=<home>-workspace`, `profile.workspace`, so
   its artifacts never land in the person's `~/OpenArtifacts`);
   the launcher owns its profile through a lock and cleans up Vite and its development daemon on exit.
-- **Runtime**: it carries the built `skills/open-artifacts` as `resources/runtime` (`apps/desktop/scripts/build-runtime.ts`)
-  and registers it with the kit (`runtime: { dir, version, update: 'prompt' }`); the kit starts the daemon with the
+- **Runtime**: it carries the built `skills/open-artifacts` as `resources/runtime` (`apps/desktop/scripts/build-runtime.ts`),
+  with the media providers in `resources/runtime/media-providers/` (from `dist/media-providers/`, found by the daemon
+  beside its vendor folder), and registers it with the kit (`runtime: { dir, version, update: 'prompt' }`); the kit starts the daemon with the
   app's executable and `ELECTRON_RUN_AS_NODE=1`, detached, so no Node.js is installed and the daemon outlives the app.
   Under Electron the daemon runs type servers as processes (`nodeChildren` mode `process`, reason `electron`).
 - **Connection**: `createHarness({ harness: 'open-artifacts-desktop', embed: { mode: 'view', remote: 'deny' } })`, no
@@ -705,6 +707,164 @@ when its controller is released, another replaces it or the page reloads.
   in the consent dialog (the selected source; its `models.set` is sent before the page is allowed, "Don't allow" sends
   none) and in the AI models panel (the source in use; each change is sent at once). A command line's process group is ended when
   the round ends too, so a helper it left running does not outlive it.
+- **Media: sound, pictures and video** (the contract in `packages/protocol/src/media.ts`, measuring in
+  `media-measure.ts`, the gateway in `packages/daemon/src/media/`, the vendors in `packages/media-providers/`): every
+  local artifact has a `media` action the daemon answers (`Tools.mediaOp` in `tools.ts`; not in any type's action list). Without `kind` it answers
+  `MediaService.offers` (each kind's default source and its `describe`, or null and `MEDIA_SETUP`). Every answer that
+  hands out a local type's instructions (`publish` creating one, `adopt`, `read {type_url}`) carries the same as
+  `media` and starts its `instructions` with `mediaStatusText` (`media/status.ts`): after the host's note, the call
+  shapes of the kinds set up (`howLine`; "Once one exists:" on a type read), a sentence on the agent's own built-in
+  tools for the kinds marked `either` (`ownLine`), then one line per kind from the offers (`offers(…, {waitMs: 3000, install: false, agent})`: a slow `describe` leaves the kind's
+  capabilities out that time, and nothing is downloaded), never a key, an address or a vendor's setting. `agent` is
+  `ownMediaApp(caller)` (`tools.ts`): the caller's profile's `agentMedia` (`agentMediaOf` in `harness-profiles.ts`;
+  shipped, adapter-reported or the person's), which only words the lines: `offers.first[kind]` is `app` (the agent's
+  own tool first, the source named as its fallback), `source` (`media.prefer.<kind>: "source"` and a source there:
+  "always <source>") or `either` (the general sentence), and `offers.app` names the app. No session or an unknown app
+  reads as `either`; nothing probes the agent's tools and nothing is counted for them. The
+  manifest's `media` (`TypeInfo.media`) only orders those lines and names the type under each kind
+  in Settings → Models; a remote type gets no section and no `media`. With `kind`,
+  `MediaService.call` checks the request (`mediaRequestProblem`), takes `media.default.<kind>`, describes the source
+  (kept 10 minutes, cleared on any write of `media`), refuses what it requires and the source lacks
+  (`mediaUnsupported`, `unsupported`) and drops what it only prefers, waits on a `SampleLimiter` per kind
+  (`MEDIA_MAX_RUNNING` 2, `MEDIA_MAX_WAITING` 4, the hour counted from the usage log by kind), and runs the source
+  (`media/command.ts`, on `models/cli/process.ts`'s `runCli`: no shell, a new empty folder as working folder and
+  `outDir`, `MEDIA_CHILD_ENV` plus `NO_COLOR` and the key in `OPEN_ARTIFACTS_MEDIA_KEY`, its own process group ended
+  whole on cancel or `timeoutMs`, standard error to the daemon log with the key scrubbed). A `provider` source runs
+  the providers package (`media/package.ts`: `OPEN_ARTIFACTS_MEDIA_PROVIDERS`, beside the runtime, this checkout, or
+  the cache `~/.cache/open-artifacts/media/<version>/`, downloaded from the npm registry with its sha512 checked); a
+  `command` source runs the person's program. The daemon reads only files inside the run folder, measures them itself
+  (`mediaMetadata`), and stores each through the type's `upload` action, the call's `upload` object added to its
+  arguments (a design system's `group`); a type without one, or a file its upload refused, goes in the folder's `media/`
+  and a refusal is said in the answer's `note`.
+  A call longer than `MEDIA_ANSWER_WAIT_MS` (20 s) answers `{task, pending: true}` and ends as a task of the type
+  (`taskEnded`). Music, sound effects and video (`media-kinds.ts` in protocol: their requests, results, caps,
+  checks, `MEDIA_KIND_DEFAULT_LIMITS` and `mediaRunLimitOf`; `media/clips.ts` and `media/status-clips.ts` in the
+  daemon) go the same way: a video (`MEDIA_BACKGROUND_KINDS`) answers as a task after at most 3 s and runs up to
+  `MEDIA_VIDEO_RUN_TIMEOUT_MS` (30 min; the broker's media wait and the page's per-progress wait follow it), and is
+  measured by `videoInfo` (`media-measure.ts`: the `moov` box, no decoder). Their default hourly limits are lower
+  (music 10, video 4); the Settings test of a video source only describes it. One record per call goes into the usage log shared with `sample` (`usage/models.jsonl`), with `kind`
+  and `units` (`chars`, `seconds`, `images`, `pixels` for a video's frames), never the text, audio, prompt or key; model-gateway's `UsageBook` keeps
+  them out of the model totals and sums them in `ArtifactUsageSummary.media`. The person's routes
+  (`MEDIA_LIBRARY_ROUTES`: `media.list`, `.set`, `.remove`, `.test`, `.describe`, `.install`; config in
+  `media/config.ts`, the `media` part of `models.json`) refuse every write, the test and the description from another
+  origin and inside an agent's session, and write an `audit:` line; `open-artifacts media` (`cli-media.ts`) calls
+  them, refused but for `list` inside an agent's session (`PersonAct` `media-sources`). An agent app's adapter can be a source too
+  (`caps.media`, feature `media.create`, `harness:<name>`): `MediaService.choose` takes the artifact's own choice
+  (`grants.json` `artifacts[id].media.sources`), then the owning session's app when its adapter makes the kind, then
+  `media.default.<kind>` (which may be `harness:<name>`), never another app; `media.prefer.<kind>: "source"`
+  (`mediaPrefersOf`; written by `media.set {prefer}` and `open-artifacts media prefer`, the person's only) swaps the
+  last two. Agent, page and editor calls all go through `choose`; `#runAdapter` sends `media.create` through
+  `HarnessHub.mediaCreate` (progress `media.progress`, cancel `media.cancel`) with the run folder as `put.dir` and the
+  inputs' paths, plus one-time addresses for an adapter elsewhere (`media/links.ts`, `/__media/<token>/<name>`: `GET` an
+  input, `PUT` a file, closed with the call), and reads its files from that folder as a command's. `media.list` lists
+  such apps (connected, or seen and gone, greyed with `reason`); the stdio bridge forwards the three methods for a host
+  that declares `media`. `upload` answers an audio
+  file's `dur` and a picture's `w`, `h` (type-server, `mediaMetadata`). The doctor's `media` check reads the files
+  only. No vendor code is in the runtime, the daemon, model-gateway or the types; Artifact's `openWorldHint` is set
+  when a set-up source is remote (`toolDefinitions` `media`). In a `command`, `~` and a leading `~/` in any word are the home
+  folder (`homeWord`); nothing else in it is expanded. A program's source with no `label` is listed by its name.
+  `media.set` keeps a source's `options` and `timeoutMs` when an edit leaves them out. The manifest's `media` is
+  checked by `types check` (`template-check.ts`: `media_invalid`, a warning). The MCP instructions'
+  `<making_artifacts>` (`packages/protocol/src/prompt.ts`) has one line on generated media, and the unified skill's "Fill it" step one sentence.
+  A page type (frame-host) without `upload` keeps the files as its own uploads through the hidden frame action
+  `open-artifacts.media.store` (`FRAME_MEDIA_STORE_ACTION`). Every stored file gets a provenance record
+  (`MediaProvenance`: kind, source label, name, model, the request's replayable parts, `by`, `at`, `maker` (`source`:
+  a source of the person's, through the daemon; `app`: an agent app's own tool) and with `app` the caller's harness
+  name, both set by the daemon and never taken from the agent; records written before them read back `by: "agent"` →
+  `app`, else `source`; never a key, and
+  key-looking strings removed by `provenanceText`) in `<root>/_blobs/media-provenance.json` (`media/provenance.ts`, at
+  most 2,000 records); `Artifact call upload` with `provenance` (checked by `mediaProvenanceOf`, stripped before the
+  type sees the args) records one `by: "agent"`, `maker: "app"`; its `app: true` (a tool the app has built in) lets
+  `source` be left out, the app's title then used (`uploadWithProvenance`).
+- **A tool of a connector as a media source**: `media.sources.<name>.tool: {server, name}` (instead of `provider` or
+  `command`) with `preset` and/or `map` (`packages/protocol/src/media-tools.ts`: `MEDIA_TOOL_PRESETS`, the mapping's
+  checks `mediaToolMapProblem`/`mediaToolEntryProblem`, `mediaToolResolve`, the argument templates `mediaToolArgs`,
+  the result locators `mediaToolAt`/`mediaToolPick`). The daemon's side is `media/tool-source.ts`
+  (`describeToolSource`, `runToolSource`, `toolSourceProblem`, `toolSourceDoctor`), over a `MediaToolHost` that
+  `daemon.ts` builds from `PageMcpService`'s `boundProblem`, `boundTools`, `boundCall` and `boundServers`: the same
+  `ConnectorsHost` and `host:<name>` adapters, without a page's declaration, grant or per-call confirmation (binding
+  is the person's consent), counted in `connector-usage.json` for the artifact (`mcp/used`) but not for a test or a
+  voices list. `MediaService.#runTool` calls only the bound tool (one call per speech line) and its mapping's voices
+  tool, in a run folder of its own; files come from result blocks, from `{outDir}` (`result.paths` realpath-checked
+  inside it) or from `https` addresses (`media/tool-fetch.ts`, `fetchToolFile`: no credentials, a pinned lookup that
+  refuses any non-public address, `isPublicAddress`, at most 3 redirects re-checked, 64 MB, 60 s), then `#finish` as
+  for a command. A connector missing, off or not lent makes `media.list`, the offers and `media` answer
+  `available: false` with the reason (`#withToolState`). The person-only route `media.tools` (`MediaToolsRequest`,
+  `toolList`) lists the connectors, their tools and the presets for Settings' **A tool of a connector**
+  (`library-page/src/settings/MediaToolPicker.tsx`, `logic/media-tool-sources.ts`) and `open-artifacts media tools`;
+  `media add --server --tool` writes a binding. The tool's arguments and answers never reach the log or the usage
+  record. Music, sound effects and video map like any kind (presets `elevenlabs-sfx`, `elevenlabs-music`,
+  `minimax-video`): `capsOf` promises `instrumental`, `loop`, a video's `firstFrame`, `references` and `silent` only
+  when the mapping's `caps` say so and its `args` use the value, brings `{seconds}` into `caps.seconds` (`{ms}` too),
+  and a video's first frame goes as `{firstFrame}`, apart from `{references}`; a site never runs a tool source.
+  `clipCalls` makes music and sound effects in as many calls as `perCall` needs (`{count}`, `{n}`), each clip read by
+  `result.n`/`result.failed` or in order, a failed one in `failed`. A mapping's `wait` (`MediaToolWait`, checked by
+  `mediaToolMapProblem`; `mediaToolTaskOf`, `mediaToolPending`) is a long job: `media/tool-wait.ts` (`waitForJob`) asks
+  only the named tool, every `every` s (5 at least), until the run's deadline (the kind's limit, a video's 30 min),
+  stopping on the call's signal or `MediaService.close()` (the daemon's `close`); `describeToolSource` refuses a
+  server that does not list it. Each call is given the least of what is left of the run and its server's limit
+  (`MEDIA_TOOL_CALL_MAX_MS`, the connector client's 10 minutes; `MEDIA_TOOL_LENT_CALL_MAX_MS`, a lent server's 2,
+  which the app keeps and `runToolSource` enforces with its own timer); a call that runs out (or that Node's `fetch`
+  ends after 5 quiet minutes on HTTP) fails naming that limit and that the service may have charged.
+  `toolSourceLentLimit` (`mediaToolLentSlowKinds`: music or video made in one call of a `host:` server) is the
+  warning `media add`, the doctor and the add-a-source steps give.
+- **Making it again from the editors**: `packages/runtime/src/media.ts` has `remakeRoute(provenance, offers, canAsk)`
+  (`maker: "source"` and that kind available → `source`, else `agent` when the agent can be asked, else no button),
+  `transcriptTimed(offers)` and `createMediaLookup(media)` (cached offers and provenance). Slides
+  (`services/regenerate.ts`, the stage menu's **Regenerate image…**) and Docs (`images/regenerate.ts`, **More →
+  Regenerate image…**) call `media.image` with the stored request (prompt editable) and swap the picture in one undo
+  step, or send the request to the agent (Docs: a comment on the picture). Motion: `captions/transcribe.ts` captions a
+  take or a video scene's sound from `media.transcript` segments (only when the source gives timings);
+  `voiceover/rerecord.ts` records one changed narration line again with the stored voice, rewriting the asset document
+  and that line's `text`/`dur` (`narrationLineWrite`), or asks the agent.
+- **Media from pages and editors**: a page declaring `media` gets `use("media")` (`client/runtime.ts`, `__frame_cap`
+  `media`: `call`, `cancel`, `limits`, `provenance`) for the owner only (`grantsFor`); the inner shell posts the call
+  to `/api/frame/media` (`FRAME_MEDIA_ROUTES`), an NDJSON stream of `ack`, `progress`, `ask` and one `end`
+  (`frame/media-relay.ts`), which frame-host (`FrameHostCore.mediaStream`, `FrameEnv.media`) sends to the daemon's
+  Type API `type.media` (`.limits`, `.provenance` are plain JSON). An editor's `media` capability (`MediaCapability`,
+  `packages/runtime/src/media.ts`, over a `MediaTransport`) goes to the type server's `_api/media*`
+  (`packages/type-server/src/media.ts`, owner only, `stores.media` in the session) and on to the same routes; in a
+  Shell the broker carries it (`BROKERED_METHODS.media`). `MediaConsent` (`media/consent.ts`) asks the first call of
+  each kind with a `grant/ask` event (`cap: "media"`, `choices: []`, `media: {kind, source, label, remote}`), which
+  the Shell's `GrantDialog` answers through `grants.answer`; allowed, `grants.json` keeps
+  `artifacts[id].media.allow[kind] = {source, at}` (asked again when the source changes), refused,
+  `artifacts[id].media.denied`, and calls answer `not_granted`. An older Shell ignores an ask whose `cap` is not
+  `sample`. The AI models panel reads `media.list` and writes the artifact's source per kind, or forgets the
+  permission, with the person-only route `media.artifact` (`MediaArtifactRequest`, `GrantStore.setMedia`).
+- **Media on a site** (`OA_MEDIA=viewer-key`, the default, `OA_MEDIA_ENDPOINTS`: `parseMedia` and `mediaSummary` in
+  `packages/host/src/core/config.ts`, the Cloudflare config the same; a host plugin's `media`, `media.create` in
+  `packages/host-plugin/src/contract.ts`): `siteMediaConfig` (`core/app/site-media.ts`) gives the boot's
+  `cloud.media` (`SiteMediaConfig`, `packages/protocol/src/media-site.ts`: `viewerKey`, `endpoints?`, `site?` the
+  plugin's description) on the Shell and the home page; `siteMakesMedia` decides frame-host's `mediaBy: 'shell'` and the
+  type server's `hosting.media`. The Shell's `browserMedia()` (`packages/shell/src/lib/browser-media.ts`, a lazy chunk
+  behind `lib/media-backend.ts`) keeps the viewer's media sources in `localStorage` with the model sources
+  (`oa.models.v1:` + account, a tab-only key in memory; usage in `oa.usage.v1:`), asks with
+  `lib/browser-media-consent.ts`, and runs the media providers' browser build (`packages/media-providers/src/browser.ts`,
+  bundled by `browser-build.mjs` with its `node:*` imports pointed at `src/browser/`, emitted by the Shell's Vite build
+  as `assets/media-providers-<hash>.js` and imported at first use from `__OA_MEDIA_PROVIDERS__`). A provider's `browser(config, kind)` says what a page
+  cannot do (OpenAI's realtime speech, the Speech SDK); a command source, a `${ENV}` key and the reserved name `site`
+  are refused. Per kind, the site's source comes first when it makes the kind and supports the request
+  (`POST /api/open-artifacts.media.site`, `SITE_MEDIA_ROUTE`, owner and editors in a browser, agent tokens refused,
+  `perHour` counted from the audit log, `media.site.made|failed|refused`; `GET` answers the hour), then the artifact's
+  own choice, then the kind's default. A page: frame-host grants a declared `media` to every viewer
+  (`mediaBy: 'shell'`, `mediaEdits` in the session); the inner shell loads `media-shell.js`
+  (`frame/client/media-shell.ts`), refuses a non-editor `not_granted` (`SITE_MEDIA_EDITORS_ONLY`), and posts
+  `media_call` (`call`, `cancel`, `limits`, `stored`; protocol `shell.ts`) to the outer Shell, which answers
+  `media_ev` (`SiteMediaEvent`: `wait`, `progress`, `made`, `error`, `result`) from `shell/site-media.ts`. The made bytes come back to the inner
+  shell, which stores each file (`FRAME_SITE_MEDIA_ROUTES`: `/api/frame/media/store` as an upload, `/keep` the
+  provenance in `_blobs/media-provenance.json` with `by` and `maker` set by the server, `/provenance`), shaped by
+  `siteMediaResult`; a call keeps the document it was asked in, so the frame's `load` after the page started ends only
+  the calls of documents before it (`dropBefore`). An editor's `media` goes through the cloud broker (`cloudProvider`
+  with `editorMedia`) and the type server's `hosting.media` routes (`packages/type-server/src/site-media.ts`:
+  `_api/media/input`, `/keep`, `/provenance`, uploads through `_api/assets`). The app origin's `connect-src` adds
+  `mediaConnectSrc`. `OA_MEDIA=off` without a plugin: no `cloud.media`, no `mediaBy`, and a page's `media` is not
+  served. The site's remote MCP refuses `Artifact call media` (`unsupported`); a Link-published artifact's agent
+  calls it on the computer, and the files and their provenance sync up. Music and sound effects are shaped as clips
+  (`music-<n>`/`sound-<n>`, measured with `audioSeconds`, counted in `{seconds}`); video never runs on a site
+  (`SITE_MEDIA_VIDEO_REASON`/`SITE_MEDIA_VIDEO_FIX`, `siteMediaKindProblem`/`siteMediaKindFix`): the browser build's
+  `browserProblem`, `BrowserMedia` (a `notOnSite` kind state the Settings row shows) and the site route all refuse it
+  `unsupported`, and the plugin contract warns when `kinds` lists it. Hourly limits default to the protocol's
+  `MEDIA_KIND_DEFAULT_LIMITS` (music 10, video 4, others 30), for a viewer's sources and a plugin's `perHour` alike.
 - **Pages and connectors** (`packages/daemon/src/page-mcp.ts`, `PageMcpService`): one `ConnectorsHost`
   (`packages/server-sdk/src/connectors/`) for the computer, over `<home>/connectors.json`. Type servers reach it through
   the Type API (`mcp.tools`, `mcp.call`; `DaemonConnectors` in `connectors/daemon-connectors.ts` forwards `_api/mcp/*`,

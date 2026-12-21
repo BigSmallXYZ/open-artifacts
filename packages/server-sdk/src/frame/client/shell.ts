@@ -27,6 +27,7 @@ import type { ChromeAction, ChromeCommand, ChromeExportItem, ChromeFormat, Chrom
 import type { CapErrorBody, FrameEmbedEvent, FrameEmbedOverlay, FrameEmbedRect, FrameEvent, FrameInit, FrameSession } from '../wire.ts';
 import type { FrameCommentsUi, PageThread } from './comments-ui/main.tsx';
 import type { McpShellHost, McpShellModule } from './mcp-shell.ts';
+import type { MediaShellHost, MediaShellModule } from './media-shell.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -384,12 +385,14 @@ type Any = any;
       // A frame put in this one's place loads the page now.
       if (f !== frame) return;
       // A document that loaded without connecting (no runtime in it): the embeds the one before it showed go.
+      const spoke = pageSpoke;
       if (!pageSpoke) forgetOverlays();
       pageSpoke = false;
       // A page that never spoke (it failed to load) takes the place of the one still shown too.
       takeOver();
-      // A new document in the frame: the old one's model calls have no one to answer.
-      dropSamples();
+      // A new document in the frame: the old one's model calls have no one to answer (one that connected keeps the
+      // media calls it made before its load).
+      dropSamples(spoke ? pageDoc : undefined);
       pageWin = f.contentWindow;
       chrome.answered = 0;
       chrome.sent = 0;
@@ -1120,6 +1123,10 @@ type Any = any;
     if (capName === 'sample' && session?.grants.includes('sample')) return answerSample(m, reply);
     // Connector calls: mcp-shell.ts (a stubbed `mcp` goes the usual way, to its one error).
     if (capName === 'mcp' && session?.grants.includes('mcp')) return answerMcp(m, reply);
+    // Media made by the outer Shell, on a site: media-shell.ts.
+    if (capName === 'media' && session?.grants.includes('media') && session.mediaBy === 'shell') return answerMediaViaShell(m, a, reply);
+    // Media calls: streams from frame-host, below.
+    if (capName === 'media' && session?.grants.includes('media')) return answerMedia(m, a, reply);
     const key = `${capName}.${m.method}`;
     if (ACKED.has(key)) toPage({ __frame_cap_ack: true, id: m.id });
     try {
@@ -1542,10 +1549,185 @@ type Any = any;
     call.sample = key;
   }
 
-  /** The page went away, or was rewired: its `sample` streams stop, unanswered (its runtime ends the calls itself). */
-  function dropSamples(): void {
+  /**
+   * The page went away, or was rewired: its `sample` streams stop, unanswered (its runtime ends the calls itself).
+   * `keepDoc`: a new document that connected loaded; the outer Shell's media calls it made itself go on.
+   */
+  function dropSamples(keepDoc?: number): void {
     for (const call of [...samples.values()]) call.end(null);
+    for (const call of [...mediaCalls.values()]) call.end(null);
     mcpShell?.drop();
+    if (keepDoc !== undefined && mediaShell?.dropBefore) mediaShell.dropBefore(keepDoc);
+    else mediaShell?.drop();
+  }
+
+  // ---- media: each call is a stream from frame-host ------------------------------------------------------------------
+
+  /** The media calls under way, by the page's call id: answering ends the call and stops its stream. */
+  const mediaCalls = new Map<string, { end(body: { result?: unknown; error?: CapErrorBody } | null): void }>();
+
+  /** A media read (`limits`, `provenance`): `{error}` or the answer. */
+  async function mediaRead(path: string, reply: (body: { result?: unknown; error?: CapErrorBody }) => void): Promise<void> {
+    try {
+      const r = await fetch(api(path), { credentials: 'same-origin' });
+      const out = await r.json().catch(() => null);
+      if (out && out.error) return reply({ error: out.error });
+      return reply(r.ok && out ? { result: out } : { error: { code: 'upstream_error', message: `HTTP ${r.status}` } });
+    } catch (e) {
+      return reply({ error: { code: 'upstream_error', message: String((e as Error)?.message ?? e) } });
+    }
+  }
+
+  /** The page's `media` methods: `limits`, `provenance`, `call` (one call, streamed) and `cancel`. */
+  async function answerMedia(m: Any, a: Any, reply: (body: { result?: unknown; error?: CapErrorBody }) => void): Promise<void> {
+    const id = String(m.id ?? '');
+    switch (m.method) {
+      case 'limits':
+        return mediaRead('media/limits', reply);
+      case 'provenance':
+        return mediaRead(`media/provenance?ref=${encodeURIComponent(String(a.ref ?? '').slice(0, 300))}`, reply);
+      case 'cancel':
+        mediaCalls.get(String(a.call ?? ''))?.end({ error: { code: 'cancelled', message: 'The call was cancelled.' } });
+        return reply({ result: null });
+      case 'call':
+        return runMedia(id, a.request);
+      default:
+        return reply({ error: { code: 'capability_removed', message: `media.${String(m.method)} is not served here.` } });
+    }
+  }
+
+  /**
+   * One media call: `POST api/frame/media`, its NDJSON lines turned into the page's messages (acked at once: it may wait
+   * for the person and run long; `progress` → progress; `ask` → the link to allow it; `done` / `error` → the answer).
+   * The page cancelling, or going away, aborts it.
+   */
+  async function runMedia(id: string, request: unknown): Promise<void> {
+    if (mediaCalls.has(id)) return;
+    const controller = new AbortController();
+    let over = false;
+    const unask = (): void => {
+      if (asking.delete(id)) showAsk();
+    };
+    const call = {
+      end: (body: { result?: unknown; error?: CapErrorBody } | null): void => {
+        if (over) return;
+        over = true;
+        mediaCalls.delete(id);
+        unask();
+        controller.abort();
+        if (body) toPage({ __frame_cap_r: true, id, ...body });
+      },
+    };
+    mediaCalls.set(id, call);
+    toPage({ __frame_cap_ack: true, id });
+    /** One line; true once it ended the call. */
+    const line = (text: string): boolean => {
+      let ev: Any;
+      try {
+        ev = JSON.parse(text);
+      } catch {
+        return false;
+      }
+      if (!ev || typeof ev !== 'object') return false;
+      if (ev.t === 'ask' && typeof ev.url === 'string' && /^https?:\/\//i.test(ev.url)) {
+        asking.set(id, ev.url);
+        showAsk();
+      } else if (ev.t === 'progress' && typeof ev.done === 'number') {
+        unask();
+        toPage({ __frame_cap_p: true, id, p: { done: ev.done, ...(typeof ev.total === 'number' ? { total: ev.total } : {}), ...(typeof ev.note === 'string' ? { note: ev.note } : {}) } });
+      } else if (ev.t === 'done') {
+        call.end({ result: ev.result });
+        return true;
+      } else if (ev.t === 'error') {
+        call.end({ error: { code: typeof ev.code === 'string' ? ev.code : 'upstream_error', message: typeof ev.message === 'string' ? ev.message : 'The media call failed.', ...(typeof ev.fix === 'string' ? { fix: ev.fix } : {}) } });
+        return true;
+      }
+      return false;
+    };
+    try {
+      const r = await fetch(api('media'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client, request, brokerGen: gen }),
+        credentials: 'same-origin',
+        signal: controller.signal,
+      });
+      if (!r.ok || !r.body) {
+        const out = await r.json().catch(() => null);
+        return call.end({ error: out?.error ?? { code: 'upstream_error', message: `HTTP ${r.status}` } });
+      }
+      const reader = r.body.getReader();
+      const decoder = new TextDecoder();
+      let buffered = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffered += decoder.decode(value, { stream: true });
+        let at: number;
+        while ((at = buffered.indexOf('\n')) >= 0) {
+          const text = buffered.slice(0, at).trim();
+          buffered = buffered.slice(at + 1);
+          if (text && line(text)) return;
+        }
+      }
+      buffered += decoder.decode();
+      if (buffered.trim() && line(buffered.trim())) return;
+      call.end({ error: { code: 'upstream_error', message: 'The media call ended without an answer.' } });
+    } catch (e) {
+      if (!over) call.end({ error: { code: 'upstream_error', message: `The media call failed: ${String((e as Error)?.message ?? e)}` } });
+    }
+  }
+
+  // ---- media on a site: media-shell.js, loaded on the page's first media message -------------------------------------
+
+  let mediaShell: MediaShellModule | null = null;
+  let mediaShellLoading: Promise<MediaShellModule | null> | null = null;
+  function loadMediaShell(): Promise<MediaShellModule | null> {
+    if (mediaShell) return Promise.resolve(mediaShell);
+    if (mediaShellLoading) return mediaShellLoading;
+    mediaShellLoading = new Promise((resolve) => {
+      const slot = '__openArtifactsMediaShell';
+      let over = false;
+      const done = (): void => {
+        if (over) return;
+        over = true;
+        clearTimeout(timer);
+        Reflect.deleteProperty(window, slot);
+        if (!mediaShell) mediaShellLoading = null;
+        resolve(mediaShell);
+      };
+      const timer = setTimeout(done, 15_000);
+      const host: MediaShellHost = {
+        api: (name) => api(name),
+        toPage: (msg) => toPage(msg),
+        toOuter: (msg) => {
+          if (!outer || !outerOrigin) return false;
+          toOuter(msg);
+          return true;
+        },
+        edits: session?.mediaEdits === true,
+        doc: () => pageDoc,
+      };
+      Object.defineProperty(window, slot, {
+        configurable: true,
+        value: (factory: (host: MediaShellHost) => MediaShellModule) => {
+          if (!mediaShell) mediaShell = factory(host);
+          done();
+        },
+      });
+      const script = document.createElement('script');
+      script.src = new URL('media-shell.js', location.href).href;
+      script.async = true;
+      script.addEventListener('load', done);
+      script.addEventListener('error', done);
+      document.head.appendChild(script);
+    });
+    return mediaShellLoading;
+  }
+  async function answerMediaViaShell(m: Any, a: Any, reply: (body: { result?: unknown; error?: CapErrorBody }) => void): Promise<void> {
+    const mod = await loadMediaShell();
+    if (!mod) return reply({ error: { code: 'upstream_error', message: 'The media side of this view did not load.' } });
+    mod.answer(m, a, reply);
   }
 
   // ---- mcp: mcp-shell.js, loaded on the page's first connector message ----------------------------------------------
@@ -2055,6 +2237,7 @@ type Any = any;
       return permissionAsks.get(String(m.id))?.(state);
     }
     if (m.openArtifacts === 'sample_ev') return shellAnswers.get(String(m.id))?.(m.ev);
+    if (m.openArtifacts === 'media_ev') return mediaShell?.event(String(m.id), m.ev);
     if (m.openArtifacts === 'translate') return toPage({ __ft_cmd: { action: m.action, target: m.target, engineHost: m.engineHost === true } });
     if (m.openArtifacts === 'translate_text_r') return toPage({ __ft_xlr: { id: m.id, texts: m.texts, error: m.error } });
     if (m.openArtifacts === 'embed_input') return takeEmbedInput(m.input);

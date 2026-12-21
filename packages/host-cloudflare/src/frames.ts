@@ -287,6 +287,8 @@ export interface RoomPages {
   watchType?(artifactId: string, type: string): void;
   /** `OA_SAMPLE=viewer-key`: the viewer's Shell answers `sample` in the browser with their own key (`FrameEnv.sampleBy`). */
   sampleByShell?: boolean;
+  /** The site makes media in the viewer's browser (`OA_MEDIA`, a plugin's `media`): `FrameEnv.mediaBy`. */
+  mediaByShell?: boolean;
 }
 
 // ---- the object's side: one artifact's core -------------------------------------------------------------------------
@@ -865,6 +867,7 @@ export class RoomFrames {
       agentName,
       agentWakesIdle: false,
       ...(pages.sampleByShell ? { sampleBy: 'shell' as const } : {}),
+      ...(pages.mediaByShell ? { mediaBy: 'shell' as const } : {}),
       // `embed`: looked up for the principal the call's request was placed as (a call with no request names nothing).
       embeds: {
         resolve: async (link, req) => {

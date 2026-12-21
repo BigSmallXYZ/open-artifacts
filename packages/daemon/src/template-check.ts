@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import {
   builtinIntentWarnings,
   isTemplateManifest,
+  manifestMediaProblem,
   starterFolderOf,
   templateBases,
   templateFileProblems,
@@ -37,6 +38,10 @@ export function templateCheckProblems(
   o: { registry: Pick<TypeRegistry, 'roots'>; forShare: boolean; builtin: boolean },
 ): TypeCheckProblem[] {
   const out: TypeCheckProblem[] = [...templateManifestProblems(manifest, paths)];
+  // `"media"` only orders the section on what can be generated and shows in Settings: a wrong one is left out, so a
+  // warning.
+  const media = manifestMediaProblem(manifest.media);
+  if (media) out.push({ level: 'warning', code: 'media_invalid', file: 'artifact-type.json', message: media });
   if (!o.builtin) for (const message of builtinIntentWarnings(manifest)) out.push({ level: 'warning', code: 'intent_builtin', file: 'artifact-type.json', message });
   if (!isTemplateManifest(manifest)) return out;
   const bases = templateBases(manifest);

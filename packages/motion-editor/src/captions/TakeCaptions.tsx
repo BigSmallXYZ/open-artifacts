@@ -1,6 +1,6 @@
 import { uiText } from '../i18n/labels.ts';
 import type { ReactElement } from 'react';
-import { CaseSensitive, Trash2 } from 'lucide-react';
+import { AudioLines, CaseSensitive, Trash2 } from 'lucide-react';
 import { Button, toast } from '@openartifactsai/ui';
 import { sendAgentRequest } from '../agent/send.ts';
 import {
@@ -24,6 +24,10 @@ import { usePlayback } from '../stores/playback.ts';
 import { agentName, useWorking } from '../stores/working.ts';
 import { useVoiceover } from '../voiceover/store.ts';
 import { SceneCaptionRows } from './CaptionsSection.tsx';
+import { captionTakeFromSound, useTranscribing } from './transcribe.ts';
+import { useWaitingCaptions } from './waiting.ts';
+import { assetUpload, useTimedTranscript } from '../media/sources.ts';
+import { useFilmDocuments } from '../clips/scene-clip.ts';
 import * as words from './words.ts';
 
 /** Changes every take's words in one undo step, or says why it cannot. */
@@ -53,6 +57,10 @@ export function TakeCaptionRows({ off }: { off: boolean }): ReactElement | null 
   const time = usePlayback((s) => s.time);
   const spoken = useVoiceover((s) => s.lines);
   const busy = useWorking((s) => s.activity === 'working');
+  const timed = useTimedTranscript();
+  const transcribing = useTranscribing((s) => s.key);
+  const waitingKeys = useWaitingCaptions((s) => s.keys);
+  const documents = useFilmDocuments();
   if (!record.items.some(isLaidTake)) return null;
   const here = heardTakeAt(record, parts, time);
   if (here === null) return null;
@@ -78,6 +86,23 @@ export function TakeCaptionRows({ off }: { off: boolean }): ReactElement | null 
               pause();
               void sendAgentRequest({title:uiText('Caption my recorded voice'),text:'Transcribe the audible parts of my recorded voice. Write modules/take-words.json with takes keyed by file name and lines containing at, dur and text in file seconds. Leave script and other captions as they are.'});
             }}>{uiText('Caption my recorded voice')}</Button>
+            {timed && assetUpload(documents, here.item.asset) !== null ? (
+              <Button
+                {...look}
+                data-take-transcribe=""
+                disabled={locked || waitingKeys.includes(here.item.id) || transcribing !== null}
+                aria-busy={transcribing === here.item.id || waitingKeys.includes(here.item.id) || undefined}
+                data-captions-waiting={waitingKeys.includes(here.item.id) || undefined}
+                title={waitingKeys.includes(here.item.id) ? words.captionsWaiting(agent) : look.title}
+                onClick={() => {
+                  pause();
+                  void captionTakeFromSound(here.item);
+                }}
+              >
+                <AudioLines className="size-3.5" aria-hidden />
+                {transcribing === here.item.id ? words.CAPTIONING : waitingKeys.includes(here.item.id) ? words.WAITING_FOR_AGENT : words.CAPTION_FROM_RECORDING}
+              </Button>
+            ) : null}
             {fromScript ? (
               <Button
                 {...look}

@@ -69,9 +69,10 @@ Artifacts Desktop's executable with `ELECTRON_RUN_AS_NODE=1`, and runs the launc
   - `support` — bundles `dist/server/support.js` (`.dc.html` runtime)
   - `editors` — runs Vite builds for all 8 editors in `packages/*-editor` (each in its own process)
   - `types` — copies `dist/server/` into every `artifact-types/<type>/scripts/`
-  - `shell` — builds `dist/daemon/shell/` and `dist/daemon/home/` (a site's home page and, in `home/library/`, the library page the daemon serves at `/` and MCP Apps views frame)
-  - `frame` — builds `dist/daemon/frame-host/`; its `client/` holds `runtime.js`, `shell.js` and `imports.js`, plus `sample.js`, `mcp.js` and `mcp-shell.js`, which a page loads only on its first `use("sample")` or `use("mcp")`
+  - `shell` — builds `dist/daemon/shell/` and `dist/daemon/home/` (a site's home page and, in `home/library/`, the library page the daemon serves at `/` and MCP Apps views frame); the media providers' browser build (`packages/media-providers/browser-build.mjs`) goes into `dist/daemon/shell/assets/media-providers-<hash>.js`, which both pages load on a site's first media use
+  - `frame` — builds `dist/daemon/frame-host/`; its `client/` holds `runtime.js`, `shell.js` and `imports.js`, plus `sample.js`, `mcp.js` and `mcp-shell.js`, which a page loads only on its first `use("sample")` or `use("mcp")`, and `media-shell.js`, which the inner shell loads on a site page's first media call
   - `dsh` — builds `plugins/dsh/` (`lib/`, the vendored daemon in `vendor/`, and the launcher `scripts/open-artifacts.mjs` that makes the folder a runtime folder); `lib/client.js` bundles the library page from `packages/library-page`, with React left to DSH's loader
+  - `media` — bundles `dist/media-providers/media.mjs` from `packages/media-providers/src/bin.ts`, with a `package.json` naming the package and its version and the README: the command source the daemon runs for speech, transcripts, pictures, music, sound effects and video. The only code that calls a vendor's media endpoints; none is in the daemon, the runtime, `model-gateway` or a type. One JavaScript file because Node strips no types inside `node_modules`, where a downloaded copy lives. Not committed; Desktop's `build-runtime.ts` and `build-npm.mjs` require it
   - `opencode` — bundles `plugins/opencode/dist/gui-experimental.cjs` (`plugins/opencode/scripts/build-gui.mjs`), the OpenCode plugin's part for OpenCode Desktop's windows (its `./gui-experimental` export): `src/gui.ts` as one CommonJS file, with the modules Desktop gives a plugin (`@opencode/*`, `effect`, Solid, `electron`, `node:*`) left out. Not committed; `build-npm.mjs` requires it
   - `sea` — the single executable `dist/sea/open-artifacts-<platform>-<arch>` for this platform (`scripts/build-sea.mjs`; `--node <file>` or `OPEN_ARTIFACTS_SEA_NODE` picks the Node to embed, an official build of Node 25.5+). Never part of the full build; needs `npm run build` and `node scripts/build-skill.mjs` first.
 - `node scripts/build-plugins.mjs --only <app>` — builds one plugin (`claude-code`, `codex`, `cursor`, `copilot`, `antigravity`, `grok`, `zcode`, `devin`, `hermes`, `workbuddy`, `kimi`, `minimax`, `doubao`, `chatgpt`, `gemini`, `orca`). Pass `--no-skill` to reuse an already-built skill. `orca` carries no skill: its worker is bundled to `dist/main.mjs`. `doubao` carries its light skill and also writes `dist/plugins/open-artifacts-doubao.zip`.
@@ -106,8 +107,32 @@ npm run e2e -- --only harness-compat  # Agent-app hosts built from examples/harn
 npm run e2e -- --only type-packages   # Two daemons in two temporary homes: pack on one, install and open on the other, import back
 npm run e2e -- --only legacy-runtime  # The harness-kit and daemon of v0.22.0 (from git) update onto the bridge package and start it
 npm run e2e -- --only page-sample,page-sample-harness,page-sample-usage,sheets-sample,page-mcp,host-sample   # Model calls and connectors: fake model endpoints and fake apps, no real model
+npm run e2e -- --only media           # Speech, transcripts, pictures, music, sound effects and video through the `media` action, the routes Settings uses and `open-artifacts media`: a fake command source, no service, no key (needs `npm run build`)
+npm run e2e -- --only home-media      # Settings → Models' Media group in Chrome: add an own-program source (the fake), test each kind, make it the default, move pictures to another; no key in the page or its answers
 npm run test:sea                      # Build and run the single executable with no node on PATH (not in npm test or e2e)
 ```
+
+`e2e/media-live.test.mjs` calls real vendors with real keys, so it is in neither `npm test` nor a default `npm run e2e`
+(nor CI, which has no keys): it is skipped unless `E2E_MEDIA_LIVE=1`, and each vendor is skipped when its key variable
+is not set. Load the keys into the environment only, never into a file of the repository or a command's output:
+
+```bash
+E2E_MEDIA_LIVE=1 E2E_MEDIA_LIVE_KEYS="openai=MY_OPENAI_KEY,elevenlabs=MY_ELEVEN_KEY,gemini=MY_GEMINI_KEY" \
+  node --env-file=<a file of yours with those variables> e2e/run.mjs --only media-live --no-browser
+```
+
+`E2E_MEDIA_LIVE_KEYS` names the variable that holds each vendor's key (default `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`,
+`GEMINI_API_KEY`, `ARK_API_KEY`); the temporary `models.json` gets only `${NAME}`. `ark` (Volcengine Ark's image
+models through the `openai` provider and Ark's address) also needs `E2E_MEDIA_LIVE_ARK_MODEL`, a model id from the
+account's list; `E2E_MEDIA_LIVE_GEMINI_MODEL` picks Gemini's picture model (default `gemini-3.1-flash-lite-image`)
+and `E2E_MEDIA_LIVE_GEMINI_MUSIC_MODEL` its music model (default `lyria-3-clip-preview`, Lyria 3 Clip, the cheapest).
+`E2E_MEDIA_LIVE_ONLY="openai:image,ark:image"` calls only those (`elevenlabs:music`, `elevenlabs:sfx`,
+`gemini:music`, `gemini:video` name the others). It spends a little: per vendor one sentence of speech, a transcript
+of that clip and one picture at the lowest quality, a call retried once only on a vendor's `upstream_error`; from
+ElevenLabs 3 s of music and the shortest sound effect, from Gemini one instrumental music clip (Lyria 3 Clip makes
+30 s whatever is asked) and one 3 s video clip at the lowest resolution (waited for up to 30 minutes), each called once
+and never again; and no further call to a vendor that refused the key or the quota. It needs `npm run build` (the
+providers package in `dist/media-providers/` and the built types) and prints a line per vendor and kind.
 
 The Orca plugin's panel tests (`plugins/orca/test/panel.test.tsx`) need Orca installed and run under its own runner,
 `orca plugin test plugins/orca`; they are not in `npm test`.
@@ -253,7 +278,9 @@ npm run test:packaged                           # test/packaged/: the packaged a
 
 `scripts/build-runtime.ts` copies `skills/open-artifacts` (`scripts/`, `vendor/`, `reference/`, `SKILL.md`) into
 `resources/runtime` with a `package.json` naming the CLI version, and refuses a skill that is not built or whose version
-differs from `packages/daemon`. The tests run with no `node` on PATH, a throwaway `HOME`/`OPEN_ARTIFACTS_HOME`, a free
+differs from `packages/daemon`. It also copies `dist/media-providers/` into `resources/runtime/media-providers/`, where
+the daemon finds the media providers beside its `vendor/` (so the app never downloads them), and refuses to run
+without it. The tests run with no `node` on PATH, a throwaway `HOME`/`OPEN_ARTIFACTS_HOME`, a free
 port other than 4800, the window hidden (`--test-mode`), and drive the app over its DevTools port; each stops the
 daemons it started by their `daemon.json` pid (see `apps/desktop/README.md`). The runtime is copied, not linked: after
 a change to the daemon or the Shell, run the root build and `node scripts/build-skill.mjs` again before
@@ -342,7 +369,7 @@ at a file that exists in this repository.
 
 ## Releasing
 
-`node scripts/build-npm.mjs` stages publishable packages into `dist/npm/`: the `@openartifactsai/*` libraries, `@openartifactsai/cli`, `dsh-open-artifacts`, `pi-open-artifacts` (copied from `plugins/pi` as it is: Pi loads its TypeScript directly), `omp-open-artifacts` (copied from `plugins/omp` as it is: OMP loads its TypeScript too, and scans its `skills/` folder as an extension package) and `opencode-open-artifacts` (copied from `plugins/opencode` as it is: OpenCode 2 runs its TypeScript under the Bun of its own executable; its `dist/gui-experimental.cjs`, the part for OpenCode Desktop's windows, comes from `npm run build`, and staging stops without it). The last three must have the release's version (the build stops otherwise), and each of their dependencies is pinned to it. `opencode-open-artifacts` came after the rename: it has no bridge under an old name and nothing to deprecate. `@openartifactsai/library-page` is private and not staged: the DSH plugin bundles it into its `lib/client.js` and Open Artifacts Desktop into its window page; publish it when a host outside this repository needs it.
+`node scripts/build-npm.mjs` stages publishable packages into `dist/npm/`: the `@openartifactsai/*` libraries, `@openartifactsai/cli`, `@openartifactsai/media-providers` (`dist/media-providers/` as `npm run build` made it: one bundled file, no dependencies; it must have the daemon's version, since a command-line daemon downloads exactly its own version into `~/.cache/open-artifacts/media/<version>/` the first time a provider source runs, checked against the registry's sha512), `dsh-open-artifacts`, `pi-open-artifacts` (copied from `plugins/pi` as it is: Pi loads its TypeScript directly), `omp-open-artifacts` (copied from `plugins/omp` as it is: OMP loads its TypeScript too, and scans its `skills/` folder as an extension package) and `opencode-open-artifacts` (copied from `plugins/opencode` as it is: OpenCode 2 runs its TypeScript under the Bun of its own executable; its `dist/gui-experimental.cjs`, the part for OpenCode Desktop's windows, comes from `npm run build`, and staging stops without it). The last three must have the release's version (the build stops otherwise), and each of their dependencies is pinned to it. `opencode-open-artifacts` came after the rename: it has no bridge under an old name and nothing to deprecate. `@openartifactsai/library-page` is private and not staged: the DSH plugin bundles it into its `lib/client.js` and Open Artifacts Desktop into its window page; publish it when a host outside this repository needs it.
 `@openartifactsai/cli` is the skill folder: its `files` are `scripts/`, `vendor/`, `reference/` (the skill's guides, `new-template.md` and `new-type.md`) and `SKILL.md`.
 Every runtime folder built here (the skill folder, so `@openartifactsai/cli` and every plugin; the DSH plugin folder; the
 single executable's runtime; Desktop's runtime) also answers to the names it had before the rename, for the harness-kit
@@ -371,7 +398,7 @@ The libraries are compiled with `tsc` (`rewriteRelativeImportExtensions`, which 
 Local/first-time helpers:
 - `node scripts/publish-npm.mjs --dry-run` — preview local npm publishing.
 - `node scripts/publish-npm.mjs --sync-mirror [--dry-run]` — ask npmmirror to copy every package now (step 5; `--dry-run` prints the requests and sends none). Run it by hand when the workflow's step failed, or to hurry a mirror that lags.
-- `node scripts/publish-npm.mjs --claim` — claim a brand-new npm package and register the GitHub Actions workflow as its trusted publisher. `opencode-open-artifacts` needs it once, before the first release that stages it.
+- `node scripts/publish-npm.mjs --claim` — claim a brand-new npm package and register the GitHub Actions workflow as its trusted publisher. `opencode-open-artifacts` needs it once, before the first release that stages it, and so does `@openartifactsai/media-providers`.
 - A pre-release version (`0.23.0-rc.0`) is published under the `next` dist-tag (npm 11 refuses a pre-release with no tag), so `latest` stays on the last release. The one exception is a package npm doesn't have yet: npm points `latest` at its first version whatever the tag, until a release moves it. Claiming the new names with a pre-release (`--claim` on a pre-release staging) sets their trusted publisher before the release itself.
 - `node scripts/build-npm.mjs --legacy [--out <dir>]` — stage the bridge packages under the old names in `dist/npm-legacy/` (step 7).
 - `node scripts/publish-npm.mjs --legacy [--dry-run]` — publish the staged bridge packages from this computer (step 7; refused on CI).

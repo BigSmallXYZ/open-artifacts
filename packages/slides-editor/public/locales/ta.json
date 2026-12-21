@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "ஒலி சேர்க்கப்படவில்லை",
   "Some animations aren’t included": "சில அனிமேஷன்கள் சேர்க்கப்படவில்லை",
   "Play sound": "ஒலியை இயக்கவும்",
-  "Pause sound": "ஒலியை இடைநிறுத்தவும்"
+  "Pause sound": "ஒலியை இடைநிறுத்தவும்",
+  "Regenerate image…": "படத்தை மீண்டும் உருவாக்கு…",
+  "Regenerate image": "படத்தை மீண்டும் உருவாக்கு",
+  "{1} makes it again with the tool that made it ({2}).": "{1} இதை உருவாக்கிய கருவியைக் கொண்டே ({2}) மீண்டும் உருவாக்கும்.",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1} மூலம் உருவாக்கப்பட்டது; உங்கள் பட மூலம் இப்போது {2}, அது இதன் இடத்தில் புதிய படத்தை உருவாக்கும்.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} இதை மீண்டும் உருவாக்கும், புதிய படம் இதன் இடத்தைப் பிடிக்கும்.",
+  "Making the picture…": "படம் உருவாக்கப்படுகிறது…",
+  "Regenerate": "மீண்டும் உருவாக்கு",
+  "Prompt": "ப்ராம்ப்ட்",
+  "The source made no picture.": "மூலம் எந்தப் படத்தையும் உருவாக்கவில்லை.",
+  "Image regenerated": "படம் மீண்டும் உருவாக்கப்பட்டது",
+  "The picture could not be made": "படத்தை உருவாக்க முடியவில்லை"
 }

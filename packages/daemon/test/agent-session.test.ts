@@ -52,6 +52,19 @@ test('inside an agent session every one of the person\'s decisions is refused, w
   for (const act of acts) assert.equal(personOnlyRefusal(act, null, { remote: 'work', settings: {}, command: 'x' }), null);
 });
 
+test('media sources, like agent and owner access, stay the person\'s at every access level, full included', () => {
+  const agent = agentSessionOf({ CODEX_THREAD_ID: 't-1' }, SHIPPED);
+  for (const agentAccess of ['protected', 'sharing', 'full'] as const) {
+    for (const act of ['media-sources', 'agent-access', 'owner-access'] as const) {
+      const refusal = personOnlyRefusal(act, agent, { settings: { agentAccess }, command: 'open-artifacts media set fix --limit image=1' });
+      assert.ok(refusal, `${act} at ${agentAccess}`);
+      assert.match(refusal, /^Only the person can do this\.\n/, `${act} at ${agentAccess}`);
+    }
+  }
+  // What full access does delegate still goes through, so the refusal above is the act's own.
+  assert.equal(personOnlyRefusal('config-set', agent, { settings: { agentAccess: 'full' }, command: 'x' }), null);
+});
+
 test('remotes.<name>.agentMayPublish lets publish and unpublish on that remote through, and nothing else', () => {
   const agent = agentSessionOf({ CLAUDECODE: '1' }, SHIPPED);
   const settings = { remotes: { work: { agentMayPublish: true } } };

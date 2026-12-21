@@ -626,6 +626,10 @@ socket 带一个小附件（哪个页面、谁的会话、什么角色、在线�
 - **`OA_SAMPLE`** 和 **`OA_SAMPLE_ENDPOINTS`**（`vars` 里的项）：页面的 `sample` 和编辑器里用模型的功能用看的人自己的 key，
   和 Node 一样（`viewer-key`，默认，或 `off`；endpoint 列表只能是 https 源）。见
   [调用模型的页面和编辑器](hosting.zh-CN.md#调用模型的页面和编辑器)。其他值会让站点报配置错误，并写出这个变量名。
+- **`OA_MEDIA`** 和 **`OA_MEDIA_ENDPOINTS`**（`vars` 里的项）：页面的 `media` 和编辑器里生成媒体的功能用看的人自己的 key，
+  和 Node 一样（`viewer-key`，默认，或 `off`；列表只能是 https 源）。打包在 `plugins.mjs` 里、带 `media` 的插件是站点的自有
+  来源，和 Node 一样。见[生成媒体的页面和编辑器](hosting.zh-CN.md#生成媒体的页面和编辑器)。其他值会让站点报配置错误，并写出
+  这个变量名。
 - **只有一个域名**（`OA_CONTENT_SAME_SITE=true`）：站点不运行页面。`link.hello` 不带 `features.pages`，发布页面会以
   `unsupported` 被拒绝，页面主机会像不认识的名字一样得到 421。
 - **不支持页面的快照地址**：站点会拒绝（403），和 Node 站点一样。请改为分享页面。

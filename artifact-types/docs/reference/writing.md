@@ -150,6 +150,9 @@ from 1 to 400, in steps of a half), `{"type": "fontFamily", "font": "georgia"}` 
 one off. In `blocks` or `inline` content the value sits under the mark's `attrs`:
 `{"type": "fontSize", "attrs": {"size": "14.5"}}`.
 
+On the page, the floating toolbar offers **Text color**, **Fill color** and **Link options → Copy link to
+selection**, and by default pinching over the text or the bottom toolbar scales the document from 50% to 200%.
+
 `set` styles whole blocks. A paragraph takes `indent` (1–360 pt; 0 removes it), `lineSpacing` (50–400 %),
 `spaceBefore` and `spaceAfter` (0–200 pt) and `align` (`left`, `center`, `right`, `justify`). A table, targeted by
 its own id, takes `align` (`left`, `center`, `right`) and `borders` (`none`, `horizontal`). `null` puts any of them

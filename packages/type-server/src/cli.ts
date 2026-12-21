@@ -37,7 +37,7 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clearAsking, clearWaiter, formatRequests, markAsking, markTaken, pending, settleTaken, touchWaiter, WAITER_HEARTBEAT_MS, agentPaths } from './agent.ts';
-import type { ReadyLine } from '@openartifactsai/protocol';
+import { mediaMetadata, type ReadyLine } from '@openartifactsai/protocol';
 import { endProcess, pidOf, whenProcessGone } from '@openartifactsai/server-sdk/child';
 import { daemonFromEnv, envPort, typeServerEnv } from './daemon.ts';
 import { mimeOf } from './http.ts';
@@ -320,7 +320,10 @@ async function cmdUpload(args: Args): Promise<void> {
     // A doc remembers who added each file and when: the agent's go in as the owner's, held back from deleting a while.
     if (detected === 'docs') noteUpload({ root: docDirOf(root) }, new WorkspaceDirectory(root), blob.id, 'owner');
     if (group === undefined) {
-      console.log(`/_blob/${blob.id}\t${blob.contentType.split(';')[0]}\t${blob.size}\t${name}`);
+      // Audio says its seconds and a picture its size, measured here, after the name: `12.34s`, `1920x1080`.
+      const measured = mediaMetadata(bytes, blob.contentType.split(';')[0] ?? '') as { dur?: number; w?: number; h?: number };
+      const extra = measured.dur !== undefined ? `\t${measured.dur}s` : measured.w !== undefined && measured.h !== undefined ? `\t${measured.w}x${measured.h}` : '';
+      console.log(`/_blob/${blob.id}\t${blob.contentType.split(';')[0]}\t${blob.size}\t${name}${extra}`);
       const next = detected === 'motion' ? motionUploadNext(name, blob.contentType.split(';')[0] ?? '', `/_blob/${blob.id}`) : null;
       // On stderr, so the tab-separated lines stay all there is on stdout.
       if (next !== null) console.error(next);

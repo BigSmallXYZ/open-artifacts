@@ -12,8 +12,9 @@
  * `OA_SIGNUP`, `OA_LINK_MAX_ROLE`, `OA_PUBLIC_ACCESS`, `OA_GUESTS`, `OA_SHARE_PEOPLE`, `OA_OWNER_NAME`, `OA_CONTENT_SAME_SITE` for one zone serving
  * both origins, where `site.ts` then refuses hosts that are neither), `OA_TRASH_DAYS` (checked here, read by the
  * hourly upkeep), the rooms' timings `OA_ROOM_IDLE_CLOSE_MS` and `OA_SSE_HEARTBEAT_MS` ({@link parseRoomTimings}), and
- * `OA_PAGE_NETWORK` (what a page artifact may reach: `self` or `https`, `frames.ts`), and `OA_SAMPLE` /
- * `OA_SAMPLE_ENDPOINTS` (a page's `sample` answered in the viewer's browser with their own key, or off).
+ * `OA_PAGE_NETWORK` (what a page artifact may reach: `self` or `https`, `frames.ts`), `OA_SAMPLE` /
+ * `OA_SAMPLE_ENDPOINTS` (a page's `sample` answered in the viewer's browser with their own key, or off), and `OA_MEDIA`
+ * / `OA_MEDIA_ENDPOINTS` (a page's `media` made in the viewer's browser with their own key, or off).
  * A mistake is a {@link ConfigError} naming the
  * variable; the Worker answers every request with it (see `site.ts`) until it is fixed.
  */

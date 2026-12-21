@@ -26,6 +26,7 @@ import { copyText } from '../../lib/format.ts';
 import { locale, t } from '../../lib/i18n.ts';
 import { offerUndo } from '../../lib/trash-notice.ts';
 import { models } from '../../lib/models-backend.ts';
+import { siteMediaRoutes } from '../../lib/media-backend.ts';
 import { Account } from '../../components/Account.tsx';
 import { uploadFiles } from '../actions.ts';
 import { pathFolderAddress, syncFolderAddress } from '../folder-address.ts';
@@ -78,13 +79,13 @@ export const siteStore = createPageStore({
 });
 
 /** The Settings sections this person has here (none: no Settings tab). */
-const sections = siteSections({ signedIn, siteAdmin: !!cloud?.siteAdmin, types: !!(cloud?.siteTypes || cloud?.builtinTypes), models: !!cloud?.sample });
+const sections = siteSections({ signedIn, siteAdmin: !!cloud?.siteAdmin, types: !!(cloud?.siteTypes || cloud?.builtinTypes), models: !!cloud?.sample, media: !!cloud?.media });
 
 const env: PageEnv = {
   t: pageT,
   api,
   sessions: EMPTY_SESSIONS,
-  ...(sections.length ? { settings: siteSettings(cloud?.sample ? models : null, cloud?.sample?.endpoints) } : {}),
+  ...(sections.length ? { settings: siteSettings(cloud?.sample ? models : null, cloud?.sample?.endpoints, cloud?.media ? siteMediaRoutes : null) } : {}),
 };
 
 const dark = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;

@@ -514,6 +514,44 @@ test('adopt of an artifact this home does not have says the prompt came from ano
   assert.doesNotMatch(String(bad.error?.message), /another home/);
 });
 
+test('every local type, declared or not, starts its instructions with what can be generated, and answers it as media', async () => {
+  // Nothing set up: one line per kind, each saying where the person sets one up.
+  const made = await tool('Artifact', { action: 'publish', type_url: 'open-artifacts://type/greeter', title: 'Status card' });
+  assert.equal(made.error, undefined, JSON.stringify(made.error));
+  const text = String(made.instructions);
+  const section = text.slice(text.indexOf('# What you can generate into this artifact'), text.indexOf('\n---\n'));
+  assert.ok(section.startsWith('# What you can generate into this artifact\nArtifact {action: "call", url, name: "media", args: {kind, …}}'), section);
+  for (const kind of ['speech', 'transcript', 'image']) assert.match(section, new RegExp(`^- ${kind}: not set up\\. The person can add a source in Settings → Models\\.$`, 'm'));
+  const media = made.media as Record<string, unknown>;
+  assert.deepEqual([media.speech, media.transcript, media.image], [null, null, null]);
+  assert.equal(typeof media.setup, 'string');
+
+  // A source set up (a fake one on this computer): its name and what it can do; never its key or program.
+  const KEY = 'sk-status-SECRET-777777';
+  const file = join(tempDir('open-artifacts-status-models-'), 'models.json');
+  const fixture = join(import.meta.dirname, 'fixtures', 'media-source.mjs');
+  writeFileSync(file, JSON.stringify({ media: { sources: { painter: { command: ['node', fixture], kinds: ['image'], label: 'Painter', apiKey: KEY } }, default: { image: 'painter' } } }));
+  const saved = process.env.OPEN_ARTIFACTS_MODELS;
+  process.env.OPEN_ARTIFACTS_MODELS = file;
+  try {
+    const again = await tool('Artifact', { action: 'publish', type_url: 'open-artifacts://type/greeter', title: 'Status card 2' });
+    const lines = String(again.instructions).split('\n');
+    assert.ok(lines.includes('- image: Painter. Up to 2 a call; 1:1, 16:9; takes reference pictures.'), lines.join('\n'));
+    assert.ok(lines.includes('- speech: not set up. The person can add a source in Settings → Models.'));
+    assert.equal((again.media as { image?: { name?: string } }).image?.name, 'painter');
+    const all = JSON.stringify(again);
+    assert.ok(!all.includes('SECRET') && !all.includes(fixture), 'no key or program in the answer');
+    // Read before any artifact: the same lines, worded for a type.
+    const type = await tool('Artifact', { action: 'read', type_url: 'open-artifacts://type/greeter' });
+    assert.match(String(type.instructions), /^# What an artifact of this type can generate\nOnce one exists:/);
+    assert.match(String(type.instructions), /^- image: Painter\. /m);
+    assert.equal((type.media as { image?: { name?: string } }).image?.name, 'painter');
+  } finally {
+    if (saved === undefined) delete process.env.OPEN_ARTIFACTS_MODELS;
+    else process.env.OPEN_ARTIFACTS_MODELS = saved;
+  }
+});
+
 test('read with type_url describes a type before creating one', async () => {
   const type = await tool('Artifact', { action: 'read', type_url: 'open-artifacts://type/greeter' });
   assert.equal(type.id, 'greeter');

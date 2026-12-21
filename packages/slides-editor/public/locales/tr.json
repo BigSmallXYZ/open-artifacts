@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Ses dahil edilmedi",
   "Some animations aren’t included": "Bazı animasyonlar dahil edilmedi",
   "Play sound": "Sesi oynat",
-  "Pause sound": "Sesi duraklat"
+  "Pause sound": "Sesi duraklat",
+  "Regenerate image…": "Görseli yeniden oluştur…",
+  "Regenerate image": "Görseli yeniden oluştur",
+  "{1} makes it again with the tool that made it ({2}).": "{1}, onu yapan araçla ({2}) yeniden oluşturur.",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1} ile oluşturuldu; görsel kaynağınız artık {2}, yeni görseli bunun yerine o oluşturur.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} yeniden oluşturur ve yeni görsel bunun yerini alır.",
+  "Making the picture…": "Görsel oluşturuluyor…",
+  "Regenerate": "Yeniden oluştur",
+  "Prompt": "İstem",
+  "The source made no picture.": "Kaynak görsel oluşturmadı.",
+  "Image regenerated": "Görsel yeniden oluşturuldu",
+  "The picture could not be made": "Görsel oluşturulamadı"
 }

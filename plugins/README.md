@@ -145,6 +145,26 @@ A page can also call tools of MCP servers (`use("mcp")`): the connectors set up 
 [Lending your app's connectors to pages](../docs/integrating/connectors.md)). None of the plugins here lends its
 servers.
 
+Every agent, whichever app it runs in, also gets the `media` action on each artifact of this computer
+(`Artifact {action: "call", url, name: "media"}`): speech, transcripts, pictures, music, sound effects and video made by the
+sources the person set up in Settings → Models (or with `open-artifacts media`), with their keys never in the agent's hands. A tool the
+agent's app has built in comes first (the apps whose agents make pictures themselves say so in their profiles,
+[`agentMedia`](../docs/spec/profile.md#agentmedia)), and the person's source does what that tool cannot, unless the
+person wants a kind always from their source. A source can also be one tool of a connector the person binds, for any
+kind (a long job such as a video asked after with the one tool its mapping names), a server an app lends
+(`host:<name>`) among them, used only while that app is connected
+([A tool of a connector](../docs/integrating/media.md#a-tool-of-a-connector)). A file the agent made with a tool of its own goes in with `upload`,
+whose optional `provenance` (`{kind, app: true, request?}` for the app's built-in tool, `{kind, source, model?,
+request?}` for another) keeps how it was made with the artifact, never a key, and marks it made by the agent's app
+(`maker: "app"`), so an editor's Regenerate or Record this line sends that file back to the agent instead of to the
+person's source. Each local type's instructions start with what the agent can generate now, one line per kind. No
+plugin adds or changes anything for it. Setting a source up, changing or testing it, and which comes first, is the
+person's: `open-artifacts media` (but `list`) refuses inside an agent's session
+([Media](../docs/settings.md#media-sound-pictures-and-video), [the agent's
+order](../docs/agent-guide.md#sound-pictures-and-video-media)). A site's remote MCP has no `media` (it answers `unsupported`): an
+agent makes media for a published artifact on the computer it was published from
+([Hosting](../docs/hosting.md#pages-and-editors-that-make-media)).
+
 Pages open where the person already is: in the app itself when its adapter can show them (DeepSeek Harness; OpenCode
 Desktop, in the session's side browser, through the plugin's part for its windows), else
 in the agent app's built-in browser (Codex, Cursor, Claude, Antigravity, VS Code, Kimi Work through its `InAppBrowser`

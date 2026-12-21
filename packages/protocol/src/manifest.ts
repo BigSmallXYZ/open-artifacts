@@ -7,6 +7,8 @@
  * description).
  */
 
+import { MEDIA_KINDS, type MediaKind } from './media.ts';
+
 /**
  * Localized overrides of the display fields, keyed by BCP 47 tag: the top-level words, and a template's card, form
  * and start buttons (`gallery`, `inputs` by input id with a `select`'s choices by value, `templates` by start prompt
@@ -216,6 +218,12 @@ export interface ArtifactTypeManifest {
   titleFrom?: string;
   /** Types this one needs installed (ids). */
   dependencies?: string[];
+  /**
+   * The media kinds its artifacts use (`["speech", "transcript"]`, media.ts). It decides nothing about what an artifact
+   * may generate (every local type's instructions say what is set up now): it puts these kinds first in that section,
+   * and Settings → Models shows the person which types use each kind.
+   */
+  media?: MediaKind[];
   entry?: ManifestEntry;
   /** Required protocol version, e.g. `{ "openArtifacts": ">=1" }`. */
   engines?: { openArtifacts?: string };
@@ -312,4 +320,15 @@ export function entryLocation(entry: ResolvedEntry | null | undefined): TypeLoca
   } catch {
     return { remote: false };
   }
+}
+
+/** What is wrong with a manifest's `"media"` (a list of the kinds its artifacts use), or null. */
+export function manifestMediaProblem(value: unknown): string | null {
+  if (value === undefined) return null;
+  const kinds = MEDIA_KINDS.join(', ');
+  if (!Array.isArray(value)) return `"media" is a list of the kinds the type's artifacts use, from ${kinds}.`;
+  const unknown = value.filter((k) => typeof k !== 'string' || !(MEDIA_KINDS as readonly string[]).includes(k));
+  if (unknown.length) return `"media" names ${unknown.map((k) => JSON.stringify(k)).join(', ')}: the kinds are ${kinds}.`;
+  if (new Set(value).size !== value.length) return '"media" names a kind twice.';
+  return null;
 }

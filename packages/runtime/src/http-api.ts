@@ -110,6 +110,26 @@ export const API = {
   sampleLimits: '_api/sample/limits',
   /** `GET` → {@link SampleStateResponse}: whether a call would go ahead without a consent dialog. */
   sampleState: '_api/sample/state',
+  /**
+   * `POST` `FrameMediaRequest` (`client`: the page's id): one media call of the editor (speech, a transcript, pictures),
+   * answered as an NDJSON stream of `MediaStreamEvent`s until `done` or `error`. Closing the request cancels the call.
+   * The owner only, on this computer.
+   */
+  media: '_api/media',
+  /** `GET` → `MediaOffers`, or `{error}`: each kind's source for the artifact (no consent asked). */
+  mediaLimits: '_api/media/limits',
+  /** `GET ?ref=` → `MediaProvenanceResponse`, or `{error}`: how one of the artifact's stored files was made. */
+  mediaProvenance: '_api/media/provenance',
+  /**
+   * On a site that makes media in the viewer's browser: `GET ?ref=/_blob/<id>` → the bytes of one of the artifact's
+   * uploads a media request names (read by the Shell, which sends them to the source).
+   */
+  mediaInput: '_api/media/input',
+  /**
+   * On such a site: `POST` `SiteMediaKeepRequest` → `{kept}`: the provenance of the files an editor's call stored (with
+   * `_api/assets`). Those who may edit.
+   */
+  mediaKeep: '_api/media/keep',
 } as const;
 
 /** `GET _api/sample/state` 200 body: `granted` (the person's grants cover the artifact), `denied`, or `none` (it would ask). */
@@ -219,6 +239,8 @@ export interface SessionResponse {
     doc?: boolean;
     /** The `sample` routes are served for this viewer (the owner, a daemon that streams `sample`, not hosted). */
     sample?: boolean;
+    /** The `media` routes are served for this viewer (the owner, a daemon with the media gateway, not hosted). */
+    media?: boolean;
   };
 }
 

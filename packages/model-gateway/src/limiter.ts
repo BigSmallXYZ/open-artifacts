@@ -50,6 +50,11 @@ export interface SampleLimiterOptions {
   perHour?: number;
   counter?: CallCounter;
   now?: () => number;
+  /**
+   * What the calls are called in a refusal ("model calls" by default; the media gateway's limiters say "speech calls"
+   * and the like) and who makes them ("page" by default).
+   */
+  words?: { calls?: string; caller?: string };
 }
 
 interface Waiter {
@@ -77,6 +82,8 @@ export class SampleLimiter {
   perHour: number;
   readonly counter: CallCounter;
   readonly #now: () => number;
+  readonly #calls: string;
+  readonly #caller: string;
   readonly #slots = new Map<string, ArtifactSlots>();
 
   constructor(options: SampleLimiterOptions = {}) {
@@ -86,6 +93,12 @@ export class SampleLimiter {
     this.perHour = options.perHour ?? SAMPLE_DEFAULT_PER_ARTIFACT_PER_HOUR;
     this.counter = options.counter ?? new MemoryCallCounter();
     this.#now = options.now ?? Date.now;
+    this.#calls = options.words?.calls ?? 'model calls';
+    this.#caller = options.words?.caller ?? 'page';
+  }
+
+  #usedHour(): SampleFailure {
+    return new SampleFailure('rate_limited', `This ${this.#caller} used its ${this.perHour} ${this.#calls} for this hour.`);
   }
 
   /** Calls of `artifactId` that reached a model in the last hour. */
@@ -106,9 +119,7 @@ export class SampleLimiter {
   acquire(artifactId: string, options: { images?: boolean; signal?: AbortSignal; onWait?: () => void } = {}): Promise<() => void> {
     const images = options.images === true;
     if (options.signal?.aborted) return Promise.reject(cancelled());
-    if (this.perHour > 0 && this.hourCalls(artifactId) >= this.perHour) {
-      return Promise.reject(new SampleFailure('rate_limited', `This page used its ${this.perHour} model calls for this hour.`));
-    }
+    if (this.perHour > 0 && this.hourCalls(artifactId) >= this.perHour) return Promise.reject(this.#usedHour());
     const slots = this.#slots.get(artifactId) ?? { running: 0, runningWithImages: 0, waiting: [] };
     this.#slots.set(artifactId, slots);
     return new Promise((resolve, reject) => {
@@ -123,7 +134,7 @@ export class SampleLimiter {
       const begin = (): void => {
         options.signal?.removeEventListener('abort', onAbort);
         if (this.perHour > 0 && this.hourCalls(artifactId) >= this.perHour) {
-          reject(new SampleFailure('rate_limited', `This page used its ${this.perHour} model calls for this hour.`));
+          reject(this.#usedHour());
           return;
         }
         slots.running++;
@@ -142,7 +153,7 @@ export class SampleLimiter {
       if (this.#fits(slots, images)) return begin();
       if (slots.waiting.length >= this.maxWaiting) {
         this.#forget(artifactId, slots);
-        return reject(new SampleFailure('rate_limited', 'Too many model calls at once from this page.'));
+        return reject(new SampleFailure('rate_limited', `Too many ${this.#calls} at once from this ${this.#caller}.`));
       }
       slots.waiting.push(waiter);
       options.signal?.addEventListener('abort', onAbort, { once: true });

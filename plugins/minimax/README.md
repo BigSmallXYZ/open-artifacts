@@ -85,6 +85,15 @@ the rules MiniMax Code loads a plugin by (`miniMaxPluginProblems` in `packages/d
 limits, plain ASCII paths, the manifest's fields, the MCP file, the hooks and the skill), for `dist/plugins/minimax/`
 and for the copy the skill carries in `vendor/agent-plugins/minimax/`, which `agents install` copies.
 
+## Pictures
+
+MiniMax Code makes pictures with an image tool of its own, included with the app (its profile's
+[`agentMedia`](../../docs/spec/profile.md#agentmedia)). So an artifact's instructions tell its agent to use that first,
+at no extra cost to you, and store the file with `upload` (`provenance: {kind: "image", app: true}`); an image source
+set up in Settings → Models makes what the app's tool cannot (reference pictures, a transparent background), or every
+picture when you choose **Always this source** there
+([Media](../../docs/settings.md#media-sound-pictures-and-video)).
+
 ## The runtime
 
 The MCP server and the hooks run the launcher, which:

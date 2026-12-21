@@ -37,6 +37,7 @@ await fake.close();
 | `runtimeUpdate(available, installed)` | 发送 `runtime/update` |
 | `sample(params)` | 向你的 `sample.run` 发送 `sample.create`（[替页面调用模型](sampling.zh-CN.md#测试)）；返回这一轮的 `result`、`deltas`（`sample.delta` 的文字）、`cancel()`（发送 `sample.cancel`）和 `answers`（取消后为 0）；`sampleDeltas` 记着所有增量 |
 | `mcpCall(params)` | 向你的 `mcp.callTool` 发送 `mcp.callTool`（[把你的应用的连接器借给页面](connectors.zh-CN.md#测试)）；返回这次调用的 `result`（你拒绝时它被拒绝）和 `cancel()`（发送 `mcp.cancel`） |
+| `media(params, { files? })` | 向你的 `media.<kind>.run` 发送 `media.create`（[用你应用自己的模型生成媒体](media-adapter.zh-CN.md#测试)）；返回这次调用的 `result`、`files()`（你交过来的文件）、`progress` 和 `cancel()`（发送 `media.cancel`）；`files: 'url'` 只给一次性地址，模拟另一台电脑上的适配器 |
 | `startSession(params?)` | 向你的 `startSession` 发送 `session.start`（[唤醒](wake.zh-CN.md#新开一个会话)）；`text` 和 `artifact` 有默认值，`model` 和 `effort` 原样发出；回答 `{ started, session?, workspace? }` |
 | `sessionModels()` | 向你的 `sessionModels` 发送 `session.models`（[唤醒](wake.zh-CN.md#让用户挑模型)）；回答 `{ models, default? }`，就是你的适配器给的原样（假 daemon 不像 daemon 那样整理它） |
 | `calls`、`hellos`、`sessions`、`shellCommands`、`thumbnails`、`connected` | 你的适配器做了什么 |

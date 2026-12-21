@@ -8,6 +8,7 @@
 import { OpenArtifactsError, type SampleLibraryEvent } from '@openartifactsai/protocol';
 import type { SampleTransport } from '@openartifactsai/runtime';
 import { ApiError, api, type LibraryApi } from './api.ts';
+import type { BrowserMedia } from './browser-media.ts';
 import type { BrowserArtifact, BrowserModels, BrowserModelsSetRequest } from './browser-models.ts';
 import { SITE_KEYS, browserStorage, forgetSiteKeys, type SiteModels } from './site-models.ts';
 
@@ -89,6 +90,28 @@ async function inBrowser<T>(run: (models: BrowserModels) => T | Promise<T>): Pro
   }
 }
 
+async function inMedia<T>(run: (media: BrowserMedia) => T | Promise<T>): Promise<T> {
+  const { browserMedia } = await import('./media-backend.ts');
+  const media = await browserMedia();
+  try {
+    return await run(media);
+  } catch (error) {
+    throw asApiError(error);
+  }
+}
+
+/** Whether an ask id is a site's media ask, answered by this browser's media gateway (`media-backend.ts`). */
+function isSiteMediaAsk(ask: unknown): boolean {
+  return typeof ask === 'string' && ask.startsWith('media_') && mediaHere;
+}
+
+let mediaHere = false;
+
+/** Whether this page is a site's that makes media (`media-backend.ts` says so once, from the boot). */
+export function setSiteMediaHere(here: boolean): void {
+  mediaHere = here;
+}
+
 /** The model routes: the daemon's, or this browser's on a site. */
 export const models: ModelsApi = {
   modelsList: () => (site ? inBrowser((m) => m.modelsList()) : api.modelsList()),
@@ -98,7 +121,9 @@ export const models: ModelsApi = {
   // A site has no agent apps: nothing to list.
   modelsCatalog: (provider, refresh) => (site ? Promise.resolve({ provider, models: [], error: 'There are no agent apps here.' }) : api.modelsCatalog(provider, refresh)),
   grantsList: (id) => (site ? inBrowser((m) => m.grantsList(id)) : api.grantsList(id)),
-  grantsAnswer: (request) => (site ? inBrowser((m) => m.grantsAnswer(request)) : api.grantsAnswer(request)),
+  grantsAnswer: (request) =>
+    // A media ask of this browser's (a site's media, `media-backend.ts`), whether or not `sample` is on here.
+    isSiteMediaAsk(request.ask) ? inMedia((m) => m.grantsAnswer(request)) : site ? inBrowser((m) => m.grantsAnswer(request)) : api.grantsAnswer(request),
   grantsRevoke: (request) => (site ? inBrowser((m) => m.grantsRevoke(request)) : api.grantsRevoke(request)),
   // Nothing used a model in this browser yet: nothing to load for the AI mark.
   usageSummary: (id) => (site ? (!loaded && !storedUsage(site.account) ? Promise.resolve({ artifacts: [] }) : inBrowser((m) => m.usageSummary(id))) : api.usageSummary(id)),
@@ -166,6 +191,11 @@ export function siteTransport(artifact: BrowserArtifact): SampleTransport {
       return () => pending.delete(listener);
     },
   };
+}
+
+/** A media call of this browser wrote a usage record (`media-backend.ts`): the gateway, when loaded, reads them again. */
+export function reloadSiteUsage(): void {
+  if (loading) void loading.then((m) => m.usage.reload(), () => undefined);
 }
 
 /**

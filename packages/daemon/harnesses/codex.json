@@ -2,6 +2,7 @@
   "name": "codex",
   "title": "Codex",
   "agentName": "Codex",
+  "agentMedia": ["image"],
   "level": "L2",
   "entry": "mcp",
   "plugin": "open-artifacts",

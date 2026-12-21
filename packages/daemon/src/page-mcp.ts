@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import {
   MCP_CALL_TIMEOUT_MS,
   MCP_CONFIRM_INPUT_MAX_BYTES,
+  MCP_HOST_PREFIX,
   MCP_INPUT_MAX_BYTES,
   MCP_PAGE_MAX_RUNNING,
   MCP_PAGE_MAX_WAITING,
@@ -944,6 +945,114 @@ export class PageMcpService {
       const key = cached.slice(0, cached.lastIndexOf('\n'));
       if (!live.has(key)) this.hostGone(key);
     }
+  }
+
+  // ---- a media source's bound tool (media/tool-source.ts) ------------------------------------------------------------
+
+  /**
+   * Why a server a media source binds cannot answer now, told without starting anything: a connector `connectors.json`
+   * does not set up, cannot read or turns off, or a `host:` server while no connected agent app lends MCP servers.
+   * Null: it may answer (whether it does is known when it is called).
+   */
+  boundProblem(server: string): string | null {
+    const lent = hostServerName(server);
+    if (lent) return this.#o.hosts().length ? null : `No connected agent app lends the MCP server ${lent} (${server}). Open the app that has it, with Open Artifacts' plugin.`;
+    let text: string;
+    try {
+      text = readFileSync(this.connectors.file, 'utf8');
+    } catch {
+      return `No connector named "${server}" is set up in ${this.connectors.file}.`;
+    }
+    try {
+      const entry = parseConnectors(text).get(server);
+      if (!entry) return `No connector named "${server}" is set up in ${this.connectors.file}.`;
+      if (entry.error !== undefined) return `${server}: ${entry.error}`;
+      if (entry.config.disabled) return `${server} is turned off in ${this.connectors.file}.`;
+      return null;
+    } catch (error) {
+      return `${this.connectors.file} could not be read: ${(error as Error)?.message ?? error}`;
+    }
+  }
+
+  /** The bound artifact as a lookup of a lent server takes it (its owner's app asked first). */
+  #boundArtifact(artifact: { id: string; ownerHarness?: string | null } | undefined): McpArtifact {
+    return { id: artifact?.id ?? '', title: '', ownerHarness: artifact?.ownerHarness ?? null };
+  }
+
+  /** The tools of a server a media source binds, and the app that lends it (a `host:` server). Throws a {@link PageMcpFailure}. */
+  async boundTools(server: string, artifact?: { id: string; ownerHarness?: string | null }): Promise<{ tools: Array<{ name: string; description?: string }>; lender?: string }> {
+    const lent = hostServerName(server);
+    if (lent) {
+      const { host, server: found } = await this.#hostOf(this.#boundArtifact(artifact), lent);
+      return { tools: found.tools.map((t) => ({ name: t.name, ...(typeof t.description === 'string' ? { description: t.description } : {}) })), lender: host.title ?? host.harness };
+    }
+    const problem = this.boundProblem(server);
+    if (problem) throw fail('server_unavailable', problem);
+    const [entry] = await this.connectors.listTools(server);
+    if (!entry) throw fail('server_not_found', `No connector named "${server}" is set up in ${this.connectors.file}.`);
+    if (entry.authStatus === 'needs_auth') throw fail('needs_reauth', entry.error ?? `${server} refused its credentials.`);
+    if (entry.authStatus !== 'connected') throw fail('server_unavailable', entry.error ?? `${server} is turned off in ${this.connectors.file}.`, { retryable: entry.authStatus === 'error' });
+    return { tools: (entry.tools ?? []).map((t) => ({ name: t.name, ...(typeof t.description === 'string' ? { description: t.description } : {}) })) };
+  }
+
+  /**
+   * One call of a tool a media source binds: no connect question and no confirmation (binding it was the person's
+   * consent to media calls using it), counted for the artifact as a connector's calls are (never its arguments).
+   * Throws a {@link PageMcpFailure}.
+   */
+  async boundCall(
+    server: string,
+    tool: string,
+    args: Record<string, unknown>,
+    options: { artifact?: { id: string; ownerHarness?: string | null }; signal: AbortSignal; timeoutMs: number },
+  ): Promise<PageMcpToolResult> {
+    const lent = hostServerName(server);
+    const artifactId = options.artifact?.id;
+    let result: PageMcpToolResult;
+    try {
+      if (lent) {
+        const { host } = await this.#hostOf(this.#boundArtifact(options.artifact), lent);
+        const id = `mcpc_${randomBytes(9).toString('base64url')}`;
+        // No artifact: a media source's test or its voices list, from Settings (the field is then empty).
+        result = resultOf(await host.callTool({ id, server: lent, tool, arguments: args, artifactId: artifactId ?? '' }, options.signal));
+      } else {
+        const problem = this.boundProblem(server);
+        if (problem) throw fail('server_unavailable', problem);
+        result = resultOf(await this.connectors.callTool(server, tool, args, { signal: options.signal, timeoutMs: Math.min(options.timeoutMs, 600_000) }));
+      }
+    } catch (error) {
+      if (artifactId) this.#count(artifactId, server, tool, false);
+      if (options.signal.aborted) throw fail('cancelled', 'The call was cancelled.');
+      throw lent ? hostFailure(error, server) : connectorFailure(error, server);
+    }
+    if (artifactId) this.#count(artifactId, server, tool, result.isError !== true);
+    return result;
+  }
+
+  /** Every server a media source can bind (the connectors, then those lent now), with their tools: the add-a-source steps. */
+  async boundServers(only?: string): Promise<Array<{ server: string; kind: 'connector' | 'host'; available: boolean; reason?: string; lender?: string; tools: Array<{ name: string; description?: string }> }>> {
+    const out: Array<{ server: string; kind: 'connector' | 'host'; available: boolean; reason?: string; lender?: string; tools: Array<{ name: string; description?: string }> }> = [];
+    const names = this.connectors.names().filter((name) => only === undefined || name === only);
+    const lent = new Map<string, string>();
+    for (const host of this.#o.hosts()) {
+      try {
+        for (const s of (await this.#hostList(host, '')).servers) if (!lent.has(s.server)) lent.set(s.server, host.title ?? host.harness);
+      } catch (error) {
+        this.#o.log(`mcp: ${host.harness} could not list its servers: ${(error as Error)?.message ?? error}`);
+      }
+    }
+    const wanted = [...names, ...[...lent.keys()].map((n) => `${MCP_HOST_PREFIX}${n}`).filter((n) => only === undefined || n === only)];
+    if (only !== undefined && hostServerName(only) && !wanted.includes(only)) wanted.push(only);
+    for (const server of wanted) {
+      const kind = hostServerName(server) ? 'host' : 'connector';
+      try {
+        const { tools, lender } = await this.boundTools(server);
+        out.push({ server, kind, available: true, ...(lender ? { lender } : {}), tools });
+      } catch (error) {
+        out.push({ server, kind, available: false, reason: (error as Error)?.message ?? String(error), tools: [] });
+      }
+    }
+    return out;
   }
 
   async close(): Promise<void> {

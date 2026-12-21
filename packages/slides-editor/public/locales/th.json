@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "ไม่ได้รวมเสียงไว้",
   "Some animations aren’t included": "ไม่ได้รวมภาพเคลื่อนไหวบางรายการไว้",
   "Play sound": "เล่นเสียง",
-  "Pause sound": "หยุดเสียงชั่วคราว"
+  "Pause sound": "หยุดเสียงชั่วคราว",
+  "Regenerate image…": "สร้างรูปภาพใหม่…",
+  "Regenerate image": "สร้างรูปภาพใหม่",
+  "{1} makes it again with the tool that made it ({2}).": "{1} จะสร้างใหม่ด้วยเครื่องมือที่ใช้สร้างรูปนี้ ({2})",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "สร้างด้วย {1}; ตอนนี้แหล่งรูปภาพของคุณคือ {2} ซึ่งจะสร้างรูปภาพใหม่แทนที่รูปนี้",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} จะสร้างใหม่ และรูปภาพใหม่จะแทนที่รูปนี้",
+  "Making the picture…": "กำลังสร้างรูปภาพ…",
+  "Regenerate": "สร้างใหม่",
+  "Prompt": "พรอมต์",
+  "The source made no picture.": "แหล่งที่มาไม่ได้สร้างรูปภาพ",
+  "Image regenerated": "สร้างรูปภาพใหม่แล้ว",
+  "The picture could not be made": "สร้างรูปภาพไม่ได้"
 }

@@ -24,6 +24,7 @@
  */
 
 import type { McpAskEvent, McpRemember, McpUsageCount } from './page-mcp.ts';
+import type { MediaArtifactGrants, MediaConfig, MediaErrorCode, MediaGrantAsk, MediaKind, MediaUnits, MediaUsageTotals } from './media.ts';
 
 // ---- numbers ------------------------------------------------------------------------------------------------------
 
@@ -703,6 +704,8 @@ export interface ModelsFile {
   limits?: ModelLimitsConfig;
   /** The model and effort chosen for agent apps' command lines, by harness name. */
   harness?: Record<string, HarnessModelChoice>;
+  /** The sources of speech, transcripts, pictures, music, sound effects and video ({@link MediaConfig}, media.ts). */
+  media?: MediaConfig;
 }
 
 /** The prefix of a {@link ProviderRef} naming a Harness. */
@@ -778,6 +781,8 @@ export interface ArtifactGrants {
   sample?: SampleGrant | SampleDenial;
   /** Per connector; connectors are never granted by the `types` or `all` tiers. */
   mcp?: Record<string, McpServerGrant>;
+  /** Media (media.ts): what the page may make, and the sources the person chose for this artifact. Artifact tier only. */
+  media?: MediaArtifactGrants;
 }
 
 /**
@@ -1052,8 +1057,10 @@ export interface ArtifactUsageSummary {
   total: SampleUsageTotals;
   /** Calls that reached a model in the last hour, and `limits.perArtifactPerHour`. */
   hour: { calls: number; limit: number };
-  /** The newest calls first, at most 20. */
+  /** The newest calls first, at most 20 (`sample` calls only: media calls are in {@link media}). */
   recent: SampleUsageRecord[];
+  /** Media calls by kind, today, this month and in all (absent when the artifact made none). */
+  media?: { today: Partial<Record<MediaKind, MediaUsageTotals>>; month: Partial<Record<MediaKind, MediaUsageTotals>>; total: Partial<Record<MediaKind, MediaUsageTotals>> };
 }
 
 /** `GET /api/open-artifacts.usage.summary[?id=]`: every artifact that used a model, or that one. */
@@ -1120,7 +1127,14 @@ export interface GrantAskEvent {
   type: 'grant/ask';
   ask: string;
   artifactId: string;
-  cap: 'sample';
+  /**
+   * What the page asks to use: a model (`sample`), or a media source (`media`, with {@link media}; its `choices` are
+   * empty: the source is the one the person set up, and the dialog only allows or refuses it). A Shell that knows only
+   * `sample` leaves every other ask alone (a page's media call then waits until it is answered elsewhere).
+   */
+  cap: 'sample' | 'media';
+  /** With `cap: 'media'`: the kind, and the source that would answer. */
+  media?: MediaGrantAsk;
   /** The page declares images: the dialog says the page can send them. */
   images: boolean;
   /** The artifact's title. */
@@ -1194,8 +1208,8 @@ export interface SampleUsageRecord {
   tokens: SampleTokenAccuracy;
   /** Duration, ms. */
   ms: number;
-  /** `ok`, or the error code. */
-  code: 'ok' | SampleErrorCode;
+  /** `ok`, or the error code (a media call's may be one of its own, media.ts). */
+  code: 'ok' | SampleErrorCode | MediaErrorCode;
   rounds: number;
   /** Replayed from the cache or shared with an identical running call (no tokens spent). */
   cached?: boolean;
@@ -1212,6 +1226,10 @@ export interface SampleUsageRecord {
   count?: number;
   /** What the source said when it failed (a command line's standard error), for the AI models panel only: never sent to the page. */
   detail?: string;
+  /** A media call's kind (media.ts); absent: a page's `sample` call (text). */
+  kind?: MediaKind;
+  /** A media call's measure: characters said, seconds of audio or video, pictures made, a video's pixels. */
+  units?: MediaUnits;
   /**
    * The sum of older calls the usage log folded into one record when it was trimmed (older than
    * {@link SAMPLE_USAGE_KEPT_DAYS} days, or past its size): `count` calls of one artifact (and one day, past the size)

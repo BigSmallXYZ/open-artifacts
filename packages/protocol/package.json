@@ -13,7 +13,10 @@
     "./pending": "./src/pending.ts",
     "./legacy-wire": "./src/legacy-wire.ts",
     "./local-names": "./src/local-names.ts",
-    "./video-links": "./src/video-links.ts"
+    "./video-links": "./src/video-links.ts",
+    "./media": "./src/media.ts",
+    "./media-site": "./src/media-site.ts",
+    "./media-kinds": "./src/media-kinds.ts"
   },
   "license": "Apache-2.0"
 }

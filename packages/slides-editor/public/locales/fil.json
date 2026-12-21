@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Hindi kasama ang tunog",
   "Some animations aren’t included": "Hindi kasama ang ilang animation",
   "Play sound": "I-play ang tunog",
-  "Pause sound": "I-pause ang tunog"
+  "Pause sound": "I-pause ang tunog",
+  "Regenerate image…": "Gawin muli ang larawan…",
+  "Regenerate image": "Gawin muli ang larawan",
+  "{1} makes it again with the tool that made it ({2}).": "Gagawin itong muli ni {1} gamit ang tool na gumawa nito ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Ginawa gamit ang {1}; ang pinagmumulan mo ng larawan ngayon ay {2}, na gagawa ng bagong larawan kapalit nito.",
+  "{1} makes it again, and the new picture takes this one’s place.": "Gagawin itong muli ng {1}, at papalitan ng bagong larawan ang isang ito.",
+  "Making the picture…": "Ginagawa ang larawan…",
+  "Regenerate": "Gawin muli",
+  "Prompt": "Prompt",
+  "The source made no picture.": "Walang larawang ginawa ang source.",
+  "Image regenerated": "Nagawa muli ang larawan",
+  "The picture could not be made": "Hindi magawa ang larawan"
 }

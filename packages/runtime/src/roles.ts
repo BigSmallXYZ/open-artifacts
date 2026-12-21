@@ -17,7 +17,7 @@ import { SHEET_API } from './sheet-api.ts';
 /** Page routes a commenter may write: the comment threads (not sending them to the agent). */
 export const COMMENT_WRITES: ReadonlySet<string> = new Set<string>([API.commentsCreate, API.commentsReply, API.commentsEdit, API.commentsReact, API.commentsResolve, API.commentsMove]);
 /** Page routes that change the artifact. */
-export const EDIT_WRITES: ReadonlySet<string> = new Set<string>([API.publish, API.assets, API.dbWrite, API.commentsRemove, API.roomEmit, API.historyRestore, API.historyDismiss, API.historyNote, DOC_API.restore, DOC_API.importFile, SHEET_API.send]);
+export const EDIT_WRITES: ReadonlySet<string> = new Set<string>([API.publish, API.assets, API.dbWrite, API.commentsRemove, API.roomEmit, API.historyRestore, API.historyDismiss, API.historyNote, DOC_API.restore, DOC_API.importFile, SHEET_API.send, API.mediaKeep]);
 /**
  * Page routes that answer with a POST: everyone's, as reads are (a Sheet's widget refuses a write by role itself, and an
  * installed design system's copy is synced only by the artifact's owner and editors).

@@ -134,7 +134,7 @@ test('Dockerfile and stage.sh include the frame client, page assets and type ref
     const out = mkdtempSync(join(tmpdir(), 'oa-docker-stage-'));
     try {
       execFileSync('sh', ['deploy/docker/stage.sh', out], { cwd: REPO, stdio: 'pipe' });
-      for (const file of ['shell.html', 'runtime.js', 'sample.js', 'mcp.js', 'mcp-shell.js', 'imports.js', 'shell.js', 'shell.css', 'comments.js', 'comments.css']) {
+      for (const file of ['shell.html', 'runtime.js', 'sample.js', 'mcp.js', 'mcp-shell.js', 'media-shell.js', 'imports.js', 'shell.js', 'shell.css', 'comments.js', 'comments.css']) {
         assert.ok(existsSync(join(out, 'dist/daemon/frame-host/client', file)), `missing staged frame-host client file: ${file}`);
       }
       assert.ok(existsSync(join(out, 'artifact-types/page/reference/capabilities.md')), 'missing staged artifact-types/page/reference');

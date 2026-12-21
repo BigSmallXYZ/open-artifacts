@@ -140,7 +140,7 @@ export function checkTransport(address: string): URL {
 export type DownloadProgress = (received: number, total: number | null) => void;
 
 /** Reads a response body, at most `limit` bytes; throws when it ends early or is larger. */
-async function readBody(response: Response, limit: number, what: string, progress?: DownloadProgress): Promise<Buffer> {
+export async function readBody(response: Response, limit: number, what: string, progress?: DownloadProgress): Promise<Buffer> {
   const length = Number(response.headers.get('content-length') ?? NaN);
   if (Number.isFinite(length) && length > limit) throw new OpenArtifactsError('too_large', `${what} is ${length} bytes, more than ${limit}.`);
   // fetch decodes a gzip or br body, whose content-length is then the encoded size (registry.npmmirror.com sends the
@@ -168,7 +168,7 @@ async function readBody(response: Response, limit: number, what: string, progres
 }
 
 /** A GET with no credentials and nothing about the person: only the address and a generic client name. */
-async function get(address: string, accept: string, timeoutMs: number): Promise<Response> {
+export async function get(address: string, accept: string, timeoutMs: number): Promise<Response> {
   checkTransport(address);
   let response: Response;
   try {
@@ -204,9 +204,9 @@ export interface Packument {
   'dist-tags'?: Record<string, string>;
 }
 
-/** Fetches the package's metadata from `registry` (an address ending with `/`). */
-export async function fetchPackument(registry: string): Promise<Packument> {
-  const address = `${withSlash(registry)}${RUNTIME_PACKAGE.replace('/', '%2f')}`;
+/** Fetches the package's metadata from `registry` (an address ending with `/`); the runtime's unless `name` says another. */
+export async function fetchPackument(registry: string, name: string = RUNTIME_PACKAGE): Promise<Packument> {
+  const address = `${withSlash(registry)}${name.replace('/', '%2f')}`;
   const response = await get(address, 'application/json', 20_000);
   const body = await readBody(response, MAX_METADATA, 'The package metadata');
   try {

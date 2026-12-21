@@ -11,6 +11,8 @@ import { HOME_BOOT_GLOBAL, homeBootOf, type HomeBootRead } from '../lib/cloud.ts
 import { hostsForHellos } from '../lib/host-origins.ts';
 import { setSiteModels } from '../lib/models-backend.ts';
 import { siteModelsOf } from '../lib/site-models.ts';
+import { setSiteMedia } from '../lib/media-backend.ts';
+import { siteMediaOf } from '../lib/site-media.ts';
 import { homeHostOf } from './model.ts';
 import { useHome } from './store.ts';
 
@@ -23,6 +25,8 @@ export const homeBoot: HomeBootRead = homeBootOf((window as unknown as Record<st
 
 // A site whose `sample` the viewer's key answers: Settings → Models reads and writes this browser's.
 setSiteModels(siteModelsOf(homeBoot.cloud, location.origin));
+// A site whose pages make media: Settings → Models' media part reads and writes this browser's sources.
+setSiteMedia(siteMediaOf(homeBoot.cloud, location.origin));
 
 /** The host that embeds the home page. */
 export interface HomeHost {

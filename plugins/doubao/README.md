@@ -114,6 +114,15 @@ Plus `LICENSE` and `NOTICE`: eight files, a ZIP of about 80 KB. There are no hoo
 Doubao Work refuses hooks in a personal plugin, drops a CLI connector (`com.doubao/cli.json`), takes only remote HTTPS
 MCP servers, and limits a plugin to 16 MB, which the runtime does not fit in.
 
+## Pictures
+
+Doubao Work makes pictures with an image tool of its own, included with the app (its profile's
+[`agentMedia`](../../docs/spec/profile.md#agentmedia)). So an artifact's instructions tell its agent to use that first,
+at no extra cost to you, and store the file with `upload` (`provenance: {kind: "image", app: true}`); an image source
+set up in Settings → Models makes what the app's tool cannot (reference pictures, a transparent background), or every
+picture when you choose **Always this source** there
+([Media](../../docs/settings.md#media-sound-pictures-and-video)).
+
 ## How it runs
 
 The agent runs the launcher with the skill folder's full path, quoted, since Doubao Work keeps skills under

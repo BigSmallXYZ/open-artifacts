@@ -2,6 +2,7 @@
   "name": "minimax",
   "title": "MiniMax Code",
   "agentName": "MiniMax",
+  "agentMedia": ["image"],
   "level": "L2",
   "entry": "mcp",
   "plugin": "open-artifacts",

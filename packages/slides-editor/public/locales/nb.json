@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Lyd er ikke inkludert",
   "Some animations aren’t included": "Noen animasjoner er ikke inkludert",
   "Play sound": "Spill av lyd",
-  "Pause sound": "Sett lyden på pause"
+  "Pause sound": "Sett lyden på pause",
+  "Regenerate image…": "Generer bildet på nytt…",
+  "Regenerate image": "Generer bildet på nytt",
+  "{1} makes it again with the tool that made it ({2}).": "{1} lager det på nytt med verktøyet som laget det ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Laget med {1}; bildekilden din er nå {2}, som lager det nye bildet i stedet for dette.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} lager det på nytt, og det nye bildet erstatter dette.",
+  "Making the picture…": "Lager bildet…",
+  "Regenerate": "Generer på nytt",
+  "Prompt": "Prompt",
+  "The source made no picture.": "Kilden laget ikke noe bilde.",
+  "Image regenerated": "Bildet ble generert på nytt",
+  "The picture could not be made": "Bildet kunne ikke lages"
 }

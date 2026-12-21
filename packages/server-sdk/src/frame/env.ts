@@ -10,7 +10,7 @@
  * and core.ts, never local.ts.
  */
 
-import type { RequestState, SampleLimits, TypeApiSampleLimitsQuery, TypeApiSampleRequest, TypeApiSampleToolRequest } from '@openartifactsai/protocol';
+import type { MediaOffers, MediaProvenanceResponse, RequestState, SampleLimits, TypeApiMediaRequest, TypeApiSampleLimitsQuery, TypeApiSampleRequest, TypeApiSampleToolRequest } from '@openartifactsai/protocol';
 import type { FrameMcpService } from './mcp-relay.ts';
 import type { AgentHook } from '../serve.ts';
 import type { TypeApi } from '../daemon.ts';
@@ -171,6 +171,23 @@ export interface FrameSampleService {
   shellUrl?(id: string): Promise<string | null>;
 }
 
+/**
+ * A page's media calls (`media`: speech, transcripts, pictures, music, sound effects, video), as the daemon's Type API
+ * serves them (`media`,
+ * `media.limits`, `media.provenance`). The core checks every request first (grant, declaration, view).
+ */
+export interface FrameMediaService {
+  /**
+   * Starts one call. Resolves once the daemon answered (HTTP 200) with the NDJSON stream of `MediaStreamEvent`s, as raw
+   * bytes; rejects when it could not be started. Aborting `signal` cancels the call.
+   */
+  start(body: TypeApiMediaRequest, signal: AbortSignal): Promise<AsyncIterable<Uint8Array>>;
+  /** Each kind's source for the artifact and what it can do. */
+  limits(id: string): Promise<MediaOffers>;
+  /** How one of the artifact's stored files was made. */
+  provenance(id: string, ref: string): Promise<MediaProvenanceResponse>;
+}
+
 /** An artifact another one's link names, as `embed` shows it. */
 export interface FrameEmbedTarget {
   /** Its id (`art_…`). */
@@ -307,6 +324,18 @@ export interface FrameEnv {
    * Without an outer Shell a call answers `capability_disabled`.
    */
   sampleBy?: 'shell' | undefined;
+  /**
+   * A page's media calls (`media`, through the daemon's media gateway). Absent: a declared `media` is not granted
+   * (`use("media")` gives the page null), as on a site.
+   */
+  media?: FrameMediaService | undefined;
+  /**
+   * `shell`: on a site that makes media (`OA_MEDIA`), the outer Shell makes a page's media in the viewer's browser (the
+   * viewer's own key, or the site's own source) and the inner shell stores what it made here, as uploads
+   * (`FRAME_SITE_MEDIA_ROUTES`), for a viewer who edits the artifact. Every viewer is granted a declared `media`; a
+   * call from one who cannot edit is refused `not_granted` (`SITE_MEDIA_EDITORS_ONLY`). Nothing here calls a vendor.
+   */
+  mediaBy?: 'shell' | undefined;
   /**
    * A page's connector calls (`mcp`, through the daemon). Absent: a declared `mcp` answers only `server_not_connected`.
    */

@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "ಧ್ವನಿಯನ್ನು ಸೇರಿಸಲಾಗಿಲ್ಲ",
   "Some animations aren’t included": "ಕೆಲವು ಅನಿಮೇಷನ್‌ಗಳನ್ನು ಸೇರಿಸಲಾಗಿಲ್ಲ",
   "Play sound": "ಧ್ವನಿ ಪ್ಲೇ ಮಾಡಿ",
-  "Pause sound": "ಧ್ವನಿಯನ್ನು ವಿರಾಮಗೊಳಿಸಿ"
+  "Pause sound": "ಧ್ವನಿಯನ್ನು ವಿರಾಮಗೊಳಿಸಿ",
+  "Regenerate image…": "ಚಿತ್ರವನ್ನು ಮತ್ತೆ ರಚಿಸಿ…",
+  "Regenerate image": "ಚಿತ್ರವನ್ನು ಮತ್ತೆ ರಚಿಸಿ",
+  "{1} makes it again with the tool that made it ({2}).": "{1} ಇದನ್ನು ರಚಿಸಿದ ಸಾಧನದಿಂದಲೇ ({2}) ಮತ್ತೆ ರಚಿಸುತ್ತದೆ.",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1} ಮೂಲಕ ರಚಿಸಲಾಗಿದೆ; ನಿಮ್ಮ ಚಿತ್ರ ಮೂಲ ಈಗ {2}, ಅದು ಇದರ ಸ್ಥಾನದಲ್ಲಿ ಹೊಸ ಚಿತ್ರವನ್ನು ರಚಿಸುತ್ತದೆ.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} ಇದನ್ನು ಮತ್ತೆ ರಚಿಸುತ್ತದೆ, ಮತ್ತು ಹೊಸ ಚಿತ್ರವು ಇದರ ಸ್ಥಾನವನ್ನು ಪಡೆಯುತ್ತದೆ.",
+  "Making the picture…": "ಚಿತ್ರ ರಚಿಸಲಾಗುತ್ತಿದೆ…",
+  "Regenerate": "ಮತ್ತೆ ರಚಿಸಿ",
+  "Prompt": "ಪ್ರಾಂಪ್ಟ್",
+  "The source made no picture.": "ಮೂಲವು ಯಾವುದೇ ಚಿತ್ರವನ್ನು ರಚಿಸಿಲ್ಲ.",
+  "Image regenerated": "ಚಿತ್ರವನ್ನು ಮತ್ತೆ ರಚಿಸಲಾಗಿದೆ",
+  "The picture could not be made": "ಚಿತ್ರವನ್ನು ರಚಿಸಲಾಗಲಿಲ್ಲ"
 }

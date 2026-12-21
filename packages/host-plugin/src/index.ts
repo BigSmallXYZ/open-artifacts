@@ -33,6 +33,7 @@
  */
 
 import type { WakeSourceThread } from '@openartifactsai/protocol';
+import type { MediaImageCaps, MediaKind, MediaMade, MediaRequest, MediaSpeechCaps, MediaTranscriptCaps } from '@openartifactsai/protocol';
 
 /** The plugin API version this package describes. A plugin sets `apiVersion` to it. */
 export const PLUGIN_API_VERSION = 1 as const;
@@ -525,6 +526,49 @@ export interface WakePayload {
 /** `{delivered: true}` when the plugin delivered it; nothing to let it go to the owner's outbox as usual. */
 export type WakeResult = { delivered: true } | void | undefined;
 
+/**
+ * What `media.create` receives: one call of a page's or an editor's `media`, made by the site's own source for someone
+ * who may edit the artifact. The site checked the request, the person's role and the artifact's hourly limit first.
+ */
+export interface MediaCreateInput {
+  artifact: ArtifactInfo;
+  /** Who asked (the owner or an editor), and their role on the artifact. */
+  from: { name: string; role: ArtifactRole; userId?: string };
+  /**
+   * The call, as a computer's command source is given it: the uploads it names are called `audio` (a transcript's
+   * recording) and `reference-1`, `reference-2`, … (a picture's references), and are in `inputs`.
+   */
+  request: MediaRequest;
+  /** The uploads the request names, read from the artifact. */
+  inputs: Array<{ name: string; mime: string; bytes: Uint8Array }>;
+}
+
+/**
+ * The site's own media source: what it makes, and how. It takes precedence over viewers' own keys for its kinds (and
+ * a request it cannot make goes to the viewer's own source, where the site lets viewers use one). The site pays for
+ * what it makes; viewers' keys are never given to it. One plugin's `media` is used: the first in the list that has one.
+ */
+export interface PluginMedia<Config = Record<string, unknown>> {
+  /** What lists and the consent dialog show (1-80 characters). */
+  label: string;
+  /** The kinds it makes. */
+  kinds: readonly MediaKind[];
+  /** What it can do of each kind, as a computer's source describes it (voices, formats, sizes…). */
+  speech?: MediaSpeechCaps;
+  transcript?: MediaTranscriptCaps;
+  image?: MediaImageCaps;
+  /** Calls one artifact may make in an hour: one number for every kind, or one per kind (0 or absent: no limit). */
+  perHour?: number | Partial<Record<MediaKind, number>>;
+  /** The longest one call may take, seconds (default 120, at most 600). */
+  timeoutSeconds?: number;
+  /**
+   * Makes one call's files and answers them as bytes, with what a computer's command source answers besides (`model`,
+   * `voice`, a transcript's `text` and `segments`, …). Throw to fail the call; `ctx.signal` aborts when the person
+   * cancels or the time is up.
+   */
+  create(input: MediaCreateInput, ctx: PluginContext<Config>): Awaitable<MediaMade>;
+}
+
 /** What a route handler receives. */
 export interface RouteInput {
   /** The request, body included. */
@@ -824,6 +868,8 @@ export interface HostPlugin<Config = Record<string, unknown>> {
   };
   routes?: ReadonlyArray<PluginRoute<Config>>;
   ui?: PluginUi;
+  /** The site's own media source (see {@link PluginMedia}). */
+  media?: PluginMedia<Config>;
 }
 
 /** A plugin as {@link definePlugin} takes it: `config` is a schema, and the hooks' `ctx.config` follows from it. */

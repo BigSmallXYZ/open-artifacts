@@ -18,6 +18,7 @@
   - **PNG / JPEG** (single artboards or responsive full-page captures at 1×/2×)
   - **PDF** (fixed frames or paginated print flow)
   - **HTML** — Standalone web page, **Figma capture HTML** (open in Chrome and capture with Figma's Chrome extension), or **Entire project (.zip)** (every project file with `canvas.json`, uploads, runtime, index, and README; hidden dot-files stay out, a large project is split into numbered zips, and the README lists anything left out). The one-file HTML embeds stylesheets an artboard pulls in with `@import`, and a full-window page exported with a lot of empty frame below its content gets a notice saying how much.
+- **Pictures from your own image source**: a picture the design truly needs is made with the image source you set up in **Settings → Models** ([Media](../settings.md#media-sound-pictures-and-video)). A real photo or logo of yours goes into a picture slot for you to fill.
 
 ## How to use (for users)
 
@@ -168,6 +169,7 @@ The child's `renderVals()` can override the template value, for example to show 
 | Create | `Artifact {action: "publish", type_url: "open-artifacts://type/design", title, open: "after_first_write"}` | `open-artifacts open <root> --type design --title "<title>" --json` |
 | Write artboards | Write `<root>/project/canvas.json` and `*.dc.html` with file tools (or `Artifact publish` with `if_match`) | Write directly under `<root>/project/` |
 | Upload assets | `Artifact {action: "call", url, name: "upload", args: {file: "<abs path>"}}` | `open-artifacts upload <root> <file>...` |
+| Generate a picture | With an image source the person set up: `Artifact {action: "call", url, name: "media", args: {kind: "image", prompt, aspect: "1:1", quality: "draft"}}` (`draft` while you try ideas). Each picture is already an upload: put its `ref` where an uploaded picture goes, sized by its `w` and `h`. With none, your own image tool and `upload`; with neither, draw it, or let type carry the design | — (the daemon's) |
 | Validate | `Artifact {action: "call", url, name: "check"}` | `open-artifacts check <root>` |
 | Inspect selection | `Artifact {action: "call", url, name: "context"}` | `open-artifacts context <root>` |
 
@@ -177,5 +179,6 @@ The child's `renderVals()` can override the template value, for example to show 
 3. Upload images, fonts, and external assets via `upload` (`/_blob/<id>`); never embed `data:` URIs or bare filenames.
 4. Run `check` after finishing and fix all errors (missing `support.js`, unmatched `$preview` dimensions, broken `/_blob/` URLs, or stale installed design systems).
 5. On a Gemini model, use the `gemini-frontend-design` skill for the look when it is loaded; the Design skill's rules still decide how files are written, how images get in and what is checked. When it is not loaded, mention its link once before designing (as one of your questions when you are asking any; otherwise say it and build without waiting) and never install it unasked.
+6. **Generated media.** Your instructions start with what you can generate now. A picture only where the design needs one, a `draft` first; their own photos and logos get a picture slot instead. Each call spends the person's account.
 
 For full `.dc.html` syntax, layout, shader, and print references, read [artifact-types/design/SKILL.md](../../artifact-types/design/SKILL.md) and `artifact-types/design/reference/`.

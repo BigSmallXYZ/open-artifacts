@@ -43,6 +43,7 @@ import { deliverPageWake, queueDataRefresh, requestsPresence } from '../core/lin
 import { artifactOfContentHost, checkPageToken, contentOriginOf, pageTokenClaims, signPageToken, verifyPageToken } from '../core/page-token.ts';
 import type { ArtifactRole, ArtifactRow, HostConfig, Principal } from '../core/types.ts';
 import { emitEvent, type Plugins } from '../core/plugins/index.ts';
+import { siteMakesMedia } from '../core/app/site-media.ts';
 import { artifactRef } from '../core/plugins/registry.ts';
 import type { SiteTitles } from '../core/titles.ts';
 import { createFrameEngine, PAGE_TYPE, pageTitleOf, type FrameEngine, type PageNetwork, type SiteFrameTypes } from './frames.ts';
@@ -223,7 +224,10 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
     viewersExport.set(artifact.id, artifact.settings.viewersCanExport);
   };
 
+  const makesMedia = siteMakesMedia({ config, plugins: options.plugins });
   const hosting: TypeServerHosting = {
+    // The Shell makes an editor's media in the browser; this server keeps the files (`site-media.ts`).
+    ...(makesMedia ? { media: true } : {}),
     hostAllowed: (host) => isHostOf(host, app) || artifactOfContentHost(config, host) !== null,
     artifactOfHost: (host) => artifactOfContentHost(config, host),
     pageBase: (id) => `${contentOriginOf(config, id)}/`,
@@ -398,6 +402,7 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
         log,
         now,
         idleCloseMs: options.idleCloseMs ?? ROOM_IDLE_CLOSE_MS,
+        ...(makesMedia ? { mediaBy: true } : {}),
       })
     : null;
   /** The frame engine's answer to a request it took, or a 500 when it failed. */

@@ -410,6 +410,54 @@ agent apps.
 - Connectors are not served on a site: a page's `use("mcp")` still gives its namespace, and every call rejects
   `server_not_connected`. The connectors stay on the owner's computer.
 
+## Pages and editors that make media
+
+A page that declares `media`, and an editor's media features, make speech, transcripts, pictures, music and sound
+effects on a site (Node or Cloudflare). They use **the viewer's own key**, or **the site's own source** (a host plugin)
+for the kinds it makes. Video is not made on a site (below).
+
+- **Only people who may edit the artifact make media for it**: its owner and its editors. A call from anyone else (a
+  viewer, a commenter, a visitor to a public page) is refused with `not_granted` and the fixed sentence "Only people
+  who can edit this artifact can make media for it here." Nothing is asked and nothing is sent.
+- The first call opens the same consent dialog as on a computer. `limits()` answers as there: what each kind would use
+  and what is left of the hour. A kind's hourly limit is 10 calls for music, 4 for video and 30 for the others unless
+  the viewer sets one (or the plugin, for its kinds).
+- **The viewer's own key** (`OA_MEDIA=viewer-key`, the default). The home page's **Settings → Models** has a row per
+  kind. The viewer adds a source there: a provider, its address, a key. The key is kept as a model source's key is
+  (above): in that browser, for the app origin and the account, with **This tab only** and **Forget**, and signing out
+  removes it first. The Shell calls the provider from the browser, on the app origin. The key never reaches the page,
+  the inner shell or the site's server, and the site's server never calls a provider for a viewer.
+- **What a browser can make**: OpenAI's pictures and transcripts, and speech from an address that answers
+  `/audio/speech` (OpenAI's own speech models need a connection a web page cannot open with a key). ElevenLabs' speech,
+  transcripts, music and sound effects. Google Gemini's pictures and music. The Speech SDK and a command source run
+  programs on a computer, so a site has neither. Settings marks what a browser cannot do as unavailable, and says why.
+  As for models, the provider's address must answer calls from the site's app origin (CORS). Music and sound effects
+  come back as one file a clip; each is stored and measured (its seconds read from the file) as on a computer.
+- **Video is not made on a site**, with either source. A clip takes minutes, a browser tab closed meanwhile would lose a
+  clip already paid for, and the site keeps no task running that long. Settings' video row says so, with nothing to
+  add; `limits()` gives video `available: false` with that reason; a call is refused (`unsupported`) with the fix:
+  have the artifact's agent make the clip on a computer, and an artifact published with Link brings it here when it
+  syncs. A plugin that lists `video` is warned about at start-up and never asked for one.
+- **The site's own source**: a host plugin with `media` ([Plugins](plugins.md#the-sites-own-media-source-media))
+  makes the kinds it lists, for every editor, without a key, at the site's cost. For those kinds it comes first; a
+  request it cannot make (a wav, a picture from references) goes to the viewer's own key. The site counts each
+  artifact's calls per kind and hour against the plugin's limits (`rate_limited` past them), and audits each call
+  (`media.site.made`, `media.site.failed`, `media.site.refused`). A viewer's key is never given to the plugin.
+- What is made is stored as the artifact's uploads (`/_blob/…`), as a person's upload is, under the site's usual
+  upload rules. How it was made is kept with it (`_blobs/media-provenance.json`: the page or the editor that asked,
+  the source, the model, the prompt; never a key).
+- Usage shows in the Usage section with the models', per browser and account.
+- **`OA_MEDIA`**: `viewer-key` (default) or `off`. With `off`, Settings has no media rows and a page's `use("media")`
+  gives nothing, unless a plugin makes some kinds: then only those. The start-up line `media:` says which, and names
+  the plugin's kinds (`media: viewer key (any https endpoint); image, sfx by Our pictures (the site's own source)`;
+  never video).
+- **`OA_MEDIA_ENDPOINTS`**: the only origins a viewer's media source may be at, comma-separated. Unset, any https
+  origin. The app origin's `connect-src` allows this list (or `https:`), with `OA_SAMPLE_ENDPOINTS`'s; a page's own
+  origin is never widened.
+- **An agent** makes media where it works. For an artifact published from a computer with Link, `Artifact call media`
+  runs on that computer with its sources, and the files and their provenance sync to the site. The site's remote MCP
+  has no `media`: the call is refused (`unsupported`) with that fix.
+
 ## Published types
 
 A **Node** site that runs pages also keeps the types people publish to it (`open-artifacts types publish`, see

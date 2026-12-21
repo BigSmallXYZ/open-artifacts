@@ -341,6 +341,34 @@ describe('page artifacts in an artifact\'s object', { skip: POSIX_ROOM }, () => 
     }
   });
 
+  it("media: the viewer's Shell makes it (OA_MEDIA=viewer-key, the default), only an editor stores it; with OA_MEDIA=off and no plugin it is not served", async () => {
+    const files = (artifact: ArtifactRow): Record<string, string> => ({
+      '.artifact.json': JSON.stringify({ type: 'page', id: artifact.id, capabilities: { media: {} } }),
+      'index.html': '<!doctype html><title>Poster</title>',
+    });
+    const making = await catalog.createArtifact({ type: 'page', title: 'Poster', ownerUser: ada.id });
+    await objectOf(making, files(making));
+    await catalog.upsertGrant({ artifactId: making.id, subjectKind: 'user', subject: bob.id, role: 'viewer', createdBy: ada.id });
+    const owner = await sessionOf(making, user(ada), 'owner');
+    assert.equal(owner.mediaBy, 'shell');
+    assert.equal(owner.mediaEdits, true);
+    assert.ok((owner.grants as string[]).includes('media'));
+    const viewer = await sessionOf(making, user(bob), 'viewer');
+    assert.equal(viewer.mediaBy, 'shell');
+    assert.equal(viewer.mediaEdits, false);
+    const kept = config;
+    config = { ...config, media: { mode: 'off' } };
+    try {
+      const quiet = await catalog.createArtifact({ type: 'page', title: 'Quiet', ownerUser: ada.id });
+      await objectOf(quiet, files(quiet));
+      const off = await sessionOf(quiet, user(ada), 'owner');
+      assert.equal(off.mediaBy, undefined);
+      assert.equal((off.grants as string[]).includes('media'), false);
+    } finally {
+      config = kept;
+    }
+  });
+
   it('reads current Page sharing permissions and distinguishes queueing a comment from taking it', async () => {
     const test = await catalog.createArtifact({ type: 'page', title: 'Review', ownerUser: ada.id });
     const marker = JSON.stringify({ type: 'page', id: test.id, capabilities: { downloads: true, comments: true, room: true } });

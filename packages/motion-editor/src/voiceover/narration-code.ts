@@ -24,6 +24,8 @@ interface NarrationCodeLine {
   at: CodeSpan | undefined;
   /** The take's length in the film's seconds. */
   dur: number;
+  /** Where `dur` is written. */
+  durSpan: CodeSpan;
 }
 
 interface NarrationCode {
@@ -117,7 +119,7 @@ function scanLines(source: string, index: number): NarrationCodeLine[] | null {
     const durCode = source.slice(dur.start, dur.end);
     const quotedText = QUOTES.includes(source[text.start] ?? ' ') && skipQuoted(source, text.start) === text.end;
     if (!quotedText || !AUDIO_PATTERN.test(audioCode) || !NUMBER_PATTERN.test(durCode)) return null;
-    lines.push({ audio: audioCode.slice(1, -1), text, at: properties.get('at'), dur: Number(durCode) });
+    lines.push({ audio: audioCode.slice(1, -1), text, at: properties.get('at'), dur: Number(durCode), durSpan: dur });
   }
 }
 
@@ -264,4 +266,31 @@ export function withoutNarrationAts<Film extends NarrationFilm>(film: Film): Fil
   const source = code.lines.reduceRight((text, line) => (line.at === undefined ? text : text.slice(0, line.at.start) + text.slice(line.at.end)), code.source);
   if (code.inScript) return { ...film, script: source };
   return { ...film, modules: film.modules.map((module) => (module.name === NARRATION_MODULE ? { ...module, text: source } : module)) };
+}
+
+/**
+ * The document that carries a line recorded again: the line with this take gets new words (`text`, as its caption
+ * shows them) and its new clip's seconds (`dur`), its start kept. Null when the code is not in the plain form read
+ * here, the take is not said by exactly one line, or the document would not fit (the agent does it then).
+ */
+export function narrationLineWrite(film: NarrationFilm, audio: string, text: string, dur: number): NarrationWrite | null {
+  const code = findNarrationCode(film);
+  const lines = code?.lines.filter((line) => line.audio === audio) ?? [];
+  const line = lines[0];
+  if (code === null || lines.length !== 1 || line === undefined || !(dur > 0)) return null;
+  const quoted = JSON.stringify(text).replace(/[\u2028\u2029]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16)}`);
+  const spans = [
+    { span: line.text, value: quoted },
+    { span: line.durSpan, value: String(roundSeconds(dur)) },
+  ].sort((a, b) => b.span.start - a.span.start);
+  const source = spans.reduce((made, { span, value }) => made.slice(0, span.start) + value + made.slice(span.end), code.source);
+  if (code.inScript) {
+    const data = { code: source };
+    return storeBytes(data) <= MAX_DOC_BYTES ? { path: FILM_SCRIPT_PATH, data } : null;
+  }
+  const module = narrationModule(film);
+  if (module === undefined || (module.parts ?? 0) > 0 || module.kind !== 'js') return null;
+  const parts = splitModule(NARRATION_MODULE, 'js', source);
+  if (parts === null || parts.length !== 1) return null;
+  return { path: `${MODULES_COLLECTION}/${NARRATION_MODULE}`, data: { kind: 'js', text: source } };
 }

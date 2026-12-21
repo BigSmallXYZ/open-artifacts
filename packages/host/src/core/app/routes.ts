@@ -45,6 +45,7 @@ import { EVENTS_WORKER_CSP, guardAppOrigin, isEventsWorkerPath, withAppHeaders }
 import { IMPORT_MAX_BYTES, type AppCtx } from './services.ts';
 import { linkRoutes, shareRoutes } from './share.ts';
 import { eventRoutes } from './stream.ts';
+import { siteMediaRoutes } from './site-media.ts';
 
 /** The largest request body any app route reads (the platform adapter's cap should be at least this). */
 export const APP_MAX_BODY_BYTES = IMPORT_MAX_BYTES;
@@ -181,6 +182,7 @@ export function appRouter(options: { providers?: ProviderDeps } = {}): Router<Ap
   linkRoutes(router);
   eventRoutes(router);
   adminPluginRoutes(router);
+  siteMediaRoutes(router);
   router.get('/_open-artifacts/*', uiFileAnswer);
   return router;
 }

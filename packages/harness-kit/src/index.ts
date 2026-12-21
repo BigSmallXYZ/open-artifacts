@@ -87,6 +87,9 @@ export {
 export type { AdapterSampleCaps, HarnessSampleCancel, HarnessSampleCreateParams, HarnessSampleCreateResult, HarnessSampleDelta, SampleRoundStop, SampleTokenUsage, SampleToolCall, SampleToolSpec, SampleTurn } from '@openartifactsai/protocol';
 export type { RuntimeStatus, RuntimeUpdateResult } from '@openartifactsai/protocol';
 export { MCP_REFUSAL_CODES, type McpCallContext, type McpOptions } from './mcp.ts';
+export { mediaCapsOf, type MediaKindOptions, type MediaOptions, type MediaRunContext, type MediaRunInput, type MediaRunResult } from './media.ts';
+export { MEDIA_REFUSAL_CODES } from '@openartifactsai/protocol';
+export type { AdapterMediaCaps, HarnessMediaCancel, HarnessMediaCreateParams, HarnessMediaCreateResult, HarnessMediaInput, HarnessMediaProgress, HarnessMediaPut, ImageRequest, MediaCommandFile, MediaImageCaps, MediaKind, MediaSpeechCaps, MediaTranscriptCaps, MediaVoice, SpeechRequest, TranscriptRequest } from '@openartifactsai/protocol';
 export type { HarnessMcpCallToolParams, HarnessMcpListToolsParams, HarnessMcpListToolsResult, HarnessMcpServer, PageMcpToolResult } from '@openartifactsai/protocol';
 /** The shapes of `session.start` and `session.models` (a new session of the app, and the models it can run on). */
 export type { SessionModelChoice, SessionModelEffort, SessionModelsResult, SessionStartParams, SessionStartResult } from '@openartifactsai/protocol';

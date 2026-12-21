@@ -14,6 +14,7 @@ import { siteUi } from '../plugins/hooks.ts';
 import { pageSiteName } from '../site-identity.ts';
 import type { AgentTokenRecord, ArtifactRole, ArtifactRow, HostConfig, Principal, UserPrincipal } from '../types.ts';
 import { IMPORT_MAX_BYTES, type AppCtx } from './services.ts';
+import { siteMediaConfig } from './site-media.ts';
 
 /** The agent name pages show when the owner has never linked one (as the rooms say). */
 export const DEFAULT_AGENT_NAME = 'Agent';
@@ -174,7 +175,14 @@ function cloudAccount(ctx: AppCtx, principal: Principal, returnTo: string): Omit
     ...(siteName ? { siteName } : {}),
     ...(ctx.eventSocket ? { eventSocket: true } : {}),
     ...siteSample(ctx.config.sample),
+    ...siteMediaBoot(ctx),
   };
+}
+
+/** {@link ShellCloud.media}: viewers' own keys (`OA_MEDIA`) and the site's own source; nothing when neither makes media. */
+function siteMediaBoot(ctx: AppCtx): Pick<ShellCloud, 'media'> {
+  const media = siteMediaConfig(ctx);
+  return media ? { media } : {};
 }
 
 /** {@link ShellCloud.sample} from `OA_SAMPLE` / `OA_SAMPLE_ENDPOINTS`: nothing when `sample` is off here. */

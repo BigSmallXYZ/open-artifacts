@@ -36,6 +36,7 @@ import {
 } from './capabilities.ts';
 import type { CapabilityProvider } from './client.ts';
 import { createHttpSampleTransport, createSampleFunction, withTransport } from './sample.ts';
+import { createHttpMediaTransport, createMediaCapability, withMediaTransport } from './media.ts';
 import {
   API,
   type AgentSendRequest,
@@ -580,6 +581,14 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
       if (!stores?.sample) return null;
       const transport = createHttpSampleTransport({ url, client, routes: API });
       return withTransport(createSampleFunction(transport), transport);
+    },
+
+    async media() {
+      const { stores } = await getSession();
+      // A server that does not say it serves `media` (an older one, a guest's view, a hosted one): not there.
+      if (!stores?.media) return null;
+      const transport = createHttpMediaTransport({ url, client, routes: API, fetch: request });
+      return withMediaTransport(createMediaCapability(transport), transport);
     },
 
     async downloads() {

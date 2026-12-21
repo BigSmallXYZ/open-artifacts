@@ -45,6 +45,7 @@ import {
   contentOriginOf,
   connectedAppRoutes,
   adminPluginRoutes,
+  siteMediaRoutes,
   createAppHandler,
   guardAppOrigin,
   hostKindOf,
@@ -169,6 +170,8 @@ export function productRouter(site: Site, options: { providers?: ProviderDeps; s
   libraryRoutes(library);
   router.post(IMPORT_PATH, async (request, ctx) => library.handle(cappedRequest(request, CLOUDFLARE_IMPORT_MAX_BYTES, 'The archive'), ctx));
   libraryRoutes(router);
+  // The site's own media source (a plugin's `media`), as on Node.
+  siteMediaRoutes(router);
   folderRoutes(router);
   shareRoutes(router);
   folderShareRoutes(router);

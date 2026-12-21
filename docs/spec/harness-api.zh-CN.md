@@ -61,6 +61,7 @@
 | `mcp.proxy` | 把页面对 `host:<名字>` 的调用交给 caps 声明了 `mcp` 的适配器：调用 `mcp.listTools` 和 `mcp.callTool`，并发送 `mcp.cancel` |
 | `session.start` | 用户为没有会话拥有的作品选了某个应用时，对 caps 声明了 `sessions.start` 的适配器调用 `session.start` |
 | `session.models` | 对 caps 还声明了 `sessions.models` 的适配器调用 `session.models`，之后的 `session.start` 带上用户从它的回答里选的 `model` 和 `effort` |
+| `media.create` | 对 caps 声明了 `media` 的适配器调用 `media.create`（为作品生成语音、文字稿、图片、配乐、音效和视频），接收它的 `media.progress` 通知，发送 `media.cancel`，并提供这次调用的一次性文件地址 |
 
 `session.*`、`tools.list`、`tools.call`、`agent.wrote`、`artifact.open`、`inbox.take`、`inbox.wait` 和 `subscribe` 是基础协议，不需要功能名。
 
@@ -90,6 +91,7 @@
 | `library` | `'home' \| 'cards' \| 'own'` | 人在哪里找到作品；只是声明（见下文） |
 | `sample` | `{ tiers?, images?, tools?, stream?, inherit? }` | 你回答 `sample.create`：用你应用自己的模型答页面的一轮模型调用（[见下文](#samplecreate)） |
 | `mcp` | boolean | 你回答 `mcp.listTools` 和 `mcp.callTool`：把你应用的 MCP 服务器以 `host:<名字>` 借给页面（[见下文](#mcpcalltool)） |
+| `media` | `{ speech?, transcript?, image?, music?, sfx?, video?, remote? }` | 你用自己应用的模型回答这几类的 `media.create`；每类写明能做什么（[见下文](#mediacreate)） |
 | `sessions` | `{ start?: boolean, models?: boolean }` | `start`：你接收 `session.start`，你的应用能新开一个会话，并把一条消息交给它的第一个回合（[见下文](#sessionstart)）。`models`：你还回答 `session.models`，列出这样的会话能用哪些模型，供用户挑选（[见下文](#sessionmodels)）；没有 `start` 时它不起作用 |
 
 `library` 不改变 daemon 或 Shell 的任何行为：daemon 检查这个值、记下它、写进日志和 `GET /api/open-artifacts.harnesses`，`doctor --session` 会把它打印出来（不写时显示 `library (not said)`）。不管写哪个值或不写，作品事件、首页和 `embedLibrary` 都一样工作。你的应用没有列出作品的地方时就不写它；没有专门表示这种情况的值。
@@ -139,8 +141,9 @@
 | `mcp.callTool` | `id`、`server`、`tool`、`arguments`、`artifactId` | `{ content, structuredContent?, isError? }`；功能名 `mcp.proxy`，[见下文](#mcpcalltool) |
 | `session.start` | `text`、`artifact`（`{ id, url, title, type, root }`）、`model?`、`effort?` | `{ started, session?, workspace? }`；功能名 `session.start`，[见下文](#sessionstart) |
 | `session.models` | 无（`{}`） | `{ models: [{ id, label, group?, efforts?, defaultEffort? }], default? }`；功能名 `session.models`，[见下文](#sessionmodels) |
+| `media.create` | `id`、`kind`、`request`、`options`、`artifactId`、`artifact`、`session?`、`workspace?`、`inputs`、`put` | `{ files?, model?, voice?, failed?, text?, language?, segments?, revisedPrompt? }`；功能名 `media.create`，[见下文](#mediacreate) |
 
-在 stdio 上，桥只在你的 caps 有 `wake` 时转发 `wake.deliver`，只在有 `open` 时转发 `host.open` 和 `shell.event`。没有就收不到这些调用；守护进程不会发，万一来了，桥会回答 `method_not_found`。只在你的 caps 有 `sample` 时转发 `sample.create` 和 `sample.cancel`，并把你发的 `sample.delta` 传给 daemon。只在你的 caps 有 `mcp` 时转发 `mcp.listTools`、`mcp.callTool` 和 `mcp.cancel`。只在你的 caps 有 `sessions.start` 时转发 `session.start`（还有 `sessions.models` 时才转发 `session.models`）。
+在 stdio 上，桥只在你的 caps 有 `wake` 时转发 `wake.deliver`，只在有 `open` 时转发 `host.open` 和 `shell.event`。没有就收不到这些调用；守护进程不会发，万一来了，桥会回答 `method_not_found`。只在你的 caps 有 `sample` 时转发 `sample.create` 和 `sample.cancel`，并把你发的 `sample.delta` 传给 daemon。只在你的 caps 有 `mcp` 时转发 `mcp.listTools`、`mcp.callTool` 和 `mcp.cancel`。只在你的 caps 有 `sessions.start` 时转发 `session.start`（还有 `sessions.models` 时才转发 `session.models`）。只在你的 caps 的 `media` 至少有一类时转发 `media.create` 和 `media.cancel`，并把你发的 `media.progress` 传给 daemon。
 
 daemon 等待回答 30 秒（`sample.create` 更长，`session.models` 是 10 秒，见下文）。没有回答、出错、`failed` 或 `held` 都会让唤醒留在收件箱里（[唤醒](../integrating/wake.zh-CN.md)）；只有 `held` 不运行 profile 的 nudge。
 
@@ -203,6 +206,8 @@ daemon 为回答最多等 `SAMPLE_ROUND_TIMEOUT_MS`（295 000 毫秒），之后
 | `arguments` | 页面的输入，一个对象 |
 | `artifactId` | 发起调用的页面所属的作品 |
 
+绑定了你的某个工具的媒体来源（[媒体来源](../integrating/media.zh-CN.md#连接器里的工具)）也这样调用它：用户在设置 → 模型里做的绑定就是同意，所以没有页面声明，也不逐次确认。这时 `artifactId` 是这次生成的媒体（六种里的任何一种）所属的作品；从设置里发起的测试或声音列表则为空。
+
 结果就是工具的结果：`content`（数组）、`structuredContent?`、`isError?`。工具执行了但失败，就返回带 `isError: true` 的结果；页面会收到带着它的 `tool_error`。daemon 最多等 `HARNESS_MCP_CALL_TIMEOUT_MS`（120 000 毫秒）；页面不等了或时间到了，它发送通知 `mcp.cancel` `{ id }`：停下调用，不再回答。
 
 要拒绝，就回一个 `data.code` 为下列之一的 JSON-RPC 错误：
@@ -215,6 +220,40 @@ daemon 为回答最多等 `SAMPLE_ROUND_TIMEOUT_MS`（295 000 毫秒），之后
 | `timeout` | `upstream_error`，可重试 |
 
 其他任何错误都是 `upstream_error`。没有 `caps.mcp` 的适配器回答 `method_not_found`。
+
+### `media.create`
+
+一次生成语音、文字稿、图片、配乐、音效或视频片段的调用。只发给 `hello` 的 caps 在 `media` 里声明了这一类的 WebSocket 适配器，而且只在它是这次调用的来源时才发：用户给作品选的来源，没有就用作品所属会话的应用，再没有就用用户给这一类选的来源（用户让这一类总是用自己的来源时，即 `media.prefer`，这个来源排在应用前面）。别的应用的作品，除非用户给它选了你的应用，否则不会发给你。次数上限、测量和保存文件、用量记录都由 daemon 负责。完整讲解见[用你应用自己的模型生成媒体](../integrating/media-adapter.zh-CN.md)；类型是 `packages/protocol/src/media.ts` 里的 `AdapterMediaCaps`、`HarnessMediaCreateParams` 和 `HarnessMediaProgress`。
+
+| `caps.media` 字段 | |
+| --- | --- |
+| `speech` | `{ voices?, defaultVoice?, timestamps?, formats?, instructions?, models? }` |
+| `transcript` | `{ words?, segments?, languages?, models? }`（`segments: false`：只有文字，没有时间） |
+| `image` | `{ references?, transparent?, aspects?, maxCount?, models? }` |
+| `music` | `{ instrumental?, seconds?: { min, max }, maxCount?, models? }` |
+| `sfx` | `{ loop?, seconds?: { min, max }, maxCount?, models? }` |
+| `video` | `{ aspects?, resolutions?, seconds?: { min, max }, firstFrame?, references?, maxReferences?, audio?, silent?, models? }` |
+| `remote` | `false`：收到的东西只留在这台电脑上（默认 `true`） |
+
+| 参数 | |
+| --- | --- |
+| `id` | 这次调用的 id；`media.progress` 和 `media.cancel` 用它指明是哪次 |
+| `kind`、`request` | `speech`、`transcript`、`image`、`music`、`sfx` 或 `video`，以及请求本身，其中文件用输入名指代（`audio`、`reference-1`……、`first-frame`） |
+| `options` | 请求里给你的应用的选项（`options["harness:<name>"]` 或 `options["<name>"]`） |
+| `artifactId`、`artifact` | 作品和它的标题 |
+| `session`、`workspace` | 作品所属的会话，只在它是你的会话时给 |
+| `inputs` | `[{ name, mime, bytes, path?, url? }]`：在 daemon 所在电脑上读 `path`，否则 `GET` `url` |
+| `put` | `{ dir?, url? }`：在 daemon 所在电脑上把文件写进 `dir`，否则把每个文件 `PUT` 到 `<url>/<name>` |
+
+回答就是媒体命令的 `result`（`MediaCommandResult`）：`files`（`path` 是 `put.dir` 里的绝对路径、相对它的路径，或你 `PUT` 时用的名字）、`model`，以及各类自己的 `voice`、`failed`、`text`、`language`、`segments`、`revisedPrompt`。`PUT` 的名字只能是普通文件名（`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`），单个最多 64 MB，每次调用最多 104 个。调用结束后这些地址就失效。
+
+| 通知 | 方向 | 参数 | |
+| --- | --- | --- | --- |
+| `media.progress` | 适配器 → daemon | `{ id, done, total?, note? }` | 调用进行到哪一步 |
+| `media.cancel` | daemon → 适配器 | `{ id }` | 停下这次调用，不要再回答 |
+
+daemon 最多等 `MEDIA_RUN_TIMEOUT_MS`（600 000 ms；视频是 `MEDIA_VIDEO_RUN_TIMEOUT_MS`，1 800 000 ms），到时发送 `media.cancel`。
+视频要几分钟：隔一会儿发一次 `media.progress`。要拒绝，回答一个 JSON-RPC 错误，`data.code` 取 `MEDIA_REFUSAL_CODES` 之一：`rate_limited`、`unavailable`、`not_granted`、`session_expired`、`unsupported`、`invalid_request`。其他错误都算调用失败（调用方收到 `upstream_error`）。没有 `caps.media` 的适配器回答 `method_not_found`。
 
 ### `session.start`
 
@@ -260,7 +299,7 @@ daemon 会先整理这个回答，再给用户看。只保留前 200 个带有�
 
 ## 事件
 
-除了 `event`，通知还有 `sample.delta` 和 `sample.cancel`（[见上文](#samplecreate)），以及 `mcp.cancel`（[见上文](#mcpcalltool)）。订阅期间，通知 `event` 携带以下之一：
+除了 `event`，通知还有 `sample.delta` 和 `sample.cancel`（[见上文](#samplecreate)），`mcp.cancel`（[见上文](#mcpcalltool)），以及 `media.progress` 和 `media.cancel`（[见上文](#mediacreate)）。订阅期间，通知 `event` 携带以下之一：
 
 | `type` | 字段 | 时机 |
 | --- | --- | --- |

@@ -22,13 +22,19 @@
  *   plugins/dsh/lib, vendor/                the DSH plugin and its vendored daemon
  *   plugins/opencode/dist/gui-experimental.cjs   the OpenCode plugin's part for OpenCode Desktop
  *
- * Usage: node scripts/build.mjs [--only cli|support|editors|types|shell|frame|dsh|opencode]
+ * and the media providers, the command source the daemon runs for speech, transcripts, pictures, music, sound effects
+ * and video:
+ *
+ *   dist/media-providers/media.mjs, package.json   one file (packages/media-providers); the Desktop app carries the
+ *                                                   folder, npm publishes it (scripts/build-npm.mjs)
+ *
+ * Usage: node scripts/build.mjs [--only cli|support|editors|types|shell|frame|dsh|opencode|media]
  *        node scripts/build.mjs --only sea [--node <file>]   the single executable (scripts/build-sea.mjs), never by default
  */
 
 import { build as esbuild } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { chmod, cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -158,7 +164,8 @@ async function buildShell() {
  * scripts it serves (runtime.js and page.js in each page, review.js and
  * translate.js loaded by page.js when the shell first asks for them, sample.js
  * loaded by a page's first use("sample"), mcp.js by its first use("mcp"), shell.js in the inner
- * shell and mcp-shell.js by the inner shell's first connector call)
+ * shell and mcp-shell.js by the inner shell's first connector call, media-shell.js by its first media call on a
+ * site, the one of them bundled with what it imports from the protocol)
  * built from packages/server-sdk/src/frame/client/ as plain classic scripts,
  * and the inner shell's comment views (comments.js, comments.css: Vite).
  * The daemon starts dist/daemon/frame-host/frame-host.mjs (or the DSH
@@ -180,7 +187,7 @@ async function buildFrame() {
     logLevel: 'warning',
   });
   await chmod(join(out, 'frame-host.mjs'), 0o755);
-  for (const name of ['runtime', 'page', 'review', 'translate', 'shell', 'imports', 'sample', 'mcp', 'mcp-shell']) {
+  for (const name of ['runtime', 'page', 'review', 'translate', 'shell', 'imports', 'sample', 'mcp', 'mcp-shell', 'media-shell']) {
     await esbuild({
       entryPoints: [join(src, `src/frame/client/${name}.ts`)],
       outfile: join(out, 'client', `${name}.js`),
@@ -209,6 +216,33 @@ async function buildDsh() {
 async function buildOpencode() {
   const { buildGui } = await import('../plugins/opencode/scripts/build-gui.mjs');
   await buildGui();
+}
+
+/**
+ * The media providers as one file, `dist/media-providers/media.mjs`, with a package.json naming the package and its
+ * version (the daemon reads them: packages/daemon/src/media/package.ts). Node strips no types inside node_modules, so
+ * a downloaded copy must be JavaScript; vendor code stays in this package, never in the daemon's bundle.
+ */
+async function buildMediaProviders() {
+  const dir = join(ROOT, 'dist/media-providers');
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  const outfile = join(dir, 'media.mjs');
+  await esbuild({
+    entryPoints: [join(ROOT, 'packages/media-providers/src/bin.ts')],
+    outfile,
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node22',
+    legalComments: 'none',
+    logLevel: 'warning',
+  });
+  await chmod(outfile, 0o755);
+  const pkg = JSON.parse(await readFile(join(ROOT, 'packages/media-providers/package.json'), 'utf8'));
+  const published = { name: pkg.name, version: pkg.version, description: pkg.description, type: 'module', bin: { 'open-artifacts-media': 'media.mjs' }, license: pkg.license };
+  await writeFile(join(dir, 'package.json'), `${JSON.stringify(published, null, 2)}\n`);
+  await cp(join(ROOT, 'packages/media-providers/README.md'), join(dir, 'README.md'));
 }
 
 /** Copies the built server into each type folder. */
@@ -247,6 +281,7 @@ if (only === 'shell') {
 if (wants('frame')) await buildFrame();
 if (wants('dsh')) await buildDsh();
 if (wants('opencode')) await buildOpencode();
+if (wants('media')) await buildMediaProviders();
 // The single executable (scripts/build-sea.mjs): only when asked, never part of the whole build; `--node <file>` passes on.
 if (only === 'sea') {
   const { spawnSync } = await import('node:child_process');

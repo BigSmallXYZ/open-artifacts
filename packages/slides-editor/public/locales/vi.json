@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Không bao gồm âm thanh",
   "Some animations aren’t included": "Không bao gồm một số hiệu ứng hoạt hình",
   "Play sound": "Phát âm thanh",
-  "Pause sound": "Tạm dừng âm thanh"
+  "Pause sound": "Tạm dừng âm thanh",
+  "Regenerate image…": "Tạo lại hình ảnh…",
+  "Regenerate image": "Tạo lại hình ảnh",
+  "{1} makes it again with the tool that made it ({2}).": "{1} tạo lại bằng công cụ đã tạo ra nó ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Được tạo bằng {1}; nguồn hình ảnh của bạn hiện là {2}, nguồn này sẽ tạo hình ảnh mới thay cho hình này.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} tạo lại hình, và hình ảnh mới sẽ thay thế hình này.",
+  "Making the picture…": "Đang tạo hình ảnh…",
+  "Regenerate": "Tạo lại",
+  "Prompt": "Câu lệnh",
+  "The source made no picture.": "Nguồn không tạo ra hình ảnh nào.",
+  "Image regenerated": "Đã tạo lại hình ảnh",
+  "The picture could not be made": "Không thể tạo hình ảnh"
 }

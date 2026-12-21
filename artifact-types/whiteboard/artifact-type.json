@@ -11,6 +11,7 @@
   "intents": ["whiteboard", "brainstorm", "diagram", "sticky notes", "retro", "flowchart", "mind map", "storyboard"],
   "when": "The person wants a whiteboard: a brainstorm with sticky notes, a flowchart or architecture diagram, a retro or planning board, a mind map, voting with stickers, or any freeform shared canvas they and the agent can both draw on.",
   "detect": ["db/board/meta.json"],
+  "media": ["image", "transcript"],
   "titleFrom": "db/board/meta.json#/title",
   "entry": {
     "start": { "command": "node", "args": ["scripts/cli.mjs", "serve", "--type", "whiteboard"] },

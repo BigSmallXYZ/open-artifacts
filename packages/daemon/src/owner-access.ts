@@ -12,7 +12,7 @@ import { isIP } from 'node:net';
 import { isAbsolute } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { createSecureContext } from 'node:tls';
-import { LIBRARY_ROUTES as R, OpenArtifactsError, OWNER_SIGN_OUT_PATH, SAMPLE_LIBRARY_ROUTES, SHARES_ROUTES, SITES_ROUTES, WEB_SHARE_ROUTES } from '@openartifactsai/protocol';
+import { LIBRARY_ROUTES as R, MEDIA_LIBRARY_ROUTES, OpenArtifactsError, OWNER_SIGN_OUT_PATH, SAMPLE_LIBRARY_ROUTES, SHARES_ROUTES, SITES_ROUTES, WEB_SHARE_ROUTES } from '@openartifactsai/protocol';
 import { artifactHostOf, typeHostOf } from '@openartifactsai/protocol/local-names';
 import { files, readJson, writeJson } from './paths.ts';
 
@@ -99,7 +99,7 @@ const browserRoutes = new Set<string>([
   R.marketplacesImage, R.marketplacesAdd, R.marketplacesRemove, R.marketplacesUpdate,
   R.runtimeStatus, R.runtimeCheck, R.runtimeChangelog, R.runtimeUpdate, R.runtimePolicy, R.runtimeRestart,
   ...Object.values(SITES_ROUTES), ...Object.values(SHARES_ROUTES), ...Object.values(WEB_SHARE_ROUTES),
-  ...Object.values(SAMPLE_LIBRARY_ROUTES), 'type.icon', 'remotes', 'cloud.settings', 'remotes.add',
+  ...Object.values(SAMPLE_LIBRARY_ROUTES), ...Object.values(MEDIA_LIBRARY_ROUTES), 'type.icon', 'remotes', 'cloud.settings', 'remotes.add',
   'remotes.add.cancel', 'remotes.add.wait', 'artifacts.publish', 'artifacts.unpublish', 'artifacts.data',
 ]);
 

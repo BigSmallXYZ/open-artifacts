@@ -83,6 +83,7 @@ import { httpError, type BaseCtx } from '../http.ts';
 import { contentOriginOf, signPageToken, snapshotTokenClaims, SNAPSHOT_TOKEN_TTL_SECONDS } from '../page-token.ts';
 import { LINK_REFUSED_ACTIONS } from '../link/routes.ts';
 import type { LinkWrite } from '@openartifactsai/protocol';
+import { MEDIA_ACTION } from '@openartifactsai/protocol';
 import type { AgentPrincipal, ArtifactRole, ArtifactRow, OutboxRecord } from '../types.ts';
 import type { McpConfig } from './config.ts';
 import type { McpScope } from './metadata.ts';
@@ -1323,6 +1324,13 @@ export class HostTools {
     }
     if (LINK_REFUSED_ACTIONS.has(name)) {
       throw httpError('unsupported', `${name} is not available on a hosted server.`, { fix: name === 'upload' ? 'Write the file with Artifact publish (files: {"path": {content, encoding: "base64"}}).' : undefined });
+    }
+    // Media is made with the person's own sources, on their computer or in their browser: the site's agent endpoint
+    // has none, and never spends the site's own source on an agent's call.
+    if (name === MEDIA_ACTION) {
+      throw httpError('unsupported', 'media is not made through a hosted server.', {
+        fix: 'Make it on the computer: an artifact published from there with Link takes Artifact call media there, and the files sync here. Or make the file with a tool of your own and write it with Artifact publish (files: {"path": {content, encoding: "base64"}}).',
+      });
     }
     if (!found) {
       const names = type ? this.#actions(type).map((a) => a.name) : [];

@@ -311,6 +311,10 @@ describe('MCP tools', () => {
     assert.match(String((asAsset.error as { fix?: string }).fix), /encoding: "base64"/);
     const unknown = await host.tool(adaToken, 'Artifact', { action: 'call', url, name: 'nope' });
     assert.equal((unknown.error as { code: string }).code, 'unknown_action');
+    // Media is made on the person's computer (a Link-published artifact) or in their browser, never by the site for an agent.
+    const media = await host.tool(adaToken, 'Artifact', { action: 'call', url, name: 'media', args: { kind: 'image', prompt: 'A lighthouse' } });
+    assert.equal((media.error as { code: string }).code, 'unsupported');
+    assert.match(String((media.error as { fix?: string }).fix), /Link takes Artifact call media/);
     await host.catalog.upsertGrant({ artifactId: row.id, subjectKind: 'user', subject: bo.id, role: 'viewer', createdBy: ada.id });
     const viewerRead = await host.tool(boToken, 'Artifact', { action: 'call', url, name: 'check' });
     assert.equal(viewerRead.problems, 0);

@@ -438,6 +438,27 @@ const oa = await createHarness({
 
 [Connectors](integrating/connectors.md) covers the order of checks, refusals, cancelling and testing.
 
+## Optional: make media for artifacts with your app's models
+
+Artifacts can ask for speech, transcripts, pictures, music, sound effects and video. Pass `media` to `createHarness`, one entry per kind you make,
+and your app becomes a source the person can choose in Settings → Models. It also answers the artifacts its own
+sessions made, before the person's source for the kind (unless the person wants that kind always from their source).
+The daemon keeps the choice of source, the limits, the files and the usage; your
+`run(request, { inputs, outDir, onProgress, signal })` makes what one call asks for.
+
+```js
+const oa = await createHarness({
+  harness: 'my-agent',
+  wake,
+  media: { image: { caps: { aspects: ['1:1', '16:9'] }, run: async (request, { outDir }) => myModel.draw(request, outDir) } },
+});
+```
+
+[Media from your app](integrating/media-adapter.md) covers the order a source is chosen in, the files (by path on
+this computer, by one-time addresses elsewhere), refusing, and testing it. When your agent makes a kind with a tool of
+its own instead (an image tool built into your app), say so in your profile, `agentMedia: ["image"]`
+([profile](spec/profile.md#agentmedia)): the instructions then tell it to use that tool first.
+
 ## Commands and the skill
 
 The person types a command to ask for an artifact. The default is `/open-artifacts <type> <what to make>`; your app may use
@@ -534,6 +555,9 @@ and the Shell still take the older names, and send them to a peer that speaks on
 | Types whose pages live on another computer | [integrating/remote-types.md](integrating/remote-types.md) |
 | Which runtime runs, updates, pins | [integrating/runtime.md](integrating/runtime.md) |
 | Answering pages' model calls with your app's model | [integrating/sampling.md](integrating/sampling.md) |
+| A program of your own that makes speech, transcripts, pictures, music, sound effects or video for artifacts (a media source) | [integrating/media.md](integrating/media.md) |
+| One tool of an MCP server as a media source, with a mapping | [integrating/media.md#a-tool-of-a-connector](integrating/media.md#a-tool-of-a-connector) |
+| Making speech, transcripts, pictures, music, sound effects or video for artifacts with your app's own models | [integrating/media-adapter.md](integrating/media-adapter.md) |
 | Lending your app's MCP servers to pages | [integrating/connectors.md](integrating/connectors.md) |
 | Adapters not written in JavaScript | [integrating/non-node.md](integrating/non-node.md) |
 | Trust boundaries in one place | [integrating/security.md](integrating/security.md) |

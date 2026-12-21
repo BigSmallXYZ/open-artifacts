@@ -92,13 +92,45 @@ function eventsWorker(page: DaemonPage, target: string): Plugin {
   };
 }
 
+/**
+ * The media providers built for a web page (`packages/media-providers/browser-build.mjs`): on a site, this window
+ * makes a page's or an editor's media with the viewer's own key, calling the vendor itself. Built on its own as one ES
+ * module, it goes into the Shell's `assets/` under a name made of its contents, and both pages load it from there on
+ * first use (`__OA_MEDIA_PROVIDERS__`): the home page's Settings tests a source with it too. Vendor code stays in
+ * that package; neither page bundles it.
+ */
+function mediaProviders(page: DaemonPage): Plugin {
+  let code = '';
+  let fileName = '';
+  return {
+    name: 'open-artifacts-media-providers',
+    async config() {
+      const { browserBuildOptions } = await import('../media-providers/browser-build.mjs');
+      const out = await build(browserBuildOptions(TARGET));
+      code = out.outputFiles![0]!.text;
+      fileName = `assets/media-providers-${createHash('sha256').update(code).digest('hex').slice(0, 12)}.js`;
+      return { define: { __OA_MEDIA_PROVIDERS__: JSON.stringify(`/_open-artifacts/shell/${fileName}`) } };
+    },
+    configureServer(server) {
+      if (page !== 'shell') return;
+      server.middlewares.use(`/_open-artifacts/shell/${fileName}`, (_req, res) => {
+        res.setHeader('Content-Type', 'text/javascript');
+        res.end(code);
+      });
+    },
+    generateBundle() {
+      if (page === 'shell') this.emitFile({ type: 'asset', fileName, source: code });
+    },
+  };
+}
+
 /** The Vite config of one daemon page: served under `/_open-artifacts/<page>/`, built into `dist/daemon/<page>/`. */
 export function pageConfig(page: DaemonPage): UserConfig {
   const daemon = process.env.OPEN_ARTIFACTS_DAEMON_URL ?? 'http://127.0.0.1:4800';
   return {
     root: fileURLToPath(new URL(`./src/${page}`, import.meta.url)),
     base: `/_open-artifacts/${page}/`,
-    plugins: [tailwindcss(), eventsWorker(page, TARGET), ...(page === 'shell' ? [prebootScript(TARGET)] : [])],
+    plugins: [tailwindcss(), eventsWorker(page, TARGET), mediaProviders(page), ...(page === 'shell' ? [prebootScript(TARGET)] : [])],
     server: {
       port: page === 'shell' ? 5180 : 5181,
       proxy: {

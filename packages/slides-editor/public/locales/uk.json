@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Звук не включено",
   "Some animations aren’t included": "Деякі ефекти анімації не включено",
   "Play sound": "Відтворити звук",
-  "Pause sound": "Призупинити звук"
+  "Pause sound": "Призупинити звук",
+  "Regenerate image…": "Згенерувати зображення знову…",
+  "Regenerate image": "Згенерувати зображення знову",
+  "{1} makes it again with the tool that made it ({2}).": "{1} створить його знову тим самим інструментом ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Створено за допомогою {1}; тепер ваше джерело зображень — {2}, воно створить нове зображення замість цього.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} створить його знову, і нове зображення замінить це.",
+  "Making the picture…": "Створення зображення…",
+  "Regenerate": "Згенерувати знову",
+  "Prompt": "Промпт",
+  "The source made no picture.": "Джерело не створило зображення.",
+  "Image regenerated": "Зображення згенеровано знову",
+  "The picture could not be made": "Не вдалося створити зображення"
 }

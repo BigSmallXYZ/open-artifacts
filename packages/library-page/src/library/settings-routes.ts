@@ -13,6 +13,18 @@ export const SETTINGS_ROUTES = Object.freeze({
   'models.set': 'POST',
   'models.remove': 'POST',
   'models.test': 'POST',
+  // Settings → Models, media: the sources of speech, transcripts, pictures, music, sound effects and video (`MEDIA_LIBRARY_ROUTES` in the protocol).
+  // The writes, the test, the description and the download are the person's: refused from inside an agent's session.
+  'media.list': 'GET',
+  'media.set': 'POST',
+  'media.remove': 'POST',
+  'media.test': 'POST',
+  'media.describe': 'POST',
+  'media.install': 'POST',
+  // The Shell's AI models panel: an artifact's own source of a kind, or forgetting what it was allowed.
+  'media.artifact': 'POST',
+  // The add-a-source steps' third way: the connectors and their tools a source can bind (it starts the connectors).
+  'media.tools': 'POST',
   'grants.list': 'GET',
   'grants.revoke': 'POST',
   'usage.summary': 'GET',

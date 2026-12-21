@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Ääni ei sisälly tiedostoon",
   "Some animations aren’t included": "Osa animaatioista puuttuu",
   "Play sound": "Toista ääni",
-  "Pause sound": "Keskeytä äänentoisto"
+  "Pause sound": "Keskeytä äänentoisto",
+  "Regenerate image…": "Luo kuva uudelleen…",
+  "Regenerate image": "Luo kuva uudelleen",
+  "{1} makes it again with the tool that made it ({2}).": "{1} tekee sen uudelleen työkalulla, jolla se tehtiin ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Tehty lähteellä {1}; kuvalähteesi on nyt {2}, joka tekee uuden kuvan tämän tilalle.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} tekee sen uudelleen, ja uusi kuva korvaa tämän.",
+  "Making the picture…": "Kuvaa tehdään…",
+  "Regenerate": "Luo uudelleen",
+  "Prompt": "Kehote",
+  "The source made no picture.": "Lähde ei tehnyt kuvaa.",
+  "Image regenerated": "Kuva luotu uudelleen",
+  "The picture could not be made": "Kuvaa ei voitu tehdä"
 }

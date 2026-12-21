@@ -31,6 +31,10 @@
  * - `title-from.ts`: reading a type's `titleFrom` (where an artifact's title lives in its files).
  * - `page-capabilities.ts`: the runtime capabilities of a frame page, and a `page` artifact's declaration of them.
  * - `sample.ts`: the `sample` capability: the page API, its wire messages, `models.json`, `grants.json`, usage records.
+ * - `media.ts`: speech, transcripts, pictures, music, sound effects and video from sources the person sets up: the requests and results, the command
+ *   source's protocol, `models.json`'s `media`, the person's routes. `media-kinds.ts`: music, sound effects and video
+ *   clips, the kinds with their own requests and results. `media-measure.ts`: an audio file's seconds, a picture's
+ *   pixels and a video's pixels and seconds, read from their bytes.
  * - `page-mcp.ts`: the `mcp` capability of a page: its declaration, page API, wire messages and Harness bodies.
  * - `declaration.ts`: a frame type's inline `// artifact.json` declaration, read statically (never run).
  * - `type-authoring.ts`: what `open-artifacts types check` asks of a type folder, and of one to share.
@@ -80,6 +84,11 @@ export * from './network.ts';
 export * from './title-from.ts';
 export * from './page-capabilities.ts';
 export * from './sample.ts';
+export * from './media.ts';
+export * from './media-tools.ts';
+export * from './media-kinds.ts';
+export * from './media-measure.ts';
+export * from './media-site.ts';
 export * from './page-mcp.ts';
 export * from './declaration.ts';
 export * from './type-authoring.ts';

@@ -26,6 +26,8 @@ export type OpenArtifactsErrorCode =
   | 'bad_path'
   | 'rate_limited'
   | 'unsupported'
+  /** A media call (`Artifact call media`) of a kind no source answers: the `fix` says where the person sets one up. */
+  | 'no_source'
   | 'unknown_action'
   | 'unknown_tool'
   | 'method_not_found'

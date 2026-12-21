@@ -32,6 +32,20 @@ A batch: 50 writes and 1 MB. A batch that would grow a collection past its size 
 
 **`assets/<file>`** `{"ref":"/_blob/<32 hex>", "mime":"image/webp", "w":1440, "h":900}`, one per image or font the cut uses, 96 at most. `ref` is this film's own upload or a small `data:…;base64,` URI. An SVG you draw belongs in an html module. An SVG that is uploaded or copied plays only as a picture: its `<style>`, its animation and any picture inside it are lost. `mime` is required and exact, the upload reply's content type or the `data:` URI's own (`image/png|jpeg|gif|webp|svg+xml`, `font/woff2|woff|ttf|otf`, `video/mp4|webm`, and `application/json` for an animation file, as an upload); missing or misspelt, the asset is silently dropped. There is no audio type for pictures: `audio/wav` and `audio/mpeg` are for voice clips alone, as uploads, never `data:` (voice.md). The cut reads an image as `kit.assets.url('<file>')` and places a clip with `kit.video('<file>')`, whose sound narration lines can play (voice.md); a font becomes a face named by its file's stem.
 
+**A generated picture.** Where the status puts your app's own image tool first, make it with that (built in: it
+costs the person nothing more), prompted as below, and upload the file with `provenance: {kind: "image", app: true,
+request: {prompt}}`; for what it cannot do (reference pictures, a transparent background) or when it fails, `image` in
+the status at the top of the instructions: `Artifact {action: "call", url,
+name: "media", args: {kind: "image", prompt, aspect: "16:9", quality: "draft"}}`, with a precise prompt (the subject,
+the setting, the framing, the light, the film's palette; no words to show in it) and the film's aspect, `draft` until
+the look is settled, then the default. `count` (up to 4) only for choices; to keep later pictures in the same look,
+pass the first one's `ref` in `references`. Each of `images` is already this film's upload: write `assets/<file>` from
+its `ref`, `mime`, `w` and `h`. No `image`: another image tool of yours, then upload the file; neither: draw it, and say
+in one line that an image source can be set up in Settings → Models on the Open Artifacts home page. A refusal is
+`{error: {code, message, fix?}}`: say why in a few plain words and go on without that picture. A slow call answers
+`{task, pending: true}`; its result arrives in a message that starts with "[Artifact task finished]": don't call
+again meanwhile.
+
 ## 2. One film, one size
 
 A film can carry its other shapes inside itself when `scenes.json` turns on `"ratios"` (ratios.md).

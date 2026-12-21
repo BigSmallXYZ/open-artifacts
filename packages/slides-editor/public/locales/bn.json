@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "অডিও অন্তর্ভুক্ত করা হয়নি",
   "Some animations aren’t included": "কিছু অ্যানিমেশন অন্তর্ভুক্ত করা হয়নি",
   "Play sound": "অডিও চালান",
-  "Pause sound": "অডিও থামান"
+  "Pause sound": "অডিও থামান",
+  "Regenerate image…": "ছবি আবার তৈরি করুন…",
+  "Regenerate image": "ছবি আবার তৈরি করুন",
+  "{1} makes it again with the tool that made it ({2}).": "{1} যে টুল দিয়ে এটি বানানো হয়েছিল ({2}), সেটি দিয়েই আবার বানাবে।",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1} দিয়ে তৈরি; আপনার ছবির উৎস এখন {2}, যেটি এর জায়গায় নতুন ছবি তৈরি করবে।",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} এটি আবার তৈরি করবে, এবং নতুন ছবিটি এর জায়গা নেবে।",
+  "Making the picture…": "ছবি তৈরি হচ্ছে…",
+  "Regenerate": "আবার তৈরি করুন",
+  "Prompt": "প্রম্পট",
+  "The source made no picture.": "উৎস কোনো ছবি তৈরি করেনি।",
+  "Image regenerated": "ছবি আবার তৈরি হয়েছে",
+  "The picture could not be made": "ছবি তৈরি করা যায়নি"
 }

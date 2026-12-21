@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Suara tidak disertakan",
   "Some animations aren’t included": "Beberapa animasi tidak disertakan",
   "Play sound": "Putar suara",
-  "Pause sound": "Jeda suara"
+  "Pause sound": "Jeda suara",
+  "Regenerate image…": "Buat ulang gambar…",
+  "Regenerate image": "Buat ulang gambar",
+  "{1} makes it again with the tool that made it ({2}).": "{1} membuatnya lagi dengan alat yang membuatnya ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Dibuat dengan {1}; sumber gambar Anda sekarang {2}, yang membuat gambar baru sebagai pengganti gambar ini.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} membuatnya lagi, dan gambar baru menggantikan gambar ini.",
+  "Making the picture…": "Membuat gambar…",
+  "Regenerate": "Buat ulang",
+  "Prompt": "Prompt",
+  "The source made no picture.": "Sumber tidak membuat gambar.",
+  "Image regenerated": "Gambar dibuat ulang",
+  "The picture could not be made": "Gambar tidak dapat dibuat"
 }

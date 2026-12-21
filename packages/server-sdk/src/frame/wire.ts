@@ -53,6 +53,9 @@ export interface FrameSession {
   outerOrigins?: string[];
   /** `shell`: the outer Shell answers `sample` with the viewer's own key (`FrameEnv.sampleBy`); absent: frame-host does. */
   sampleBy?: 'shell';
+  /** `shell`: the outer Shell makes `media` in the browser (`FrameEnv.mediaBy`); `mediaEdits`: this viewer may store it. */
+  mediaBy?: 'shell';
+  mediaEdits?: boolean;
   /** The broker generation: calls stamped with another one are not run. */
   brokerGen: number;
   grants: string[];

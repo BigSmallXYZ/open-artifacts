@@ -18,6 +18,7 @@
   - **PNG / JPEG**（单画板或按预览宽度导出的 1×/2× 整页长图）
   - **PDF**（固定画幅或自动分页打印）
   - **HTML** — 独立网页、**Figma 采集专用 HTML**（在 Chrome 打开后用 Figma 插件一键采集），或 **Entire project (.zip)**（项目的全部文件连同 `canvas.json`、上传的素材、运行时、索引与 README；以点开头的隐藏文件不打包，项目太大时分成几个编号的 zip，没打进去的文件 README 里都列出来）。单文件 HTML 会把画板用 `@import` 引入的样式表一起嵌进去；铺满窗口的页面如果画框比内容高出一大截，导出时会提示文件末尾留了多少空白。
+- **用你自己的图片来源生成图片**：设计确实需要的图片，用你在**设置 → 模型**里设置的图片来源生成（见[媒体](../settings.zh-CN.md#媒体声音图片和视频)）。你真实的照片或 Logo 放进图片占位，由你来填。
 
 ## 用户怎么用
 
@@ -151,6 +152,7 @@ open-artifacts import https://claude.ai/artifact/<id> --folder ./landing   # 放
 | 创建 | `Artifact {action: "publish", type_url: "open-artifacts://type/design", title, open: "after_first_write"}` | `open-artifacts open <root> --type design --title "<标题>" --json` |
 | 写入画板 | 用文件工具写 `<root>/project/canvas.json` 和 `*.dc.html`（或带 `if_match` 调用 `Artifact publish`） | 直接写入 `<root>/project/` |
 | 上传素材 | `Artifact {action: "call", url, name: "upload", args: {file: "<绝对路径>"}}` | `open-artifacts upload <root> <file>...` |
+| 生成图片 | 用户设置了图片来源时：`Artifact {action: "call", url, name: "media", args: {kind: "image", prompt, aspect: "1:1", quality: "draft"}}`（还在试想法时用 `draft`）。每张图已经是一个上传：把 `ref` 放在上传图片该放的地方，按 `w` 和 `h` 定尺寸。没有来源就用你自己的图片工具再 `upload`；两样都没有，就自己画，或者让文字撑起设计 | —（由 daemon 提供） |
 | 校验 | `Artifact {action: "call", url, name: "check"}` | `open-artifacts check <root>` |
 | 查看选中项 | `Artifact {action: "call", url, name: "context"}` | `open-artifacts context <root>` |
 
@@ -160,5 +162,6 @@ open-artifacts import https://claude.ai/artifact/<id> --folder ./landing   # 放
 3. 图片、字体等素材必须通过 `upload` 上传为 `/_blob/<id>`，禁止使用 `data:` URI 或裸文件名。
 4. 完成后运行 `check` 并修复所有报错（如缺失 `support.js`、`$preview` 尺寸不匹配、无效 `/_blob/` 引用或过期的设计系统副本）。
 5. 用 Gemini 模型时，如果会话里已加载 `gemini-frontend-design` skill，就用它来定视觉；文件怎么写、图片怎么进画布、要检查什么，仍以 Design skill 的规则为准。没加载时，在开始设计前提一次它的链接（本来就要提问时，把它并进那一轮问题；否则说一句就直接开工，不等回复），没人要求就不要自行安装。
+6. **生成媒体。** 说明开头写着现在能生成什么。只在设计需要时生成图片，先出 `draft`；用户自己的照片和 Logo 留图片占位。每次调用花的都是用户的账户。
 
 完整 `.dc.html` 语法、布局、着色器与打印参考见 [artifact-types/design/SKILL.md](../../artifact-types/design/SKILL.md) 及 `artifact-types/design/reference/`。

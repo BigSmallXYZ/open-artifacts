@@ -7,6 +7,9 @@
  *                             (src/ keeps its layout; exports point at the .js and .d.ts files)
  *   @openartifactsai/cli        the skill folder (skills/open-artifacts/): the `open-artifacts` command with the daemon,
  *                             the Shell and the built-in types vendored
+ *   @openartifactsai/media-providers  the media providers (packages/media-providers/), the one file npm run build
+ *                             makes of them (dist/media-providers/): the daemon downloads it the first time a source of
+ *                             it runs, when no Desktop app carries it
  *   dsh-open-artifacts         the DeepSeek Harness plugin (plugins/dsh/), its `files`
  *   pi-open-artifacts          the Pi package (plugins/pi/): its TypeScript sources as they are (Pi loads them), and
  *                             the three packages above it runs on as dependencies, at this release's version
@@ -340,6 +343,38 @@ package the first time. See the [repository](${REPOSITORY}) for them.
   return published;
 }
 
+// ---------------------------------------------------------------- @openartifactsai/media-providers
+
+/**
+ * The media providers, as npm run build bundled them (dist/media-providers/media.mjs: no dependencies left). The
+ * daemon asks the registry for the version it is itself, so the two must not differ.
+ */
+function stageMediaProviders() {
+  const built = join(ROOT, 'dist', 'media-providers');
+  if (!existsSync(join(built, 'media.mjs'))) fail('dist/media-providers is missing; run npm run build first');
+  const own = readJson(join(ROOT, 'packages', 'media-providers', 'package.json'));
+  const daemon = readJson(join(ROOT, 'packages', 'daemon', 'package.json'));
+  if (own.version !== daemon.version) fail(`packages/media-providers is ${own.version}, the daemon ${daemon.version}: the daemon downloads its own version`);
+  const out = join(OUT, 'media-providers');
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  for (const file of ['media.mjs', 'README.md']) cpSync(join(built, file), join(out, file));
+  const published = {
+    name: own.name,
+    version: own.version,
+    description: own.description,
+    type: 'module',
+    bin: { 'open-artifacts-media': 'media.mjs' },
+    files: ['media.mjs', 'README.md', 'LICENSE', 'NOTICE'],
+    engines: rootPkg.engines,
+    keywords: ['open-artifacts', 'speech', 'tts', 'transcription', 'image-generation', 'media'],
+    ...common(own, 'packages/media-providers'),
+  };
+  writeJson(join(out, 'package.json'), published);
+  copyLegal(out);
+  return published;
+}
+
 // ---------------------------------------------------------------- dsh-open-artifacts
 
 function stageDsh() {
@@ -474,6 +509,7 @@ function packageNames() {
   return [
     ...LIBRARIES.map((dir) => name(join(ROOT, 'packages', dir))),
     '@openartifactsai/cli',
+    '@openartifactsai/media-providers',
     ...['dsh', 'pi', 'omp', 'opencode'].map((dir) => name(join(ROOT, 'plugins', dir))),
   ];
 }
@@ -497,6 +533,7 @@ else {
   compileLibraries();
   staged = LIBRARIES.map((dir) => ({ folder: dir, pkg: stageLibrary(dir) }));
   staged.push({ folder: 'cli', pkg: stageCli() });
+  staged.push({ folder: 'media-providers', pkg: stageMediaProviders() });
   staged.push({ folder: 'dsh-open-artifacts', pkg: stageDsh() });
   staged.push({ folder: 'pi-open-artifacts', pkg: stagePi() });
   staged.push({ folder: 'omp-open-artifacts', pkg: stageOmp() });

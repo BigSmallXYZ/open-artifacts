@@ -419,6 +419,48 @@ describe('page artifacts on the site', () => {
     }
   });
 
+  it("media is made by the viewer's Shell (OA_MEDIA): the session says who edits; only an editor stores a file and its provenance", async () => {
+    const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+    const making = await catalog.createArtifact({ type: 'page', title: 'Poster', ownerUser: ada.id });
+    const root = rooms.rootOf(making.id);
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, '.artifact.json'), JSON.stringify({ type: 'page', id: making.id, capabilities: { media: {} } }));
+    await writeFile(join(root, 'index.html'), '<!doctype html><title>Poster</title>');
+    await catalog.upsertGrant({ artifactId: making.id, subjectKind: 'user', subject: bob.id, role: 'viewer', createdBy: ada.id });
+    await catalog.upsertGrant({ artifactId: making.id, subjectKind: 'user', subject: eve.id, role: 'editor', createdBy: ada.id });
+    for (const [who, role, edits] of [[ada, 'owner', true], [eve, 'editor', true], [bob, 'viewer', false]] as const) {
+      const session = await sessionOf(making, user(who), role);
+      assert.equal(session.mediaBy, 'shell', role);
+      assert.equal(session.mediaEdits, edits, role);
+      assert.ok((session.grants as string[]).includes('media'), role);
+    }
+    const host = contentHost(making.id);
+    const editor = await shellPath(making, user(eve), 'editor');
+    const viewer = await shellPath(making, user(bob), 'viewer');
+    const store = (base: string) => call(port, `${base}api/frame/media/store?type=image%2Fpng&name=image-1.png`, { host, origin: 'http://' + host, 'content-type': 'image/png' }, PNG as unknown as string);
+    // A viewer keeps nothing: the fixed sentence, in the media codes.
+    const refused = JSON.parse((await store(viewer)).body) as { error?: { code: string; message: string } };
+    assert.deepEqual(refused.error, { code: 'not_granted', message: 'Only people who can edit this artifact can make media for it here.' });
+    const stored = JSON.parse((await store(editor)).body) as { result?: { url: string; contentType: string; sizeBytes: number } };
+    assert.match(stored.result?.url ?? '', /^\/_blob\/[0-9a-f]{32}$/, JSON.stringify(stored));
+    assert.deepEqual([stored.result?.contentType, stored.result?.sizeBytes], ['image/png', PNG.length]);
+    const ref = stored.result!.url;
+    const json = { host, origin: 'http://' + host, 'content-type': 'application/json' };
+    const record = { kind: 'image', source: 'OpenAI', name: 'openai', model: 'gpt-image-1', request: { prompt: 'A lighthouse at dusk' } };
+    // \`by\`, \`at\` and \`maker\` are the site's to say: what the browser sends of them is not kept.
+    const keep = (base: string, at: string) => call(port, `${base}api/frame/media/keep`, json, JSON.stringify({ records: [{ ref: at, record: { ...record, by: 'agent', maker: 'app' } }] }));
+    assert.equal(JSON.parse((await keep(viewer, ref)).body).error.code, 'not_granted');
+    // A reference that is not one of this artifact's uploads is refused.
+    assert.equal(JSON.parse((await keep(editor, `/_blob/${'f'.repeat(32)}`)).body).error?.code, 'invalid_request');
+    const kept = JSON.parse((await keep(editor, ref)).body);
+    assert.equal(kept.error, undefined, JSON.stringify(kept));
+    // Anyone who sees the page reads how it was made; the file is the artifact's.
+    const read = JSON.parse((await at(host, `${viewer}api/frame/media/provenance?ref=${encodeURIComponent(ref)}`)).body) as { provenance?: Record<string, any> };
+    assert.deepEqual([read.provenance?.kind, read.provenance?.source, read.provenance?.by, read.provenance?.maker, read.provenance?.request?.prompt], ['image', 'OpenAI', 'page', 'source', 'A lighthouse at dusk']);
+    const file = JSON.parse(await readFile(join(root, '_blobs', 'media-provenance.json'), 'utf8')) as { files: Record<string, unknown> };
+    assert.deepEqual(Object.keys(file.files), [ref]);
+  });
+
   it("sample is served by the viewer's Shell (OA_SAMPLE=viewer-key): the session says so, the page's CSP reaches no model", async () => {
     const asking = await catalog.createArtifact({ type: 'page', title: 'Ask', ownerUser: ada.id });
     const root = rooms.rootOf(asking.id);

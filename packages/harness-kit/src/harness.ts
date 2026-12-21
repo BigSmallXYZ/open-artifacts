@@ -58,6 +58,7 @@ import { contextBlock, readContext, type ArtifactContext } from './context.ts';
 import { remoteGate, remotePolicyOf, type AllowRemote, type RemotePage, type RemotePagePolicy } from './embed/remote.ts';
 import pkg from '../package.json' with { type: 'json' };
 import { mcpLender, type McpOptions } from './mcp.ts';
+import { mediaCapsOf, mediaMaker, type MediaOptions } from './media.ts';
 
 /** This kit's name and version, said in `hello` (`kit`). */
 export const KIT = { name: '@openartifactsai/harness-kit', version: (pkg as { version?: string }).version ?? '0.0.0' } as const;
@@ -206,6 +207,13 @@ export interface HarnessOptions {
    * The daemon asks the person before any call reaches `callTool`.
    */
   mcp?: McpOptions;
+  /**
+   * Makes speech, transcripts, pictures, music, sound effects or video for artifacts with the app's own models (`media.create`, feature
+   * `media.create`): one entry per kind, each with its `caps` and its `run`. `hello` declares `caps.media` from it. The
+   * person can then choose the app as a media source, and it answers the artifacts its own sessions made when the
+   * person chose none.
+   */
+  media?: MediaOptions;
   /**
    * Starts a new session of the app whose first turn is `text` (`session.start`, feature `session.start`); `hello`
    * declares `caps.sessions.start` from it, and the person is then offered the app ("New session") for an artifact no
@@ -428,6 +436,9 @@ function capsOf(options: HarnessOptions): AdapterCaps {
   else delete caps.sample;
   if (options.mcp) caps.mcp = true;
   else delete caps.mcp;
+  const media = mediaCapsOf(options.media);
+  if (media) caps.media = media;
+  else delete caps.media;
   // The models are those of a session `startSession` starts: without it, `sessionModels` declares nothing.
   if (options.startSession) caps.sessions = options.sessionModels ? { start: true, models: true } : { start: true };
   else delete caps.sessions;
@@ -679,6 +690,8 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
   // ---- lent MCP servers ----
 
   const lender = options.mcp ? mcpLender(options.mcp, log) : null;
+  // The client is made below; a call only comes once it is.
+  const maker = caps.media && options.media ? mediaMaker(options.media, (method, params) => void client.notify(method, params), log) : null;
 
   // ---- artifacts ----
 
@@ -765,11 +778,13 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
       // A round's answer could only go to the connection it came on, which is gone: stop them all.
       if (state !== 'connected') cancelAllRounds('The connection to the daemon dropped.');
       if (state !== 'connected') lender?.cancelAll('The connection to the daemon dropped.');
+      if (state !== 'connected') maker?.cancelAll('The connection to the daemon dropped.');
       emit('state', state);
     },
     onNotification: (method, params) => {
       if (method === 'sample.cancel' && params && typeof params.id === 'string') cancelRound(params.id, 'The daemon cancelled the round.');
       if (method === 'mcp.cancel') lender?.onCancel(params);
+      if (method === 'media.cancel') maker?.onCancel(params);
     },
     onReattach: async (params, result) => {
       const left = await handOver(params, result.inbox);
@@ -793,6 +808,7 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
       ...(options.wake ? { 'wake.deliver': (params: WakeDeliverParams) => wake(params) } : {}),
       ...(options.sample ? { 'sample.create': sampleCreate } : {}),
       ...(lender ? lender.handlers : {}),
+      ...(maker ? maker.handlers : {}),
       ...(options.startSession ? { 'session.start': startSession } : {}),
       ...(options.startSession && options.sessionModels ? { 'session.models': sessionModels } : {}),
       'shell.event': (params: ShellEventParams) => {

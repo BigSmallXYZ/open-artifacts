@@ -11,6 +11,7 @@
   "intents": ["spreadsheet", "sheet", "sheets", "workbook", "tracker", "budget", "table", "financial model"],
   "when": "The person wants a spreadsheet they can edit: a workbook of cells and formulas, a tracker, a budget, a list of records, a schedule or a financial model that they and the agent both fill in.",
   "detect": ["sheet/sheet.json"],
+  "media": ["transcript"],
   "titleFrom": "sheet/sheet.json#/title",
   "entry": {
     "start": { "command": "node", "args": ["scripts/cli.mjs", "serve", "--type", "sheets"] },

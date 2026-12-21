@@ -3,7 +3,7 @@
  * their results written to the store and failures shown as toasts.
  */
 
-import { artifactIdOf, type ArtifactDetail, type ArtifactRequest, type ArtifactView, type FrameDeniedReason, type GrantAskEvent, type HostDestination, type ShareView, type ShareRequest, type ShellBoot, type WebShareStatusView } from '@openartifactsai/protocol';
+import { artifactIdOf, type ArtifactDetail, type ArtifactRequest, type ArtifactView, type FrameDeniedReason, type GrantAskEvent, type GrantsAnswerRequest, type HostDestination, type ShareView, type ShareRequest, type ShellBoot, type WebShareStatusView } from '@openartifactsai/protocol';
 import { errorToast, toast } from '@openartifactsai/ui';
 import { ApiError, answerOf, api, errorText, subscribeLibraryEvents } from '../lib/api.ts';
 import { folderListHref, openingFolder, readingFolder } from '../home/folder-address.ts';
@@ -33,7 +33,7 @@ import {
 import { applyCloudChange, cloudSentLine, isCloud, latestDetailReader, roleOf } from '../lib/cloud.ts';
 import { checkHostAddress, checkName, connectFailure, publishFailure, publishedOf, unpublishFailure, type Failure, type Said } from '../lib/publish.ts';
 import { offersWebShare, webShareFailureText, type WebShareFailure } from '../lib/web-share.ts';
-import { answerOf as grantAnswerOf, coveredAsks, isRequestAsk, withPending, type GrantAnswer } from './grant.ts';
+import { answerOf as grantAnswerOf, coveredAsks, isRequestAsk, mediaAnswerOf, withPending, type GrantAnswer } from './grant.ts';
 import { answerRequestAsk } from './sample-permission.ts';
 import { installVitals, mark, takePrefetch, type Phase } from './preboot.ts';
 import { expectRemoval } from './broker.ts';
@@ -41,9 +41,10 @@ import { filesChanged, openExternal, renameInPage, toHost } from './bridge.ts';
 import { hostPickThumbnail, hostRename } from './details-host.ts';
 import { useShell, type WebShareState } from './store.ts';
 import { previewPlace, sharedPlace } from './place.ts';
-import { onSampleUsed } from './usage-actions.ts';
+import { loadUsage, loadUsagePanel, onSampleUsed } from './usage-actions.ts';
 import { refreshShares, showSnapshotProgress } from './share-actions.ts';
 import { models as modelRoutes, modelsServed, onSiteModelEvent, siteModels, siteModelsLoaded } from '../lib/models-backend.ts';
+import { onSiteMediaEnded, onSiteMediaEvent } from '../lib/media-backend.ts';
 
 const notify = (title: string): void => {
   toast.add({ title });
@@ -1233,7 +1234,16 @@ export function openAskByItself(barHidden: boolean): void {
 export async function answerGrant(ask: GrantAskEvent, answer: GrantAnswer): Promise<string | null> {
   // A page's permissions.request("sample"): no call waits on it, the Shell records the answer itself.
   if (isRequestAsk(ask)) return answerRequestAsk(ask, answer);
-  const body = grantAnswerOf(ask, answer);
+  return sendGrantAnswer(ask, grantAnswerOf(ask, answer), (other) => grantAnswerOf(other, answer));
+}
+
+/** Answers a media ask (`grant/ask` with `cap: 'media'`): allowed for this artifact with its source, refused, or closed. */
+export async function answerMediaGrant(ask: GrantAskEvent, answer: 'allow' | 'deny' | 'dismissed'): Promise<string | null> {
+  return sendGrantAnswer(ask, mediaAnswerOf(ask, answer), (other) => mediaAnswerOf(other, answer));
+}
+
+/** Sends one answer, then the same answer to the waiting asks it covers. */
+async function sendGrantAnswer(ask: GrantAskEvent, body: GrantsAnswerRequest, bodyOf: (other: GrantAskEvent) => GrantsAnswerRequest): Promise<string | null> {
   const covered = coveredAsks(useShell.getState().grantAsks, ask, body);
   try {
     await modelRoutes.grantsAnswer(body);
@@ -1242,7 +1252,7 @@ export async function answerGrant(ask: GrantAskEvent, answer: GrantAnswer): Prom
   }
   useShell.getState().removeGrantAsks([ask.ask, ...covered.map((other) => other.ask)]);
   // Asks the daemon already settled with the first answer refuse this one: nothing to say.
-  for (const other of covered) void modelRoutes.grantsAnswer(grantAnswerOf(other, answer)).catch(() => undefined);
+  for (const other of covered) void modelRoutes.grantsAnswer(bodyOf(other)).catch(() => undefined);
   return null;
 }
 
@@ -1328,12 +1338,24 @@ export function startEvents(): () => void {
     else if (event.type === 'grant/answered') useShell.getState().removeGrantAsks([event.ask]);
     else if (event.type === 'sample/used') onSampleUsed(event);
   });
+  // A site's media calls made in this browser (`lib/media-backend.ts`): their dialog, whether or not `sample` is on.
+  const stopMedia = onSiteMediaEvent((event) => {
+    if (event.type === 'grant/ask') useShell.getState().addGrantAsk(event);
+    else useShell.getState().removeGrantAsks([event.ask]);
+  });
+  const stopMediaEnded = onSiteMediaEnded((artifactId) => {
+    if (artifactId !== useShell.getState().boot?.id) return;
+    void loadUsage();
+    if (useShell.getState().usagePanelOpen) void loadUsagePanel();
+  });
   void loadPendingAsks();
   return () => {
     document.removeEventListener('visibilitychange', visible);
     window.removeEventListener('online', refreshSite);
     stop();
     stopSite();
+    stopMedia();
+    stopMediaEnded();
   };
 }
 

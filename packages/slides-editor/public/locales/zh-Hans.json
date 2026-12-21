@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "未包含声音",
   "Some animations aren’t included": "部分动画未包含在内",
   "Play sound": "播放音频",
-  "Pause sound": "暂停音频"
+  "Pause sound": "暂停音频",
+  "Regenerate image…": "重新生成图片…",
+  "Regenerate image": "重新生成图片",
+  "{1} makes it again with the tool that made it ({2}).": "{1} 会用当初生成它的工具（{2}）重新生成。",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "由 {1} 生成；你现在的图片来源是 {2}，将由它生成新图片替换这张。",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} 会重新生成，新图片会替换这张。",
+  "Making the picture…": "正在生成图片…",
+  "Regenerate": "重新生成",
+  "Prompt": "提示词",
+  "The source made no picture.": "来源没有生成图片。",
+  "Image regenerated": "已重新生成图片",
+  "The picture could not be made": "无法生成图片"
 }

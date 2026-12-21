@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "आवाज समाविष्ट केलेला नाही",
   "Some animations aren’t included": "काही ॲनिमेशन समाविष्ट केलेली नाहीत",
   "Play sound": "ऑडिओ प्ले करा",
-  "Pause sound": "ऑडिओ थांबवा"
+  "Pause sound": "ऑडिओ थांबवा",
+  "Regenerate image…": "प्रतिमा पुन्हा तयार करा…",
+  "Regenerate image": "प्रतिमा पुन्हा तयार करा",
+  "{1} makes it again with the tool that made it ({2}).": "{1} ती ज्या साधनाने बनवली त्याच साधनाने ({2}) पुन्हा बनवेल.",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1} ने बनवलेले; तुमचा इमेज स्रोत आता {2} आहे, जो याच्या जागी नवीन चित्र बनवेल.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} ते पुन्हा बनवेल, आणि नवीन चित्र याची जागा घेईल.",
+  "Making the picture…": "प्रतिमा तयार होत आहे…",
+  "Regenerate": "पुन्हा तयार करा",
+  "Prompt": "प्रॉम्प्ट",
+  "The source made no picture.": "स्रोताने कोणतीही प्रतिमा तयार केली नाही.",
+  "Image regenerated": "प्रतिमा पुन्हा तयार केली",
+  "The picture could not be made": "प्रतिमा तयार करता आली नाही"
 }

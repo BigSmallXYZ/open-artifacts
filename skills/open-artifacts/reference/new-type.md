@@ -98,6 +98,10 @@ installed from a package, the page reaches only the `https://` origins listed in
 - `description` and `when` are what an agent reads to choose the type: say plainly what it is for.
 - Raise `version` when you change the type in a way people will notice.
 - `openArtifacts: {"store": "db"}` (the data template has it) says that the content is in the database.
+- `media` (optional), such as `["image"]` or `["speech", "transcript"]`: the kinds of generated media the type uses
+  most. It decides nothing about what an artifact may use: it puts those kinds first in the section on what the agent
+  can generate, and makes Settings → Models name the type under each kind. `types check`
+  warns (`media_invalid`) on a value that is not a list, an unknown kind or a kind named twice.
 
 ## 4. The declaration block
 
@@ -174,7 +178,12 @@ page:
 - what an artifact holds: the files and their JSON shape, or the collections and their fields, with a short example;
 - how to make one: `Artifact {"action": "publish", "type_url": "open-artifacts://type/<id>", "title": "…"}`, then
   the writes;
-- that the person edits the same content on the page, so the agent reads it again before changing it.
+- that the person edits the same content on the page, so the agent reads it again before changing it;
+- what to use each kind of media for (speech, transcripts, pictures, music, sound effects, video), in a short section,
+  when the type uses any. The agent's instructions start by themselves with what it can generate now (one line per
+  kind, and the answer's `media`), so say only what each kind is for here and what to do without it; only where the content needs it, a draft first,
+  alt text on every generated picture, and never a kind the section does not list as set up. A type without an
+  `upload` action gets the files in the artifact's folder, under `media/` (`ref`: `media/image-1.png`).
 
 Keep it short: an agent is given all of it with every artifact of the type it makes. Do not repeat what the Open
 Artifacts skill already says about calling the tools. What only some artifacts need (a rarely used field, a long

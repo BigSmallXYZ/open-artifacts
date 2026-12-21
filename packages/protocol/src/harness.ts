@@ -20,6 +20,7 @@ import type { OpenArtifactsErrorBody } from './errors.ts';
 import type { HarnessInfo, LibraryEvent, OwnerStatus } from './library.ts';
 import type { SessionRef } from './refs.ts';
 import type { AdapterSampleCaps, HarnessSampleCancel, HarnessSampleCreateParams, HarnessSampleCreateResult, HarnessSampleDelta, ModelEffort } from './sample.ts';
+import type { AdapterMediaCaps, HarnessMediaCancel, HarnessMediaCreateParams, HarnessMediaCreateResult, HarnessMediaProgress, MediaKind } from './media.ts';
 import type { HarnessMcpCallToolParams, HarnessMcpCancel, HarnessMcpListToolsParams, HarnessMcpListToolsResult, PageMcpToolResult } from './page-mcp.ts';
 import type { HostToShell, ShellToHost } from './shell.ts';
 import type { ToolCallResult, ToolDefinition, ToolName } from './tools.ts';
@@ -84,6 +85,9 @@ export const PROTOCOL_MAX = 1;
  *   drew) and `picture` (a PNG on this computer with the marks on it, to show or attach) when the comment has them.
  * - `wake.request.attachments`: a wake's `source.requests[]` carry `attachments` (`name`, `type`, `path`: images the
  *   person attached in the Ask pane, files on this computer) when the request has them.
+ * - `media.create`: the daemon calls `media.create` on an adapter whose caps declare `media` (speech, a transcript or
+ *   pictures made with the app's own models, for an artifact), takes `media.progress` and sends `media.cancel`; the
+ *   files go by path, or by one-time addresses of the daemon (`/__media/<token>/<name>`).
  */
 export type HarnessFeature =
   | 'hello.profile'
@@ -112,14 +116,15 @@ export type HarnessFeature =
   | 'session.start'
   | 'session.models'
   | 'wake.comment.marks'
-  | 'wake.request.attachments';
+  | 'wake.request.attachments'
+  | 'media.create';
 
 /**
  * The features this release's daemon implements, the `features` its `hello` answers. Kept here, not in the daemon, so
  * the kit's fake daemon (`@openartifactsai/harness-kit/testing`) answers the same list. A name goes in when the code
  * that answers it lands, never before, so an adapter can trust every name it reads.
  */
-export const HARNESS_FEATURES: readonly HarnessFeature[] = Object.freeze(['hello.profile', 'embed.origins', 'shell.command', 'shell.event', 'view.context', 'wake.from', 'wake.drafted', 'wake.session', 'skill.get', 'commands.list', 'session.may', 'tools.actions', 'quickstart.steps', 'types.remote', 'hello.runtime', 'runtime.update', 'types.source', 'view.open', 'inbox.return', 'wake.request.parts', 'sample.create', 'mcp.proxy', 'wake.held', 'session.start', 'session.models', 'wake.comment.marks', 'wake.request.attachments'] as const);
+export const HARNESS_FEATURES: readonly HarnessFeature[] = Object.freeze(['hello.profile', 'embed.origins', 'shell.command', 'shell.event', 'view.context', 'wake.from', 'wake.drafted', 'wake.session', 'skill.get', 'commands.list', 'session.may', 'tools.actions', 'quickstart.steps', 'types.remote', 'hello.runtime', 'runtime.update', 'types.source', 'view.open', 'inbox.return', 'wake.request.parts', 'sample.create', 'mcp.proxy', 'wake.held', 'session.start', 'session.models', 'wake.comment.marks', 'wake.request.attachments', 'media.create'] as const);
 
 /** How a harness shows pages in its own UI: in a frame of its page, or in a top-level view (a webview). */
 export interface AdapterOpenCaps {
@@ -168,6 +173,12 @@ export interface AdapterCaps {
    * Not the session's agent: the round has no conversation history and no session tools.
    */
   sample?: AdapterSampleCaps;
+  /**
+   * The adapter answers `media.create` for the kinds it lists (feature `media.create`): speech, transcripts, pictures, music, sound effects or video
+   * made with the app's own models and quota. The person can choose the app as a media source; it answers an artifact
+   * its own sessions own when the person chose none for the kind. Only WebSocket adapters are called.
+   */
+  media?: AdapterMediaCaps;
   /**
    * The adapter lends its app's MCP servers to pages (feature `mcp.proxy`): it answers `mcp.listTools` and
    * `mcp.callTool`. A page reaches them as `host:<server>`, only after the person allowed it in the Shell.
@@ -900,6 +911,12 @@ export interface DaemonToAdapter {
    * {@link SESSION_MODELS_TIMEOUT_MS}. An error, or no models, leaves the person with the app's default.
    */
   'session.models': { params: Record<string, never>; result: SessionModelsResult };
+  /**
+   * One media call of an artifact, for an adapter whose caps declare its kind (feature `media.create`). Answered within
+   * `MEDIA_RUN_TIMEOUT_MS`; never answered after `media.cancel` names its `id`. A refusal is a JSON-RPC error whose
+   * `data.code` is one of `MEDIA_REFUSAL_CODES`; any other is a failed call.
+   */
+  'media.create': { params: HarnessMediaCreateParams; result: HarnessMediaCreateResult };
 }
 
 /** Notifications the daemon sends an adapter (JSON-RPC requests without `id`): name → params. */
@@ -910,12 +927,16 @@ export interface DaemonToAdapterNotifications {
   'sample.cancel': HarnessSampleCancel;
   /** Stop call `id` of `mcp.callTool` and send no answer (feature `mcp.proxy`). */
   'mcp.cancel': HarnessMcpCancel;
+  /** Stop call `id` of `media.create` and send no answer (feature `media.create`). */
+  'media.cancel': HarnessMediaCancel;
 }
 
 /** Notifications an adapter sends the daemon: name → params. */
 export interface AdapterToDaemonNotifications {
   /** More text of round `id` of `sample.create`, while it runs; only from an adapter whose `caps.sample.stream` is true. */
   'sample.delta': HarnessSampleDelta;
+  /** How far call `id` of `media.create` is, while it runs (feature `media.create`). */
+  'media.progress': HarnessMediaProgress;
 }
 
 /**
@@ -1053,6 +1074,14 @@ export interface HarnessProfile {
    * app): only read from a profile file on disk, never from one an adapter reports.
    */
   sessionInfo?: SessionInfoName;
+  /**
+   * The media kinds (`speech`, `transcript`, `image`) the harness's agent makes with tools of its own, built into the
+   * app and included in it (no API billed per call): the status section of every type's instructions then tells the
+   * agent to make those with its own tool first and `upload` the file, and to call `media` only for what that tool
+   * cannot do, unless the person pinned their source (`models.json` `media.prefer`). Text only: it changes no
+   * permission, and the daemon cannot call these tools (that is `caps.media`, an adapter's `media.create`).
+   */
+  agentMedia?: MediaKind[];
   /** How far the harness goes in each dimension (supersedes `level`, which stays as a short name). */
   caps?: AdapterCaps;
   /** The harness's rules that are data. */

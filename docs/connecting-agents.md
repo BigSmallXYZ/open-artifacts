@@ -604,7 +604,9 @@ example a "custom connector" or `mcp add --transport http`), see the app's docum
 
 What it can and cannot do: there is no picture made on the site. `Artifact {action: "call", name: "snapshot"}` answers
 with a read-only page address valid for 5 minutes (`page_url`, 1440×900) for a client that can open pages itself.
-Exports and PDFs need a person's browser or a connected computer. A browser-based client must call from the app origin
+Exports and PDFs need a person's browser or a connected computer. `Artifact {action: "call", name: "media"}` is
+refused (`unsupported`): media is made on a computer or in a person's browser
+([Pages that use a model or connectors](#pages-that-use-a-model-or-connectors)). A browser-based client must call from the app origin
 or an origin listed in `OA_MCP_ORIGINS`. Allowing a [portal to frame artifacts](hosting.md#embedding-an-artifact-in-a-portal)
 with `OA_FRAME_ANCESTORS` grants no access to MCP. OAuth consent and computer approval still open outside the frame.
 
@@ -710,6 +712,14 @@ A page published to a site keeps its declaration, but what it reaches there diff
   [Pages and editors that ask a model](hosting.md#pages-and-editors-that-ask-a-model).
 - **`mcp`** is not served on a site: every call rejects `server_not_connected`. Unlike a Data dashboard, a page's
   connector answers are not taken on your computer and put on the site.
+- **`media`** is made for the artifact's owner and editors only, with **their own key** (added in the home page's
+  Settings → Models and kept in their browser) or with the site's own source, a host plugin, for the kinds it makes.
+  Anyone else's call rejects `not_granted`. What is made is stored as the artifact's uploads, as a person's upload
+  there is. The site's operator may turn viewers' keys off (`OA_MEDIA=off`). See
+  [Pages and editors that make media](hosting.md#pages-and-editors-that-make-media).
+- **Your agent makes media on your computer.** `Artifact {action: "call", name: "media"}` on an artifact you
+  published with Link runs there, with your sources; the files and their provenance reach the site with the next sync.
+  Through the site's remote MCP the call is refused (`unsupported`), with that fix.
 
 ## Limits
 

@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "ശബ്‌ദം ഉൾപ്പെടുത്തിയിട്ടില്ല",
   "Some animations aren’t included": "ചില ആനിമേഷനുകൾ ഉൾപ്പെടുത്തിയിട്ടില്ല",
   "Play sound": "ശബ്‌ദം പ്ലേ ചെയ്യുക",
-  "Pause sound": "ശബ്‌ദം താൽക്കാലികമായി നിർത്തുക"
+  "Pause sound": "ശബ്‌ദം താൽക്കാലികമായി നിർത്തുക",
+  "Regenerate image…": "ചിത്രം വീണ്ടും സൃഷ്ടിക്കുക…",
+  "Regenerate image": "ചിത്രം വീണ്ടും സൃഷ്ടിക്കുക",
+  "{1} makes it again with the tool that made it ({2}).": "{1} ഇത് നിർമ്മിച്ച ടൂൾ ({2}) ഉപയോഗിച്ച് വീണ്ടും നിർമ്മിക്കും.",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1} ഉപയോഗിച്ച് നിർമ്മിച്ചത്; നിങ്ങളുടെ ചിത്ര ഉറവിടം ഇപ്പോൾ {2} ആണ്, അത് ഇതിന്റെ സ്ഥാനത്ത് പുതിയ ചിത്രം നിർമ്മിക്കും.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} ഇത് വീണ്ടും നിർമ്മിക്കും, പുതിയ ചിത്രം ഇതിന്റെ സ്ഥാനം എടുക്കും.",
+  "Making the picture…": "ചിത്രം നിർമ്മിക്കുന്നു…",
+  "Regenerate": "വീണ്ടും സൃഷ്ടിക്കുക",
+  "Prompt": "പ്രോംപ്റ്റ്",
+  "The source made no picture.": "ഉറവിടം ചിത്രമൊന്നും നിർമ്മിച്ചില്ല.",
+  "Image regenerated": "ചിത്രം വീണ്ടും സൃഷ്ടിച്ചു",
+  "The picture could not be made": "ചിത്രം നിർമ്മിക്കാനായില്ല"
 }

@@ -323,6 +323,24 @@ const oa = await createHarness({
 
 [把你的应用的连接器借给页面](integrating/connectors.zh-CN.md)讲了检查的顺序、拒绝、取消和测试。
 
+## 可选：用你应用的模型为作品生成媒体
+
+作品可以请求语音、文字稿、图片、配乐、音效和视频。给 `createHarness` 传 `media`，你能做哪类就写哪一项，你的应用就成了用户能在设置 → 模型里选的来源。
+它也回答它自己的会话做的作品，排在用户给这一类选的来源前面（除非用户让这一类总是用自己的来源）。来源选择、次数上限、文件和用量都由守护进程负责；你的
+`run(request, { inputs, outDir, onProgress, signal })` 只做出一次调用要的东西。
+
+```js
+const oa = await createHarness({
+  harness: 'my-agent',
+  wake,
+  media: { image: { caps: { aspects: ['1:1', '16:9'] }, run: async (request, { outDir }) => myModel.draw(request, outDir) } },
+});
+```
+
+[用你应用自己的模型生成媒体](integrating/media-adapter.zh-CN.md)讲了来源的选择顺序、文件（同一台电脑上用路径，否则用一次性地址）、
+拒绝和测试。如果你的 agent 是用自己的工具做某一类（应用里自带的生图工具），就在档案里写明 `agentMedia: ["image"]`
+（见[档案](spec/profile.zh-CN.md#agentmedia)）：说明里就会让它先用这个工具。
+
 ## 命令与 skill
 
 人通过输入命令来要一个作品。默认是 `/open-artifacts <type> <要做什么>`；你的应用可以用自己的命令名，写在 `commands`（`createHarness({ commands: ['artifact'] })`）或 profile 里。
@@ -389,6 +407,9 @@ daemon 通过 profile 认识每个 harness：标题、Agent 名字、层级、�
 | 页面在另一台电脑上的类型 | [integrating/remote-types.zh-CN.md](integrating/remote-types.zh-CN.md) |
 | 哪个运行时会启动、更新、锁定版本 | [integrating/runtime.zh-CN.md](integrating/runtime.zh-CN.md) |
 | 用你应用的模型替页面调用模型 | [integrating/sampling.zh-CN.md](integrating/sampling.zh-CN.md) |
+| 自己写程序为作品生成语音、转写、图片、配乐、音效或视频（媒体来源） | [integrating/media.zh-CN.md](integrating/media.zh-CN.md) |
+| 用一份对应方式把 MCP 服务器的一个工具当作媒体来源 | [integrating/media.zh-CN.md#连接器里的工具](integrating/media.zh-CN.md#连接器里的工具) |
+| 用你应用自己的模型为作品生成语音、转写、图片、配乐、音效或视频 | [integrating/media-adapter.zh-CN.md](integrating/media-adapter.zh-CN.md) |
 | 把你应用的 MCP 服务器借给页面 | [integrating/connectors.zh-CN.md](integrating/connectors.zh-CN.md) |
 | 不用 JavaScript 写的适配器 | [integrating/non-node.zh-CN.md](integrating/non-node.zh-CN.md) |
 | 信任边界汇总 | [integrating/security.zh-CN.md](integrating/security.zh-CN.md) |

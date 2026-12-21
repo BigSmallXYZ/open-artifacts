@@ -11,6 +11,7 @@
   "intents": ["design", "mockup", "prototype", "ui", "landing page"],
   "when": "The person wants UI screens, a web or landing page design, app mockups, component explorations with props and child content, diagrams, print pieces or a clickable prototype as an editable canvas they can view, rearrange and tweak.",
   "detect": ["project/canvas.json"],
+  "media": ["image", "transcript"],
   "titleFrom": "project/canvas.json#/title",
   "entry": {
     "start": { "command": "node", "args": ["scripts/cli.mjs", "serve", "--type", "design"] },

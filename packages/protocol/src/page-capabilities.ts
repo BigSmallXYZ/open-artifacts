@@ -7,9 +7,10 @@
 /**
  * Capabilities frame-host backs on this computer; a declared one is granted. `artifact` and `permissions` always are.
  * `sample` needs the daemon's model gateway: a host without one answers it as stubbed (`tools_unavailable`). `mcp`
- * needs the daemon's connectors: a host without them answers every call `server_not_connected`.
+ * needs the daemon's connectors: a host without them answers every call `server_not_connected`. `media` needs the
+ * daemon's media gateway: a host without one (an older daemon, a site) leaves it out (`use("media")` is null).
  */
-export const FRAME_BACKED_CAPABILITIES: readonly string[] = Object.freeze(['db', 'artifact', 'assets', 'downloads', 'comments', 'user', 'room', 'permissions', 'network', 'sample', 'mcp']);
+export const FRAME_BACKED_CAPABILITIES: readonly string[] = Object.freeze(['db', 'artifact', 'assets', 'downloads', 'comments', 'user', 'room', 'permissions', 'network', 'sample', 'mcp', 'media']);
 
 /**
  * Capabilities every page has on this computer without declaring them: `embed`, which shows other artifacts live in

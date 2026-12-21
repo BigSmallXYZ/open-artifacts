@@ -4,7 +4,8 @@ An Electron app that shows the local library's artifacts, with no agent attached
 and the library page (the home tab), and one sandboxed `WebContentsView` per artifact tab showing its Shell, with a
 switcher for the default site among the sites the daemon knows.
 
-- It carries its own Open Artifacts runtime (`resources/runtime`, a copy of the built `skills/open-artifacts`) and starts
+- It carries its own Open Artifacts runtime (`resources/runtime`, a copy of the built `skills/open-artifacts`, with the
+  media providers in `resources/runtime/media-providers/` so a media source of any kind needs no download) and starts
   the daemon with its own executable as Node (`ELECTRON_RUN_AS_NODE=1`), detached, so no Node.js has to be installed
   and the daemon keeps running after the app quits.
 - It connects with `createHarness({ harness: 'open-artifacts-desktop' })` from `@openartifactsai/harness-kit`: no

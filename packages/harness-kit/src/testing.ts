@@ -34,10 +34,18 @@
  *   const round = fake.sample({ turns: [{ role: 'user', content: 'Hi' }] });
  *   const result = await round.result;   // what the adapter's `sample.run` resolved with
  *   round.deltas;                        // the `sample.delta` texts, in order
+ *
+ * {@link FakeDaemon.media} plays the daemon's side of a media call: it sends `media.create` with a folder of its own
+ * (`put.dir`, or with `files: 'url'` only one-time addresses it serves itself), collects `media.progress`, and
+ * `cancel()` sends `media.cancel`; `files` reads back what the adapter handed over:
+ *
+ *   const call = fake.media({ kind: 'image', request: { kind: 'image', prompt: 'A red kite' } });
+ *   const result = await call.result;    // the adapter's answer (each file's path, in put.dir or by name)
+ *   call.files();                        // the files it handed over: [{ path, bytes }]
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -68,6 +76,10 @@ import {
   type EmbedOriginsResult,
   type HarnessEvent,
   type HarnessSampleCreateParams,
+  type HarnessMediaCreateParams,
+  type HarnessMediaCreateResult,
+  type HarnessMediaProgress,
+  type MediaKind,
   type HarnessMcpCallToolParams,
   type PageMcpToolResult,
   type HarnessSampleCreateResult,
@@ -124,6 +136,22 @@ export interface FakeSampleRound {
   /** How many answers (result or error) the adapter sent for this round: 0 or 1, also after a cancel. */
   readonly answers: number;
   /** Sends `sample.cancel` for this round. */
+  cancel(): void;
+}
+
+/** One `media.create` call the fake sent ({@link FakeDaemon.media}). */
+export interface FakeMediaCall {
+  readonly id: string;
+  readonly params: HarnessMediaCreateParams;
+  /** The adapter's `media.progress`es for this call, in order. */
+  readonly progress: HarnessMediaProgress[];
+  /** The adapter's answer; rejects with a {@link FakeCallError} on a refusal, and with code `cancelled` after {@link cancel}. */
+  readonly result: Promise<HarnessMediaCreateResult>;
+  /** The call's folder (what `put.dir` named, or where the fake keeps what was put). */
+  readonly dir: string;
+  /** The files in the call's folder now (the adapter's, by name), with their bytes. */
+  files(): Array<{ path: string; bytes: Buffer }>;
+  /** Sends `media.cancel` for this call. */
   cancel(): void;
 }
 
@@ -211,6 +239,14 @@ export interface FakeDaemon {
   /** Every `sample.delta` adapters sent, in order (also those of rounds the fake does not know). */
   readonly sampleDeltas: HarnessSampleDelta[];
   /**
+   * Sends `media.create` to the connected adapter. Missing params get defaults: a fresh `id`, artifact `a1`, no options.
+   * `inputs` are files on this computer (`{name, path, mime}`): handed by path and by a one-time address. `files:
+   * 'url'` hands the adapter no folder (`put.url` only) and no input paths, as for an adapter on another computer.
+   */
+  media(params: { kind: MediaKind; request: HarnessMediaCreateParams['request'] } & Partial<Omit<HarnessMediaCreateParams, 'inputs' | 'put'>> & { inputs?: Array<{ name: string; path: string; mime: string }> }, options?: { files?: 'path' | 'url' }): FakeMediaCall;
+  /** Every `media.progress` adapters sent, in order. */
+  readonly mediaProgress: HarnessMediaProgress[];
+  /**
    * Sends `mcp.callTool` to the connected adapter, as the daemon does for a page's allowed call of `host:<server>`
    * (missing params get defaults: a fresh `id`, artifact `a1`, no arguments). List the servers with
    * `request('mcp.listTools', {})`.
@@ -275,6 +311,10 @@ export async function startFakeDaemon(options: FakeDaemonOptions = {}): Promise<
   /** JSON-RPC ids of `sample.create` calls → their round id, kept after a cancel so a late answer is counted. */
   const sampleCalls = new Map<string, string>();
   let nextRound = 1;
+  const mediaProgress: HarnessMediaProgress[] = [];
+  /** Media calls by id: their progress, and the one-time addresses of their files. */
+  const mediaCalls = new Map<string, { progress: HarnessMediaProgress[] }>();
+  const mediaLinks = new Map<string, { dir: string; inputs: Map<string, { path: string; mime: string }> }>();
 
   const keyOf = (params: { session?: string | null; workspace?: string | null }): string =>
     params.session ? `${harness}:${params.session}` : `${harness}:w:${params.workspace ?? ''}`;
@@ -461,6 +501,15 @@ export async function startFakeDaemon(options: FakeDaemonOptions = {}): Promise<
       return;
     }
     record({ method: message.method, params: message.params ?? {}, connection: id });
+    if (message.method === 'media.progress' && message.id === undefined) {
+      const progress = message.params as Partial<HarnessMediaProgress> | undefined;
+      if (typeof progress?.id === 'string' && typeof progress.done === 'number') {
+        const said: HarnessMediaProgress = { id: progress.id, done: progress.done, ...(typeof progress.total === 'number' ? { total: progress.total } : {}), ...(typeof progress.note === 'string' ? { note: progress.note } : {}) };
+        mediaProgress.push(said);
+        mediaCalls.get(progress.id)?.progress.push(said);
+      }
+      return;
+    }
     if (message.method === 'sample.delta' && message.id === undefined) {
       const delta = message.params as Partial<HarnessSampleDelta> | undefined;
       if (typeof delta?.id === 'string' && typeof delta.text === 'string') {
@@ -496,6 +545,29 @@ export async function startFakeDaemon(options: FakeDaemonOptions = {}): Promise<
         thumbnails.set(url.searchParams.get('id') ?? '', new Uint8Array(Buffer.concat(chunks)));
         sendJson(res, 200, { thumbnail: 'fake' });
       });
+      return;
+    }
+    if (url.pathname.startsWith('/__media/')) {
+      const [token = '', name = ''] = url.pathname.slice('/__media/'.length).split('/').map((part) => decodeURIComponent(part));
+      const link = mediaLinks.get(token);
+      if (!link || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) {
+        req.resume();
+        return sendJson(res, 404, { code: 'not_found', message: 'No such file of a running media call.' });
+      }
+      if (req.method === 'PUT') {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          writeFileSync(join(link.dir, name), Buffer.concat(chunks));
+          sendJson(res, 200, { ok: true, name });
+        });
+        return;
+      }
+      req.resume();
+      const input = link.inputs.get(name);
+      if (!input) return sendJson(res, 404, { code: 'not_found', message: `No input ${name}.` });
+      res.writeHead(200, { 'Content-Type': input.mime });
+      res.end(readFileSync(input.path));
       return;
     }
     req.resume();
@@ -595,6 +667,46 @@ export async function startFakeDaemon(options: FakeDaemonOptions = {}): Promise<
     };
   };
 
+  const media: FakeDaemon['media'] = (given, opts = {}) => {
+    const dir = mkdtempSync(join(home, 'media-'));
+    const token = randomBytes(12).toString('hex');
+    const inputs = given.inputs ?? [];
+    mediaLinks.set(token, { dir, inputs: new Map(inputs.map((i) => [i.name, { path: i.path, mime: i.mime }])) });
+    const base = `${server.url}/__media/${token}`;
+    const byUrl = opts.files === 'url';
+    const { inputs: _inputs, ...rest } = given;
+    const params: HarnessMediaCreateParams = {
+      id: given.id ?? `m${nextRound++}`,
+      artifactId: 'a1',
+      artifact: 'Untitled',
+      options: {},
+      ...rest,
+      inputs: inputs.map((i) => ({ name: i.name, mime: i.mime, bytes: statSync(i.path).size, url: `${base}/${encodeURIComponent(i.name)}`, ...(byUrl ? {} : { path: i.path }) })),
+      put: byUrl ? { url: base } : { dir, url: base },
+    };
+    const state = { progress: [] as HarnessMediaProgress[] };
+    mediaCalls.set(params.id, state);
+    let rpcId = '';
+    let cancelled: ((error: Error) => void) | null = null;
+    const stopped = new Promise<never>((_, reject) => (cancelled = reject));
+    stopped.catch(() => undefined);
+    const result = Promise.race([send('media.create', params, (id) => (rpcId = id)), stopped]);
+    result.catch(() => undefined);
+    return {
+      id: params.id,
+      params,
+      progress: state.progress,
+      result,
+      dir,
+      files: () => (existsSync(dir) ? readdirSync(dir).map((name) => ({ path: name, bytes: readFileSync(join(dir, name)) })) : []),
+      cancel() {
+        pending.delete(rpcId);
+        if (socket && said) socket.sendText(JSON.stringify({ jsonrpc: '2.0', method: 'media.cancel', params: { id: params.id } }));
+        cancelled?.(Object.assign(new Error(`Call ${params.id} was cancelled.`), { code: 'cancelled' }));
+      },
+    };
+  };
+
   const mcpCall = (given: Partial<HarnessMcpCallToolParams> & { server: string; tool: string }): FakeMcpCall => {
     const params: HarnessMcpCallToolParams = { id: given.id ?? `m${nextRound++}`, artifactId: 'a1', arguments: {}, ...given };
     let rpcId = '';
@@ -666,6 +778,8 @@ export async function startFakeDaemon(options: FakeDaemonOptions = {}): Promise<
     request,
     sample,
     sampleDeltas,
+    media,
+    mediaProgress,
     mcpCall,
     emit(event) {
       if (socket && said && subscribed) socket.sendText(JSON.stringify({ jsonrpc: '2.0', method: 'event', params: event }));

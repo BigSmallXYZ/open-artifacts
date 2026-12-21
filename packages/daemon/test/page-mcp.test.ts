@@ -448,3 +448,30 @@ describe('mcpPublishCheck', () => {
     assert.deepEqual(mcpPublishCheck({}).notes, []);
   });
 });
+
+describe('PageMcpService.boundCall (a media source)', () => {
+  it("a connector's call is given the source's time, at most 10 minutes; a lent server's goes to its app, which keeps its own limit", async () => {
+    const lentCalls: string[] = [];
+    const host: McpHostAdapter = {
+      harness: 'app-b',
+      key: 'conn-1',
+      listTools: async () => ({ servers: [{ server: 'lent', tools: [{ name: 'peek' }] }] }),
+      callTool: async (params) => {
+        lentCalls.push(Object.keys(params).sort().join(','));
+        return { content: [] };
+      },
+    };
+    const { service } = setup([host]);
+    const given: Array<number | undefined> = [];
+    (service.connectors as unknown as { callTool: (...args: unknown[]) => Promise<unknown> }).callTool = async (_server, _tool, _args, control) => {
+      given.push((control as { timeoutMs?: number }).timeoutMs);
+      return { content: [] };
+    };
+    const signal = new AbortController().signal;
+    await service.boundCall('notes', 'list_notes', {}, { signal, timeoutMs: 1_800_000 });
+    await service.boundCall('notes', 'list_notes', {}, { signal, timeoutMs: 5000 });
+    assert.deepEqual(given, [600_000, 5000]);
+    await service.boundCall('host:lent', 'peek', {}, { artifact: { id: 'a1', ownerHarness: 'app-b' }, signal, timeoutMs: 1_800_000 });
+    assert.deepEqual(lentCalls, ['arguments,artifactId,id,server,tool'], 'no time is handed to the app: HARNESS_MCP_CALL_TIMEOUT_MS is its limit');
+  });
+});

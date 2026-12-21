@@ -12,6 +12,9 @@ import { cloudMayExport, loadLibrary, openAskByItself, refreshArtifact, restoreS
 import { setAwayDownloads, setCloudPolicy } from './broker.ts';
 import { browserPlatform, savesInBrowser } from './export-place.ts';
 import { editorSample } from './site-sample.ts';
+import { editorMedia } from './site-media.ts';
+import { setSiteMedia } from '../lib/media-backend.ts';
+import { siteMediaOf } from '../lib/site-media.ts';
 import { noteSiteArtifact, setSiteModels, siteModels } from '../lib/models-backend.ts';
 import { siteModelsOf } from '../lib/site-models.ts';
 import { embedded, startBridge } from './bridge.ts';
@@ -64,6 +67,8 @@ function Shell() {
     // A cloud host: the page's downloads save in the browser, and no connectors (before the page asks for anything).
     // A site whose `sample` the viewer's key answers: this browser runs the calls (`lib/models-backend.ts`).
     setSiteModels(siteModelsOf(store.boot?.cloud, location.origin));
+    // A site whose pages and editors make media (`cloud.media`): this browser makes it (`lib/media-backend.ts`).
+    setSiteMedia(siteMediaOf(store.boot?.cloud, location.origin));
     if (isCloud(store.boot)) setCloudPolicy({
       mayExport: cloudMayExport,
       exportAllowed: () => exportAllowed(useShell.getState()),
@@ -72,6 +77,7 @@ function Shell() {
         if (allowed !== exportAllowed(prev)) listener(allowed);
       }),
       sample: editorSample,
+      media: editorMedia,
     });
     // This computer's Shell in a browser on another device: exports are that browser's downloads (`export-place.ts`).
     // Asked before the bridge starts: it takes a view's ticket off the address.

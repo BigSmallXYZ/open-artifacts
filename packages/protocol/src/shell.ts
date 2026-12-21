@@ -36,6 +36,7 @@
  */
 
 import type { SampleStreamEvent } from './sample.ts';
+import type { SiteMediaEvent } from './media-site.ts';
 import { adoptLegacyEnvelope } from './legacy-wire.ts';
 import { ARTIFACT_ID } from './refs.ts';
 
@@ -507,6 +508,11 @@ export type ShellToPage =
    */
   | { openArtifacts: 'sample_ev'; id: string; ev: SampleStreamEvent | { t: 'result'; value: unknown } }
   /**
+   * On a site that makes media ({@link SiteMediaConfig}): one event of a `media_call` the Shell runs. A call ends with
+   * `made` (the files as bytes, which the inner shell stores through its frame) or `error`.
+   */
+  | { openArtifacts: 'media_ev'; id: string; ev: SiteMediaEvent }
+  /**
    * Page translation, into `target` (a language tag: the viewer's). `probe` asks what language the page is in and
    * whether it can be translated (answered with a `translate_status` that has `usable`); `translate` translates it,
    * with the Shell's translator when `engineHost` (the page then sends its text as `translate_text`); `revert` puts
@@ -658,6 +664,15 @@ export type PageToShell =
    * Answered with `sample_ev`.
    */
   | { openArtifacts: 'sample_call'; id: string; method: 'sample' | 'toolResults' | 'cancel' | 'state' | 'limits'; args: unknown[]; images?: boolean }
+  /**
+   * On a site that makes media: the inner shell hands the page's `media` methods to the Shell, which makes the files in
+   * the browser (with the viewer's own key, or the site's own source) and hands them back as bytes (`media_ev`): the
+   * key never reaches the page, the inner shell or the site. `method`: `call` (args: the request, then the uploads it
+   * names as {@link SiteMediaInput}s), `cancel` (args: that call's id), `limits`; and `stored` (args: `{result}` or
+   * `{error}`), once the inner shell stored what a call made (`made`) and answered the page: the Shell then records the
+   * call.
+   */
+  | { openArtifacts: 'media_call'; id: string; method: 'call' | 'cancel' | 'limits' | 'stored'; args: unknown[] }
   /**
    * Where the page's translation is. `fresh`: a new document came into the page's frame, so what the Shell knew of
    * the last one no longer holds.

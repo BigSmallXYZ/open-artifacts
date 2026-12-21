@@ -134,6 +134,16 @@ describe('an upload', () => {
     assert.deepEqual(homeBootOf({ cloud: { ...home, limits: { importBytes: 0 } } }), { cloud: home });
     assert.deepEqual(homeBootOf({ cloud: { ...home, limits: null } }), { cloud: home });
   });
+
+  it('reads how media is made on the site from the home boot (Settings → Models shows its rows)', () => {
+    const home = { user: null, appOrigin: 'https://oa.example', signInUrl: '/in', signOutUrl: '/out' };
+    assert.deepEqual(homeBootOf({ cloud: { ...home, media: { viewerKey: true } } }), { cloud: { ...home, media: { viewerKey: true } } });
+    assert.deepEqual(homeBootOf({ cloud: { ...home, media: { viewerKey: true, endpoints: ['https://api.openai.com', 'javascript:x'] } } }), { cloud: { ...home, media: { viewerKey: true, endpoints: ['https://api.openai.com'] } } });
+    const site = { label: 'House', kinds: ['image', 'nonsense'] };
+    assert.deepEqual(homeBootOf({ cloud: { ...home, media: { viewerKey: false, site } } }), { cloud: { ...home, media: { viewerKey: false, site: { label: 'House', kinds: ['image'], remote: true } } } });
+    assert.deepEqual(homeBootOf({ cloud: { ...home, media: { viewerKey: false } } }), { cloud: home }, 'nothing makes media');
+    assert.deepEqual(homeBootOf({ cloud: { ...home, media: 'yes' } }), { cloud: home });
+  });
 });
 
 const view = (patch: Partial<TrashedView>): TrashedView =>

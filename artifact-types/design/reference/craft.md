@@ -97,6 +97,46 @@ If you do not have an icon, asset, or component, draw a placeholder:
 in hi-fi design, a placeholder is better than a bad attempt at the
 real thing.
 
+### Making a picture
+
+When to generate one: SKILL.md, Generated pictures and transcripts.
+Draw the picture, or let type carry the design, wherever that does
+the job. Their own people, places, products and logos are never
+generated: they get a picture slot (`format.md`, A picture slot).
+
+- **Your app's own image tool, where the status puts it first**
+  (built in: it costs the person nothing more): make the picture
+  with it, prompted as below, then upload the file (Creating step 3)
+  with `provenance: {kind: "image", app: true, request: {prompt}}`.
+  For what it cannot do (reference pictures, a transparent
+  background) or when it fails, the next way.
+- **`image` in the status** (at the top of the instructions;
+  `Artifact {action: "call", url, name: "media"}` with no `kind` says
+  the same): `Artifact {action: "call", url, name: "media", args:
+  {kind: "image", prompt, aspect: "16:9", quality: "draft"}}`, with a
+  precise prompt (the subject, the setting, the framing, the light,
+  the look, in the design's colors; no words to show in it), the
+  aspect of the frame it fills, `draft` while you are still trying
+  ideas and the default (`standard`) once you know what you want;
+  `background: "transparent"` for a cut-out, where the status says the
+  source can. One picture at a time, unless the person asked for
+  choices (`count`, up to 4). Each of `images` is already an upload:
+  its `ref` goes where Creating step 3 puts an upload's url (`<img
+  src>`, or `url(…)` in a `<helmet><style>` rule).
+- **No `image`, but another image tool of yours,** or one the person
+  names: make it with that, then upload the file (Creating step 3).
+- **Neither:** draw it, or let type carry it. Say in one line that an
+  image source can be set up in Settings → Models on the Open
+  Artifacts home page.
+
+A refusal is `{error: {code, message, fix?}}`: say why in a few plain
+words, with its `fix`, and go on without that picture
+(`session_expired` and `rate_limited` are the person's to fix in
+Settings → Models). A slow call answers `{task, pending: true}`: its
+result arrives later in a message that starts with "[Artifact task
+finished]"; don't call again meanwhile. If you can see pictures, look
+at it before you place it, and write its `alt` from what it shows.
+
 ### Variations and options on the canvas
 
 The multi-artboard canvas is built for exploring options — use it

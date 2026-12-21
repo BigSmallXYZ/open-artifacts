@@ -13,6 +13,34 @@ story told in a few large moments, each a single clear change from the one befor
 simple shapes (about 2,000 for `draft`), written back to front. Leave the board around it empty: no frame, and no ground
 or sky running out to the edges.
 
+## Making a picture
+
+When to generate one: SKILL.md, Generated pictures and transcripts. A drawing is the board's own picture: people
+find, move and hide its layers. A generated picture is for a photo or a painted illustration (a mood board, a real
+material or place as it looks), never decoration. What is labelled part by part, a drawing the person asked for, and
+any change to a drawing stay drawn.
+
+- **Your app's own image tool, where the status puts it first** (built in: it costs the person nothing more): make
+  the picture with it, prompted as below, then upload the file (SKILL.md) with `provenance: {kind: "image", app:
+  true, request: {prompt}}` and place it as below. For what it cannot do (reference pictures, a transparent
+  background) or when it fails, the next way.
+- **`image` in the status** (at the top of the instructions; `Artifact {action: "call", url, name: "media"}` with no
+  `kind` says the same): `Artifact {action: "call", url, name: "media", args: {kind: "image", prompt, aspect: "4:3",
+  quality: "draft"}}`, with a precise prompt in the board's look (the `pinnedStyle`, else the drawings beside it),
+  keeping the rule above on people, with no words to show in it; `draft` while you are still trying ideas and the
+  default (`standard`) once you know what you want. One picture at a time, unless the person asked for choices
+  (`count`, up to 4). Each of `images` is already an upload: an `image` element with `"by": "agent"`, its `ref` as
+  `src`, a `w` and `h` in its own proportions, an `alt`, and no `style` (only SVG drawings take one).
+- **No `image`, but another image tool of yours,** or one the person names: make it with that, then upload the file
+  (SKILL.md) and place it the same way.
+- **Neither:** draw it, as this page says. Say in one line that an image source can be set up in Settings → Models
+  on the Open Artifacts home page.
+
+A refusal is `{error: {code, message, fix?}}`: say why in a few plain words, with its `fix`, and go on without that
+picture (`session_expired` and `rate_limited` are the person's to fix in Settings → Models). A slow call answers
+`{task, pending: true}`: its result arrives later in a message that starts with "[Artifact task finished]"; don't
+call again meanwhile. If you can see pictures, look at it before you place it.
+
 ## How to draw
 
 - The `<svg>` tag has `xmlns`, a `viewBox` starting at 0 0, and the ink for everything inside it, set once:

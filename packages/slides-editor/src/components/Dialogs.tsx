@@ -3,8 +3,9 @@
  * video link, insert a table, the keyboard
  * shortcuts, the PDF and web page download options (which warn when the
  * file will miss slides), "download anyway?" while the agent is still
- * writing the deck, and the notes of the last download (what it could not
- * carry over).
+ * writing the deck, the notes of the last download (what it could not
+ * carry over), and "Regenerate picture" (a generated picture made again from
+ * its prompt).
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
@@ -32,6 +33,7 @@ import { ShortcutsSheet } from '@openartifactsai/editor-kit/react';
 import { keyText, shortcutGroups } from '../lib/shortcut-list.ts';
 import { useSingleKeys } from '../state/single-keys.ts';
 import { useComments } from '../services/comments.ts';
+import { agentNameNow, regenerate, useRegenerate } from '../services/regenerate.ts';
 
 /** All the way to the front or back: ⌥⌘ on the Mac; Ctrl+Alt is AltGr elsewhere, so Ctrl+Shift there. */
 
@@ -45,6 +47,7 @@ export function Dialogs(): ReactNode {
       {dialog === 'videoLink' ? <VideoLinkDialog onClose={close} /> : null}
       {dialog === 'table' ? <TableDialog onClose={close} /> : null}
       {dialog === 'layoutCheck' ? <LayoutDialog onClose={close} /> : null}
+      {dialog === 'regenerate' ? <RegenerateDialog onClose={close} /> : null}
       <ShortcutsDialog open={dialog === 'shortcuts'} onClose={close} />
       <PdfDialog />
       <HtmlDialog />
@@ -187,6 +190,72 @@ function VideoLinkDialog({ onClose }: { onClose: () => void }): ReactNode {
           : link.start ? uiFormat`${VIDEO_PROVIDER_LABELS[link.provider]} video, from ${link.start}s`
           : uiFormat`${VIDEO_PROVIDER_LABELS[link.provider]} video`}
       </p>
+    </Dialog>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Regenerate picture                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * "Regenerate picture": the prompt the picture was made with, to edit or keep, then made again: with the person's
+ * source when a source made it (the dialog naming the one that makes it this time, which may not be the one that made
+ * it), else sent to the agent, whose own tool made it.
+ */
+function RegenerateDialog({ onClose }: { onClose: () => void }): ReactNode {
+  const target = useRegenerate((s) => s.target);
+  const busy = useRegenerate((s) => s.busy);
+  const [prompt, setPrompt] = useState(() => target?.offer.provenance.request.prompt ?? '');
+  if (!target) return null;
+  const { offer, path } = target;
+  const toAgent = offer.route === 'agent';
+  const agent = agentNameNow();
+  const go = async (): Promise<void> => {
+    if (busy || !prompt.trim()) return;
+    useRegenerate.setState({ busy: true });
+    const done = await regenerate(path, offer, prompt);
+    useRegenerate.setState({ busy: false });
+    if (done) onClose();
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !busy && onClose()}
+      title={uiText('Regenerate image')}
+      description={toAgent
+        ? uiFormat`${agent} makes it again with the tool that made it (${offer.provenance.source}).`
+        : offer.now && !offer.now.same
+          ? uiFormat`Made with ${offer.provenance.source}; your image source is now ${offer.now.label}, which makes the new picture in this one’s place.`
+          : uiFormat`${offer.now?.label ?? offer.provenance.source} makes it again, and the new picture takes this one’s place.`}
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            {uiText('Cancel')}
+          </Button>
+          <Button variant="primary" data-regenerate-go={offer.route} disabled={busy || !prompt.trim()} onClick={() => void go()}>
+            {busy ? uiText('Making the picture…') : toAgent ? uiFormat`Send to ${agent}` : uiText('Regenerate')}
+          </Button>
+        </>
+      }
+    >
+      <textarea
+        autoFocus
+        data-regenerate-prompt=""
+        value={prompt}
+        disabled={busy}
+        rows={4}
+        maxLength={8000}
+        aria-label={uiText('Prompt')}
+        onChange={(event) => setPrompt(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !isComposingKey(event.nativeEvent)) {
+            event.preventDefault();
+            void go();
+          }
+        }}
+        className="w-full resize-none rounded-control border border-line bg-canvas px-2 py-1.5 text-[13px] text-fg outline-none focus:border-accent"
+      />
     </Dialog>
   );
 }

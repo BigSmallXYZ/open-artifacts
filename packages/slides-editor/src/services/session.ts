@@ -3,7 +3,7 @@
  * a host already did) and resolves the capabilities the editor uses.
  */
 
-import type { AgentCapability, ArtifactCapability, AssetsCapability, CommentsCapability, DownloadsCapability, RoomCapability, ShellConnection, Viewer } from '@openartifactsai/runtime';
+import type { AgentCapability, ArtifactCapability, AssetsCapability, CommentsCapability, DownloadsCapability, MediaCapability, RoomCapability, ShellConnection, Viewer } from '@openartifactsai/runtime';
 import { connectHost, sessionSlot } from '@openartifactsai/editor-kit';
 
 export { artifactPath, projectPath } from '@openartifactsai/editor-kit';
@@ -16,6 +16,8 @@ export interface Session {
   room: RoomCapability | null;
   downloads: DownloadsCapability | null;
   comments: CommentsCapability | null;
+  /** The person's media sources (the owner's only): pictures made again from how they were made. */
+  media: MediaCapability | null;
   viewer: Viewer;
   canEdit: boolean;
   canRemoveComments: boolean;
@@ -40,10 +42,11 @@ export function startSession(): Promise<Session> {
 }
 
 async function connect(): Promise<Session> {
-  const { caps, viewer, abilities, shell } = await connectHost(['artifact', 'assets', 'agent', 'room', 'downloads', 'comments']);
+  const { caps, viewer, abilities, shell } = await connectHost(['artifact', 'assets', 'agent', 'room', 'downloads', 'comments', 'media']);
   const { artifact, assets, agent, room, downloads, comments } = caps;
   if (!artifact) throw new Error('This page could not reach its artifact. Open it again from your agent.');
-  return slot.set({ artifact, assets, agent, room, downloads, comments, viewer, canEdit: abilities.canEdit, canRemoveComments: abilities.canRemoveComments, shell });
+  const media = viewer.role === 'owner' ? caps.media : null;
+  return slot.set({ artifact, assets, agent, room, downloads, comments, media, viewer, canEdit: abilities.canEdit, canRemoveComments: abilities.canRemoveComments, shell });
 }
 
 /**

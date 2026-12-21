@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Geluid is niet opgenomen",
   "Some animations aren’t included": "Sommige animaties zijn niet opgenomen",
   "Play sound": "Geluid afspelen",
-  "Pause sound": "Geluid pauzeren"
+  "Pause sound": "Geluid pauzeren",
+  "Regenerate image…": "Afbeelding opnieuw genereren…",
+  "Regenerate image": "Afbeelding opnieuw genereren",
+  "{1} makes it again with the tool that made it ({2}).": "{1} maakt hem opnieuw met de tool waarmee hij is gemaakt ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Gemaakt met {1}; je afbeeldingsbron is nu {2}, die de nieuwe afbeelding op deze plek maakt.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} maakt hem opnieuw, en de nieuwe afbeelding vervangt deze.",
+  "Making the picture…": "Afbeelding maken…",
+  "Regenerate": "Opnieuw genereren",
+  "Prompt": "Prompt",
+  "The source made no picture.": "De bron heeft geen afbeelding gemaakt.",
+  "Image regenerated": "Afbeelding opnieuw gegenereerd",
+  "The picture could not be made": "De afbeelding kon niet worden gemaakt"
 }

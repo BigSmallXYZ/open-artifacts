@@ -57,6 +57,7 @@ import {
   emitEvent,
   deliverPageWake,
   queueDataRefresh,
+  siteMakesMedia,
   requestsPresence,
   mayAsk,
   mayExport,
@@ -160,6 +161,8 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
   const appOrigin = new URL(config.appOrigin).origin;
   const plugins = options.plugins;
   const access = new AccessCache(catalog, config, { groupsOf: (id) => catalog.userGroups(id), maxAgeMs, now, ...(plugins ? { plugins } : {}) });
+  /** The site makes media in viewers' browsers (`OA_MEDIA`, a plugin's `media`): pages and editors keep the files here. */
+  const makesMedia = siteMakesMedia({ config, plugins });
   /** Whether the hub knows this room is awake (told once per artifact while a plugin decides roles). */
   const told = new Set<string>();
 
@@ -324,6 +327,7 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
       origins: (id) => ({ shell: contentOriginOf(config, id), template: pageOriginOf(config, id, 'a'.repeat(24)), frameSrc: pageHostSource(config), app: appOrigin }),
       pageOrigin: (id, opaque) => pageOriginOf(config, id, opaque),
       sampleByShell: config.sample?.mode !== 'off',
+      mediaByShell: makesMedia,
       watchType: (id, type) => {
         void hub.watchType?.(id, type).catch(() => undefined);
       },
@@ -457,6 +461,7 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
     shellUrl: (id) => appOrigin + shellPath(id),
     appOrigin: () => appOrigin,
     frameAncestors: config.frameAncestors,
+    ...(makesMedia ? { media: true } : {}),
     async ownerName(id) {
       const artifact = await catalog.getArtifact(id);
       return artifact ? ownerName(artifact) : 'Owner';

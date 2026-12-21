@@ -4,6 +4,7 @@
  */
 
 import { preselectOf } from '@openartifactsai/model-gateway';
+import { isMediaKind, type MediaGrantAsk } from '@openartifactsai/protocol';
 import type { GrantAskEvent, GrantChoice, GrantScope, GrantsAnswerRequest, GrantsRevokeRequest, HarnessNoteCode, ModelProviderKind, ModelsListResponse, ProviderRef } from '@openartifactsai/protocol';
 import type { MessageKey } from '../lib/i18n.ts';
 import { viaWords } from '../lib/usage.ts';
@@ -13,7 +14,9 @@ import { viaWords } from '../lib/usage.ts';
  * or one already in the list, leaves it as it is, so a second ask never stacks a second dialog.
  */
 export function withAsk(asks: readonly GrantAskEvent[], event: GrantAskEvent, artifactId: string): readonly GrantAskEvent[] {
-  if (event.artifactId !== artifactId || event.cap !== 'sample' || !event.ask) return asks;
+  if (event.artifactId !== artifactId || !event.ask) return asks;
+  // A model ask, or a media ask that says what it is for; a cap this Shell does not know is left alone.
+  if (event.cap !== 'sample' && !(event.cap === 'media' && isMediaAsk(event))) return asks;
   if (asks.some((ask) => ask.ask === event.ask)) return asks;
   return [...asks, event];
 }
@@ -31,6 +34,31 @@ export function withPending(asks: readonly GrantAskEvent[], pending: readonly Gr
 export function withoutAsks(asks: readonly GrantAskEvent[], ids: readonly string[]): readonly GrantAskEvent[] {
   const next = asks.filter((ask) => !ids.includes(ask.ask));
   return next.length === asks.length ? asks : next;
+}
+
+/** Whether an ask is a media ask (`cap: 'media'`) with its kind and source. */
+export function isMediaAsk(ask: Pick<GrantAskEvent, 'cap' | 'media'>): ask is GrantAskEvent & { media: MediaGrantAsk } {
+  const media = ask.media;
+  return ask.cap === 'media' && !!media && isMediaKind(media.kind) && typeof media.source === 'string' && !!media.source;
+}
+
+/** The words of a media ask: its title and the sentence under it, by kind. */
+export const MEDIA_ASK_KEYS: Readonly<Record<MediaGrantAsk['kind'], { title: MessageKey; body: MessageKey }>> = Object.freeze({
+  speech: { title: 'grantMediaSpeechTitle', body: 'grantMediaSpeechBody' },
+  transcript: { title: 'grantMediaTranscriptTitle', body: 'grantMediaTranscriptBody' },
+  image: { title: 'grantMediaImageTitle', body: 'grantMediaImageBody' },
+  music: { title: 'grantMediaMusicTitle', body: 'grantMediaMusicBody' },
+  sfx: { title: 'grantMediaSfxTitle', body: 'grantMediaSfxBody' },
+  video: { title: 'grantMediaVideoTitle', body: 'grantMediaVideoBody' },
+});
+
+/**
+ * A media ask's answer (`grants.answer`): allowed for this artifact with the ask's source, "Don't allow", or closed.
+ * The daemon records an allowance as the kind's source, a refusal for the artifact's media; closing records nothing.
+ */
+export function mediaAnswerOf(ask: Pick<GrantAskEvent, 'ask' | 'media'>, answer: 'allow' | 'deny' | 'dismissed'): GrantsAnswerRequest {
+  if (answer === 'allow') return { ask: ask.ask, allow: true, provider: ask.media?.source ?? '', scope: 'artifact' };
+  return answer === 'dismissed' ? { ask: ask.ask, allow: false, dismissed: true } : { ask: ask.ask, allow: false };
 }
 
 /** The ask the dialog shows, or `null`. */
@@ -186,6 +214,8 @@ export function answerOf(ask: Pick<GrantAskEvent, 'ask'>, answer: GrantAnswer): 
 export function coveredAsks(asks: readonly GrantAskEvent[], shown: GrantAskEvent, answer: GrantsAnswerRequest): GrantAskEvent[] {
   return asks.filter((ask) => {
     if (ask.ask === shown.ask || ask.artifactId !== shown.artifactId) return false;
+    // A media answer is about one kind and its source; a model answer is not about media.
+    if (shown.cap === 'media' || ask.cap === 'media') return shown.cap === ask.cap && ask.media?.kind === shown.media?.kind && (!answer.allow || ask.media?.source === shown.media?.source);
     if (!answer.allow) return true;
     if (ask.images && !shown.images) return false;
     return ask.choices.some((choice) => choice.provider === answer.provider && choice.available);

@@ -14,5 +14,6 @@
   },
   "titleFrom": "project/design-system.json#/title",
   "detect": ["project/design-system.json"],
+  "media": ["image", "transcript"],
   "openArtifacts": { "style": "project", "projectDir": "project", "store": null, "comments": true }
 }

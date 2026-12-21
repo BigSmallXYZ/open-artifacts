@@ -98,7 +98,7 @@ export interface SiteFrameTypes {
   client: FrameClientFiles;
 }
 
-const CLIENT_FILES = new Set(['runtime.js', 'page.js', 'review.js', 'translate.js', 'imports.js', 'shell.js', 'shell.html', 'shell.css', 'comments.js', 'comments.css', 'sample.js', 'mcp.js', 'mcp-shell.js']);
+const CLIENT_FILES = new Set(['runtime.js', 'page.js', 'review.js', 'translate.js', 'imports.js', 'shell.js', 'shell.html', 'shell.css', 'comments.js', 'comments.css', 'sample.js', 'mcp.js', 'mcp-shell.js', 'media-shell.js']);
 
 /** The built frame client (`dist/daemon/frame-host/client`, what `scripts/build.mjs` `buildFrame` writes). */
 export function builtFrameClient(dir: string): FrameClientFiles {
@@ -132,6 +132,8 @@ export interface FrameEngineOptions {
   now?: () => Date;
   /** Closes an artifact nobody uses for this long, ms (0: never). */
   idleCloseMs: number;
+  /** The site makes media in the viewer's browser (`OA_MEDIA`, a plugin's `media`): pages' `media` goes to the Shell. */
+  mediaBy?: boolean;
 }
 
 /** Who one request is, as placed before the core sees it. */
@@ -429,6 +431,8 @@ export function createFrameEngine(options: FrameEngineOptions): FrameEngine {
       agentWakesIdle: false,
       // `OA_SAMPLE=viewer-key`: the viewer's Shell answers `sample` in the browser with their own key; never this server.
       ...(config.sample?.mode !== 'off' ? { sampleBy: 'shell' as const } : {}),
+      // A site that makes media: the viewer's Shell makes it in the browser, and this server keeps the files.
+      ...(options.mediaBy ? { mediaBy: 'shell' as const } : {}),
       // `embed`: the artifact a link names, as the viewer who asks may open it now (the access cache their page uses).
       embeds: { resolve: (link, req) => pageEmbedTarget(link, refOf(req), appOrigin, (target, ref) => cache.role(target, ref)) },
     };

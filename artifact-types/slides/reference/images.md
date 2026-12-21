@@ -9,9 +9,10 @@ Every picture FILE is uploaded: `open-artifacts upload <root> <file>…` (with t
 with `{file: "<absolute path>"}`) prints one line per file, the url first:
 
 ```
-/_blob/3f9c0b7e2a4d4c1e9b8a7f6e5d4c3b2a	image/jpeg	482113	reef.jpg
+/_blob/3f9c0b7e2a4d4c1e9b8a7f6e5d4c3b2a	image/jpeg	482113	reef.jpg	2400x1600
 ```
 
+After the name comes a picture's size in pixels, or a sound file's seconds (`12.34s`), where measured.
 The slide keeps only that url, written exactly as printed in `src`. The same bytes always get the same
 url, so uploading a file twice is harmless. The one exception is a design system's picture copied in
 with its install (`deck-files.md`): it is not uploaded, and its `src` is its path in the deck,
@@ -44,6 +45,48 @@ When you read a slide, its `src` values are uploads (`/_blob/<id>`) or a design 
 `data-crop` (a person's crop, `ZOOM X% Y%`) unless the `src` changes.
 Preserve `data-alt` and `data-alt-kept` on the same picture. On replacement, follow `revising.md` so
 a later change to the decorative setting cannot bring back the previous picture's description.
+
+## Making a picture
+
+When to generate one: SKILL.md, Generated media. A real place or thing shown as it is: a photo
+from a search (`photo-library.md`) beats a generated one. Their own product, people or venue is never generated:
+leave a sized empty frame (above) and ask for the file.
+
+- **Your app's own image tool, where the status puts it first** (built in: it costs the person nothing more): make
+  the picture with it, prompted as below, then upload the file (above) with `provenance: {kind: "image", app: true,
+  request: {prompt}}`. For what it cannot do (reference pictures, a transparent background) or when it fails, the
+  next way.
+- **`image` in the status** (at the top of the instructions; `Artifact {action: "call", url, name: "media"}` with no
+  `kind` says the same): `Artifact {action: "call", url, name: "media", args: {kind: "image", prompt, aspect: "16:9",
+  quality: "draft"}}`, with a precise prompt (the subject, the setting, the framing, the light, the look, in the
+  deck's colors; no words to show in it), the aspect of the box it fills, `draft` while you are still trying ideas
+  and the default (`standard`) once you know what you want. One picture at a time, unless the person asked for
+  choices (`count`, up to 4). Each of `images` is already an upload: its `ref` goes in `<img src>` like any other, its
+  `w` and `h` setting the box's proportions. To keep later pictures in the same look, pass the first one's `ref` in
+  `references`, where the source takes them.
+- **No `image`, but another image tool of yours,** or one the person names: make it with that, then upload the file
+  (above) with its `provenance` (`{kind: "image", source: "<the tool>", request: {prompt}}`), so the editor's
+  **Regenerate image…** comes back to you.
+- **Neither:** no picture; type and shapes carry the slide. Say in one line that an image source can be set up in
+  Settings → Models on the Open Artifacts home page.
+
+A refusal is `{error: {code, message, fix?}}`: say why in a few plain words, with its `fix`, and go on without that
+picture (`session_expired` and `rate_limited` are the person's to fix in Settings → Models). A slow call answers
+`{task, pending: true}`: its result arrives later in a message that starts with "[Artifact task finished]"; don't
+call again meanwhile. If you can see pictures, look at it before you place it, and write its `alt` from what it
+shows.
+
+**Made again.** Asked to make the selected picture again with the tool that made it, use that same tool (not another
+source), keep its frame, and put the new upload in its place.
+
+**Making a clip.** With `video` in the status, for a few seconds of motion behind a cover or a section page, or one
+that shows a process; never their own product, people or venue. A clip takes minutes and costs more than a picture:
+one per slide that needs it, the shortest that works, `quality: "draft"` first. Make its still first (a picture, as
+above), then `Artifact {action: "call", url, name: "media", args: {kind: "video", prompt, seconds, aspect: "16:9",
+firstFrame: "/_blob/<still>"}}` when the status says the source starts on a picture you give, so the clip opens on its
+still. It answers as a task; its `videos[0].ref` is the clip, written as below with `data-video-sound="on"` only when
+it has sound (`audio`) the slide wants. A clip the deck's upload refused comes back in the deck's `media/` folder
+instead: say so, and keep the still.
 
 ## Video
 

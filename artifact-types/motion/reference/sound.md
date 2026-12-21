@@ -347,6 +347,30 @@ it is; say so.
 **Going to change the music of a film with a `score-<n>.js`?** Read laid.json in the same turn first: its `"music"`
 `"take"` says which one is playing (by-hand.md).
 
+## Generated sound
+
+From the person's music and sound-effect sources (the status at the top of the instructions lists them), for what the
+score can't give: **music** for a recorded bed (a band, an orchestra, a piece with real instruments), **sfx** for a
+cue whose sound the effects above don't have (rain, a crowd, a creaking door). The score stays the default: a bed
+takes the place of its notes and drums for the stretch it covers (leave that stretch with effects only), never plays
+over them; an effect is one `S.fx` like the rest, for the event it belongs to.
+
+1. **Make it.** `Artifact {action: "call", url, name: "media", args: {kind: "music", prompt, seconds, instrumental:
+   true}}` (a bed under a voice has no singing), or `{kind: "sfx", prompt, seconds}`. Say mood, instruments, tempo or
+   the sound itself, never a known song or artist (Your own tune, above). The answer's `clips` are uploads: `ref`,
+   `mime` and `dur`, the seconds the upload measured.
+2. **Make it one of the film's sounds.** The film plays a sound from an MP4 holding an AAC track and a small black
+   picture, the form the page gives a file from Import sound. In your shell, from the clip's file
+   (`<root>/_blobs/<id>.<ext>`):
+   `ffmpeg -i <file> -f lavfi -i color=black:s=16x16:r=1 -map 1:v -map 0:a -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac -ar 48000 -b:a 160k -movflags +faststart <name>.sound.mp4`;
+   upload it (film-api.md §1) and write `assets/<name>.sound.mp4` as `{"ref":"/_blob/<id>", "mime":"video/mp4",
+   "dur":<its seconds>, "w":16, "h":16}`. `<name>`: 1 to 30 lowercase letters, digits and hyphens, starting and ending
+   with a letter or a digit; at most 180 seconds. Without ffmpeg, say the sound is kept with the film's uploads and
+   leave it out.
+3. **Play it from the score.** `S.fx('@<name>', <film second>)` plays the file once from that second, for its own
+   length, at the effects' level: a bed at the second its stretch starts, an effect on its event. The person sees it on
+   the effects row, where they can move it, turn it down or switch it off (by-hand.md, `fx`).
+
 ## An older score
 
 A score built from `S.program`, `S.note`, `S.chord`, `S.pattern`, `S.drums`, `S.drum`, `S.run`, `S.ticks` or `S.fx`

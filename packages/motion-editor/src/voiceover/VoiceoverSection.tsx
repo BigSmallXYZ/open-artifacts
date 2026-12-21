@@ -17,6 +17,7 @@ import { useLaidRecord } from '../laid/state.ts';
 import { recordVoiceChanges, voiceRequestFor } from './record.ts';
 import { NarratorPicker } from './NarratorPicker.tsx';
 import { useVoiceover } from './store.ts';
+import { rerecordLine, useRerecording } from './rerecord.ts';
 import * as words from './words.ts';
 
 /** The Voiceover section of the Tweaks panel: each line's words to change, then sent to the agent to record. */
@@ -220,7 +221,31 @@ function LineField({ line, lineKey, number, typed, locked, going, start, onEnter
         onChange={(event) => type(event.target.value)}
         onKeyDown={onKeyDown}
       />
+      {changed && voiceWords(typed ?? '') !== '' && !locked ? <RerecordButton lineKey={lineKey} number={number} /> : null}
       {start !== null ? <LineStartField number={number} at={line.at} start={start} /> : null}
     </div>
+  );
+}
+
+/**
+ * "Record this line": the one changed line recorded again in the voice that said it, by the page where the person's
+ * speech source made its clip, else by the agent (`rerecord.ts`).
+ */
+function RerecordButton({ lineKey, number }: { lineKey: string; number: number }): ReactElement {
+  const busy = useRerecording((s) => s.key);
+  const working = useWorking((s) => s.activity === 'working');
+  const mine = busy === lineKey;
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      className="self-start"
+      data-voice-rerecord={number}
+      aria-busy={mine || undefined}
+      disabled={busy !== null || working}
+      onClick={() => void rerecordLine(lineKey, number)}
+    >
+      {mine ? words.recordingLine(number) : words.RECORD_THIS_LINE}
+    </Button>
   );
 }

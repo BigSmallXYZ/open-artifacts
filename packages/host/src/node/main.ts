@@ -34,7 +34,7 @@ import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isPrivateNetworkHostName, OpenArtifactsError } from '@openartifactsai/protocol';
+import { isPrivateNetworkHostName, OpenArtifactsError, siteMediaKindProblem } from '@openartifactsai/protocol';
 import { auditPage, type AuditPage } from '../core/app/audit.ts';
 import { accessExplanationText, explainAccess } from '../core/authz/explain.ts';
 import { archiveEntries, isTypeName, writeZip } from '@openartifactsai/type-server';
@@ -42,7 +42,7 @@ import { signInWith } from '../core/auth/accounts.ts';
 import { ensureOwnerKey, OWNER_KEY_ATTEMPTS, OWNER_KEY_HASH, OWNER_KEY_PROVIDER, OWNER_SUBJECT } from '../core/auth/owner-key.ts';
 import { SIGN_IN_PATH } from '../core/auth/routes.ts';
 import { newArtifactId, type Catalog } from '../core/catalog/catalog.ts';
-import { ConfigError, DEFAULT_APP_ORIGIN, parseConfig, sampleSummary, signInMethodsProblem } from '../core/config.ts';
+import { ConfigError, DEFAULT_APP_ORIGIN, mediaSummary, parseConfig, sampleSummary, signInMethodsProblem } from '../core/config.ts';
 import { parseTrashDays } from '../core/catalog/trash.ts';
 import { LINK_ACCESS_TTL_MS, LINK_REFRESH_TTL_MS, LINK_SCOPE } from '../core/link/services.ts';
 import type { HostConfig } from '../core/types.ts';
@@ -133,6 +133,9 @@ async function serve(env: Env): Promise<void> {
   if (config.frameAncestors?.length) log(`  portals: ${config.frameAncestors.join(', ')} (individual artifacts, existing permissions)`);
   log(`  data:   ${node.dataDir}`);
   log(`  ${sampleSummary(config.sample)}`);
+  const mediaSource = host.plugins?.mediaSource() ?? null;
+  // Only the kinds a site makes (never video: its plugin's warning says why).
+  log(`  ${mediaSummary(config.media, mediaSource ? { label: mediaSource.description.label, kinds: mediaSource.description.kinds.filter((kind) => !siteMediaKindProblem(kind)) } : null)}`);
   log(
     frames
       ? `  pages:   on (each page on its own host, ${new URL(config.contentOrigin.replace('{id}', 'oa-id-placeholder')).host.replace('oa-id-placeholder', '<id>--<opaque>')}; network: ${parsePageNetwork(filled)}${config.pageCdnOrigins ? `; scripts, styles and fonts also from ${config.pageCdnOrigins.join(', ')}` : ''})`

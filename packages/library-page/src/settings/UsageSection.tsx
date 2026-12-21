@@ -1,6 +1,7 @@
 /**
- * Settings → Usage: every artifact's calls and tokens today, this month and in all, sortable by tokens or calls of a
- * period, exportable as JSON or CSV. A title opens its artifact the way the library does.
+ * Settings → Usage: every artifact's calls and tokens today, this month and in all (and under them its media calls:
+ * speech, transcripts, pictures, music, sound effects, video), sortable by tokens or calls of a period, exportable as JSON or CSV. A title opens its
+ * artifact the way the library does.
  */
 import type { ModelsListResponse, UsageSummaryResponse } from '@openartifactsai/protocol';
 import { useMemo, useState } from 'react';
@@ -9,6 +10,7 @@ import { usePage } from '../store.ts';
 import {
   compactNumber,
   DEFAULT_USAGE_SORT,
+  mediaUsageText,
   sortUsageRows,
   tokensText,
   usageCsv,
@@ -27,15 +29,25 @@ const PERIOD_HEADS = [
   ['total', 'usagePeriodTotal'],
 ] as const;
 
-/** One usage cell: the calls, and the tokens when there is a true number to show. */
-function UsageCell({ totals }: { totals: UsageRow['total'] }) {
+/** One usage cell: the model calls, and the tokens when there is a true number to show; then the media calls of the period. */
+function UsageCell({ totals, media }: { totals: UsageRow['total']; media?: Parameters<typeof mediaUsageText>[0] }) {
   const { t, lang } = useSettings();
-  if (!totals.calls) return <span className="oa-set-faint">—</span>;
-  const tokens = tokensText(totals, t, lang);
+  const made = mediaUsageText(media, t, lang);
+  if (!totals.calls && !made) return <span className="oa-set-faint">—</span>;
+  const tokens = totals.calls ? tokensText(totals, t, lang) : null;
   return (
     <span className="oa-set-cell">
-      <span>{t('modelsCellCalls', { count: compactNumber(totals.calls, lang) })}</span>
-      <span className={tokens ? 'oa-set-muted' : 'oa-set-faint'}>{tokens ?? t('usageNotReported')}</span>
+      {totals.calls > 0 && (
+        <>
+          <span>{t('modelsCellCalls', { count: compactNumber(totals.calls, lang) })}</span>
+          <span className={tokens ? 'oa-set-muted' : 'oa-set-faint'}>{tokens ?? t('usageNotReported')}</span>
+        </>
+      )}
+      {made && (
+        <span className="oa-set-muted oa-set-cell-media" data-usage-media="">
+          {made}
+        </span>
+      )}
     </span>
   );
 }
@@ -122,13 +134,13 @@ export function UsageSection() {
                       </td>
                       <td className="oa-set-muted">{row.source || '—'}</td>
                       <td>
-                        <UsageCell totals={row.today} />
+                        <UsageCell totals={row.today} media={row.media?.today} />
                       </td>
                       <td>
-                        <UsageCell totals={row.month} />
+                        <UsageCell totals={row.month} media={row.media?.month} />
                       </td>
                       <td>
-                        <UsageCell totals={row.total} />
+                        <UsageCell totals={row.total} media={row.media?.total} />
                       </td>
                     </tr>
                   );

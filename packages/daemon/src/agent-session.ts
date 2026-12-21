@@ -142,7 +142,8 @@ export type PersonAct =
   | 'daemon-restart'
   | 'agent-plugin'
   | 'agent-skill'
-  | 'artifact-unrestrict';
+  | 'artifact-unrestrict'
+  | 'media-sources';
 
 /** What each act is, in the refusal. */
 const ACT_TEXT: Record<PersonAct, { what: string; panel: string }> = {
@@ -197,6 +198,8 @@ const ACT_TEXT: Record<PersonAct, { what: string; panel: string }> = {
   // What another agent app loads and runs.
   'agent-plugin': { what: 'Installing, updating or removing the Open Artifacts plugin of an agent app', panel: 'do it in Open Artifacts Desktop (Agent plugins in the sidebar)' },
   'agent-skill': { what: 'Installing, updating or removing a copy of the Open Artifacts skill', panel: 'do it in Open Artifacts Desktop (Agent plugins in the sidebar)' },
+  // A media source holds a key and runs a program: the person's to set up, change and test, at every access level.
+  'media-sources': { what: 'Setting up, changing or testing a media source (sound, pictures or video), or who makes a kind first', panel: 'do it in the model settings of the home page' },
   // A page made with someone else's template contains their HTML. Lifting its limits requires full access.
   'artifact-unrestrict': { what: "Lifting the restriction of a page made with someone else's template", panel: 'read the page, then lift it from the page' },
 };
@@ -207,9 +210,14 @@ const SHARE_ACTIONS = new Set<PersonAct>([
   'publish', 'unpublish', 'share-start', 'share-update', 'share-auto', 'share-settings', 'share-stop', 'folder-share', 'folder-stop',
 ]);
 
+// Never delegated, whatever the access level: an agent's own permissions, remote access to the library, and media
+// sources (their keys, like model sources and the person's answers to a page's model and media calls, which no
+// level hands to an agent either: the daemon's `media.*` and `grants.*` routes refuse an agent session at every level).
+const PERSON_ONLY = new Set<PersonAct>(['agent-access', 'owner-access', 'media-sources']);
+
 /** An agent cannot grant its own permissions, even with full CLI access. */
 export function agentMay(act: PersonAct, remote: string | null | undefined, settings: SharingKeys): boolean {
-  if (act === 'agent-access' || act === 'owner-access') return false;
+  if (PERSON_ONLY.has(act)) return false;
   if (settings.agentAccess === 'full' || (settings.agentAccess === 'sharing' && SHARE_ACTIONS.has(act))) return true;
   return (act === 'publish' || act === 'unpublish') && !!remote && sharingOf(settings).sites[remote]?.agentMayPublish === true;
 }
@@ -246,7 +254,7 @@ export function personOnlyRefusal(
   if (!agent || agentMay(act, options.remote, options.settings)) return null;
   if (act === 'agent-plugin' && agentMayChangePlugin(agent, options.plugin)) return null;
   const text = ACT_TEXT[act];
-  const scope = act === 'agent-access' || act === 'owner-access' ? 'Only the person can do this.'
+  const scope = PERSON_ONLY.has(act) ? 'Only the person can do this.'
     : `This requires ${SHARE_ACTIONS.has(act) ? 'Allow sharing or Full access' : 'Full access'} in Settings → Access & limits → Agent permissions.`;
   return (
     `${scope}\n${text.what} is the person's decision, and this command runs inside an agent session (${agent.harness}: ${agent.variable} is set), so it was not done.\n` +

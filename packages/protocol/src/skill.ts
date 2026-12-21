@@ -249,7 +249,11 @@ const STEP_FILL = `**Fill it.** The result carries the artifact's \`url\`, its \
    check them (\`Artifact {action: "call", url, name: "check"}\`); fix what the check reports. To see the page as the
    person will, when you can look at images, \`Artifact {action: "call", url, name: "snapshot"}\` returns a
    screenshot's path. Never run the type's own \`scripts/cli.mjs open | serve | share | wait\`: the daemon
-   serves the page.`;
+   serves the page. An artifact can use generated pictures, speech, transcripts, music, sound effects and video: the
+   instructions start with what makes each now (your app's own tool first, else a source the person set up) and how
+   to call them; a video answers as a task. A file you made
+   with a tool of your own goes in with \`upload\`; add \`provenance: {kind, app: true, request?: {prompt?, text?}}\` for a
+   tool your app has built in, or \`{kind, source, model?, request?}\` for another, to keep how it was made (never a key).`;
 
 const SHOW_HEAD = `**Show it.** If the create result says \`open: "after_first_write"\` (the default when your app shows pages), the
    page opens by itself in your app once you write. Otherwise, once the content is written — or right after the first

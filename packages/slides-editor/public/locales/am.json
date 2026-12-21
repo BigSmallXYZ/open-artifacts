@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "ድምፅ አልተካተተም",
   "Some animations aren’t included": "አንዳንድ እንቅስቃሴዎች አልተካተቱም",
   "Play sound": "ድምፅ አጫውት",
-  "Pause sound": "ድምፅ ለጊዜው አቁም"
+  "Pause sound": "ድምፅ ለጊዜው አቁም",
+  "Regenerate image…": "ምስሉን እንደገና ፍጠር…",
+  "Regenerate image": "ምስሉን እንደገና ፍጠር",
+  "{1} makes it again with the tool that made it ({2}).": "{1} በሠራው መሣሪያ ({2}) እንደገና ይሠራዋል።",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "በ{1} የተሰራ፤ አሁን የምስል ምንጭዎ {2} ነው፣ እሱም አዲሱን ምስል በዚህ ቦታ ይሰራል።",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} እንደገና ይሰራዋል፣ አዲሱ ምስልም የዚህን ቦታ ይይዛል።",
+  "Making the picture…": "ምስሉ እየተሠራ ነው…",
+  "Regenerate": "እንደገና ፍጠር",
+  "Prompt": "ጥያቄ",
+  "The source made no picture.": "ምንጩ ምንም ምስል አልሠራም።",
+  "Image regenerated": "ምስሉ እንደገና ተፈጥሯል",
+  "The picture could not be made": "ምስሉ ሊሠራ አልቻለም"
 }

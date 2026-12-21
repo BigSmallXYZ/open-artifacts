@@ -1,13 +1,14 @@
 /**
- * Settings → Models: the model sources pages may use (add, edit, test, make default, remove, the default) and the agent
- * apps that answer too (the model and effort of their command line). A source's key is never shown: its last four
- * characters at most.
+ * Settings → Models: the model sources pages may use (add, edit, test, make default, remove, the default), the agent
+ * apps that answer too (the model and effort of their command line), and under them who makes sound, pictures and
+ * video (MediaSources.tsx; on a site's page only where its pages make media). A source's key is never shown: its last four characters at most.
  */
 import type { HarnessSourceView, ModelProviderView, ModelsListResponse, ModelsTestResult } from '@openartifactsai/protocol';
 import { useState } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, ICON } from '../look.tsx';
 import { HarnessEditor } from './HarnessEditor.tsx';
+import { MediaSources } from './MediaSources.tsx';
 import { harnessChoiceSummary } from './logic/model-picker.ts';
 import { savedKeyText } from './logic/model-sources.ts';
 import { harnessDetailOf } from './logic/usage.ts';
@@ -282,8 +283,21 @@ function AgentRow({ harness, editing, onEdit, onDone }: { harness: HarnessSource
   );
 }
 
-/** The section. */
+/** The section: on a site that keeps no model sources here but makes media (`browserMedia.only`), the media part alone. */
 export function ModelsSection() {
+  const { api } = useSettings();
+  if (api.browserMedia?.only) {
+    return (
+      <div data-testid="model-settings" className="oa-set-stack">
+        <MediaSources />
+      </div>
+    );
+  }
+  return <ModelsAndMedia />;
+}
+
+/** The model sources, then the media part. */
+function ModelsAndMedia() {
   const { t } = useSettings();
   const models = useRead<ModelsListResponse>('models.list');
   if (!models.data) return models.error ? <SettingsNote tone="danger">{t('modelsCouldNotLoad', { error: models.error })}</SettingsNote> : <Loading t={t} />;
@@ -291,6 +305,7 @@ export function ModelsSection() {
     <div data-testid="model-settings" className="oa-set-stack">
       {models.error && <SettingsNote tone="danger">{t('modelsCouldNotLoad', { error: models.error })}</SettingsNote>}
       <Sources models={models.data} reload={models.again} />
+      <MediaSources />
     </div>
   );
 }

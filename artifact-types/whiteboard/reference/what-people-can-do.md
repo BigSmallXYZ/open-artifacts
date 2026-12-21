@@ -22,7 +22,8 @@ the whole board or the items they pick.
 **Working together.** Everyone on the board sees the others' cursors. Follow, in the zoom menu or on a person's face
 beside the pages, keeps a person's view on someone else's, and Follow me asks everyone to keep to yours. Show others'
 cursors, on the right-click menu of the empty board, turns them off. / opens a line of chat at the cursor, which Tab
-turns into a request to you about that spot. Comment (C) pins a comment to a place or an item. The Shared timer counts
+turns into a request to you about that spot. Comment (C) pins a comment to a place or an item; in the Open
+Artifacts shell, the Comments button starts comment mode and its menu opens the thread list. The Shared timer counts
 down on everyone's screen. To vote, people put Vote with your face, their own face sticker at the top of Stickers, on
 the thing they choose. Votes dropped on table cells travel with their row. A screen reader
 can announce how many votes a cell has without naming the voters. With an agent available, choose

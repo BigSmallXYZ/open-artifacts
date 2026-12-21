@@ -45,6 +45,10 @@ import {
   type RecentSessionInfo,
   type HarnessSampleCreateParams,
   type HarnessSampleCreateResult,
+  type HarnessMediaCreateParams,
+  type HarnessMediaCreateResult,
+  type HarnessMediaProgress,
+  adapterMediaKinds,
   type HarnessInfo,
   type HarnessesResponse,
   type HelloParams,
@@ -613,6 +617,8 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
   readonly contexts: ViewContexts;
   /** `sample.create` rounds waiting for their answer, by round id: where their `sample.delta`s go. */
   private readonly sampleRounds = new Map<string, { conn: AdapterConnection; onDelta: (text: string) => void }>();
+  /** `media.create` calls waiting for their answer, by call id: where their `media.progress`es go. */
+  private readonly mediaCalls = new Map<string, { conn: AdapterConnection; onProgress: (progress: HarnessMediaProgress) => void }>();
   /** Each session's title, model and effort in its app, as its profile's `sessionInfo` reads them (`session-info.ts`). */
   readonly infos = new SessionInfos({ strategyOf: sessionInfoOf, changed: () => this.emit('info') });
 
@@ -1211,6 +1217,39 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
     }
   }
 
+  /** The connections that answer `media.create`: WebSocket adapters that said hello with `caps.media` naming a kind. */
+  mediaMakers(): AdapterConnection[] {
+    return [...this.connections].filter((c) => c.authed && !!c.harness && !c.polling && adapterMediaKinds(c.caps.media).length > 0);
+  }
+
+  /**
+   * One media call on an adapter (`media.create`): its `media.progress`es go to `onProgress`, the answer resolves. When
+   * `signal` aborts, or `timeoutMs` passes, the adapter is sent `media.cancel` and the call rejects (`cancelled`,
+   * `timeout`); a connection that drops rejects it `disconnected`; an adapter's refusal rejects with its `data.code`.
+   */
+  async mediaCreate(
+    conn: AdapterConnection,
+    params: HarnessMediaCreateParams,
+    options: { onProgress: (progress: HarnessMediaProgress) => void; signal: AbortSignal; timeoutMs: number },
+  ): Promise<HarnessMediaCreateResult> {
+    const id = params.id;
+    if (this.mediaCalls.has(id)) throw new OpenArtifactsError('conflict', `The media call ${id} is running already.`);
+    this.mediaCalls.set(id, { conn, onProgress: options.onProgress });
+    const cancel = (): void => {
+      if (this.connections.has(conn)) conn.notify('media.cancel', { id });
+    };
+    options.signal.addEventListener('abort', cancel, { once: true });
+    try {
+      return await conn.call('media.create', params, { timeoutMs: options.timeoutMs, signal: options.signal });
+    } catch (error) {
+      if ((error as OpenArtifactsError)?.code === 'timeout') cancel();
+      throw error;
+    } finally {
+      options.signal.removeEventListener('abort', cancel);
+      this.mediaCalls.delete(id);
+    }
+  }
+
   /** The connections that lend their app's MCP servers (`caps.mcp`, feature `mcp.proxy`): WebSocket adapters only. */
   mcpProxies(): AdapterConnection[] {
     return [...this.connections].filter((c) => c.authed && !!c.harness && !c.polling && c.caps.mcp === true);
@@ -1324,6 +1363,21 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
       // A notification: more text of a round this connection was sent; anything else is dropped.
       const round = typeof raw.id === 'string' ? this.sampleRounds.get(raw.id) : undefined;
       if (round && round.conn === conn && typeof raw.text === 'string' && raw.text) round.onDelta(raw.text);
+      return null;
+    }
+    if (method === 'media.progress') {
+      // A notification: how far a media call this connection was sent is; anything else is dropped.
+      const call = typeof raw.id === 'string' ? this.mediaCalls.get(raw.id) : undefined;
+      const done = Number(raw.done);
+      if (call && call.conn === conn && Number.isFinite(done) && done >= 0) {
+        const total = Number(raw.total);
+        call.onProgress({
+          id: raw.id as string,
+          done,
+          ...(Number.isFinite(total) && total >= 0 ? { total } : {}),
+          ...(typeof raw.note === 'string' && raw.note ? { note: raw.note.slice(0, 200) } : {}),
+        });
+      }
       return null;
     }
     switch (method as keyof AdapterToDaemon) {

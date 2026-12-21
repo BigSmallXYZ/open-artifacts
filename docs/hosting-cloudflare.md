@@ -689,6 +689,11 @@ Object, next to its files and database.
   the viewer's own key, as on Node (`viewer-key`, the default, or `off`; the endpoint list is https origins only). See
   [Pages and editors that ask a model](hosting.md#pages-and-editors-that-ask-a-model). Another value stops the site
   with a configuration error naming it.
+- **`OA_MEDIA`** and **`OA_MEDIA_ENDPOINTS`** (`vars` entries): a page's `media` and an editor's media features use the
+  viewer's own key, as on Node (`viewer-key`, the default, or `off`; the list is https origins only). A plugin's
+  `media` bundled in `plugins.mjs` is the site's own source, as on Node. See
+  [Pages and editors that make media](hosting.md#pages-and-editors-that-make-media). Another value stops the site with
+  a configuration error naming it.
 - **One domain for both** (`OA_CONTENT_SAME_SITE=true`): the site runs no pages. `link.hello` does not say
   `features.pages`, publishing a page is refused with `unsupported`, and a page host gets the 421 of a stray name.
 - **A snapshot address of a page is not supported**: the site refuses it (403), as the Node site does. Share the page

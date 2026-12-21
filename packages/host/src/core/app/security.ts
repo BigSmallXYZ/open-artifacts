@@ -207,14 +207,14 @@ export function inlineScripts(html: string): string[] {
  */
 export async function pageCsp(
   html: string,
-  config: Pick<HostConfig, 'contentOrigin'> & Partial<Pick<HostConfig, 'appOrigin' | 'sample'>>,
+  config: Pick<HostConfig, 'contentOrigin'> & Partial<Pick<HostConfig, 'appOrigin' | 'sample' | 'media'>>,
   artifactId?: string,
   frameAncestors?: readonly string[],
 ): Promise<string> {
   const hashes = await Promise.all(inlineScripts(html).map(scriptHash));
   const content = artifactId ? contentOriginOf(config, artifactId) : null;
   const socket = content ? content.replace(/^http/, 'ws') : null;
-  const models = sampleConnectSrc(config);
+  const models = [...new Set([...sampleConnectSrc(config).split(' '), ...mediaConnectSrc(config).split(' ')].filter(Boolean))].join(' ');
   return [
     "default-src 'self'",
     `script-src 'self'${hashes.length > 0 ? ` ${[...new Set(hashes)].join(' ')}` : ''}`,
@@ -246,6 +246,19 @@ export function sampleConnectSrc(config: Partial<Pick<HostConfig, 'appOrigin' | 
 }
 
 /**
+ * What the app origin's pages may also connect to so the viewer's own key can reach a media source from the browser
+ * (`OA_MEDIA=viewer-key`): the `OA_MEDIA_ENDPOINTS` origins, else as {@link sampleConnectSrc} does. Empty with
+ * `OA_MEDIA=off` (a host plugin's own source is reached through the site itself).
+ */
+export function mediaConnectSrc(config: Partial<Pick<HostConfig, 'appOrigin' | 'media'>>): string {
+  const media = config.media ?? { mode: 'viewer-key' as const };
+  if (media.mode === 'off') return '';
+  if (media.endpoints?.length) return media.endpoints.join(' ');
+  const httpSite = !!config.appOrigin && config.appOrigin.startsWith('http:');
+  return httpSite ? 'https: http:' : 'https: http://localhost:* http://127.0.0.1:* http://[::1]:*';
+}
+
+/**
  * An HTML answer of a built page, never cached, under {@link pageCsp}, with {@link APP_OPENER_POLICY} where it works.
  * Every built page is the app origin's, so it declares the site's icon (`OA_SITE_ICON`, {@link withSiteIcon}).
  *
@@ -258,7 +271,7 @@ export function sampleConnectSrc(config: Partial<Pick<HostConfig, 'appOrigin' | 
  */
 export async function builtPage(
   page: string,
-  config: Pick<HostConfig, 'appOrigin' | 'contentOrigin' | 'sample' | 'frameAncestors' | 'siteIcon'>,
+  config: Pick<HostConfig, 'appOrigin' | 'contentOrigin' | 'sample' | 'frameAncestors' | 'siteIcon'> & Partial<Pick<HostConfig, 'media'>>,
   artifactId?: string,
   init: { status?: number; headers?: HeadersInit; allowPortal?: boolean; embed?: boolean } = {},
 ): Promise<Response> {

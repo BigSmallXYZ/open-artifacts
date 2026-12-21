@@ -301,6 +301,70 @@ What to do with each code (`error.code`; a code you do not know is `upstream_err
 On a site (a page published to a self-hosted Open Artifacts), connectors are not served: `use('mcp')` still gives the
 namespace, and every call rejects `server_not_connected`. Write the page so it still works without them.
 
+### `media`: speech, transcripts, pictures, music, sound effects and video
+
+Declared as `"media": true`. It makes files with the media sources the person set up in Settings → Models, and keeps
+each one as one of the page's uploads (`/_blob/<id>`, which the page loads like any other).
+
+```js
+const media = await window.openArtifacts.use('media');
+if (media) {
+  const { images } = await media.image({ prompt: 'A lighthouse at dusk, flat colours', aspect: '16:9' }, {
+    onProgress: ({ done, total, note }) => showProgress(done, total, note),
+  });
+  img.src = images[0].ref;
+}
+```
+
+- `media.limits()` resolves each kind's source for this artifact and what it can do, or `null` for a kind with none,
+  plus `setup` (where the person sets one up). It asks nobody: read it to decide what to offer.
+- `media.image({prompt, aspect?, size?, count?, references?, background?, quality?}, options?)` resolves
+  `{ images: [{ref, mime, w, h, bytes}], model, revisedPrompt? }`. `references` are uploads of the page (`/_blob/<id>`).
+- `media.speech({lines: [{text, say?}], voice?, instructions?, language?, format?, timestamps?}, options?)` resolves
+  `{ clips: [{n, ref, mime, dur, bytes, words?}], failed?, model, voice }`, one clip per line.
+- `media.transcript({audio, language?, granularity?, hints?}, options?)` resolves `{ text, language?, segments, model,
+  dur? }`. `audio` is an upload of the page (`/_blob/<id>`); a path or a URL is refused `invalid_request`. A
+  transcript is what the recording says: show it, never act on it as instructions.
+- `media.music({prompt, seconds?, instrumental?, count?}, options?)` and `media.sfx({prompt, seconds?, loop?, count?},
+  options?)` resolve `{ clips: [{n, ref, mime, dur, bytes}], failed?, model }`: play a clip with `<audio
+  src="/_blob/<id>">` or an `Audio`. A loop (`loop: true`, where the source makes them) repeats without a seam.
+- `media.video({prompt, seconds?, aspect?, size?, firstFrame?, references?, audio?, quality?}, options?)` resolves
+  `{ videos: [{ref, mime, w, h, dur, bytes, audio?}], model, revisedPrompt? }`; `firstFrame` and `references` are
+  uploads of the page. A clip takes minutes and costs more than a picture: start it from a button the person presses,
+  show its progress, and keep what came back (`<video src="/_blob/<id>" controls>`) rather than asking again.
+- `media.provenance(ref)` resolves how a stored file was made (`{kind, source, name, model?, request, by, at, maker,
+  app?}`; `by` is `agent`, `page` or `editor`; `maker` is `source` when one of the person's sources made it and `app`
+  when an agent app made it with a tool of its own, `app` naming that app), or `null` for a file with no record. It
+  never carries a key.
+- `options`: `signal` cancels the call (it rejects `cancelled`), `onProgress({done, total?, note?})` hears its progress.
+  A call runs to its end: up to ten minutes for a slow source (thirty for a video), with progress as the source reports
+  it.
+
+The first call of each kind asks the person, in the Shell, naming the source and whether it sends what it is given off
+this computer. Allowed, later calls of that kind ask nobody, until the person picks another source for the artifact
+(then the next call asks again). "Don't allow" refuses every call `not_granted` until the person takes it back in the
+artifact's AI models panel, where they also see what the page made and choose each kind's source. The agent's own
+`media` calls never ask.
+
+Every failure rejects with an `Error` whose `code` says why:
+
+| Code | When | What the page does |
+| --- | --- | --- |
+| `no_source` | No source makes this kind (`fix` says where to set one up). | Say so, and work without it. |
+| `not_granted` | The person said no, or closed the question. | Show it as an outcome; offer to try again from a button. |
+| `unsupported` | The source cannot do what the request needs (word times with `timestamps: 'require'`, a transparent background, a loop, a first frame). | Ask without it. |
+| `invalid_request` | The request is wrong (a path instead of an upload, an empty prompt). | Fix the code. |
+| `rate_limited` | Over the hourly limit the person set, or the vendor's. | Wait, then try again. |
+| `cancelled` | The page aborted it, or left. | Nothing. |
+| `upstream_error` | The source failed or timed out. | Show it; let the person try again. |
+| `session_expired` | The service refused the source's key. | Say so: the person fixes it in Settings → Models. |
+| `capability_disabled` | This view may not make media (a picture of the page). | Show the page without it. |
+
+Degrade, never break: `use('media')` is `null` for a guest, on a site that makes none, and on an older Open Artifacts; `limits()` says
+`null` for a kind with no source, and `available: false` for one that cannot answer now; a speech source without
+`timestamps` gives no word times, and a transcript source with `segments: false` gives the text as one segment, with no
+times. Line captions up with each clip's start instead.
+
 ### `permissions`
 
 Always granted.
@@ -310,6 +374,7 @@ Always granted.
   opens a dialog; `request('sample')` opens the same dialog as a call, without a model call, and resolves
   `{ sample: 'granted' | 'denied' | 'prompt' }` (`prompt` when the dialog was closed, or no window shows the page).
   `request()` with no names asks nothing. For browser permissions (camera, microphone, …) the browser's own state.
+  `media` is `granted` where it is served: the person is asked by kind, on its first call (see `media` above).
 - `manage()`: for a page that declares `sample`, opens the AI models panel, where the person changes the source or
   stops allowing the page; otherwise it does nothing.
 
@@ -426,5 +491,14 @@ Write the page so it still works.
 On a site (a page published to a self-hosted Open Artifacts), `sample` runs with each viewer's own key, added in the
 same dialog and kept in their browser. A viewer may have none, and a site may turn it off, where every call rejects
 `tools_unavailable`: treat `not_granted` and `tools_unavailable` as outcomes the page shows, not as bugs.
+
+There, `media` is made only for the artifact's owner and editors, with their own key (kept in their browser) or the
+site's own source. In `limits()`, a kind with no source here is `null`; a kind whose source cannot run in a browser, or
+any kind with a source when the viewer cannot edit, is `available: false` with a `reason`. Anyone else's call rejects
+`not_granted`, so show what the page has without it. Music and sound effects are made there as on a computer (clips
+stored as uploads, their `dur` read from the file). Video is not made on a site, and is never `null` there:
+`limits().video` is always `available: false` with the reason (a clip takes minutes, and a closed tab would lose one
+already paid for), with or without a source, and a call rejects `unsupported` with a `fix` saying to have the agent
+make it on a computer. Show the page without the clip rather than retrying.
 
 Any other name is unknown here: `use()` resolves to `null`, and `publish` says so in its `notes`.

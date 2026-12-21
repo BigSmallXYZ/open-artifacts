@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "సౌండ్ చేర్చబడలేదు",
   "Some animations aren’t included": "కొన్ని యానిమేషన్‌లు చేర్చబడలేదు",
   "Play sound": "సౌండ్ ప్లే చేయండి",
-  "Pause sound": "సౌండ్‌ను పాజ్ చేయండి"
+  "Pause sound": "సౌండ్‌ను పాజ్ చేయండి",
+  "Regenerate image…": "చిత్రాన్ని మళ్లీ రూపొందించు…",
+  "Regenerate image": "చిత్రాన్ని మళ్లీ రూపొందించు",
+  "{1} makes it again with the tool that made it ({2}).": "{1} దీన్ని రూపొందించిన సాధనంతోనే ({2}) మళ్లీ రూపొందిస్తుంది.",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "{1}తో రూపొందించబడింది; మీ చిత్ర మూలం ఇప్పుడు {2}, అది దీని స్థానంలో కొత్త చిత్రాన్ని రూపొందిస్తుంది.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} దీన్ని మళ్లీ రూపొందిస్తుంది, కొత్త చిత్రం దీని స్థానాన్ని తీసుకుంటుంది.",
+  "Making the picture…": "చిత్రం రూపొందుతోంది…",
+  "Regenerate": "మళ్లీ రూపొందించు",
+  "Prompt": "ప్రాంప్ట్",
+  "The source made no picture.": "మూలం ఏ చిత్రాన్నీ రూపొందించలేదు.",
+  "Image regenerated": "చిత్రం మళ్లీ రూపొందించబడింది",
+  "The picture could not be made": "చిత్రాన్ని రూపొందించలేకపోయాం"
 }

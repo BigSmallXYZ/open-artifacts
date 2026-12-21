@@ -148,12 +148,12 @@
      },
      "name": {
       "type": "string",
-      "description": "call: the action's name (check, upload, ...; read with url lists them)."
+      "description": "call: the action's name (check, upload, ...; read with url lists them; media is every local type's)."
      },
      "args": {
       "type": "object",
       "additionalProperties": true,
-      "description": "call: the action's arguments. upload: {file: absolute path, name?, group?}."
+      "description": "call: the action's arguments. upload: {file: absolute path, name?, group?}. media: {} says who makes speech, transcripts, pictures, music, sound effects and video here; {kind, ..., upload?} makes them into the artifact's uploads (upload: more arguments for its upload, such as {group})."
      },
      "panel": {
       "type": "string",

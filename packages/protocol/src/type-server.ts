@@ -314,6 +314,15 @@ export const TYPE_API_ROUTES = {
    * `error`; aborting the request cancels the call.
    */
   sample: 'sample',
+  /**
+   * `POST` `TypeApiMediaRequest` (media.ts): a page's or an editor's media call, streamed as NDJSON `MediaStreamEvent`s
+   * until `done` or `error`; aborting the request cancels the call.
+   */
+  media: 'media',
+  /** `GET ?id=` → `MediaOffers`: each kind's source for the artifact and what it can do (no consent asked). */
+  mediaLimits: 'media.limits',
+  /** `GET ?id=&ref=` → `MediaProvenanceResponse`: how one of the artifact's stored files was made. */
+  mediaProvenance: 'media.provenance',
   /** `POST` `TypeApiSampleToolRequest`: one round's tool results for a running `sample` call. */
   sampleTool: 'sample.tool',
   /** `GET ?id=&view=[&images=1]` (`TypeApiSampleLimitsQuery`) → `SampleLimits`. */

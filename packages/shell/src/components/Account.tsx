@@ -13,6 +13,7 @@ import { Button, Menu, MenuItem, MenuLabel, MenuSeparator, toast } from '@openar
 import type { HomeCloud } from '../lib/cloud.ts';
 import { accessLogoutOf, leavesSite, signInHref, signsInThroughAccess, siteLinks } from '../lib/cloud.ts';
 import { forgetSiteAccountKeys } from '../lib/models-backend.ts';
+import { forgetSiteAccountMediaKeys } from '../lib/media-backend.ts';
 import { accountOf } from '../lib/site-models.ts';
 import { avatarColor, initials } from '../lib/format.ts';
 import { t } from '../lib/i18n.ts';
@@ -26,7 +27,11 @@ import { signOutSteps } from '../lib/sign-out.ts';
  */
 export async function signOut(signOutUrl: string, account?: string): Promise<void> {
   await signOutSteps(signOutUrl, account, {
-    forgetKeys: forgetSiteAccountKeys,
+    // The media sources too (`lib/media-backend.ts`), before the model sources and the sign-out itself.
+    forgetKeys: async (account) => {
+      await forgetSiteAccountMediaKeys(account);
+      await forgetSiteAccountKeys(account);
+    },
     fetch: (url, init) => fetch(url, init),
     accessLogout: async () => (await whatMeSays()).accessLogout,
     go: (target) => {

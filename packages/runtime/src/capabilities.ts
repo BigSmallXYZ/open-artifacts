@@ -37,6 +37,7 @@ import type {
   DocVersionResponse,
 } from './doc-api.ts';
 import type { AgentSessionInfo, ArtifactRequest, CommentAnnotation, CommentAnnotationInput, SelectionSnapshot, SelectionSnapshotItem } from '@openartifactsai/protocol';
+import type { ImageRequest, ImageResult, MediaOffers, MediaProvenance, MusicRequest, MusicResult, SfxRequest, SfxResult, SpeechRequest, SpeechResult, TranscriptRequest, TranscriptResult, VideoRequest, VideoResult } from '@openartifactsai/protocol';
 import type { SampleCapability } from './sample.ts';
 
 export type { AgentSessionInfo, SelectionSnapshot, SelectionSnapshotItem };
@@ -1069,6 +1070,39 @@ export interface SheetCapability {
 }
 
 /* -------------------------------------------------------------------------- */
+/* media: speech, transcripts, pictures, music, sound and video from sources   */
+/* -------------------------------------------------------------------------- */
+
+/** Options of one media call. */
+export interface MediaCallOptions {
+  signal?: AbortSignal;
+  onProgress?(progress: { done: number; total?: number; note?: string }): void;
+}
+
+/**
+ * The `media` capability (the owner's, on this computer, where the daemon has its media gateway): speech from text,
+ * a transcript of a recording, pictures, music, sound effects and video clips from a prompt, from the sources the
+ * person set up. The first call of a kind
+ * asks the person (the Shell's dialog); a call then runs to its end, its progress coming as it goes. Every call
+ * rejects with an `Error` whose `code` is a `MediaErrorCode` (`no_source`, `not_granted`, `unsupported`,
+ * `rate_limited`, `cancelled`, `upstream_error`, `invalid_request`, …). Files are the artifact's uploads
+ * (`/_blob/<id>`): a transcript's `audio`, a picture's `references`, and what the calls make.
+ */
+export interface MediaCapability {
+  limits(): Promise<MediaOffers>;
+  speech(request: Omit<SpeechRequest, 'kind'>, options?: MediaCallOptions): Promise<SpeechResult>;
+  transcript(request: Omit<TranscriptRequest, 'kind'>, options?: MediaCallOptions): Promise<TranscriptResult>;
+  image(request: Omit<ImageRequest, 'kind'>, options?: MediaCallOptions): Promise<ImageResult>;
+  /** Music from a prompt; `clips` come back as the artifact's uploads. */
+  music(request: Omit<MusicRequest, 'kind'>, options?: MediaCallOptions): Promise<MusicResult>;
+  /** A sound effect from a prompt. */
+  sfx(request: Omit<SfxRequest, 'kind'>, options?: MediaCallOptions): Promise<SfxResult>;
+  /** A video clip from a prompt (and a picture it starts on, an upload of the artifact): minutes, not seconds. */
+  video(request: Omit<VideoRequest, 'kind'>, options?: MediaCallOptions): Promise<VideoResult>;
+  provenance(ref: string): Promise<MediaProvenance | null>;
+}
+
+/* -------------------------------------------------------------------------- */
 /* The map                                                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -1091,6 +1125,11 @@ export interface CapabilityMap {
    * The page-facing `sample` function, `json` and `limits` on it, plus `state()` (see `sample.ts`).
    */
   sample: SampleCapability;
+  /**
+   * Makes speech, transcripts, pictures, music, sound effects and video with the person's media sources (the owner's only; `null` on an older host,
+   * for a guest, or where the host has no media gateway). See {@link MediaCapability}.
+   */
+  media: MediaCapability;
 }
 
 export type CapabilityName = keyof CapabilityMap;

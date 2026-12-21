@@ -161,6 +161,14 @@ export interface HostConfig {
    */
   sample?: SiteSampleSetting;
   /**
+   * `OA_MEDIA` and `OA_MEDIA_ENDPOINTS`: how a page's or an editor's `media` (every kind but video) is made
+   * here. `viewer-key` (the default): in the viewer's browser, with the viewer's own key, which the browser keeps and
+   * sends only to the source's address (`endpoints`: the origins a source may be at; absent: any https origin); only
+   * people who may edit the artifact make media, and the files are kept as its uploads. `off`: viewers' keys make no
+   * media (a host plugin's own source still may). Absent reads as `viewer-key`.
+   */
+  media?: SiteMediaSetting;
+  /**
    * `OA_PAGE_CDN_ORIGINS`: https origins a page artifact may load scripts, stylesheets and fonts from (a CDN), on top
    * of what `OA_PAGE_NETWORK` allows. Never added to what a page may fetch, frame or post a form to. Absent: none.
    */
@@ -185,6 +193,13 @@ export interface HostConfig {
 
 /** A kind of people an artifact can be shared with by name ({@link HostConfig.sharePeople}). */
 export type SharePeopleKind = 'email' | 'domain' | 'group';
+
+/** {@link HostConfig.media}. */
+export interface SiteMediaSetting {
+  mode: 'viewer-key' | 'off';
+  /** The origins a viewer's source may be at, normalised; absent: any https origin. */
+  endpoints?: string[];
+}
 
 /** {@link HostConfig.sample}. */
 export interface SiteSampleSetting {

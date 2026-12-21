@@ -3,6 +3,22 @@ import type { FrameServices } from './page-services.ts';
 import type { FrameComments } from './page-comments.ts';
 import type { Json } from './page-values.ts';
 import type { SampleFunction } from '@openartifactsai/protocol/sample';
+import type {
+  ImageRequest,
+  ImageResult,
+  MediaOffers,
+  MediaProvenance,
+  MusicRequest,
+  MusicResult,
+  SfxRequest,
+  SfxResult,
+  SpeechRequest,
+  SpeechResult,
+  TranscriptRequest,
+  TranscriptResult,
+  VideoRequest,
+  VideoResult,
+} from '@openartifactsai/protocol';
 
 /** Namespaces the page host can supply. Each viewer's grants determine availability. */
 export interface PageCapabilities extends FrameServices {
@@ -17,6 +33,40 @@ export interface PageCapabilities extends FrameServices {
    * the element); and this page, when another shows it.
    */
   embed: PageEmbed;
+  /**
+   * Speech, transcripts, pictures, music, sound effects and video from the person's media sources (the `media` declaration; the owner's, on this
+   * computer). The first call of a kind asks the person.
+   */
+  media: PageMedia;
+}
+
+/** Options of one media call. */
+export interface PageMediaOptions {
+  /** Aborting it cancels the call (it rejects `cancelled`). */
+  signal?: AbortSignal;
+  /** How far the call is, as the source says. */
+  onProgress?(progress: { done: number; total?: number; note?: string }): void;
+}
+
+/**
+ * `use("media")`: each call rejects with an `Error` whose `code` is a media error code (`no_source`, `not_granted`,
+ * `unsupported`, `rate_limited`, `cancelled`, `upstream_error`, `invalid_request`, ...). Files are the artifact's
+ * uploads (`/_blob/<id>`): a transcript's `audio`, a picture's `references`, and what the calls make.
+ */
+export interface PageMedia {
+  /** Each kind's source for this artifact and what it can do (null: none set up); asks nobody. */
+  limits(): Promise<MediaOffers>;
+  speech(request: Omit<SpeechRequest, 'kind'>, options?: PageMediaOptions): Promise<SpeechResult>;
+  transcript(request: Omit<TranscriptRequest, 'kind'>, options?: PageMediaOptions): Promise<TranscriptResult>;
+  image(request: Omit<ImageRequest, 'kind'>, options?: PageMediaOptions): Promise<ImageResult>;
+  /** Music from a prompt: `clips`, the artifact's uploads. */
+  music(request: Omit<MusicRequest, 'kind'>, options?: PageMediaOptions): Promise<MusicResult>;
+  /** A sound effect from a prompt. */
+  sfx(request: Omit<SfxRequest, 'kind'>, options?: PageMediaOptions): Promise<SfxResult>;
+  /** A video clip from a prompt (a `firstFrame` or `references` are uploads of the artifact); it takes minutes. */
+  video(request: Omit<VideoRequest, 'kind'>, options?: PageMediaOptions): Promise<VideoResult>;
+  /** How a file the media calls (or the agent) stored was made, or null. */
+  provenance(ref: string): Promise<MediaProvenance | null>;
 }
 
 /**

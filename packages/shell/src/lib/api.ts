@@ -6,6 +6,7 @@
 
 import {
   LIBRARY_ROUTES,
+  MEDIA_LIBRARY_ROUTES,
   SAMPLE_LIBRARY_ROUTES,
   SHARES_ROUTES,
   SITES_ROUTES,
@@ -21,6 +22,8 @@ import {
   type CreateArtifactRequest,
   type GrantsAnswerRequest,
   type GrantsListResponse,
+  type MediaArtifactRequest,
+  type MediaListResponse,
   type GrantsRevokeRequest,
   type LibraryEvent,
   type ModelsCatalogResponse,
@@ -258,6 +261,10 @@ export interface LibraryApi {
   grantsRevoke(request: GrantsRevokeRequest): Promise<unknown>;
   /** `GET usage.summary[?id=]`: model use of every artifact that used one, or of that one. */
   usageSummary(id?: string): Promise<UsageSummaryResponse>;
+  /** `GET media.list`: the media sources (never a key), each kind's default. */
+  mediaList(): Promise<MediaListResponse>;
+  /** `POST media.artifact`: an artifact's own source of a media kind (null: the default), or forgetting what it allowed. */
+  mediaArtifact(request: MediaArtifactRequest): Promise<unknown>;
   /** `GET runtime.status`: the running version, update policy and last registry check. */
   runtimeStatus(): Promise<RuntimeStatus>;
   /** `POST runtime.check`: checks the registry now and returns the updated runtime status. */
@@ -510,6 +517,8 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
     grantsAnswer: (request) => call<unknown>(SAMPLE_LIBRARY_ROUTES.grantsAnswer, { body: request }),
     grantsRevoke: (request) => call<unknown>(SAMPLE_LIBRARY_ROUTES.grantsRevoke, { body: request }),
     usageSummary: (id) => call<UsageSummaryResponse>(SAMPLE_LIBRARY_ROUTES.usageSummary, id ? { query: { id } } : {}),
+    mediaList: () => call<MediaListResponse>(MEDIA_LIBRARY_ROUTES.mediaList),
+    mediaArtifact: (request) => call<unknown>(MEDIA_LIBRARY_ROUTES.mediaArtifact, { body: request }),
     webShareAccount: (fresh) => call<WebShareAccountView>(WEB_SHARE_ROUTES.account, fresh ? { query: { fresh: '1' } } : {}),
     webShareSignIn: () => call<WebShareSignInStart>(WEB_SHARE_ROUTES.signIn, { body: { browse: false, app: 'desktop' } }),
     webShareSignInWait: (ms) => call<{ status: 'done'; user: WebShareUser } | { status: 'pending' }>(WEB_SHARE_ROUTES.signInWait, { body: { ms } }),

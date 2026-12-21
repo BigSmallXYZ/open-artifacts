@@ -34,7 +34,7 @@
  * loopback listener `listen()` opens, behind the Bearer secret.
  */
 
-import { ARTIFACT_ID, ARTIFACT_INFO_MAX_LINKS, DATA_REFRESH_ACTION, OpenArtifactsError, PREVIEW_ACTION, SHELL_PARAMS, shellComputer, shellPath, type ShellBoot, type TypeApiArtifactInfo } from '@openartifactsai/protocol';
+import { ARTIFACT_ID, ARTIFACT_INFO_MAX_LINKS, DATA_REFRESH_ACTION, mediaMetadata, OpenArtifactsError, PREVIEW_ACTION, SHELL_PARAMS, shellComputer, shellPath, type ShellBoot, type TypeApiArtifactInfo } from '@openartifactsai/protocol';
 import { loopbackHostPort } from '@openartifactsai/protocol/local-names';
 import { MAX_TITLE_CHARS as MAX_FILM_TITLE } from '@openartifactsai/motion-core';
 import { dataPeerState, refreshDataSnapshot } from './data.ts';
@@ -115,6 +115,8 @@ import { dashboardPlaceOf, showActions, ShowArgsError, ShownPlace, showPlaceOf }
 import { exportDocFile, importDocFile, DocTransferError } from './docs/transfer.ts';
 import { formatOf } from './docs/import.ts';
 import { SAMPLE_ROUTES, handleSample, sampleApiOf } from './sample.ts';
+import { MEDIA_ROUTES, handleMedia, mediaApiOf } from './media.ts';
+import { SITE_MEDIA_ROUTES, handleSiteMedia } from './site-media.ts';
 
 /** Version reported by `/__open-artifacts/health`. */
 export const SERVER_VERSION = '0.1.0';
@@ -180,9 +182,21 @@ export const SERVER_ACTIONS = [
   },
   {
     name: 'upload',
-    title: 'Store a file as an upload (args.file: an absolute path); returns its /_blob/<id> url',
+    title: 'Store a file as an upload (args.file: an absolute path); returns its /_blob/<id> url, and for audio its seconds (dur), for a picture its size (w, h)',
     effect: 'write',
-    schema: { type: 'object', properties: { file: { type: 'string', description: 'Absolute path of the file, at most 25 MB (32 MB for a whiteboard, 200 MB for a design).' }, group: { type: 'string', description: 'Required asset group for a design system.' } }, required: ['file'] },
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'Absolute path of the file, at most 25 MB (32 MB for a whiteboard, 200 MB for a design).' },
+        group: { type: 'string', description: 'Required asset group for a design system.' },
+        provenance: {
+          type: 'object',
+          description:
+            'For a picture or a clip you made with a tool of your own: how, so it can be made again ({kind: "image" | "speech", source: what made it, model?, request?: {prompt?, aspect?, size?, quality?, text?, voice?, instructions?, language?}}). Kept beside the upload; never put a key in it.',
+        },
+      },
+      required: ['file'],
+    },
   },
   {
     name: 'context',
@@ -362,6 +376,12 @@ export interface TypeServerHosting {
    * then refused as `unsupported`, saying to import it on one's own computer and publish it. Default true.
    */
   pdfImport?: boolean;
+  /**
+   * The site makes media in its viewers' browsers (`OA_MEDIA`, or a host plugin's own source): an editor's files are
+   * kept here with `_api/assets`, and `_api/media/input`, `_api/media/keep` and `_api/media/provenance` are served
+   * (`site-media.ts`). The server itself never makes media. Default false: those routes are refused as on any host.
+   */
+  media?: boolean;
 }
 
 /**
@@ -1757,17 +1777,28 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         return;
       }
     }
+    // A site that makes media in the browser keeps what an editor made, and reads it back (no vendor is called here).
+    if (hosting?.media && SITE_MEDIA_ROUTES.has(route)) {
+      if (method !== 'GET') {
+        assertSameOrigin(artifact, req);
+        assertRoleMay(who, route, method, { commenterWrites: TYPES[artifact.type].commenterWrites !== undefined });
+      }
+      return handleSiteMedia(artifact.store, who.role === 'owner' || who.role === 'editor', route, req, res, url);
+    }
     // Hosted: nothing that acts on the host's computer (connectors, its Downloads folder).
     if (hosting) {
       if (route === API.mcpTools || route === API.mcpCall) throw unsupported('Connectors');
       if (route === API.downloads) throw unsupported('Saving a download');
       if (route === API.artifactInfo) throw unsupported('Looking up linked artifacts');
       if (SAMPLE_ROUTES.has(route)) throw unsupported('Asking a model');
+      if (MEDIA_ROUTES.has(route)) throw unsupported('Making speech, transcripts, pictures, music, sound effects or video');
     }
     // Connectors run on this computer with the owner's credentials: no guest reaches them.
     if ((route === API.mcpTools || route === API.mcpCall) && who.role !== 'owner') throw new HttpError(403, 'not_granted', 'Only the owner can use connectors.');
     // The person's model sources are theirs too.
     if (SAMPLE_ROUTES.has(route) && who.role !== 'owner') throw new HttpError(403, 'not_granted', 'Only the owner can ask a model.');
+    // And their media sources.
+    if (MEDIA_ROUTES.has(route) && who.role !== 'owner') throw new HttpError(403, 'not_granted', 'Only the owner can make media.');
     // What else is on this computer is the owner's to know.
     if (route === API.artifactInfo && who.role !== 'owner') throw new HttpError(403, 'not_granted', 'Only the owner can look up linked artifacts.');
     if (method !== 'GET') {
@@ -1779,6 +1810,11 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       const api = sampleApiOf(daemon);
       if (!api) throw new HttpError(404, 'not_found', 'No model is served here: this server was not started by an Open Artifacts daemon.');
       return handleSample(api, artifact.id, route, req, res, url, log);
+    }
+    if (MEDIA_ROUTES.has(route)) {
+      const api = mediaApiOf(daemon);
+      if (!api) throw new HttpError(404, 'not_found', 'No media is made here: this server was not started by an Open Artifacts daemon.');
+      return handleMedia(api, artifact.id, route, req, res, url, log);
     }
     /** Who a change is by, for events and the daemon. */
     const author = who.role === 'owner' ? 'owner' : `guest:${who.name}`;
@@ -1838,6 +1874,8 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
             ...(artifact.doc ? { doc: true } : {}),
             // The editor's `sample` (`_api/sample`): the owner's, where a daemon serves models.
             ...(who.role === 'owner' && !hosting && sampleApiOf(daemon) ? { sample: true } : {}),
+            // The editor's `media` (`_api/media`): the owner's, where a daemon has the media gateway.
+            ...(who.role === 'owner' && !hosting && mediaApiOf(daemon) ? { media: true } : {}),
           },
         };
         return sendJson(res, 200, body);
@@ -2510,8 +2548,10 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     const blob = await store.putBlob(bytes, mimeOf(file));
     if (type === 'motion' && blob.contentType === 'image/jpeg') keepMotionPicture(store, blob.id);
     const next = type === 'motion' ? motionUploadNext(basename(file), blob.contentType.split(';')[0] ?? '', `${BLOB_PREFIX}${blob.id}`) : null;
+    // Audio comes back with its seconds (`dur`), a picture with its size (`w`, `h`), measured from the bytes.
+    const measured = mediaMetadata(bytes, blob.contentType.split(';')[0] ?? '');
     return sendJson(res, 200, {
-      upload: { url: `${BLOB_PREFIX}${blob.id}`, contentType: blob.contentType, size: blob.size, name: basename(file) },
+      upload: { url: `${BLOB_PREFIX}${blob.id}`, contentType: blob.contentType, size: blob.size, name: basename(file), ...measured },
       ...(next !== null ? { next } : {}),
     });
   };

@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "A kò fi ohùn kún un",
   "Some animations aren’t included": "A kò fi àwọn àwòrán alárìn kan kún un",
   "Play sound": "Mú ohùn ṣiṣẹ́",
-  "Pause sound": "Dá ohùn dúró fún ìgbà díẹ̀"
+  "Pause sound": "Dá ohùn dúró fún ìgbà díẹ̀",
+  "Regenerate image…": "Tún àwòrán ṣe…",
+  "Regenerate image": "Tún àwòrán ṣe",
+  "{1} makes it again with the tool that made it ({2}).": "{1} yóò tún un ṣe pẹ̀lú irinṣẹ́ tí ó ṣe é ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "A fi {1} ṣe é; orísun àwòrán rẹ báyìí ni {2}, tí yóò ṣe àwòrán tuntun ní ipò èyí.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} yóò tún un ṣe, àwòrán tuntun yóò sì gba ipò èyí.",
+  "Making the picture…": "Ó ń ṣe àwòrán…",
+  "Regenerate": "Tún ṣe",
+  "Prompt": "Ìtọ́ni",
+  "The source made no picture.": "Orísun kò ṣe àwòrán kankan.",
+  "Image regenerated": "A ti tún àwòrán ṣe",
+  "The picture could not be made": "A kò lè ṣe àwòrán náà"
 }

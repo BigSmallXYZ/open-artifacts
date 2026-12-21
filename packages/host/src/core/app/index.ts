@@ -17,3 +17,4 @@ export * from './error-page.ts';
 export * from './audit.ts';
 export * from './site-types.ts';
 export * from './discovery.ts';
+export { siteMakesMedia, siteMediaConfig, siteMediaRoutes } from './site-media.ts';

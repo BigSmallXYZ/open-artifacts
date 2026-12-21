@@ -145,7 +145,7 @@ function backendFor(base: string, post: PagePost): Backend {
   const previous = backend;
   for (const stop of previous?.stops ?? []) stop();
   const provider = makeProvider(base);
-  backend = { base, provider: cloudPolicy ? cloudProvider(provider, cloudPolicy) : awayDownloads ? awayProvider(provider) : provider, namespaces: new Map(), stops: [], granted: new Set() };
+  backend = { base, provider: cloudPolicy ? cloudProvider(provider, cloudPolicy, base) : awayDownloads ? awayProvider(provider) : provider, namespaces: new Map(), stops: [], granted: new Set() };
   // A page that was already wired to another backend: its pending calls
   // went to the old one and will not be answered.
   if (previous?.granted.size) rewire(post, []);

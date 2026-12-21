@@ -2,6 +2,7 @@
   "name": "doubao",
   "title": "Doubao Work",
   "agentName": "Doubao",
+  "agentMedia": ["image"],
   "level": "L1",
   "entry": "cli",
   "plugin": "open-artifacts",

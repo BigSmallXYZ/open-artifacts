@@ -151,6 +151,26 @@ A guest's editor does not ask, and neither does one on a site set to `OA_SAMPLE=
 a site the editor uses the viewer's own key, added in the same dialog and kept in their browser
 ([Hosting](hosting.md#pages-and-editors-that-ask-a-model)).
 
+### Sound, pictures and video from your sources
+
+Every type on this computer can use speech, transcripts, pictures, music, sound effects and video clips made by the
+sources you set up in **Settings → Models** (or with `open-artifacts media`). Whenever an agent gets a type's instructions (it creates an
+artifact, takes one over, or reads the type), they start with a short section on what it can generate now, one line
+per kind, and the answer carries the same as a `media` field. No type has to declare anything for it, and a type that
+runs on another computer gets none: media is made on this computer only. The agent calls the artifact's `media` action, and the
+files are kept as the artifact's uploads. A tool its own app has built in comes first (your source for what that tool
+cannot do, unless you want a kind always from your source); with neither, it uses another tool of its own, or does
+without: words on screen in a film, a drawn picture or none in the others ([Media](settings.md#media-sound-pictures-and-video)).
+
+Each built-in type's instructions say what it uses each kind for: Motion records voice-over and transcribes
+recordings; Slides, Docs, Design and Whiteboard make a picture where the content needs one; and any type can turn a
+recording or a video into text first, then into its content. Music, sound effects and video clips come the same way:
+Motion lays music under a film as its bed, puts a sound effect on a cue the score has no sound for and places a
+generated shot like footage; Page plays them; Slides and Docs show a short clip where a slide or the text needs one. A
+video takes minutes and is answered as a task. A type's `"media"` in `artifact-type.json` (Motion's is
+`["speech", "transcript", "image", "music", "sfx", "video"]`) decides nothing about what it may use: it puts those kinds first in the section, and
+**Settings → Models** lists the type under each of them.
+
 ### Where an export is saved
 
 On a live site, turning off viewer exports removes **Export** from Share and the editor's export controls for

@@ -9,6 +9,7 @@
 import {
   DEFAULT_MODEL_BASE_URLS,
   HARNESS_NAME,
+  mediaConfigOf,
   MODEL_EFFORTS,
   MODEL_PROVIDER_KINDS,
   OpenArtifactsError,
@@ -161,11 +162,14 @@ export function modelsFileOf(raw: unknown): ModelsFile {
       if (chose(choice)) harness[name] = choice;
     }
   }
+  // The media sources (media.ts) share the file: kept as read, their own checks drop what is unusable.
+  const media = raw.media === undefined ? undefined : mediaConfigOf(raw.media);
   return {
     ...(typeof raw.default === 'string' && raw.default ? { default: raw.default } : {}),
     providers,
     ...(limits ? { limits } : {}),
     ...(Object.keys(harness).length ? { harness } : {}),
+    ...(media && (Object.keys(media.sources).length || media.limits || media.default || media.prefer) ? { media } : {}),
   };
 }
 

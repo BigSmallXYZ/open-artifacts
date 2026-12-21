@@ -13,6 +13,7 @@ import {
   type DbCapability,
   type DownloadsCapability,
   type HistoryCapability,
+  type MediaCapability,
   type RoomCapability,
   type ShellConnection,
   type Viewer,
@@ -32,6 +33,8 @@ export interface Session extends RoleAbilities {
   room: RoomCapability | null;
   downloads: DownloadsCapability | null;
   history: HistoryCapability | null;
+  /** The person's media sources (the owner's only, never inline): captions from a transcript, a line recorded again. */
+  media: MediaCapability | null;
   viewer: Viewer;
   peerId: string;
   shell: ShellConnection | null;
@@ -50,9 +53,10 @@ export async function startSession(): Promise<Session> {
   const inline = isInlineDisplay();
   // Before connectHost installs the full one: the first runtime installed is the page's.
   if (inline) installRuntime(viewOnlyProvider(createPageProvider()));
-  const { caps, viewer, abilities, shell } = await connectHost(['db', 'comments', 'assets', 'agent', 'room', 'downloads', 'history']);
+  const { caps, viewer, abilities, shell } = await connectHost(['db', 'comments', 'assets', 'agent', 'room', 'downloads', 'history', 'media']);
   const { db, comments, assets, agent, room, downloads, history } = caps;
+  const media = !inline && viewer.role === 'owner' ? caps.media : null;
   if (!db) throw new Error(STORE_UNREACHABLE);
   const peerId = (await room?.self().catch(() => null)) ?? viewer.id;
-  return slot.set({ inline, db, comments, assets, agent, room, history, downloads: abilities.canSaveToHost ? downloads : null, viewer, peerId, ...abilities, shell });
+  return slot.set({ inline, db, comments, assets, agent, room, history, media, downloads: abilities.canSaveToHost ? downloads : null, viewer, peerId, ...abilities, shell });
 }

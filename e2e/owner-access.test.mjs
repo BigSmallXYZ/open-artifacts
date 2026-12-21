@@ -123,6 +123,25 @@ describe('HTTPS owner library', { skip }, () => {
     assert.ok(!fs.readFileSync(path.join(tmp, 'home/logs/daemon.log'), 'utf8').includes(second.loginCode));
   });
 
+  it("media settings reach the library over HTTPS for the person; an agent's session is refused there too", T, async () => {
+    const cookie = (await login((await cli('code')).loginCode)).headers['set-cookie'][0].split(';')[0];
+    const api = route => origin + '/api/open-artifacts.' + route;
+    const listed = await send(api('media.list'), { headers: { cookie } });
+    assert.equal(listed.status, 200, listed.text);
+    assert.ok(Array.isArray(JSON.parse(listed.text).kinds));
+    const post = (route, body, extra = {}) => send(api(route), { headers: { cookie, origin, 'content-type': 'application/json', ...extra }, body: JSON.stringify(body) });
+    const set = await post('media.set', { limits: { image: 7 } });
+    assert.equal(set.status, 200, set.text);
+    assert.equal(JSON.parse(set.text).limits.image, 7);
+    const agent = { 'x-open-artifacts-agent': 'dsh session e2e-owner' };
+    for (const [route, body] of [['media.set', { limits: { image: 1 } }], ['media.tools', {}], ['media.artifact', { id: 'art_x', kind: 'image' }], ['grants.answer', { id: 'x', answer: 'allow' }]]) {
+      const refused = await post(route, body, agent);
+      assert.equal(refused.status, 403, `${route}: ${refused.text}`);
+      assert.equal(JSON.parse(refused.text).code, 'not_granted', route);
+    }
+    assert.equal(JSON.parse((await send(api('media.list'), { headers: { cookie } })).text).limits.image, 7, 'nothing the agent sent was kept');
+  });
+
   it('cancels a code after five wrong tries', T, async () => {
     const { loginCode } = await cli('code');
     for (let i = 0; i < 5; i++) {

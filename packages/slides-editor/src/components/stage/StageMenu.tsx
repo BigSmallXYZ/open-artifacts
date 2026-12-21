@@ -17,6 +17,7 @@ import {
   MessageCircle,
   Paintbrush,
   Scissors,
+  Sparkles,
   Scaling,
   SendToBack,
   Trash2,
@@ -38,6 +39,7 @@ import { hasMemory, pasteFromMemory } from '../../services/clipboard.ts';
 import { canPasteToReplace, pasteToReplace } from '../../services/paste-replace.ts';
 import { countOtherSlideMatches, updateOnOtherSlides } from '../../services/template-updates.ts';
 import { chooseReplacement } from '../../services/assets.ts';
+import { openRegenerate, useRegenerateOffer } from '../../services/regenerate.ts';
 import { canComment, elementAnchor, requestAnchoredComment } from '../../services/comments.ts';
 import {
   copyStyle,
@@ -98,6 +100,17 @@ export function stageMenuFocus(reason: MenuCloseReason): HTMLElement | null | un
   if (typing && activeEditor()) setTimeout(focusEditorAtEnd, 0);
   else reenterCell(slide, path, cell);
   return null;
+}
+
+/** "Regenerate picture…", for a picture that was generated (one with a provenance record) and can be made again. */
+function RegenerateItem({ path, src }: { path: NodePath; src: string | undefined }): ReactNode {
+  const offer = useRegenerateOffer(src);
+  if (offer === null) return null;
+  return (
+    <MenuItem icon={<Sparkles className="size-4" />} data={{ 'data-regenerate': offer.route }} onSelect={() => openRegenerate(path, offer)}>
+      {uiText('Regenerate image\u2026')}
+    </MenuItem>
+  );
 }
 
 /** Items of the stage menu. */
@@ -217,6 +230,7 @@ export function StageMenuItems(): ReactNode {
               {node.video?.src ? uiText('Replace video') : uiText('Replace image')}
             </MenuItem>
           ) : null}
+          {node?.kind === 'image' && single && !node.video ? <RegenerateItem path={single} src={node.src} /> : null}
           {node?.kind === 'table' && single ? <TableMenuItems table={node} path={single} /> : null}
           <MenuItem icon={<BringToFront className="size-4" />} keys={{ key: ']' }} {...why(locked ?? (reorderWouldMove('front') ? null : uiText('Already at the front')))} onSelect={() => reorderSelection('front')}>
             {uiText('Bring to front')}

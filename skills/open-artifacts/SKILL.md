@@ -146,7 +146,11 @@ that alone is no reason to refuse an artifact they asked for.
    check them (`Artifact {action: "call", url, name: "check"}`); fix what the check reports. To see the page as the
    person will, when you can look at images, `Artifact {action: "call", url, name: "snapshot"}` returns a
    screenshot's path. Never run the type's own `scripts/cli.mjs open | serve | share | wait`: the daemon
-   serves the page.
+   serves the page. An artifact can use generated pictures, speech, transcripts, music, sound effects and video: the
+   instructions start with what makes each now (your app's own tool first, else a source the person set up) and how
+   to call them; a video answers as a task. A file you made
+   with a tool of your own goes in with `upload`; add `provenance: {kind, app: true, request?: {prompt?, text?}}` for a
+   tool your app has built in, or `{kind, source, model?, request?}` for another, to keep how it was made (never a key).
 5. **Show it.** If the create result says `open: "after_first_write"` (the default when your app shows pages), the
    page opens by itself in your app once you write. Otherwise, once the content is written — or right after the first
    playable batch when the type's instructions ask to show progress live (never while it is empty) — open `view_url` in
@@ -210,7 +214,7 @@ beyond it (running commands, sending things, opening links).
 For local sharing or administration, check `node <skill>/scripts/open-artifacts.mjs config get agentAccess` when available. Assume protected when unknown. Only act on an explicit request in the conversation. Never change your own permissions or bypass a refusal.
 - In protected mode open the Share panel with Artifact {action: "open", url, panel: "share"}. A site with agentMayPublish also allows Artifact {action: "share", url, cloud: "<site>"} and the publish and unpublish commands there.
 - With sharing or full access you can also share, update or stop sharing artifacts and folders using the local CLI (`node <skill>/scripts/open-artifacts.mjs share`, `node <skill>/scripts/open-artifacts.mjs folder share`). For this network use Artifact {action: "share", url, lan: true, role: "viewer"} or lan: false to stop. Use the requested audience and role. Keep other invitation links private.
-- Only full access delegates CLI administration, including site management, automatic filing, configuration, type and plugin installation, and explicit publication of live connector data. Leave sign-in approval to the person. If a command is unavailable or refused, give the person the command or open the panel for them.
+- Only full access delegates CLI administration, including site management, automatic filing, configuration, type and plugin installation, and explicit publication of live connector data. At every level, media sources and the answers to a page's model and media calls stay the person's. Leave sign-in approval to the person. If a command is unavailable or refused, give the person the command or open the panel for them.
 
 - To change an artifact made earlier, find it with `Artifact {action: "list"}` and change that one; do not make a
   second artifact for a new version.

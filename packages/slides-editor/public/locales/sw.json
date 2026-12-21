@@ -1947,5 +1947,16 @@
   "Sound isn’t included": "Sauti haijajumuishwa",
   "Some animations aren’t included": "Baadhi ya uhuishaji haujajumuishwa",
   "Play sound": "Cheza sauti",
-  "Pause sound": "Sitisha sauti"
+  "Pause sound": "Sitisha sauti",
+  "Regenerate image…": "Tengeneza picha upya…",
+  "Regenerate image": "Tengeneza picha upya",
+  "{1} makes it again with the tool that made it ({2}).": "{1} ataitengeneza upya kwa zana iliyoitengeneza ({2}).",
+  "Made with {1}; your image source is now {2}, which makes the new picture in this one’s place.": "Imetengenezwa kwa {1}; chanzo chako cha picha sasa ni {2}, ambacho kitatengeneza picha mpya mahali pa hii.",
+  "{1} makes it again, and the new picture takes this one’s place.": "{1} itaitengeneza tena, na picha mpya itachukua nafasi ya hii.",
+  "Making the picture…": "Inatengeneza picha…",
+  "Regenerate": "Tengeneza upya",
+  "Prompt": "Kidokezo",
+  "The source made no picture.": "Chanzo hakikutengeneza picha yoyote.",
+  "Image regenerated": "Picha imetengenezwa upya",
+  "The picture could not be made": "Picha haikuweza kutengenezwa"
 }
