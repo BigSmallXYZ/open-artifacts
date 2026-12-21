@@ -8,6 +8,7 @@ import type { IncomingMessage } from 'node:http';
 import {
   MCP_EVENTS_EXTENSION,
   MCP_META,
+  OPENCODE_SESSION_META,
   clientCapabilitiesOf,
   declaresExtension,
   metaOf,
@@ -66,7 +67,7 @@ export function bridgeSession(lookup: PidLookup, pids: number[], harness: string
 }
 
 function namedSession(meta: McpMeta): string | null {
-  return [meta.sessionId, meta.threadId, meta.conversationId].find((id) => typeof id === 'string' && id.length > 0) ?? null;
+  return [meta.sessionId, meta.threadId, meta.conversationId, meta[OPENCODE_SESSION_META]].find((id) => typeof id === 'string' && id.length > 0) ?? null;
 }
 
 function bridgeWorkspace(request: IncomingMessage): string | null {

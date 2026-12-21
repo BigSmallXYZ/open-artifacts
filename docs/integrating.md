@@ -116,7 +116,8 @@ person's own commands included (Orca's `ORCA_PANE_KEY`), it cannot be a `session
 agent's; name it on the command line instead: `mcp --harness my-agent --session-env MY_PANE_ID`.
 
 If one MCP server serves several conversations, send the conversation ID in each call's `params._meta` as
-`sessionId`, `threadId` or `conversationId`. Use the same ID as your hooks. Include `workspace` when you know its
+`sessionId`, `threadId` or `conversationId`. OpenCode's own `ai.opencode/sessionID` is read too, after those three, so
+an MCP entry in OpenCode's config needs no plugin to say which session made an artifact. Use the same ID as your hooks. Include `workspace` when you know its
 absolute path. When the process starts outside the working folders, use `--no-workspace` or
 `OPEN_ARTIFACTS_NO_WORKSPACE=1` to omit the process's own folder.
 

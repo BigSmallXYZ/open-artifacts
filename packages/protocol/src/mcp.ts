@@ -52,12 +52,20 @@ export function negotiateProtocol(requested: unknown): string {
   return isSupportedProtocol(requested) ? requested : MCP_PROTOCOL;
 }
 
+/**
+ * The `_meta` field OpenCode names the session in on every tool call of an MCP server it runs. One such server serves
+ * every session of an OpenCode process, so this is the only thing that tells its calls apart.
+ */
+export const OPENCODE_SESSION_META = 'ai.opencode/sessionID';
+
 /** `_meta` fields an MCP client may pass to name its session. */
 export interface McpMeta {
   harness?: string;
   sessionId?: string;
   threadId?: string;
   conversationId?: string;
+  /** OpenCode's own name for the session ({@link OPENCODE_SESSION_META}), read after the three above. */
+  [OPENCODE_SESSION_META]?: string;
   workspace?: string;
 }
 

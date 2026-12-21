@@ -296,6 +296,29 @@ test('MCP from a plugin folder: the session’s folder, from its hook or its Cod
   }
 });
 
+test('MCP from OpenCode: one shared bridge, the session of each call from `ai.opencode/sessionID`', async () => {
+  // OpenCode starts an MCP server once for all its sessions and names the session in each call's `_meta`.
+  const folder = tempDir('open-artifacts-opencode-');
+  const publish = async (meta: Record<string, unknown>, title: string) => {
+    const response = await mcp(
+      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'Artifact', arguments: { action: 'publish', type_url: 'open-artifacts://type/design', title }, _meta: meta } },
+      { 'X-Open-Artifacts-Harness': 'opencode', 'X-Open-Artifacts-Workspace': encodeURIComponent(folder) },
+    );
+    const body = (await response.json()) as { result: { content: Array<{ text: string }>; isError: boolean } };
+    assert.equal(body.result.isError, false, body.result.content[0]?.text);
+    const made = JSON.parse(body.result.content[0]!.text) as ToolCallResult;
+    return daemon.store.require(artifactIdOf(String(made.url))!);
+  };
+  const first = await publish({ 'ai.opencode/sessionID': 'ses_one' }, 'OpenCode One');
+  assert.deepEqual(first.owner, { harness: 'opencode', session: 'ses_one', workspace: folder });
+  assert.deepEqual(first.createdBy, { harness: 'opencode', session: 'ses_one' });
+  assert.equal((await publish({ 'ai.opencode/sessionID': 'ses_two' }, 'OpenCode Two')).owner?.session, 'ses_two');
+  // The names every client may use come first.
+  assert.equal((await publish({ sessionId: 'ses_named', 'ai.opencode/sessionID': 'ses_one' }, 'OpenCode Named')).owner?.session, 'ses_named');
+  // Not a string, or empty: no session is named.
+  for (const bad of [42, '']) assert.equal((await publish({ 'ai.opencode/sessionID': bad }, 'OpenCode None')).owner?.session ?? null, null);
+});
+
 test('direct MCP calls resolve a named conversation without inheriting the previous folder', async () => {
   const seen: unknown[] = [];
   await handleMcp({ id: 1, method: 'tools/call', params: { name: 'Artifact', arguments: {}, _meta: { conversationId: 'b' } } }, {
