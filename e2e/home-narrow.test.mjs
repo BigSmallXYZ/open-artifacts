@@ -58,8 +58,8 @@ const SPILLS = `(() => {
     if (r.width === 0 || r.height === 0) continue;
     if ((r.left < -1 || r.right > width + 1) && !cut(el)) wide.push(name(el) + ' ' + Math.round(r.left) + '..' + Math.round(r.right));
     const x = getComputedStyle(el).overflowX;
-    // Settings' sections on a narrow page are a row of pills that scrolls sideways on purpose.
-    if ((x === 'auto' || x === 'scroll') && el.scrollWidth > el.clientWidth + 1 && !el.matches('.oa-set-nav')) sideways.push(name(el) + ' ' + el.scrollWidth + '>' + el.clientWidth);
+    // Settings' sections on a narrow page are a row of pills, and the wide home's Templates shelf a row of cards, that scroll sideways on purpose.
+    if ((x === 'auto' || x === 'scroll') && el.scrollWidth > el.clientWidth + 1 && !el.matches('.oa-set-nav, .oa-shelf-scroll')) sideways.push(name(el) + ' ' + el.scrollWidth + '>' + el.clientWidth);
   }
   return { page: Math.max(0, document.documentElement.scrollWidth - width), wide: wide.slice(0, 8), sideways: sideways.slice(0, 8) };
 })()`;
@@ -277,13 +277,13 @@ describe("the daemon's home page in a narrow panel", { skip: skip() }, () => {
       // New: the types made (Docs, Slides, Whiteboard) and Sheets, in their order, then More….
       assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-testid=narrow-new-chip]')].map(c => c.dataset.type)"), ['docs', 'slides', 'sheets', 'whiteboard']);
       assert.equal(await text(page, '[data-testid=narrow-new-more]'), 'More…');
-      // The official templates: four rows, each with its picture, Official, one line and Use.
-      assert.equal(await text(page, '[data-testid=narrow-templates] .oa-nsection-title'), 'Official templates');
+      // The templates (none installed here: the official ones): four rows, each with its picture, Official, one line and Use.
+      assert.equal(await text(page, '[data-testid=narrow-templates] .oa-nsection-title'), 'Templates');
       assert.equal(await text(page, '[data-testid=narrow-templates-all]'), 'All templates ›');
       const rows = await page.evaluate(`[...document.querySelectorAll('[data-testid=narrow-template]')].map(r => ({
         name: r.querySelector('.oa-ntemplate-name [dir]').textContent,
         official: r.querySelector('[data-testid=template-official]')?.textContent ?? null,
-        pic: !!r.querySelector('.oa-ntemplate-pic img, .oa-ntemplate-pic .oa-gcard-art'),
+        pic: !!r.querySelector('.oa-ntemplate-pic img, .oa-ntemplate-pic .oa-shelf-art'),
         use: r.querySelector('[data-testid=template-use]')?.textContent ?? null,
         lineHeight: Math.round(r.querySelector('.oa-ntemplate-line').getBoundingClientRect().height),
         clipped: r.querySelector('.oa-ntemplate-line').scrollWidth > r.querySelector('.oa-ntemplate-line').clientWidth,
@@ -541,6 +541,39 @@ describe("the daemon's home page in a narrow panel", { skip: skip() }, () => {
     }
   });
 
+  it('wide, the Templates shelf is one row: more than fit scroll, and ‹ and › move it a row at a time', T, async () => {
+    const page = await home(ctx.browser, 420);
+    try {
+      await panel(page, 1024);
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=home-templates] [data-testid=template-card]')", 5000), 'no shelf at 1024 px');
+      const shelf = "document.querySelector('.oa-shelf-scroll')";
+      // Five templates (the official ones, one perhaps installed by now) and Browse all templates, fewer to a row: one row all the same, its far edge fading.
+      const row = await page.evaluate(`(() => {
+        const cards = [...document.querySelectorAll('[data-testid=home-templates] .oa-shelf-row > li')];
+        return { cols: Number(getComputedStyle(document.querySelector('.oa-shelf-row')).getPropertyValue('--oa-shelf-cols')), tops: [...new Set(cards.map(c => Math.round(c.getBoundingClientRect().top)))].length, count: cards.length, end: ${shelf}.dataset.moreEnd };
+      })()`);
+      assert.deepEqual([row.count, row.tops, row.end], [6, 1, 'true'], JSON.stringify(row));
+      assert.ok(row.cols >= 2 && row.cols < 6, JSON.stringify(row));
+      assert.match(await text(page, '[data-testid=home-templates-count]'), /^(5 official|1 installed · 4 more official)$/);
+      assert.equal(await page.evaluate("document.querySelector('[data-testid=home-templates-back]')?.disabled"), true, '‹ is not off at the start');
+      await shots(page, 'home-shelf-1024.png');
+      // › : the next row's first card where the first was.
+      const leftOf = (at) => `Math.round(document.querySelectorAll('.oa-shelf-row > li')[${at}].getBoundingClientRect().left - ${shelf}.getBoundingClientRect().left)`;
+      const start = await page.evaluate(leftOf(0));
+      await clickOn(page, '[data-testid=home-templates-on]');
+      assert.ok(await page.waitFor(`Math.abs(${leftOf(row.cols)} - ${start}) <= 1 && document.querySelector('[data-testid=home-templates-back]').disabled === false`, 5000), `› did not move the row a row's width: ${await page.evaluate(leftOf(row.cols))} for ${start}`);
+      assert.equal(await page.evaluate(`${shelf}.dataset.moreStart`), 'true');
+      await clickOn(page, '[data-testid=home-templates-back]');
+      assert.ok(await page.waitFor(`${shelf}.scrollLeft === 0`, 5000), '‹ did not move it back');
+      await page.colorScheme('dark');
+      assert.ok(await page.waitFor("getComputedStyle(document.querySelector('.oa-page')).backgroundColor !== 'rgb(255, 255, 255)'", 5000), 'no dark look');
+      await shots(page, 'home-shelf-1024-dark.png');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("follows the page's own width: 600 px is wide, 599 px narrow, and back", T, async () => {
     const page = await home(ctx.browser, 420);
     try {
@@ -575,7 +608,7 @@ describe("the daemon's home page in a narrow panel", { skip: skip() }, () => {
       assert.equal(await text(page, '[data-testid=narrow-bar] h1'), 'Open Artifacts');
       assert.equal(await text(page, '[data-testid=narrow-new] .oa-nsection-title'), '新建');
       assert.equal(await text(page, '[data-testid=narrow-new-more]'), '更多…');
-      assert.equal(await text(page, '[data-testid=narrow-templates] .oa-nsection-title'), '官方模板');
+      assert.equal(await text(page, '[data-testid=narrow-templates] .oa-nsection-title'), '模板');
       assert.equal(await text(page, '[data-testid=narrow-templates-all]'), '全部模板 ›');
       assert.equal(await text(page, '[data-testid=narrow-recent] .oa-nsection-title'), '最近');
       assert.equal(await text(page, '[data-testid=narrow-all-open]'), '全部作品 ›');

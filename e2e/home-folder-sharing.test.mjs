@@ -427,6 +427,8 @@ describe('sharing library folders from the library page', { skip: skip() }, () =
       assert.ok(await page.waitFor(`!!(${garden})`, 5000), await page.evaluate(`[...document.querySelectorAll('[data-project]')].map(b => b.dataset.project).join(', ')`));
       await page.evaluate(`(${garden}).click()`);
       assert.ok(await page.waitFor(`!!${q('.oa-menu [data-testid=folder-from-project]')}`, 5000), 'one project chosen: a folder can be made of it');
+      // The row it adds grows the menu, which moves up to stay inside the window (the button is low on the home page).
+      assert.ok(await page.waitFor(`(r => r.top >= 0 && r.bottom <= innerHeight)(${q('.oa-menu [data-testid=folder-from-project]')}.getBoundingClientRect())`, 5000), 'the menu runs off the window');
       await clickOn(page, '.oa-menu [data-testid=folder-from-project]');
       assert.ok(await page.waitFor(`${q(TITLE)}?.textContent === 'garden'`, 10000), await body(page));
       const made = (await call('folders')).folders.find(f => f.name === 'garden');

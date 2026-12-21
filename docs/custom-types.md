@@ -244,7 +244,8 @@ actions menu name the template it was made with.
 
 ### Start one from the home page
 
-A type with `inputs` or start prompts opens a form when you click its tile on the home page (or pick it under New):
+A type with `inputs` or start prompts opens a form when you press **Use** on its card in the home page's **Templates**
+(or pick it under New):
 a field for each input, its start prompts to pick from when it has more than one, and which base to make when it has
 more than one. Every word on the form is the type's publisher's, shown as text, in the page's language when the type
 has it (`i18n`), and cut to length. A `source` field takes text or an address, or files dropped on it (or added with
@@ -453,7 +454,7 @@ is installed again.
 A marketplace is a list of types (templates among them) that someone keeps: a `marketplace.json` in a GitHub
 repository, at an `https://` address or in a folder, usually with its lock, `marketplace.lock.json`, beside it. The
 official one, `open-artifacts` (`openartifactsai/open-artifacts-templates#main`), is there by default, and the home page
-reads it the first time it shows, for its row of [official templates](#templates-on-the-home-page). What was read is
+reads it the first time it shows, for the official templates on its [Templates shelf](#templates-on-the-home-page). What was read is
 kept: a marketplace is read again only when you press **Refresh** (or run `marketplace update`), any other one only
 once you add it or open Templates, and nothing installed changes by itself. To keep a computer from reading even the
 official one, leave it out of `allowedMarketplaces` (below).
@@ -599,15 +600,17 @@ marketplace** stays off:
 
 Installs, updates and marketplaces stay yours: these are the page's buttons, and an agent cannot press them.
 
-**Start from an official template.** Under the **New** tiles, the home page shows a row of the official marketplace's
-templates (as many as fit) with **Browse all templates →**, which opens Templates. It shows only while the official
-marketplace is in your settings, could be read and lists something; otherwise it is not there at all. In a side panel
-narrower than 600 pixels they are rows, under **Official templates** with **All templates ›**, and Templates' dialogs
-take the whole panel ([In a side panel](library.md#in-a-side-panel)).
-
-The **New** tiles on the library put your installed templates after the built-in types (the ones you used last first,
-one row at most), then **Browse templates…**, which opens Templates (left out while the row of official templates
-shows, whose **Browse all templates →** does the same).
+**The Templates shelf.** Under the **New** tiles (the built-in types only), the home page has a **Templates**
+shelf: your installed templates first (the ones you used last first), then the official marketplace's templates not
+installed yet, each a card with its picture, name, line, how it stands (**Installed**, **Update available**, or
+**Based on Docs** for one not installed) and **Use**. Its heading counts them ("2 installed · 5 more official"). The
+shelf is one row: when more cards than fit, **‹** and **›** beside the heading move it a row at a time (so do a
+trackpad's sideways swipe and Shift with the wheel), and its last card, like **Browse all templates →** in the heading,
+opens Templates. A card itself opens that template's details. The official templates are there only while the official
+marketplace is in your settings, could be read and lists something; with no template at all, the shelf is not there and
+the **New** tiles end with **Browse templates…** instead. In a side panel narrower than 600 pixels the shelf is rows,
+the first four, under **Templates** with **All templates ›**, and Templates' dialogs take the whole panel
+([In a side panel](library.md#in-a-side-panel)).
 
 In Open Artifacts Desktop, a link `open-artifacts://install?entry=<slug>@<marketplace>` (on a web page, or given to the
 app when it starts) opens Templates at that entry's details. It installs nothing by itself: you read the details and

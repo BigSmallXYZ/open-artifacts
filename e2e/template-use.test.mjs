@@ -210,19 +210,26 @@ describe("the daemon's home page: a template's Use", { skip: skip() }, () => {
     removeTmp();
   });
 
-  it('the home page shows the official templates under the new tiles, in place of Browse templates…', T, async () => {
+  it('the home page shows the official templates on the Templates shelf under the new tiles, in place of Browse templates…', T, async () => {
     const page = await ctx.browser.load(`${ctx.daemon.origin}/`, { ready: HOME, ignore: IGNORE, timeout: 40000 });
     try {
-      assert.equal(await text(page, '#oa-home-templates-title'), 'Start from an official template');
+      assert.equal(await text(page, '#oa-home-templates-title'), 'Templates');
+      assert.equal(await text(page, '[data-testid=home-templates-count]'), '2 official');
       assert.deepEqual(await texts(page, '[data-testid=home-templates] .oa-gcard-name'), ['Talk brief', 'One-pager']);
       const brief = `[data-testid=home-templates] ${card('talk-brief@open-artifacts')}`;
+      assert.equal(await page.evaluate(`document.querySelector('${brief}').dataset.shelf`), 'official');
       assert.equal(await text(page, `${brief} [data-testid=template-official]`), 'Official');
-      assert.equal(await text(page, `${brief} [data-testid=template-card-base]`), 'Based on Docs');
-      assert.equal(await page.evaluate(`!!document.querySelector('${brief} [data-testid=template-card-from]')`), false, 'no source for the official marketplace’s');
-      assert.equal(await page.evaluate(`!!document.querySelector('${brief} [data-testid=gallery-card-standing]')`), false, 'nothing said while not installed');
+      // Not installed: it says what it is built on.
+      assert.equal(await text(page, `${brief} [data-testid=gallery-card-standing]`), 'Based on Docs');
+      assert.equal(await page.evaluate(`document.querySelector('${brief} [data-testid=gallery-card-standing]').dataset.state`), 'none');
       assert.equal(await page.evaluate(`document.querySelector('${brief} [data-testid=template-use]').getAttribute('aria-label')`), 'Use Talk brief');
-      assert.ok(await page.waitFor(`document.querySelector('${brief} img')?.naturalWidth > 0`, 10000), 'its picture did not load');
+      // Its entry lists no icon: it is drawn as Docs, the type it is built on.
+      assert.equal(await page.evaluate(`!!document.querySelector('${brief} .oa-shelf-art svg') && document.querySelector('${brief} .oa-shelf-art').style.getPropertyValue('--oa-wash') !== ''`), true, 'not drawn as Docs');
       assert.equal(await page.evaluate("!!document.querySelector('[data-testid=tile-browse]')"), false, 'Browse all templates → stands for the tile');
+      // The artifacts are under a heading of their own, with the library's tools.
+      assert.equal(await text(page, '#oa-home-artifacts-title'), 'Your artifacts');
+      assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-testid=home-artifacts] .oa-tool')].map(b => b.getAttribute('aria-label'))"), ['Search artifacts', 'Sort and filter', 'List view']);
+      assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.oa-tabbar .oa-tool')].map(b => b.getAttribute('aria-label'))"), ['New']);
       assert.ok(ctx.github.requests.some((r) => r.path.startsWith(`/api/repos/${OFFICIAL_REPO}/`)), 'the official marketplace was read from (the stand-in for) GitHub');
       await shots(page, 'template-use-home.png');
       await clickOn(page, '[data-testid=home-templates-all]');
@@ -302,6 +309,9 @@ describe("the daemon's home page: a template's Use", { skip: skip() }, () => {
     try {
       // The official one installed by the last case says so on its card.
       assert.ok(await page.waitFor(`document.querySelector('[data-testid=home-templates] ${card('talk-brief@open-artifacts')} [data-testid=gallery-card-standing]')?.textContent === 'Installed'`, 10000), 'the card does not say Installed');
+      // Installed, it leads the shelf, ahead of the official one not installed.
+      assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-testid=home-templates] [data-testid=template-card]')].map(c => c.dataset.galleryCard + ':' + c.dataset.shelf)"), ['talk-brief@open-artifacts:installed', 'one-pager@open-artifacts:official']);
+      assert.equal(await text(page, '[data-testid=home-templates-count]'), '1 installed · 1 more official');
       await clickOn(page, '[data-testid=home-templates-all]');
       assert.ok(await page.waitFor(`!!document.querySelector('${card('memo@team')}')`, 20000), 'no card for the team’s template');
       assert.equal(await text(page, `${card('memo@team')} [data-testid=template-card-from]`), 'Team shelf');

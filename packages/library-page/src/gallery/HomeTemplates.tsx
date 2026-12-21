@@ -1,25 +1,37 @@
 /**
- * The home page's "Start from an official template", under the new tiles: one row of the official marketplace's
- * templates (as many as fit, never wrapping), each card as Templates shows it, and Browse all templates →. Shown only
- * with the official marketplace here, read well, listing something (`officialCards`): otherwise nothing at all, and
- * the new tiles keep their Browse templates… tile.
+ * The home page's Templates shelf, between the new tiles and the artifacts: one row on a tinted band of its own, first
+ * the templates on this computer (installed ones and the person's own types, the ones used last first), then the
+ * official marketplace's templates not installed yet (`templateShelf`). Each is a small card: its picture, its name,
+ * its line, how it stands (with Official for the official marketplace's entries), and Use. The card opens its
+ * details in Templates; Use starts it (installs an official one first, in the same dialog).
+ *
+ *   Templates  4 installed · 6 more official              [‹] [›]  Browse all templates →
+ *   [▣ Podcast digest  Use] [▣ Translate  Use] [▣ Book cards  Use] [▣ Tech talk deck  Use] │ [▣ …
+ *
+ * The row never wraps: what does not fit scrolls sideways (a trackpad, the keyboard's focus, or ‹ and ›, shown only
+ * then, a row's width at a time), its edges fading where there is more; it ends with Browse all templates. Shown with
+ * something on it; otherwise the new tiles keep their Browse templates… tile.
  *
  * It reads the marketplaces, then the official one's entries as last read (the daemon reads it from GitHub the first
  * time). A read that failed is not tried again until the page is shown again; one that worked is read again (no fetch)
- * when the library's types change or a template dialog installs something, so the cards say how they stand.
+ * when the library's types change or a template dialog installs something, so the cards say how they stand. The
+ * installed templates show at once, before that read.
  *
  * On a narrow page (a side panel) the same templates are a list of rows instead (`HomeTemplateRows`): a picture, the
- * name with Official, its line, and Use, which does what a card's Use does.
+ * name with Official, its line, and Use.
  */
 import type { GalleryEntry, MarketplaceView } from '@openartifactsai/protocol';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { SettingsApi } from '../api.ts';
+import { usePageEnv } from '../env.tsx';
 import type { Translate } from '../i18n.ts';
+import { Icon, ICON, isKnownType, tileLook, TypeIcon, typeStyle } from '../look.tsx';
 import { usePage } from '../store.ts';
-import { entriesAnswerOf, marketplacesOf, officialCards, rowColumns, templateCardView, type GalleryCard } from './logic.ts';
-import { CardArt, OfficialMark, TemplateCard } from './TemplateCard.tsx';
+import { GalleryImage } from './GalleryImage.tsx';
+import { entriesAnswerOf, marketplacesOf, officialCards, rowColumns, type GalleryCard, type ShelfItem } from './logic.ts';
+import { basedOnText, OfficialMark } from './TemplateCard.tsx';
 
-/** The official marketplace's cards for the home page; null while unread, and when the section is not shown. */
+/** The official marketplace's cards for the home page; null while unread, and when there are none to show. */
 export function useOfficialTemplates(api: SettingsApi | undefined, enabled: boolean, lang: string): { cards: GalleryCard[] | null; title: string | null } {
   const types = usePage((s) => s.types);
   const templateChanges = usePage((s) => s.templateChanges);
@@ -57,60 +69,196 @@ export function useOfficialTemplates(api: SettingsApi | undefined, enabled: bool
   return { cards, title: read?.marketplace?.title ?? null };
 }
 
-/** The section. */
-export function HomeTemplates({ cards, title, t, canCreate }: { cards: GalleryCard[]; title: string | null; t: Translate; canCreate: boolean }) {
+/** What a shelf item's card and row do: open its details, start it. */
+function useShelfActs(title: string | null) {
   const openGallery = usePage((s) => s.openGallery);
   const startTemplate = usePage((s) => s.startTemplate);
-  const list = useRef<HTMLUListElement>(null);
+  const begin = usePage((s) => s.begin);
+  return {
+    open: (item: ShelfItem) => openGallery(item.key),
+    // An official one (installed or not) goes the way its card's Use goes; a type of this computer's starts as its tile did.
+    use: (item: ShelfItem) => (item.card ? startTemplate(item.card, { marketTitle: title }) : item.tile && begin(item.tile.id)),
+  };
+}
+
+/** The built-in type a shelf item is drawn as: the first it is built on, else its tile's look. */
+const lookOf = (item: ShelfItem): string | undefined => item.base?.find(isKnownType) ?? (item.tile ? tileLook(item.tile) : undefined);
+
+/** A shelf item's picture: the installed type's own icon, else its entry's icon, else the look of the type it is built on. */
+export function ShelfPic({ item, size }: { item: ShelfItem; size: number }) {
+  const { api } = usePageEnv();
+  const [failed, setFailed] = useState(false);
+  const look = lookOf(item);
+  const known = look !== undefined && isKnownType(look);
+  const art = (
+    <span className="oa-shelf-art" style={known ? typeStyle(look) : undefined}>
+      {known ? <TypeIcon type={look} size={size} /> : <Icon d={ICON.types} size={Math.round(size * 0.88)} />}
+    </span>
+  );
+  const src = item.tile?.icon && api.typeIconUrl ? api.typeIconUrl(item.tile.id) : null;
+  useEffect(() => setFailed(false), [src]);
+  if (src && !failed) return <img className="oa-shelf-img" src={src} alt="" draggable={false} onError={() => setFailed(true)} />;
+  const icon = item.card?.entry?.icon;
+  if (icon) return <GalleryImage route={icon} alt="" className="oa-shelf-img" fallback={art} />;
+  return art;
+}
+
+/** How an item stands, in words: installed, an update waiting; else what it is built on. */
+function standing(item: ShelfItem, t: Translate): string {
+  if (item.state === 'update') return t('gallery.standing.update');
+  if (item.state === 'installed') return t('gallery.standing.installed');
+  return basedOnText(item.base, t);
+}
+
+/** One card of the shelf. */
+function ShelfCard({ item, t, canUse, after, onOpen, onUse }: { item: ShelfItem; t: Translate; canUse: boolean; after: boolean; onOpen(): void; onUse(): void }) {
+  return (
+    <li
+      className="oa-shelf-card"
+      data-testid="template-card"
+      data-gallery-card={item.key}
+      data-shelf={item.installed ? 'installed' : 'official'}
+      {...(item.card ? { 'data-standing': item.card.standing } : {})}
+      {...(after ? { 'data-after': 'true' } : {})}
+      {...(canUse ? { 'data-use': 'true' } : {})}
+    >
+      <button type="button" className="oa-shelf-open" title={item.summary || undefined} onClick={onOpen}>
+        <span className="oa-shelf-pic">
+          <ShelfPic item={item} size={22} />
+        </span>
+        <span className="oa-shelf-text">
+          <span className="oa-shelf-name">
+            <span className="oa-gcard-name" dir="auto">
+              {item.name}
+            </span>
+          </span>
+          <span className="oa-shelf-line" dir="auto">
+            {item.summary}
+          </span>
+          {/* Official beside how it stands, not beside the name: the name keeps the card's width. */}
+          <span className="oa-shelf-meta">
+            {item.official && <OfficialMark t={t} />}
+            <span className="oa-shelf-state" data-testid="gallery-card-standing" data-state={item.state ?? 'none'}>
+              {item.state === 'installed' && <Icon d={ICON.tick} size={11} />}
+              <span className="oa-shelf-state-text">{standing(item, t)}</span>
+            </span>
+          </span>
+        </span>
+      </button>
+      {canUse && (
+        <button type="button" className="oa-shelf-use" data-testid="template-use" aria-label={t('template.useNamed', { name: item.name })} onClick={onUse}>
+          {t('template.use')}
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** Where the row is scrolled: more before it, more after it. */
+interface Edges {
+  start: boolean;
+  end: boolean;
+}
+
+/** The gap between the shelf's cards, as `.oa-shelf-row` has it. */
+const SHELF_GAP = 12;
+
+/** The shelf. */
+export function HomeTemplates({ installed, official, title, t, canCreate }: { installed: ShelfItem[]; official: ShelfItem[]; title: string | null; t: Translate; canCreate: boolean }) {
+  const openGallery = usePage((s) => s.openGallery);
+  const acts = useShelfActs(title);
+  const scroller = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(4);
+  const [edges, setEdges] = useState<Edges>({ start: false, end: false });
 
   useLayoutEffect(() => {
-    const box = list.current;
+    const box = scroller.current;
     if (!box) return;
-    // As many as `.oa-home-templates-row` fits (cards at least 240px wide, 20px apart).
-    const measure = () => setColumns(rowColumns(box.clientWidth));
+    // As many cards as a row fits (each at least 240px wide), and whether there is more on either side.
+    const measure = () => {
+      setColumns(rowColumns(box.clientWidth, 240, SHELF_GAP));
+      const start = box.scrollLeft > 1;
+      const end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
+      setEdges((was) => (was.start === start && was.end === end ? was : { start, end }));
+    };
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
+    box.addEventListener('scroll', measure, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(box);
+    if (box.firstElementChild) observer?.observe(box.firstElementChild);
+    return () => {
+      box.removeEventListener('scroll', measure);
+      observer?.disconnect();
+    };
   }, []);
 
+  /** A row's width back (-1) or on (1). */
+  const page = (way: -1 | 1) => {
+    const box = scroller.current;
+    if (!box) return;
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // A row's width and a gap: the next row's first card where the first was.
+    box.scrollBy({ left: way * (box.clientWidth + SHELF_GAP), behavior: still ? 'auto' : 'smooth' });
+  };
+
+  const count = [
+    installed.length > 0 ? t('home.templatesInstalled', { count: String(installed.length) }) : '',
+    official.length > 0 ? t(installed.length > 0 ? 'home.templatesMore' : 'home.templatesOfficial', { count: String(official.length) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const scrolls = edges.start || edges.end;
+
   return (
-    <section className="oa-home-templates" data-testid="home-templates" aria-labelledby="oa-home-templates-title">
-      <div className="oa-home-templates-head">
-        <div className="oa-home-templates-words">
-          <h2 id="oa-home-templates-title">{t('home.templates')}</h2>
-          <p>{t('home.templatesLine')}</p>
+    <section className="oa-shelf" data-testid="home-templates" aria-labelledby="oa-home-templates-title">
+      <div className="oa-shelf-head">
+        <h2 id="oa-home-templates-title">{t('home.templates')}</h2>
+        <span className="oa-shelf-count" data-testid="home-templates-count">
+          {count}
+        </span>
+        <div className="oa-shelf-nav">
+          {scrolls && (
+            <>
+              <button type="button" className="oa-shelf-arrow" data-testid="home-templates-back" aria-label={t('home.templatesBack')} title={t('home.templatesBack')} disabled={!edges.start} onClick={() => page(-1)}>
+                <Icon d={ICON.chevronBack} size={16} />
+              </button>
+              <button type="button" className="oa-shelf-arrow" data-testid="home-templates-on" aria-label={t('home.templatesOn')} title={t('home.templatesOn')} disabled={!edges.end} onClick={() => page(1)}>
+                <Icon d={ICON.chevron} size={16} />
+              </button>
+            </>
+          )}
+          <button type="button" className="oa-glink" data-testid="home-templates-all" onClick={() => openGallery()}>
+            {t('home.templatesAll')}
+          </button>
         </div>
-        <button type="button" className="oa-glink" data-testid="home-templates-all" onClick={() => openGallery()}>
-          {t('home.templatesAll')}
-        </button>
       </div>
-      <ul ref={list} className="oa-home-templates-row" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-        {cards.slice(0, columns).map((card) => (
-          <TemplateCard
-            key={card.key}
-            card={card}
-            view={templateCardView(card, () => title)}
-            t={t}
-            canUse={canCreate}
-            onOpen={() => openGallery(card.key)}
-            onUse={() => startTemplate(card, { marketTitle: title })}
-          />
-        ))}
-      </ul>
+      <div ref={scroller} className="oa-shelf-scroll" data-more-start={edges.start} data-more-end={edges.end}>
+        <ul className="oa-shelf-row" style={{ '--oa-shelf-cols': columns } as CSSProperties}>
+          {installed.map((item) => (
+            <ShelfCard key={item.key} item={item} t={t} canUse={canCreate} after={false} onOpen={() => acts.open(item)} onUse={() => acts.use(item)} />
+          ))}
+          {official.map((item, at) => (
+            <ShelfCard key={item.key} item={item} t={t} canUse={canCreate} after={at === 0 && installed.length > 0} onOpen={() => acts.open(item)} onUse={() => acts.use(item)} />
+          ))}
+          <li className="oa-shelf-end">
+            <button type="button" data-testid="home-templates-end" onClick={() => openGallery()}>
+              <Icon d={ICON.types} size={16} />
+              {t('home.templatesEnd')}
+            </button>
+          </li>
+        </ul>
+      </div>
     </section>
   );
 }
 
-/** How many official templates the narrow home lists. */
+/** How many templates the narrow home lists. */
 export const HOME_ROWS = 4;
 
-/** The section on a narrow page: "Official templates", All templates ›, and a row for each of the first ones. */
-export function HomeTemplateRows({ cards, title, t, canCreate }: { cards: GalleryCard[]; title: string | null; t: Translate; canCreate: boolean }) {
+/** The shelf on a narrow page: "Templates", All templates ›, and a row for each of the first ones. */
+export function HomeTemplateRows({ items, title, t, canCreate }: { items: ShelfItem[]; title: string | null; t: Translate; canCreate: boolean }) {
   const openGallery = usePage((s) => s.openGallery);
-  const startTemplate = usePage((s) => s.startTemplate);
+  const acts = useShelfActs(title);
   return (
     <section className="oa-nsection" data-testid="narrow-templates" aria-labelledby="oa-narrow-templates-title">
       <div className="oa-nsection-head">
@@ -122,32 +270,29 @@ export function HomeTemplateRows({ cards, title, t, canCreate }: { cards: Galler
         </button>
       </div>
       <ul className="oa-ntemplates">
-        {cards.slice(0, HOME_ROWS).map((card) => {
-          const view = templateCardView(card, () => title);
-          return (
-            <li key={card.key} className="oa-ntemplate" data-testid="narrow-template" data-gallery-card={card.key} data-standing={card.standing}>
-              <button type="button" className="oa-ntemplate-open" onClick={() => openGallery(card.key)}>
-                <span className="oa-ntemplate-pic">
-                  <CardArt card={card} size={20} />
+        {items.slice(0, HOME_ROWS).map((item) => (
+          <li key={item.key} className="oa-ntemplate" data-testid="narrow-template" data-gallery-card={item.key} data-shelf={item.installed ? 'installed' : 'official'} {...(item.card ? { 'data-standing': item.card.standing } : {})}>
+            <button type="button" className="oa-ntemplate-open" onClick={() => acts.open(item)}>
+              <span className="oa-ntemplate-pic">
+                <ShelfPic item={item} size={20} />
+              </span>
+              <span className="oa-ntemplate-text">
+                <span className="oa-ntemplate-name">
+                  <span dir="auto">{item.name}</span>
+                  {item.official && <OfficialMark t={t} />}
                 </span>
-                <span className="oa-ntemplate-text">
-                  <span className="oa-ntemplate-name">
-                    <span dir="auto">{card.name}</span>
-                    {view.official && <OfficialMark t={t} />}
-                  </span>
-                  <span className="oa-ntemplate-line" dir="auto">
-                    {card.summary}
-                  </span>
+                <span className="oa-ntemplate-line" dir="auto">
+                  {item.summary}
                 </span>
+              </span>
+            </button>
+            {canCreate && (
+              <button type="button" className="oa-ntemplate-use" data-testid="template-use" aria-label={t('template.useNamed', { name: item.name })} onClick={() => acts.use(item)}>
+                {t('template.use')}
               </button>
-              {canCreate && (
-                <button type="button" className="oa-ntemplate-use" data-testid="template-use" aria-label={t('template.useNamed', { name: card.name })} onClick={() => startTemplate(card, { marketTitle: title })}>
-                  {t('template.use')}
-                </button>
-              )}
-            </li>
-          );
-        })}
+            )}
+          </li>
+        ))}
       </ul>
     </section>
   );

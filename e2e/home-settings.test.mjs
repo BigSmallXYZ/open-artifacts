@@ -122,11 +122,11 @@ describe("the daemon's home page: the library page and its settings", { skip: sk
       assert.ok(await page.waitFor("document.querySelectorAll('.oa-item').length === 2", 10000), 'both artifacts are listed');
       assert.deepEqual((await page.evaluate("[...document.querySelectorAll('.oa-item .oa-name')].map(e => e.textContent)")).sort(), ['Ferry times', 'Harbour notes']);
       assert.equal(await address(page), '/');
-      // The title, then the tabs (Artifacts is the one on screen, then the gallery), with the library's tools at the
-      // tabs' end; no gear.
+      // The title, then the tabs (Artifacts is the one on screen, then the gallery), the library's tools over its
+      // artifacts; no gear.
       assert.equal(await page.evaluate("document.querySelector('.oa-heading h1')?.textContent"), 'Open Artifacts');
       assert.deepEqual(await page.evaluate(TABS), [['Artifacts', 'page'], ['Templates', null], ['Settings', null]]);
-      assert.equal(await page.evaluate("!!document.querySelector('.oa-tabbar .oa-tools .oa-tool[aria-label=\"Sort and filter\"]')"), true);
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=home-artifacts] .oa-tools .oa-tool[aria-label=\"Sort and filter\"]')"), true);
       assert.equal(await page.evaluate("!!document.querySelector('[data-testid=open-settings]')"), false, 'the gear is gone');
       const entries = await historyLength(page);
       // The Settings tab: the first section (Sharing), in a new history entry.

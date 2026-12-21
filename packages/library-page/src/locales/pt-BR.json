@@ -378,6 +378,8 @@
   "folder.labelIn": "{name}, pasta em {place}",
   "folder.folders": "Pastas",
   "folder.artifacts": "Artefatos",
+  "home.artifacts": "Seus artefatos",
+  "home.artifactsOf": "{shown} de {count}",
   "folder.loadFailed": "Não foi possível carregar as pastas. Por enquanto, a lista mostra apenas os artefatos.",
   "folder.pinSidebar": "Fixar na barra lateral",
   "folder.unpinSidebar": "Desafixar da barra lateral",

@@ -39,6 +39,21 @@ export function Menu({ anchor, label, onClose, onKey, children }: { anchor: HTML
       ...(fits ? { top: box.bottom + 6 } : { bottom: Math.max(8, window.innerHeight - box.top + 6) }),
     });
   }, [anchor]);
+  // It can grow while open (the filter menu's "Folder from project" once a project is picked): kept inside the window,
+  // moved as little as it needs, not flipped to the anchor's other side under the pointer.
+  useEffect(() => {
+    const menu = ref.current;
+    if (!menu || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      if (menu.style.visibility === 'hidden') return;
+      const box = menu.getBoundingClientRect();
+      const over = box.bottom - (window.innerHeight - 8);
+      if (over > 0 && box.top > 8) setPlace((was) => ({ ...was, top: Math.max(8, box.top - over), bottom: undefined }));
+      else if (box.top < 8) setPlace((was) => ({ ...was, top: 8, bottom: undefined }));
+    });
+    watch.observe(menu);
+    return () => watch.disconnect();
+  }, []);
   // Once it is placed (a hidden element takes no focus), so its keys work however it was opened.
   const placed = place.visibility !== 'hidden';
   useEffect(() => {

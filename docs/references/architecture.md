@@ -1405,10 +1405,15 @@ when its controller is released, another replaces it or the page reloads.
   else its `as=json` data URL. The store's `gallery` (`openGallery`/`closeGallery`) is the view's state; the daemon's
   page keeps it in `#templates[/<card>]` (`#gallery` read as an old form), and Desktop's
   `open-artifacts://install?entry=<slug>@<market>` opens a card's details, where Install waits for the person's click
-  (`galleryInstall` records that a link asked). The
-  new tiles add installed templates by the last `PageArtifact.template` use (`tileRow`), then Browse templates…
-  (left out while the home page's row of official templates shows: `gallery/HomeTemplates.tsx` reads the official
-  marketplace's `marketplaces.entries` and hides itself when it is missing, failed or empty). A card's Use
+  (`galleryInstall` records that a link asked). With
+  Templates (`gallery`), the new tiles are the built-in types only; under them, the home page's Templates shelf
+  (`gallery/HomeTemplates.tsx`) lists the installed templates by the last `PageArtifact.template` use, then the official
+  marketplace's `marketplaces.entries` not installed (`templateShelf` in `gallery/logic.ts`; an installed one that is an
+  official entry is one card, keyed by its card, else `local:<id>`, which `cardAt` resolves). The shelf is one row that
+  scrolls sideways, as many columns as fit at 240 px (`rowColumns`), with ‹ › paging a row's width and an end card to
+  Templates; narrow, it is the first four as rows. With no template at all the shelf is left out and the tiles end with
+  Browse templates…. The library's search, filter and layout sit on the Your artifacts heading under the shelf on the
+  home page (`homeSection`), in the page heading elsewhere; a menu that grows past the window moves up (`Menu`). A card's Use
   (`startTemplate`, `templateFlow`) starts an installed one (`begin`), installs an official one and starts it in one
   dialog (`types.preview {entry}`, `types.install {sha256}`, then `startInstalled`), or shows a third party's
   confirmation read from `types.preview` first (`gallery/TemplateUse.tsx`, whose Install only and Install and use act

@@ -77,7 +77,8 @@ When you have an example you like (a file, a link, an artifact), give it to your
 
 - Ask any agent in your own words: the template says when it fits, and agents pick it.
 - Type `/open-artifacts <id> <what to make>`.
-- On the home page, click its tile among the **New** tiles or in **Templates** (under **This computer**). Its start form
+- On the home page, press **Use** on its card in **Templates**, under the **New** tiles (or find it in the Templates tab,
+  under **This computer**). Its start form
   asks what it needs; **Start** makes the artifact, and what you filled in becomes the first request to the agent that
   builds it ([Start from a template](library.md#start-from-a-template)).
 

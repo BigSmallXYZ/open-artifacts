@@ -16,6 +16,7 @@ import {
   addFailureOf,
   addPreviewOf,
   askedOf,
+  cardAt,
   cardOffer,
   cardStartView,
   confirmFacts,
@@ -43,7 +44,9 @@ import {
   sourceChips,
   templateCardView,
   templateFlow,
+  templateShelf,
   tileRow,
+  tileSummary,
   tileTitle,
   type GalleryCard,
 } from '../src/gallery/logic.ts';
@@ -620,7 +623,7 @@ describe('gallery state in the store', () => {
   });
 });
 
-describe('templates: the card, the home page’s row, Use', () => {
+describe('templates: the card, the home page’s shelf, Use', () => {
   const cardsOf = (entries: GalleryEntry[], official = false) => galleryCards({ markets: [{ view: { official }, entries }], sites: [], locals: [] });
   const installedLocal = { id: 'deck', version: '1.0.0', scope: 'installed' as const, installedFrom: 'open-artifacts:deck@abc' };
   const view = (name: string, more: Partial<MarketplaceView> = {}): MarketplaceView =>
@@ -673,6 +676,54 @@ describe('templates: the card, the home page’s row, Use', () => {
     assert.equal(officialCards([official], { marketplace: { ...official, official: false }, entries }), null);
     // One row: as many cards as fit, at least one.
     assert.deepEqual([rowColumns(0), rowColumns(239), rowColumns(499), rowColumns(500), rowColumns(1019), rowColumns(1020), rowColumns(Number.NaN)], [1, 1, 1, 2, 3, 4, 1]);
+  });
+
+  it('the home page’s shelf: what is on this computer, used last first, then the official entries not installed, never twice', () => {
+    const official = view('open-artifacts', { official: true, title: 'Open Artifacts' });
+    const tile = (id: string, more: Partial<TypeTile> = {}): TypeTile => ({ id, title: id, description: `${id} type`, scope: 'installed', ...more });
+    const tiles = [tile('slides', { scope: 'builtin' }), tile('docs', { scope: 'builtin' }), tile('translate', { base: ['docs'] }), tile('deck', { base: ['slides'] }), tile('mine', { scope: 'user' }), tile('poll', { scope: 'user' })];
+    const entries = [
+      entry('brief', {}, 'open-artifacts'),
+      entry('deck', { standing: 'update', local: installedLocal }, 'open-artifacts'),
+      entry('poster', { standing: 'clash', local: { id: 'poster', version: null, scope: 'user' } }, 'open-artifacts'),
+    ];
+    const cards = officialCards([official], { marketplace: official, entries })!;
+    const made = (type: string, createdAt: string, template?: string) => ({ type, createdAt, ...(template ? { template: { slug: template, uid: null, name: null, installed: true } } : {}) });
+    const shelf = templateShelf(tiles, [made('slides', '2026-12-10T00:00:00Z', 'deck'), made('mine', '2026-12-12T00:00:00Z')], cards, 'en');
+    // Built-in types are never on it; the installed official one is its entry's card, ahead of the rest, and not again.
+    assert.deepEqual(shelf.installed.map((i) => i.key), ['local:mine', 'deck@open-artifacts', 'local:translate', 'local:poll']);
+    assert.deepEqual(shelf.official.map((i) => i.key), ['brief@open-artifacts', 'poster@open-artifacts']);
+    const deck = shelf.installed[1]!;
+    assert.deepEqual([deck.installed, deck.tile?.id, deck.card?.key, deck.official, deck.state, deck.base], [true, 'deck', 'deck@open-artifacts', true, 'update', ['slides']]);
+    const mine = shelf.installed[0]!;
+    assert.deepEqual([mine.card, mine.official, mine.state, mine.base, mine.summary], [null, false, 'installed', null, 'mine type']);
+    const brief = shelf.official[0]!;
+    assert.deepEqual([brief.installed, brief.tile, brief.official, brief.state, brief.summary], [false, null, true, null, 'brief in one line']);
+    assert.equal(shelf.official[1]!.state, null, 'its id is another type’s here: not said installed');
+    // Before the official marketplace is read: what is installed, in the order given while none is used.
+    assert.deepEqual(templateShelf(tiles, [], null).installed.map((i) => i.key), ['local:translate', 'local:deck', 'local:mine', 'local:poll']);
+    assert.deepEqual(templateShelf(tiles.slice(0, 2), [], null), { installed: [], official: [] });
+  });
+
+  it('a type’s line on the shelf is its summary in the page’s language, else its description', () => {
+    const tile: TypeTile = { id: 'translate', title: 'Translate', description: 'Translates a page.', summary: 'A translation you can comment on', i18n: { 'zh-CN': { summary: '可以评论的译文' } } };
+    assert.equal(tileSummary(tile, 'zh-CN'), '可以评论的译文');
+    assert.equal(tileSummary(tile, 'en'), 'A translation you can comment on');
+    assert.equal(tileSummary({ ...tile, summary: undefined, i18n: undefined }, 'en'), 'Translates a page.');
+    assert.equal(tileSummary({ ...tile, summary: undefined, i18n: undefined, gallery: { summary: 'From the gallery' } }, 'en'), 'From the gallery');
+  });
+
+  it('Templates opens an installed type named local:<id> as the card it is, from whichever marketplace', () => {
+    const cards = galleryCards({
+      markets: [{ view: { official: false }, entries: [entry('memo', { standing: 'installed', local: { id: 'memo-x', version: '1.0.0', scope: 'installed' } })] }],
+      sites: [],
+      locals: [localType('mine'), localType('memo-x')],
+    });
+    assert.equal(cardAt(cards, 'memo@team')?.key, 'memo@team');
+    assert.equal(cardAt(cards, 'local:memo-x')?.key, 'memo@team');
+    assert.equal(cardAt(cards, 'local:mine')?.key, 'local:mine');
+    assert.equal(cardAt(cards, 'local:none'), undefined);
+    assert.equal(cardAt(cards, 'none@team'), undefined);
   });
 
   it('the details ask what its form asks, in the page’s language, the required ones marked; an installed type’s own form first', () => {

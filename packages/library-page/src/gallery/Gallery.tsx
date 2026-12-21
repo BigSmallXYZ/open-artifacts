@@ -24,7 +24,7 @@ import { usePage } from '../store.ts';
 import { AddMarketplaceDialog } from './AddMarketplace.tsx';
 import { GalleryDetail } from './GalleryDetail.tsx';
 import { MakeTemplateDialog } from './MakeTemplate.tsx';
-import { categoriesOf, categoryName, filterCards, galleryCards, removeAnswerOf, sourceChips, templateCardView, type GalleryTab, type SourceChip } from './logic.ts';
+import { cardAt, categoriesOf, categoryName, filterCards, galleryCards, removeAnswerOf, sourceChips, templateCardView, type GalleryTab, type SourceChip } from './logic.ts';
 import { OfficialMark, TemplateCard, templatesText } from './TemplateCard.tsx';
 import { useGalleryData, useSlow, type MarketState } from './useGallery.ts';
 
@@ -257,7 +257,7 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const categories = categoriesOf(inTab);
   const shown = filterCards(cards, { tab: shownTab, query, category: categories.includes(category) ? category : '', categoryName: named });
 
-  const open = at ? cards.find((card) => card.key === at) : undefined;
+  const open = at ? cardAt(cards, at) : undefined;
   const settled = data.markets !== null && Object.values(data.entries).every((m) => m.status !== 'loading') && data.sites.loading === null && !data.types.loading;
   const missing = !!at && !open && settled;
   const unread = markets.filter((m) => data.entries[m.name]?.status === 'error').length + sites.filter((s) => s.error).length;

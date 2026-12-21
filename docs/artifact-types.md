@@ -44,7 +44,7 @@ new version. On a Page, the owner's sharing settings also apply to the page's bu
 
 ### Making one without an agent
 
-The home page's type tiles, under **Make something new**, offer every type you can make (Open Artifacts Desktop's
+The home page's type tiles, under **Make something new**, offer every built-in type (Open Artifacts Desktop's
 home tab groups the built-in ones by how they start). A tile makes an untitled artifact of its type and opens it.
 Docs, Sheets, Whiteboard, Slides and Design System start right away: the artifact gets its type's starting files and
 opens in its editor, so you can write it yourself; on a Design System's welcome page, **Start by hand** goes to its
@@ -67,7 +67,8 @@ which moves the artifact there (useful when the session that had it is gone). Wi
 in an agent app and paste the prompt under the picker into it (**Copy**): what you wrote goes before it. With nothing
 written and nothing in the title, the agent asks you what it should be first.
 An empty artifact of a type that starts right away also shows **Start blank** in the Shell, which keeps the
-artifact's owner. Types made on this computer have tiles too, and open empty for an agent like Design. Whatever you
+artifact's owner. Types made on this computer (templates) are on the home page's **Templates** shelf, under the tiles,
+and open empty for an agent like Design. Whatever you
 make on the home page belongs to no agent session until one takes it over.
 
 ## Which type should I choose?

@@ -2,19 +2,25 @@
  * The Open Artifacts page: an entry in the app's left sidebar that lists every artifact in the open-artifacts library,
  * as Artifacts page lists a person's artifacts:
  *
- *   Open Artifacts                          [search] [filter] [list/grid] [+]
+ *   Open Artifacts                                                                [+]
  *
  *   Make something new
  *   [ Slides ] [ Design ] [ Whiteboard ] …
  *
+ *   Templates  2 installed · 4 more official                [‹] [›]  Browse all templates →
+ *   [▣ Talk brief  Use] [▣ One-pager  Use] │ [▣ Weekly report  Use] [▣ …
+ *
+ *   Your artifacts  23                                    [search] [filter] [list/grid]
  *   ┌────────────┐ ┌────────────┐ ┌────────────┐
  *   │ thumbnail  │ │ thumbnail  │ │ thumbnail  │
  *   │▣ Q3 results│ │▣ Landing   │ │▣ Brand kit │
  *   └────────────┘ └────────────┘ └────────────┘
  *
- * The tiles are the types the daemon has installed. A tile starts a session to make one of that type (how is the
- * host's: `PageHost.create`, store.ts). A pointer resting on a tile shows a card with what the type makes and a button
- * that does what the tile does (keyboard focus shows it too).
+ * The tiles are the types the daemon has installed (with the gallery, the built-in ones: the templates, installed or
+ * official, are the Templates shelf under them, HomeTemplates.tsx). A tile starts a session to make one of that type
+ * (how is the host's: `PageHost.create`, store.ts). A pointer resting on a tile shows a card with what the type makes
+ * and a button that does what the tile does (keyboard focus shows it too). The artifacts are under a heading of their
+ * own, with the library's search, filter and layout; a folder's page has them in its heading instead.
  *
  * A card opens the artifact's page (the Shell: comments, share, export) where the host shows it (`PageHost.show`). Its
  * thumbnail is a picture of its editor, taken by the host (`PageHost.capture`) again when its files changed. Its menu
@@ -56,7 +62,7 @@ import { SettingsView, type SettingsSectionEntry } from '../settings/SettingsVie
 import { GalleryView } from '../gallery/Gallery.tsx';
 import { HomeTemplateRows, HomeTemplates, useOfficialTemplates } from '../gallery/HomeTemplates.tsx';
 import { TemplateUseDialog } from '../gallery/TemplateUse.tsx';
-import { tileRow, tileTitle } from '../gallery/logic.ts';
+import { isBuiltin, templateShelf, tileTitle } from '../gallery/logic.ts';
 import { Dialog } from './Dialog.tsx';
 import { Menu, SubMenu } from './Menu.tsx';
 import { AccessBadge, DragPill, FolderCard, FolderDeleteDialog, FolderDescribeDialog, FolderMark, FolderMenu, FolderNameDialog, FolderPath, FolderRow, MoveConfirmDialog, MoveDialog, MovePanel, MoveSaid, useMoveDrag, type FolderAct, type MoveDrag } from './Folders.tsx';
@@ -1102,31 +1108,17 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const sites = useMemo(() => sharingSites(artifacts), [artifacts]);
   
   const tiles = useMemo(() => inTypeOrder(types.map((type) => type.id)).map((id) => types.find((type) => type.id === id)!), [types]);
-  // With the gallery, the row of tiles is the built-in types, then the installed templates (and the person's own
-  // types) used last, as many as one row holds beside Browse templates…; the gallery's Installed tab has the rest.
-  const tilesBox = useRef<HTMLDivElement>(null);
-  const [tileColumns, setTileColumns] = useState(6);
   const showTiles = !inFolder && canCreate && tiles.length > 0;
-  // Under the tiles, with the gallery: a row of the official marketplace's templates, when it is here and lists some.
-  // While it shows, its Browse all templates → stands for the Browse templates… tile.
+  // With the gallery, the tiles are the built-in types only: the templates (installed ones and the person's own types,
+  // the ones used last first, then the official marketplace's not installed yet) are the Templates shelf under them.
+  // While the shelf shows, its Browse all templates → stands for the Browse templates… tile.
   const official = useOfficialTemplates(settingsRoutes, hasGallery && showTiles && !inView, t('time.locale'));
-  const homeCards = hasGallery && showTiles && !inView ? official.cards : null;
-  useLayoutEffect(() => {
-    const box = tilesBox.current;
-    if (!hasGallery || !showTiles || !box) return;
-    // As many columns as `.oa-tiles` makes (112px tiles, 10px apart).
-    const measure = () => setTileColumns(Math.max(2, Math.floor((box.clientWidth + 10) / 122)));
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [hasGallery, showTiles, inView, narrow]);
-  const rowTiles = useMemo(() => {
-    if (!hasGallery) return tiles;
-    const row = tileRow(tiles, artifacts, homeCards ? tileColumns : tileColumns - 1);
-    return [...row.builtin, ...row.own];
-  }, [hasGallery, tiles, artifacts, tileColumns, homeCards]);
+  const shelf = useMemo(
+    () => (hasGallery && showTiles && !inView ? templateShelf(tiles, artifacts, official.cards, t('time.locale')) : null),
+    [hasGallery, showTiles, inView, tiles, artifacts, official.cards, t],
+  );
+  const shelfShown = shelf !== null && shelf.installed.length + shelf.official.length > 0;
+  const rowTiles = useMemo(() => (hasGallery ? tiles.filter((tile) => isBuiltin(tile)) : tiles), [hasGallery, tiles]);
   // A type shows in the filter when it is installed or something listed is of it.
   const filterTypes = useMemo(
     () =>
@@ -1382,8 +1374,8 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
     );
   };
 
-  /** The last tile, with the gallery: Browse templates… (not while the official templates' row is under the tiles). */
-  const browseTile = hasGallery && !homeCards ? (
+  /** The last tile, with the gallery: Browse templates… (not while the Templates shelf is under the tiles). */
+  const browseTile = hasGallery && !shelfShown ? (
     <li key="browse">
       <button type="button" className="oa-tile" data-browse="true" data-testid="tile-browse" title={t('tile.browseHint')} onClick={() => openGallery()}>
         <span className="oa-tile-art">
@@ -1475,7 +1467,17 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
     </button>
   );
 
-  /** The heading's tools: the host's own, then the library's while the library is on screen. */
+  /** The wide home (not a folder's page, not a narrow page): the artifacts are under a heading of their own, with their tools. */
+  const homeSection = !inFolder && !narrow && !inView;
+  /** The library's own tools: search, filter, list or grid. */
+  const libraryTools = (
+    <>
+      {searching || query ? searchField : searchTool}
+      {filterTool}
+      {layoutTool}
+    </>
+  );
+  /** The heading's tools: the host's own, then the library's while the library is on screen (the home's are by its artifacts). */
   const tools = (
     <div className="oa-tools">
       {headingTools}
@@ -1487,16 +1489,33 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
               <span className="oa-tool-text">{t('folder.share')}</span>
             </button>
           )}
-          {searching || query ? searchField : searchTool}
-          {filterTool}
-          {layoutTool}
+          {!homeSection && libraryTools}
           {newTool}
         </>
       )}
     </div>
   );
+  /** How many artifacts the home's heading counts: all of them, or how many a filter or a search leaves of them; nothing with none. */
+  const homeCount =
+    artifacts.length === 0
+      ? ''
+      : isFiltered(filters) || query
+        ? t('home.artifactsOf', { shown: String(shown.length), count: String(artifacts.length) })
+        : String(artifacts.length);
+  /** The wide home's heading over its artifacts: Your artifacts, how many, and the library's tools. */
+  const homeHead = homeSection ? (
+    <div className="oa-home-head" data-testid="home-artifacts">
+      <h2 id="oa-home-artifacts-title">{t('home.artifacts')}</h2>
+      {homeCount && (
+        <span className="oa-home-count" data-testid="home-artifacts-count">
+          {homeCount}
+        </span>
+      )}
+      <div className="oa-tools">{libraryTools}</div>
+    </div>
+  ) : null;
 
-  /** On a narrow page: what the New chips and the official templates' rows offer, and the artifacts changed last. */
+  /** On a narrow page: what the New chips and the templates' rows offer, and the artifacts changed last. */
   const chips = useMemo(() => (narrow && canCreate ? newChips(tiles, artifacts) : []), [narrow, canCreate, tiles, artifacts]);
   const recent = useMemo(() => (narrow ? recentArtifacts(artifacts) : []), [narrow, artifacts]);
   /** The narrow home's New: with a type to start. */
@@ -1533,8 +1552,8 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
             <Icon d={ICON.search} size={18} />
           </button>
         )}
-        {/* Templates, when neither the official templates nor New offer them. */}
-        {hasGallery && !homeCards && !newSection && (
+        {/* Templates, when neither the shelf's rows nor New offer them. */}
+        {hasGallery && !shelfShown && !newSection && (
           <button type="button" className="oa-tool" data-testid="narrow-gallery" aria-label={t('tab.gallery')} title={t('tab.gallery')} onClick={() => openGallery()}>
             <Icon d={ICON.types} size={18} />
           </button>
@@ -1564,7 +1583,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
       )}
     </header>
   );
-  /** The narrow home: New, the official templates, and Recent, over the changelog's footer. */
+  /** The narrow home: New, the templates (installed first, then the official ones), and Recent, over the changelog's footer. */
   const narrowHomeBody = (
     <div className="oa-nhome" data-testid="narrow-home">
       <UpdatePanel />
@@ -1582,7 +1601,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
                 {typeLabel(t, tile.id, tileTitle(tile, locale))}
               </button>
             ))}
-            {hasGallery && !homeCards && (
+            {hasGallery && !shelfShown && (
               <button type="button" className="oa-nchip" data-testid="narrow-browse" onClick={() => openGallery()}>
                 <span className="oa-nchip-glyph" data-plain="true">
                   <Icon d={ICON.types} size={14} />
@@ -1606,7 +1625,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           </div>
         </section>
       )}
-      {homeCards && <HomeTemplateRows cards={homeCards} title={official.title} t={t} canCreate={canCreate} />}
+      {shelf && shelfShown && <HomeTemplateRows items={[...shelf.installed, ...shelf.official]} title={official.title} t={t} canCreate={canCreate} />}
       <section className="oa-nsection" data-testid="narrow-recent" aria-labelledby="oa-narrow-recent-title">
         <div className="oa-nsection-head">
           <h2 id="oa-narrow-recent-title" className="oa-nsection-title">
@@ -1785,7 +1804,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
             <>
               {!inFolder && !narrow && <UpdatePanel />}
               {!inFolder && !narrow && canCreate && tiles.length > 0 && (
-                <div ref={tilesBox} className="oa-tiles-box">
+                <div className="oa-tiles-box">
                   {tileGroups === undefined ? (
                     <>
                       <h2 className="oa-section-title">{t('create.heading')}</h2>
@@ -1826,7 +1845,8 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
                   )}
                 </div>
               )}
-              {homeCards && !narrow && <HomeTemplates cards={homeCards} title={official.title} t={t} canCreate={canCreate} />}
+              {shelf && shelfShown && !narrow && <HomeTemplates installed={shelf.installed} official={shelf.official} title={official.title} t={t} canCreate={canCreate} />}
+              {homeHead}
               {status === 'loading' && artifacts.length === 0 ? (
                 <ul className="oa-grid oa-skeleton" aria-hidden="true">
                   {[0, 1, 2].map((i) => (

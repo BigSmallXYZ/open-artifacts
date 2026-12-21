@@ -1,8 +1,8 @@
 /**
  * The gallery's data: the daemon's marketplace answers read defensively, made into cards with the connected sites'
  * types and the person's own, in the page's language where a type has its words in it, and what the view filters them
- * by (a search, a source tab, a category). Also the new tiles' order (the templates used last first). Pure (no DOM, no
- * fetch), so it runs under `node --test`.
+ * by (a search, a source tab, a category). Also the home page's shelf of templates (the installed ones used last first,
+ * then the official ones not installed). Pure (no DOM, no fetch), so it runs under `node --test`.
  *
  * Everything a publisher wrote (a marketplace's title, an entry's name, summary, description, tags, author, their
  * translations) stays text, cut to a length here: the view never draws it as HTML or Markdown. Pictures are only ever
@@ -726,6 +726,17 @@ export function templateCardView(card: Pick<GalleryCard, 'source' | 'base' | 'st
  */
 export type TemplateFlow = 'begin' | 'install-start' | 'confirm' | 'details';
 
+/**
+ * The card the Templates view opens for `at` (its address): the card of that key; for `local:<id>` (the home page's
+ * shelf names an installed type so), the card that type is here, from whichever marketplace or site it came.
+ */
+export function cardAt<T extends Pick<GalleryCard, 'key' | 'local' | 'standing'>>(cards: readonly T[], at: string): T | undefined {
+  const card = cards.find((c) => c.key === at);
+  if (card || !at.startsWith('local:')) return card;
+  const id = at.slice('local:'.length);
+  return cards.find((c) => c.local?.id === id && c.standing !== 'clash');
+}
+
 /** {@link TemplateFlow} of a card. */
 export function templateFlow(card: Pick<GalleryCard, 'standing' | 'local' | 'source' | 'entry' | 'site'>): TemplateFlow {
   if (card.standing === 'clash') return 'details';
@@ -853,9 +864,9 @@ export function lastUsed(artifacts: readonly Pick<PageArtifact, 'type' | 'create
 }
 
 /**
- * The new tiles: the built-in types (as given), then the installed templates and the person's own types, the ones used
- * last first (then the rest in the order given), at most `room` of them; `more` counts the ones left out (the gallery's
- * Installed tab has them all).
+ * The built-in types (as given: the new tiles, with the gallery), and the installed templates and the person's own
+ * types, the ones used last first (then the rest in the order given), at most `room` of them (the home page's shelf
+ * starts with them: {@link templateShelf}); `more` counts the ones left out.
  */
 export function tileRow(tiles: readonly TypeTile[], artifacts: readonly Pick<PageArtifact, 'type' | 'createdAt' | 'template'>[], room: number): { builtin: TypeTile[]; own: TypeTile[]; more: number } {
   const builtin = tiles.filter((tile) => isBuiltin(tile));
@@ -871,3 +882,82 @@ export function tileRow(tiles: readonly TypeTile[], artifacts: readonly Pick<Pag
 
 /** A tile's name in `lang` (a type's `i18n`), else its own title. */
 export const tileTitle = (tile: Pick<TypeTile, 'title' | 'i18n'>, lang: string): string => plainText(i18nFor(tile.i18n, lang).name, GALLERY_TEXT_LIMITS.name) || tile.title;
+
+/** A tile's one line in `lang`: its summary (the gallery's, else its own), else the start of its description. */
+export function tileSummary(tile: Pick<TypeTile, 'summary' | 'gallery' | 'description' | 'i18n'>, lang: string): string {
+  const w = i18nFor(tile.i18n, lang);
+  const line = [w.gallery?.summary, w.summary, tile.gallery?.summary, tile.summary, w.description, tile.description].find((c) => typeof c === 'string' && c.trim());
+  return plainText(line ?? '', GALLERY_TEXT_LIMITS.summary);
+}
+
+/** One template on the home page's shelf ({@link templateShelf}). */
+export interface ShelfItem {
+  /**
+   * Unique on the shelf, and what the Templates view opens as its details: its official card's key, else
+   * `local:<id>` (the view finds the card that type is, from whichever marketplace or site).
+   */
+  key: string;
+  /** On this computer: an installed template, or a type of the person's own. Else an official one not installed yet. */
+  installed: boolean;
+  /** The installed type (its tile): what Use starts. Null for an official template not installed yet. */
+  tile: TypeTile | null;
+  /** Its card in the official marketplace, when it is one of its entries. */
+  card: GalleryCard | null;
+  name: string;
+  /** Its one line. */
+  summary: string;
+  /** The built-in types it is built on; null for a type with a page of its own. */
+  base: string[] | null;
+  /** An entry of the official marketplace: marked Official. */
+  official: boolean;
+  /** How it stands here: installed, an update waiting, else null (not installed, or its id is another type's here). */
+  state: 'installed' | 'update' | null;
+}
+
+/**
+ * The home page's shelf of templates, in `lang`: first what is on this computer (the installed templates and the
+ * person's own types, never a built-in one), the ones used last first ({@link tileRow}); then the official
+ * marketplace's entries not installed here, in its order. An installed type that is an official entry is that entry's
+ * card (its pictures, its Official mark, an update waiting) in the first part, never twice.
+ */
+export function templateShelf(
+  tiles: readonly TypeTile[],
+  artifacts: readonly Pick<PageArtifact, 'type' | 'createdAt' | 'template'>[],
+  official: readonly GalleryCard[] | null,
+  lang = 'en',
+): { installed: ShelfItem[]; official: ShelfItem[] } {
+  const cards = official ?? [];
+  const used = new Set<string>();
+  const installed = tileRow(tiles, artifacts, Infinity).own.map((tile): ShelfItem => {
+    const card = cards.find((c) => c.local?.id === tile.id && isInstalledCard(c) && !used.has(c.key)) ?? null;
+    if (card) used.add(card.key);
+    return {
+      key: card?.key ?? `local:${tile.id}`,
+      installed: true,
+      tile,
+      card,
+      name: card?.name || tileTitle(tile, lang),
+      summary: card?.summary || tileSummary(tile, lang),
+      base: tile.base?.length ? [...tile.base] : (card?.base ?? null),
+      official: card !== null && card.source.kind === 'marketplace' && card.source.official,
+      state: card?.standing === 'update' ? 'update' : 'installed',
+    };
+  });
+  const rest = cards
+    .filter((card) => !used.has(card.key))
+    .map((card): ShelfItem => {
+      const state = templateCardView(card).state;
+      return {
+        key: card.key,
+        installed: false,
+        tile: null,
+        card,
+        name: card.name,
+        summary: card.summary,
+        base: card.base,
+        official: card.source.kind === 'marketplace' && card.source.official,
+        state: state === 'installed' || state === 'update' ? state : null,
+      };
+    });
+  return { installed, official: rest };
+}
