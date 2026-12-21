@@ -809,6 +809,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   private readonly quiet: boolean;
   private readonly logFile: string;
   private readonly eventClients = new Set<ServerResponse>();
+  /** How many `artifacts/changed` were said for each artifact since this daemon started (`LibraryEvent`'s `rev`). */
+  private readonly changeRevs = new Map<string, number>();
   /** Artifacts whose Shell page this daemon served or booted since it started (see {@link shellShowing}). */
   private readonly shellsServed = new Set<string>();
   private readonly typeEventClients = new Set<TypeEventClient>();
@@ -1816,7 +1818,15 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   }
 
   /** Sends an event to the Library event streams, subscribed adapters and type servers. */
-  broadcast(event: LibraryEvent): void {
+  broadcast(said: LibraryEvent): void {
+    // Every `artifacts/changed` is numbered here, per artifact, so no caller can leave it out or number it twice.
+    let event = said;
+    if (said.type === 'artifacts/changed') {
+      // A removed artifact keeps its count: one put back from the trash has the same id and goes on from it.
+      const rev = (this.changeRevs.get(said.id) ?? 0) + 1;
+      this.changeRevs.set(said.id, rev);
+      event = { ...said, rev };
+    }
     // A file of a shared artifact changed: its automatic update, when it has them, waits for the folder to go quiet.
     if (event.type === 'artifacts/changed' && event.paths?.length) this.webShare?.touched(event.id);
     const line = `data: ${JSON.stringify(event)}\n\n`;

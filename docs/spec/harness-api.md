@@ -396,7 +396,7 @@ Besides `event`, the notifications are `sample.delta` and `sample.cancel` ([abov
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `artifacts/changed` | `id`, `author?`, `paths?`, `removed?` | an artifact was created, written or removed |
+| `artifacts/changed` | `id`, `author?`, `paths?`, `removed?`, `rev?` | an artifact was created, written or removed. `rev` numbers the artifact's events since the daemon started, from 1: skip one you have acted on, and take them in order. A daemon that started since counts from 1 again, so after a reconnect a `rev` at or below your last means read the artifact again. An older daemon sends none |
 | `folders/changed` | — | a library folder was made, renamed, pinned, moved or deleted: read `folders` again (an artifact filed in another folder comes as `artifacts/changed`) |
 | `types/changed` | — | types were installed, removed or changed |
 | `harness/changed` | — | adapters or sessions changed |
