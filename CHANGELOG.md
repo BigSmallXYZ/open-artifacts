@@ -8,6 +8,38 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.33.1] - 2026-12-21
+
+Templates gain `.zip` export, GitHub folder installs, `/open-artifacts new-template`, a Library shelf, and an editable "Ask your agent" prompt box, alongside Design `#preview-<name>` links, Docs and Desktop fixes, and fewer Cloudflare D1 round trips.
+
+### Added
+
+- Templates: export your own types as `<id>-<version>.zip` (`types.pack`, returning `check_failed` when share checks fail), install from `.zip` (lenient with Finder's `__MACOSX/` and dotfiles), folders, or GitHub repository folders (`owner/repo[/path][#ref]`, refusing marketplaces with `is_marketplace`), and update them with `types update`.
+- Templates: `/open-artifacts new-template` guide and "Make your own template" / "Install from a file or GitHub…" flows on the home page, plus English and Chinese docs covering making, sharing, and installing templates.
+- Design: `#preview-<name>` link shows a single artboard alone (including on phones) with the Shell bar hidden, viewer-only access, and a viewer QR code plus "Copy preview link" in the Share panel.
+- E2E: new `template-sharing` test suite covering `.zip` export, local/GitHub install, and marketplace refusal.
+
+### Changed
+
+- Library: installed and official templates sit in a scrollable Templates shelf below the built-in type tiles, and "Your artifacts" heads the grid with counts and the search, filter, and layout controls; bottom-edge menus flip up to stay in view.
+- Templates: start forms, details, and official install dialogs show an editable "Ask your agent" prompt box (with Copy / "Install and copy") in place of Copy prompt, and the daemon resolves `open-artifacts://type/<slug>@<marketplace>` directly from cached marketplace reads.
+- Desktop: the sidebar's Recent list shows all unpinned artifacts (up to 500) and scrolls.
+- Docs: chart captions can be selected and edited.
+- Cloudflare: reduced D1 round trips per app request (reading session/user/groups together, parallelizing access lookups, reading folder chains and facts in one tagged query, and ordering Share panel members by `sharedAt`).
+
+### Fixed
+
+- Cloudflare: keep catalog, package table, and older type-instruction startup independent across requests so an interrupted D1 operation does not break subsequent opens.
+- Runtime: let editors open when the Shell grants a capability late instead of expiring pending requests at discovery.
+- Templates: fall back to the base type's `reference/` when reading a template reference.
+- Docs: pair footnotes across ops in an update, parse `<figure>` markdown, and warn on broken footnotes.
+- Desktop: render automatic Design thumbnails at preview size independent of canvas zoom, refreshing older captures while preserving chosen covers.
+- E2E: launch Chrome in English regardless of host locale, and update template test assertions for the Templates shelf and Export button.
+
+### Integrators
+
+- Added `#preview-<name>` to `DESIGN_PLACE_FRAGMENT` and `DESIGN_PART_FRAGMENT` and exported `DESIGN_PREVIEW_FRAGMENT` in `packages/protocol/src/shell.ts` so embedded and top-level Design links can request the bar-free, read-only single-artboard preview (`design_view=part`).
+
 ## [0.33.0] - 2026-12-20
 
 Templates and marketplaces come to the home page, Desktop, and the CLI, alongside sharing custom-type artifacts as self-contained pages, Page capture upgrades, shared folder fixes, and Gemini app support.
@@ -1649,6 +1681,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.33.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.32.1...v0.33.0
 [0.32.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.4...v0.32.0
