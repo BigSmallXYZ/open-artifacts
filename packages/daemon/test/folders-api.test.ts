@@ -4,7 +4,7 @@
  * beside its original, and a move that is not an edit.
  */
 
-import { tempDir } from './helpers.ts';
+import { tempDir, until } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -217,6 +217,49 @@ test('folders: an artifact put back from the trash returns to its folder, or to 
   const again = await post<ArtifactView>('artifacts.restore', { id: made.id });
   assert.equal(again.body.folderId, null);
   assert.equal(daemon.store.get(made.id)!.folderId, a.id, 'the record keeps it');
+});
+
+test('artifacts/changed: every event of an artifact is numbered in order (rev), also after it is put back from the trash', async () => {
+  // What a listener hears, not what a caller passed to broadcast: the event stream itself.
+  const stop = new AbortController();
+  const stream = await fetch(`${state.url}/api/open-artifacts.events`, { headers: { origin: state.url }, signal: stop.signal });
+  assert.equal(stream.status, 200);
+  const heard: Array<Extract<LibraryEvent, { type: 'artifacts/changed' }>> = [];
+  const reading = (async () => {
+    const decoder = new TextDecoder();
+    let text = '';
+    const reader = stream.body!.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value, { stream: true });
+        for (let end = text.indexOf('\n\n'); end >= 0; end = text.indexOf('\n\n')) {
+          const frame = text.slice(0, end);
+          text = text.slice(end + 2);
+          if (!frame.startsWith('data: ')) continue;
+          const event = JSON.parse(frame.slice(6)) as LibraryEvent;
+          if (event.type === 'artifacts/changed') heard.push(event);
+        }
+      }
+    } catch {
+      // The test ended the stream.
+    }
+  })();
+  const a = await folder('Numbered');
+  const first = await artifact('Numbered one', a.id);
+  const second = await artifact('Numbered two');
+  await post('folders.move', { kind: 'artifact', id: first.id, to: null, from: a.id });
+  assert.equal((await post('artifacts.delete', { id: first.id })).status, 200);
+  assert.equal((await post('artifacts.restore', { id: first.id })).status, 200);
+  await until(() => heard.filter((e) => e.id === first.id).length >= 3 && heard.some((e) => e.id === second.id));
+  stop.abort();
+  await reading;
+  const revsOf = (id: string): number[] => heard.filter((e) => e.id === id).map((e) => e.rev!);
+  const mine = revsOf(first.id);
+  assert.deepEqual(mine, mine.map((_, i) => i + 1), 'from 1, one more each time, the delete and the restore included');
+  assert.ok(heard.some((e) => e.id === first.id && e.removed && e.rev! > 1), 'the removal is numbered too');
+  assert.equal(revsOf(second.id)[0], 1, 'each artifact has its own count');
 });
 
 test('Artifact publish files a new artifact in the library folder library_folder names; one that is not there makes nothing', async () => {

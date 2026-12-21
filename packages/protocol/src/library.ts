@@ -512,7 +512,14 @@ export interface HarnessInfo {
 
 /** Events on `GET /api/open-artifacts.events` (server-sent events, `data:` is JSON). */
 export type LibraryEvent =
-  | { type: 'artifacts/changed'; id: string; author?: string; paths?: string[]; removed?: boolean }
+  /**
+   * `rev`: this event's number among the `artifacts/changed` the daemon has said for `id` since it started, from 1 and
+   * one more each time. A listener that hears an artifact on more than one connection (or again after it reconnects to
+   * the same daemon) skips a `rev` it has acted on and takes the events in order; a daemon that started since counts
+   * from 1 again, so a `rev` at or below the last one seen from a new connection means "read it again", not "seen".
+   * An older daemon sends none.
+   */
+  | { type: 'artifacts/changed'; id: string; author?: string; paths?: string[]; removed?: boolean; rev?: number }
   | { type: 'types/changed' }
   | { type: 'harness/changed' }
   | { type: 'wake/state'; artifactId: string; via: string; status?: string }
