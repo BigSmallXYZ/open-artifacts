@@ -41,19 +41,26 @@ export function Menu({ anchor, label, onClose, onKey, children }: { anchor: HTML
   }, [anchor]);
   // It can grow while open (the filter menu's "Folder from project" once a project is picked): kept inside the window,
   // moved as little as it needs, not flipped to the anchor's other side under the pointer.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const menu = ref.current;
-    if (!menu || typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(() => {
+    if (!menu) return;
+    const fit = () => {
       if (menu.style.visibility === 'hidden') return;
       const box = menu.getBoundingClientRect();
-      const over = box.bottom - (window.innerHeight - 8);
-      if (over > 0 && box.top > 8) setPlace((was) => ({ ...was, top: Math.max(8, box.top - over), bottom: undefined }));
-      else if (box.top < 8) setPlace((was) => ({ ...was, top: 8, bottom: undefined }));
-    });
+      const top = Math.max(8, Math.min(box.top, window.innerHeight - 8 - box.height));
+      if (top === box.top) return;
+      // Keep the open list at the same height under the pointer as its parent moves.
+      const panel = menu.querySelector<HTMLElement>('.oa-submenu');
+      if (panel) panel.style.marginTop = `${(parseFloat(panel.style.marginTop) || 0) + box.top - top}px`;
+      setPlace((was) => ({ ...was, top, bottom: undefined }));
+    };
+    // Place new rows before the next press. The observer also catches changes such as fonts loading later.
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(fit);
     watch.observe(menu);
     return () => watch.disconnect();
-  }, []);
+  }, [children]);
   // Once it is placed (a hidden element takes no focus), so its keys work however it was opened.
   const placed = place.visibility !== 'hidden';
   useEffect(() => {
@@ -113,7 +120,13 @@ export function SubMenu({ id, label, value, open, setOpen, children, icon, testI
   const panel = useRef<HTMLDivElement>(null);
   const [flip, setFlip] = useState(false);
   useLayoutEffect(() => {
-    if (isOpen && panel.current) setFlip(panel.current.getBoundingClientRect().right + (flip ? panel.current.offsetWidth : 0) > window.innerWidth - 8);
+    if (!isOpen || !panel.current) return;
+    panel.current.style.marginTop = '';
+    const box = panel.current.getBoundingClientRect();
+    setFlip(box.right + (flip ? panel.current.offsetWidth : 0) > window.innerWidth - 8);
+    // A long project list can start near the bottom of a short window. Keep every choice reachable.
+    const top = Math.max(8, Math.min(box.top, window.innerHeight - 8 - box.height));
+    panel.current.style.marginTop = `${top - box.top}px`;
     // Only when it opens: flipping moves it, which would decide the other way.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);

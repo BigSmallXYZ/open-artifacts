@@ -181,6 +181,8 @@ does not accept the drop.
 
 ## Search and filters
 
+On short screens, **Sort and filter** opens its choices higher up when needed. Scroll inside a long project list to reach the remaining projects.
+
 Searching or filtering shows **everything in reach as one flat list**, not folder by folder: the whole library from the
 top level, or the folder you are in and everything inside it from a folder's page. Folders whose name matches come
 first, in a **Folders** section, each saying which folder it is in; the artifacts follow, each saying its folder too (when it is not at the top level or in the folder you are in). The search box on a folder's

@@ -365,6 +365,11 @@ describe('where new artifacts go: the Open Artifacts folder, the workspace, and 
       // A row's choices open beside it while the mouse is over it.
       await page.hover(...(await pointAt('[role=menu] [role=menuitem][aria-haspopup=menu]', 'Project')));
       assert.ok(await page.waitFor("document.querySelectorAll('.oa-submenu [role=menuitemcheckbox][data-project]').length > 0", 5000), 'no Project choices');
+      assert.ok(await page.evaluate(`(() => {
+        const panel = document.querySelector('.oa-submenu');
+        const box = panel.getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight && (panel.scrollHeight <= panel.clientHeight || getComputedStyle(panel).overflowY === 'auto');
+      })()`), 'the project choices must fit the window or scroll inside it');
       const sites = (await choices()).filter(([folder]) => path.basename(folder) === 'gallery');
       assert.equal(sites.length, 2, JSON.stringify(await choices()));
       assert.deepEqual(
@@ -376,10 +381,14 @@ describe('where new artifacts go: the Open Artifacts folder, the workspace, and 
       // One project: its artifacts only, wherever their folders are.
       const two = sites.find(([, , count]) => count === '2')[0];
       const pick = folder => clickOn(`.oa-submenu [role=menuitemcheckbox][data-project="${folder.replace(/["\\]/g, '\\$&')}"]`);
+      const panelTop = () => page.evaluate("document.querySelector('.oa-submenu').getBoundingClientRect().top");
+      const beforePick = await panelTop();
       await pick(two);
       assert.ok(await page.waitFor("document.querySelectorAll('.oa-item').length === 2", 10000), JSON.stringify(await cards()));
       assert.deepEqual((await cards()).map(([title, folder]) => [title, folder]).sort(), [['Launch', two], ['Review', two]]);
       assert.deepEqual((await choices()).filter(([, , , on]) => on).map(([folder]) => folder), [two]);
+      assert.ok(await page.evaluate("document.querySelector('.oa-menu').getBoundingClientRect().bottom <= innerHeight"), 'the new actions must fit the window');
+      assert.ok(Math.abs(await panelTop() - beforePick) < 1, 'the open list must stay under the pointer when the main menu grows');
       // And back to all of them.
       await pick(two);
       assert.ok(await page.waitFor(`document.querySelectorAll('.oa-item').length === ${all.length}`, 10000), JSON.stringify(await cards()));

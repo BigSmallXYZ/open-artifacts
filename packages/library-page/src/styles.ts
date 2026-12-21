@@ -356,7 +356,7 @@ export const PAGE_CSS = `
 .oa-menu-key{margin-left:20px;color:var(--oa-page-text-tertiary);font:inherit;font-size:12px}
 .oa-menu-chev{margin-left:6px;color:var(--oa-page-text-tertiary)}
 .oa-menu-row{position:relative}
-.oa-submenu{position:absolute;left:calc(100% + 12px);top:-6px;z-index:1001;min-width:190px;padding:6px;border:.5px solid var(--oa-page-border);border-radius:12px;background:var(--oa-page-bg);box-shadow:0 8px 28px -6px rgba(0,0,0,.28)}
+.oa-submenu{position:absolute;box-sizing:border-box;left:calc(100% + 12px);top:-6px;max-height:calc(100vh - 16px);overflow-y:auto;z-index:1001;min-width:190px;padding:6px;border:.5px solid var(--oa-page-border);border-radius:12px;background:var(--oa-page-bg);box-shadow:0 8px 28px -6px rgba(0,0,0,.28)}
 .oa-submenu[data-flip=true]{left:auto;right:calc(100% + 12px)}
 .oa-check{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid var(--oa-page-border-strong);border-radius:5px;color:transparent}
 .oa-check[data-on=true]{border-color:var(--oa-page-accent);background:var(--oa-page-accent);color:#fff}
