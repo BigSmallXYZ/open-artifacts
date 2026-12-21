@@ -989,6 +989,14 @@ export const LIBRARY_ROUTES = {
    * are the person's: refused inside an agent's session.
    */
   typesPreview: 'types.preview',
+  /**
+   * `{ id, workspace? }`: one of the person's own types (their types folder's or a project's; a template or a type
+   * with a page) checked for sharing and zipped, answered as the zip itself (`application/zip`, named
+   * `<id>-<version>.zip` in `Content-Disposition`, its sha256 in `X-Open-Artifacts-Sha256`): the home page's Export.
+   * A built-in or installed type is refused (`unsupported`); one that does not pass `types check --for-share` answers
+   * `check_failed` (422) with the check in `current`.
+   */
+  typesPack: 'types.pack',
   typesInstall: 'types.install',
   typesUninstall: 'types.uninstall',
   typesUpdate: 'types.update',

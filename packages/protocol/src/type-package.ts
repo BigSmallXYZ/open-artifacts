@@ -1,5 +1,5 @@
 /**
- * Type packages: a type folder made into one file (`open-artifacts types pack`, `<id>-<version>.oatype`, a zip) and
+ * Type packages: a type folder made into one file (`open-artifacts types pack`, `<id>-<version>.zip`) and
  * put back on another computer (`open-artifacts types install`). The one definition of what a type to share may hold:
  * `types check --for-share` applies it to a folder, `types pack` before it writes the package, and `types install` to
  * the package's entries before anything is written. An installed type is never trusted: it is served by frame-host
@@ -12,8 +12,11 @@ import { adoptLegacyManifest } from './legacy-wire.ts';
 import type { ArtifactTypeManifest } from './manifest.ts';
 import type { TypeCheckProblem } from './type-authoring.ts';
 
-/** The extension `types pack` writes. */
-export const TYPE_PACKAGE_EXTENSION = '.oatype';
+/** The extension `types pack` and the home page's Export write: a package is a plain zip of the type's folder. */
+export const TYPE_PACKAGE_EXTENSION = '.zip';
+
+/** The extensions a package is chosen by (the home page's file picker): `.zip`, and `.oatype`, its name before 0.34. */
+export const TYPE_PACKAGE_EXTENSIONS: readonly string[] = Object.freeze(['.zip', '.oatype']);
 
 /** Limits on a type to share, its folder or its package: 64 MiB in all, at most 2000 files, 16 MiB each. */
 export const TYPE_PACKAGE_LIMITS = Object.freeze({ totalBytes: 64 * 1024 * 1024, files: 2000, fileBytes: 16 * 1024 * 1024 });
@@ -94,8 +97,13 @@ export interface TypePackagePreview {
   name: string;
   version: string;
   description: string;
-  /** Where the package came from: an absolute path or an `https://` address. */
+  /**
+   * Where the package came from: an absolute path (a file, or a folder zipped as it was read), an `https://` address,
+   * or a folder of a GitHub repository (`github:owner/repo[/path][#ref]`, {@link githubTypeSourceText}).
+   */
   source: string;
+  /** From a GitHub repository: the commit its files were read at (40 hex). */
+  commit?: string;
   sha256: string;
   bytes: number;
   files: number;
@@ -148,6 +156,52 @@ export interface TypeUpdateChanges {
   base?: { from: string[]; to: string[] };
   /** A template's line in the always-on prompt ({@link TypePackagePreview.promptLine}), when it changed (null: none). */
   promptLine?: { from: string | null; to: string | null };
+}
+
+/** A type (or template) that is a folder of a GitHub repository: the repository, the folder in it, the ref. */
+export interface GithubTypeSource {
+  repo: string;
+  path?: string;
+  ref?: string;
+}
+
+const GITHUB_NAME = /^[A-Za-z0-9_.-]+$/;
+
+/**
+ * What `types install` and the home page's Install take as a folder of a GitHub repository, read into a
+ * {@link GithubTypeSource}, or null: `owner/repo`, `owner/repo/path/to/folder` (either with `#ref` after it),
+ * `github:` and the same, `[https://]github.com/owner/repo`, its folder's page (`/tree/<ref>/<path>`) or its
+ * manifest's (`/blob/<ref>/<path>/artifact-type.json`). Any other address on github.com (a release's file, say) is a
+ * package to download, not a repository: null.
+ */
+export function parseGithubTypeSource(input: string): GithubTypeSource | null {
+  const value = input.trim();
+  if (!value || /\s/.test(value)) return null;
+  let owner: string, repo: string, path: string | undefined, ref: string | undefined;
+  const page = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+)\/([^/#]+?)(?:\.git)?(?:\/(tree|blob)\/([^/]+)(?:\/(.+?))?)?\/?$/i.exec(value);
+  if (page) {
+    [owner, repo, ref] = [page[1]!, page[2]!, page[4]];
+    path = page[5];
+    if (page[3] === 'blob') {
+      if (!path || !/(?:^|\/)artifact-type\.json$/.test(path)) return null;
+      path = path.replace(/(?:^|\/)artifact-type\.json$/, '');
+    }
+  } else {
+    if (/^(?:https?:\/\/|[a-z][a-z0-9+.-]*:\/\/)/i.test(value) || /^(?:www\.)?github\.com\//i.test(value)) return null;
+    const short = /^(?:github:)?([^/#]+)\/([^/#]+)((?:\/[^#]+)?)(?:#(.+))?$/.exec(value);
+    if (!short) return null;
+    [owner, repo, ref] = [short[1]!, short[2]!, short[4]];
+    path = short[3] ? short[3].replace(/^\//, '') : undefined;
+  }
+  if (!GITHUB_NAME.test(owner) || !GITHUB_NAME.test(repo) || owner.startsWith('.') || repo.startsWith('.')) return null;
+  const clean = path?.replace(/^\/+|\/+$/g, '');
+  if (clean && clean.split('/').some((step) => !step || step === '.' || step === '..')) return null;
+  return { repo: `${owner}/${repo}`, ...(clean ? { path: clean } : {}), ...(ref ? { ref } : {}) };
+}
+
+/** A {@link GithubTypeSource} as `types.json` records it and `types update` reads it: `github:owner/repo[/path][#ref]`. */
+export function githubTypeSourceText(source: GithubTypeSource): string {
+  return `github:${source.repo}${source.path ? `/${source.path}` : ''}${source.ref ? `#${source.ref}` : ''}`;
 }
 
 /** One entry of a package, or one file found in a folder to pack: its path relative to the type folder. */
@@ -328,7 +382,7 @@ export function installedTypeCsp(network: readonly string[], loads: readonly str
   ].join('; ');
 }
 
-/** The name `types pack` gives a package: `<id>-<version>.oatype`, the version's unusual characters made `_`. */
+/** The name `types pack` gives a package: `<id>-<version>.zip`, the version's unusual characters made `_`. */
 export function packageFileName(id: string, version: string): string {
   return `${id}-${version.replace(/[^A-Za-z0-9._+-]/g, '_')}${TYPE_PACKAGE_EXTENSION}`;
 }

@@ -6,8 +6,9 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   BUILTIN_TYPE_IDS,
   OpenArtifactsError,
@@ -86,13 +87,48 @@ its choices. Do not repeat the ${base} format.${t.from ? `\n\nMade from ${t.from
 ${starter ? `\n## Starting content\n\nEach new artifact starts with a copy of \`starter/\`${t.bases.length > 1 ? ' (`starter/<base>/` for each base)' : ''}: read it first, then change it to fit the person's material.\n` : ''}`;
 }
 
-/** What the person can hand their agent to build a new template out. */
-export function templatePrompt(name: string, id: string, dir: string, bases: string[]): string {
+/** The published copy of the guides to making templates and types, for an agent that has no skill folder. */
+export const AUTHORING_GUIDE_URL = {
+  'new-template': 'https://open-artifacts.ai/llms/skills/open-artifacts/reference/new-template.md',
+  'new-type': 'https://open-artifacts.ai/llms/skills/open-artifacts/reference/new-type.md',
+} as const;
+
+/**
+ * The guide to making a template (`new-template`) or a type (`new-type`) on this computer: `reference/<name>.md` of
+ * the open-artifacts skill this daemon runs from (the skill's `vendor/`, the npm package, a plugin's copy), or of the
+ * repository's `skills/open-artifacts/` (a checkout). Null when neither is found.
+ */
+export function authoringGuide(name: keyof typeof AUTHORING_GUIDE_URL, from = dirname(fileURLToPath(import.meta.url))): string | null {
+  let dir = from;
+  for (let up = 0; up < 8; up++) {
+    for (const candidate of [join(dir, 'reference', `${name}.md`), join(dir, 'skills', 'open-artifacts', 'reference', `${name}.md`)]) {
+      if (existsSync(candidate)) return candidate;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+/** Where a template's folder came from, for the prompt that has an agent build it out. */
+export type TemplateStart = { from: 'blank' } | { from: 'artifact'; artifact: string } | { from: 'skill'; skill: string };
+
+/** What the person can hand their agent to build a new template out: no blank to fill in, the agent asks what it lacks. */
+export function templatePrompt(name: string, id: string, dir: string, bases: string[], start: TemplateStart = { from: 'blank' }): string {
+  const starter = bases.some((b) => STARTER_BASES.includes(b));
+  const begin =
+    start.from === 'artifact'
+      ? `It starts from my artifact ${start.artifact}, copied into ${starter ? 'starter/' : 'the folder'}: work out from it what this template is for and what makes the result good (ask me in one short question only if you cannot tell), then turn its example content into placeholders the next artifact replaces.`
+      : start.from === 'skill'
+        ? `It was made from the agent skill in ${start.skill}: keep what it does, and rewrite any step that ran one of its scripts as a step you do (or leave it out and tell me).`
+        : 'Ask me in one short question what each artifact made with it should be, unless this message already says.';
   return [
-    `Build out my Open Artifacts template "${name}" (${id}), in ${dir}: it makes ${bases.join(' or ')} artifacts.`,
-    'Read the guide to making types first (/open-artifacts new-type), its part on templates.',
-    `Then write SKILL.md (the flow, the style and the choices this template adds; not the ${bases[0]} format)${bases.some((b) => STARTER_BASES.includes(b)) ? ' and the starting content in starter/' : ''} so that it does this: <say what it is for>.`,
-    `When it is done, run \`open-artifacts types check ${id} --for-share\` and fix what it reports.`,
+    `Build out my Open Artifacts template "${name}" (${id}) in ${dir}: it makes ${bases.join(' or ')} artifacts.`,
+    'Follow /open-artifacts new-template (reference/new-template.md in the open-artifacts skill).',
+    begin,
+    `Write its SKILL.md (the flow, the style and the choices it adds; not the ${bases[0]} format)${starter ? ', its starting content in starter/' : ''} and its manifest's description, when, inputs and start prompts.`,
+    `When \`open-artifacts types check ${id} --for-share\` passes, make one example artifact with it, then tell me how to use it and how to share it.`,
   ].join(' ');
 }
 
@@ -194,7 +230,7 @@ export function templateFromArtifact(
       id, uid, scope, dir,
       files: [...written, ...copied.map((f) => `${folder}/${f}`)].sort(),
       check,
-      prompt: templatePrompt(name, id, dir, bases),
+      prompt: templatePrompt(name, id, dir, bases, { from: 'artifact', artifact: `"${record.title}" (${record.id})` }),
       skipped,
       notes,
     };
@@ -346,7 +382,7 @@ export function templateFromSkill(folder: string, args: { id: unknown; scope?: u
       'Read SKILL.md through: what it says to save or print now goes into the artifact (the paragraph at its top says so).',
     ];
     const check = checkType(dir, { ...o, workspace: scope === 'project' ? project : o.workspace });
-    return { id, uid, scope, dir, files: [...written, ...copied].sort(), check, prompt: templatePrompt(name, id, dir, bases), skipped, notes, source };
+    return { id, uid, scope, dir, files: [...written, ...copied].sort(), check, prompt: templatePrompt(name, id, dir, bases, { from: 'skill', skill: source }), skipped, notes, source };
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });
     throw error;

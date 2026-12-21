@@ -149,6 +149,9 @@ import {
   TAKE_OVER_OTHER_HOME,
   readWebShareOrigin,
   webShareAccountUrl,
+  packageFileName,
+  parseGithubTypeSource,
+  type GithubTypeSource,
 } from '@openartifactsai/protocol';
 import { archiveEntries, sendArchive as sendFolderArchive, zipBytes } from '@openartifactsai/server-sdk/zip';
 import { DATA_TYPE, DataRefresher } from './data-refresh.ts';
@@ -202,7 +205,7 @@ import {
   installedIndex,
   siteTypeStanding,
 } from './type-packages.ts';
-import { marketplaceReason, Marketplaces } from './marketplaces.ts';
+import { githubTypePackage, marketplaceReason, Marketplaces } from './marketplaces.ts';
 import { RuntimeManager } from './runtime.ts';
 import { daemonChangelog } from './changelog.ts';
 import { remoteArchiveBytes, remoteErrorBody } from './remote-archive.ts';
@@ -2739,6 +2742,40 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         changed();
         return sendJson(res, 200, made);
       }
+      case R.typesPack: {
+        // One of the person's own types zipped for them to share (the home page's Export): by id only, as a check.
+        const id = String(body.id ?? '');
+        const type = this.types.list(o.workspace ?? undefined).find((t) => t.id === id);
+        if (!type) throw new OpenArtifactsError('not_found', `No type ${id}.`, { fix: 'open-artifacts types list shows them.' });
+        if (type.scope !== 'user' && type.scope !== 'project') {
+          const from = type.scope === 'installed' ? typeSourceOf(type).installedFrom : undefined;
+          const what = type.scope === 'builtin' ? 'a built-in type' : type.scope === 'installed' ? `installed${from ? ` from ${from}` : ''}` : `a type of ${type.dir}`;
+          throw new OpenArtifactsError('unsupported', `${id} is ${what}: only your own types (your types folder's, a project's) are exported.`, {
+            fix: type.scope === 'installed' ? 'Get it where it was installed from.' : undefined,
+          });
+        }
+        const check = checkType(type.dir, { ...o, forShare: true });
+        if (!check.ok) {
+          throw new OpenArtifactsError('check_failed', `${id} is not ready to share:\n${check.errors.map((e) => `  - ${e.message}`).join('\n')}`, {
+            status: 422,
+            current: { check },
+            fix: `Fix what open-artifacts types check ${id} --for-share lists (your agent can), then export it again.`,
+          });
+        }
+        const packed = await packTypeBytes(type.dir, o);
+        this.log(`audit: exported the type ${packed.id} ${packed.version} (${type.scope}, sha256 ${packed.sha256}) from ${type.dir}, asked by ${this.askedBy(req, name)}`);
+        const bytes = Buffer.from(packed.bytes);
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Length': bytes.length,
+          'Content-Disposition': `attachment; filename="${packageFileName(packed.id, packed.version)}"`,
+          'X-Open-Artifacts-Sha256': packed.sha256,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(bytes);
+        return;
+      }
       case R.typesCheck: {
         // By id only: a page of this daemon has no business reading folders by path.
         const id = String(body.id ?? '');
@@ -2773,6 +2810,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
           // A type installed from a site's type page is read again from there, as it was installed.
           const fromSite = await this.sitePackage(recorded.source);
           if (fromSite) return sendJson(res, 200, await this.stagedPreview(fromSite.bytes, fromSite.source, id, fromSite.site));
+          // A folder of a GitHub repository: its ref (the default branch without one) read again at its newest commit.
+          const github = parseGithubTypeSource(recorded.source);
+          if (github) return sendJson(res, 200, await this.githubPreview(github, id));
           const loaded = await loadTypePackage(recorded.source);
           return sendJson(res, 200, await this.stagedPreview(loaded.bytes, loaded.source, id));
         }
@@ -2936,6 +2976,17 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     }
   }
 
+  /**
+   * A folder of a GitHub repository zipped at its ref's newest commit ({@link githubTypePackage}) and previewed as any
+   * package, with that commit and what of the folder was left out (dotfiles such as `.github/`).
+   */
+  private async githubPreview(source: GithubTypeSource, as: string | null): Promise<TypePackagePreview> {
+    const got = await githubTypePackage(source);
+    const preview = await this.stagedPreview(got.bytes, got.source, as);
+    const left = got.skipped.length ? [`Left out of ${got.source} (a type to share never holds them): ${got.skipped.slice(0, 5).join(', ')}${got.skipped.length > 5 ? ` and ${got.skipped.length - 5} more` : ''}.`] : [];
+    return { ...preview, commit: got.commit, warnings: [...left, ...preview.warnings] };
+  }
+
   /** A package read and checked, its bytes kept for the install the person confirms: the preview, with its sha256. */
   private async stagedPreview(bytes: Uint8Array, source: string, as: string | null, site?: TypePackagePreview['site']): Promise<TypePackagePreview> {
     const pkg = await readTypePackage(bytes, source, { as, registry: this.types });
@@ -2990,8 +3041,13 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       if (!bytes) {
         // A marketplace entry, `<slug>@<marketplace>`: its files fetched and zipped as a package, then as any other.
         if (typeof body.entry === 'string') return sendJson(res, 200, await this.entryPreview(body.entry, as));
+        // A folder of a GitHub repository (owner/repo[/path][#ref], or its github.com address): its files zipped.
+        const github = typeof body.url === 'string' ? parseGithubTypeSource(body.url) : null;
+        if (github) return sendJson(res, 200, await this.githubPreview(github, as));
         // Only an address: a page of this daemon has no business reading files by path.
-        if (typeof body.url !== 'string' || !isAddress(body.url)) throw new OpenArtifactsError('invalid_argument', 'Send the package (its bytes, or { name, data } in base64), { url } with its https:// address, or { entry } (<slug>@<marketplace>).');
+        if (typeof body.url !== 'string' || !isAddress(body.url)) {
+          throw new OpenArtifactsError('invalid_argument', 'Send the package (its bytes, or { name, data } in base64), { url } with its https:// address or a GitHub repository (owner/repo[/path]), or { entry } (<slug>@<marketplace>).');
+        }
         const fromSite = await this.sitePackage(body.url);
         if (fromSite) return sendJson(res, 200, await this.stagedPreview(fromSite.bytes, fromSite.source, as, fromSite.site));
         return sendJson(res, 200, await this.stagedPreview(await fetchTypePackage(body.url), body.url, as));
@@ -4127,6 +4183,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       case R.typesDisable:
       case R.typesTrust:
       case R.typesPreview:
+      case R.typesPack:
       case R.typesInstall:
       case R.typesUninstall:
       case R.typesUpdate:

@@ -87,6 +87,7 @@ import { IMPORT_LINK_FIX, importLinkOf } from './import-link.ts';
 import { markerSourceOf, typeSourceOf } from './type-packages.ts';
 import { availableFields, type AvailableEntry, type ScoredFields } from './marketplaces.ts';
 import { chosenTemplateNote, lastUsedByType, namesBuiltin, promptTypes, QUICKSTART_CANDIDATES } from './template-discovery.ts';
+import { AUTHORING_GUIDE_URL, authoringGuide } from './template-authoring.ts';
 import { mcpPublishCheck } from './page-mcp.ts';
 import { isPageType, isTemplateType, siteRefusal, skillBody, typeLocation, type ListedType, type TypeInfo, type TypeRegistry } from './types.ts';
 import {
@@ -891,9 +892,16 @@ export class Tools {
       if (!typeId) throw new OpenArtifactsError('invalid_argument', 'type: a type id (slides) or open-artifacts://type/<id>.');
       const type = this.o.types.get(typeId, caller.workspace);
       if (!type && RESERVED_TYPE_IDS.includes(typeId)) {
-        // `/open-artifacts new-type`: making a type, not an artifact.
-        throw new OpenArtifactsError('type_missing', 'new-type is not a type: it asks you to make a new artifact type.', {
-          fix: 'Read reference/new-type.md in the open-artifacts skill folder when it is there; then run `open-artifacts types new <id> --template page|data` and `open-artifacts types check <id>`.',
+        // `/open-artifacts new-template` and `new-type`: making a template or a type, not an artifact.
+        const template = typeId === 'new-template';
+        const guideName = template ? 'new-template' : 'new-type';
+        const guide = authoringGuide(guideName);
+        const where = `${guide ?? `reference/${guideName}.md in the open-artifacts skill folder`} (published at ${AUTHORING_GUIDE_URL[guideName]})`;
+        throw new OpenArtifactsError('type_missing', `${typeId} is not a type: it asks you to make a new ${template ? 'template (a reusable way to make one kind of artifact on a built-in type)' : 'artifact type'}.`, {
+          fix: template
+            ? `Follow the guide ${where}: it starts with \`open-artifacts types new <id> --base <built-in type>\` and ends with \`open-artifacts types check <id> --for-share\` and one example artifact.`
+            : `Follow the guide ${where}; then run \`open-artifacts types new <id> --template page|data\` and \`open-artifacts types check <id>\`. A flow and a look on a built-in editor is a template: /open-artifacts new-template.`,
+          current: { guide, guide_url: AUTHORING_GUIDE_URL[guideName] },
         });
       }
       if (!type) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix: 'Artifact {action: "list", scope: "types"} lists what is; or leave type out and quickstart recommends one.' });

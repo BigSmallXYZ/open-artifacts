@@ -36,6 +36,36 @@ describe('checkZip', () => {
     );
   });
 
+  it('with flatTop, files at the top are read as if in that folder; without it, refused', () => {
+    const flat = rawZip([{ name: 'a.txt', data: 'a' }, { name: 'dir/b.txt', data: 'bb' }]);
+    const read = checkZip(flat, { ...RULES, flatTop: 'pkg' });
+    assert.equal(read.top, 'pkg');
+    assert.equal(read.flat, true);
+    assert.deepEqual(read.files.map((f) => f.path), ['a.txt', 'dir/b.txt']);
+    assert.throws(() => checkZip(flat, RULES), /at the top of the zip/);
+    // One top folder stays what it was, flatTop or not.
+    const folder = checkZip(rawZip([{ name: 'pkg/a.txt', data: 'a' }]), { ...RULES, flatTop: 'other' });
+    assert.equal(folder.top, 'pkg');
+    assert.equal(folder.flat, false);
+    // Still no climbing out, nor an absolute path, in a flat zip.
+    refused([{ name: 'a.txt', data: 'a' }, { name: '../evil.txt', data: 'x' }], /climbs out/, 'invalid', { ...RULES, flatTop: 'pkg' });
+    refused([{ name: '/etc/passwd', data: 'x' }], /absolute/, 'invalid', { ...RULES, flatTop: 'pkg' });
+  });
+
+  it('skip leaves entries out before any other check, and lists them', () => {
+    const zip = rawZip([
+      { name: 'pkg/a.txt', data: 'a' },
+      { name: 'pkg/.DS_Store', data: 'junk' },
+      { name: '__MACOSX/pkg/._a.txt', data: 'fork' },
+    ]);
+    assert.throws(() => checkZip(zip, RULES), /more than one top folder/);
+    const read = checkZip(zip, { ...RULES, skip: (name) => name.startsWith('__MACOSX/') || name.endsWith('/.DS_Store') });
+    assert.equal(read.top, 'pkg');
+    assert.deepEqual(read.files.map((f) => f.path), ['a.txt']);
+    assert.deepEqual(read.skipped, ['pkg/.DS_Store', '__MACOSX/pkg/._a.txt']);
+    assert.throws(() => checkZip(rawZip([{ name: '__MACOSX/x', data: 'x' }]), { ...RULES, skip: () => true }), /is empty/);
+  });
+
   it('refuses an absolute path, by slash or by drive letter', () => {
     refused([{ name: '/etc/passwd', data: 'x' }], /absolute/);
     refused([{ name: 'C:/Windows/x', data: 'x' }], /absolute/);

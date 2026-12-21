@@ -17,8 +17,11 @@ export type TypeTemplate = (typeof TYPE_TEMPLATES)[number];
 /** Where `types new` and `types from` may write a type. */
 export type AuthoringScope = Extract<TypeScope, 'user' | 'project'>;
 
-/** Ids no type may take: `/open-artifacts new-type` is the guide to making one. */
-export const RESERVED_TYPE_IDS: readonly string[] = Object.freeze(['new-type']);
+/**
+ * Ids no type may take: `/open-artifacts new-template` and `/open-artifacts new-type` ask for the guides to making
+ * one (`reference/new-template.md`, `reference/new-type.md` in the skill).
+ */
+export const RESERVED_TYPE_IDS: readonly string[] = Object.freeze(['new-type', 'new-template']);
 
 /** Type ids the built-in root may provide in this release: no installed, project or site-published type takes one. */
 export const BUILTIN_TYPE_IDS: readonly string[] = Object.freeze(['design', 'design-system', 'whiteboard', 'slides', 'data', 'sheets', 'docs', 'motion', 'page']);

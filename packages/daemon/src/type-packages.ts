@@ -2,8 +2,9 @@
  * Type packages: `open-artifacts types pack | install | uninstall | update`, and the `types.preview`,
  * `types.install`, `types.uninstall` and `types.update` routes of the home page.
  *
- * A package (`<id>-<version>.oatype`) is a zip of one type folder, checked with `types check --for-share` before it
- * is written. An install reads the package (a file, or an `https://` address fetched once), checks every entry and the
+ * A package (`<id>-<version>.zip`; `.oatype` before 0.34) is a zip of one type folder, checked with `types check
+ * --for-share` before it is written. An install reads the package (a file, a folder zipped as it is read, an `https://`
+ * address fetched once, or a folder of a GitHub repository, `marketplaces.ts`), checks every entry and the
  * manifest with the protocol's rules (`type-package.ts`) before a byte is written, unpacks it into a dot folder of the
  * installed root (which a scan skips) and renames it into place only once the unpacked folder passes the same rules
  * again. Where each installed type came from is in `<OPEN_ARTIFACTS_HOME>/types.json`.
@@ -40,7 +41,7 @@ import {
   type TypesSiteType,
   fetchCurrentOrLegacy,
 } from '@openartifactsai/protocol';
-import { checkTypePackage } from '@openartifactsai/server-sdk/type-package';
+import { checkTypePackage, leftOutOfPackage } from '@openartifactsai/server-sdk/type-package';
 import { moveIntoPlace, unpackZip, zipBytes, ZipRefusal, type ArchiveEntry, type CheckedZipFile } from '@openartifactsai/server-sdk/zip';
 import { ensureDir, files, readJson, writeFileAtomic } from './paths.ts';
 import { checkType, packageFolderEntries } from './type-authoring.ts';
@@ -123,7 +124,7 @@ export async function packTypeBytes(dir: string, o: { settings: OpenArtifactsSet
 }
 
 /**
- * `types pack <dir> [--out]`: checks the folder for sharing ({@link packTypeBytes}) and writes `<id>-<version>.oatype`
+ * `types pack <dir> [--out]`: checks the folder for sharing ({@link packTypeBytes}) and writes `<id>-<version>.zip`
  * to `out` (a file, or a folder to put it in; default the working directory).
  */
 export async function packType(dir: string, o: { settings: OpenArtifactsSettings; registry: TypeRegistry; workspace?: string | null; out?: string; cwd?: string }): Promise<PackResult> {
@@ -156,9 +157,11 @@ const listed = (problems: TypeCheckProblem[]): string => problems.map((p) => `  
  * declaration (literal data). `as` installs it under another id.
  */
 export async function readTypePackage(bytes: Uint8Array, source: string, o: { as?: string | null; registry?: TypeRegistry | null; entry?: string | null } = {}): Promise<ReadPackage> {
-  const pkg = await checkTypePackage(bytes, source, { as: o.as ?? null });
+  // Lenient: a zip made by hand (files at its top, Finder's `__MACOSX/`, dotfiles) installs as the folder it holds.
+  const pkg = await checkTypePackage(bytes, source, { as: o.as ?? null, lenient: true });
   const { id, uid } = pkg;
   const warnings: string[] = [];
+  if (pkg.skipped.length) warnings.push(`Left out (a type to share never holds them): ${shortList(pkg.skipped)}.`);
   const known = installedEntry(id);
   if (known && known.uid !== uid) {
     throw new OpenArtifactsError('conflict', `An installed type ${id} is another type (uid ${known.uid}, from ${known.source}); this package's uid is ${uid}.`, {
@@ -367,7 +370,10 @@ function allowedUrl(address: string): URL {
 /** Whether `target` names an address rather than a file. */
 export const isAddress = (target: string): boolean => /^[a-z][a-z0-9+.-]*:\/\//i.test(target);
 
-/** Reads a package from a file or fetches it from an address; `source` is what the index records. */
+/**
+ * Reads a package from a file, zips a folder (an unpacked package: {@link folderPackageBytes}), or fetches it from an
+ * address; `source` is what the index records.
+ */
 export async function loadTypePackage(target: string, cwd = process.cwd()): Promise<{ bytes: Uint8Array; source: string }> {
   if (isAddress(target)) return { bytes: await fetchTypePackage(target), source: target };
   const file = resolve(cwd, target);
@@ -377,10 +383,39 @@ export async function loadTypePackage(target: string, cwd = process.cwd()): Prom
   } catch {
     throw new OpenArtifactsError('not_found', `${file} is not there.`);
   }
-  if (!st.isFile()) throw refuse(`${file} is not a file.`);
+  if (st.isDirectory()) return { bytes: await folderPackageBytes(file), source: file };
+  if (!st.isFile()) throw refuse(`${file} is not a file or a folder.`);
   if (st.size > PACKAGE_DOWNLOAD_MAX) throw new OpenArtifactsError('too_large', `${file} is ${st.size} bytes, more than a type package may be.`);
   return { bytes: readFileSync(file), source: file };
 }
+
+/**
+ * A type folder zipped as it is, to be read and checked as any package (`types install <folder>`: a package someone
+ * unpacked, a template downloaded from a repository). What a type to share never holds (dotfiles, `__MACOSX/`) is left
+ * out, a link refused, and the package limits hold; nothing else is checked here: the install's preview does that.
+ */
+export async function folderPackageBytes(dir: string): Promise<Uint8Array> {
+  if (!existsSync(join(dir, 'artifact-type.json'))) {
+    throw new OpenArtifactsError('not_found', `${dir} has no artifact-type.json: it is not a type's folder.`, { fix: 'Give the folder that holds artifact-type.json, or the .zip.' });
+  }
+  const top = basename(resolve(dir)).replace(/^\.+/, '') || 'package';
+  const entries: ArchiveEntry[] = [];
+  let total = 0;
+  for (const e of packageFolderEntries(dir)) {
+    if (e.kind === 'dir' || leftOutOfPackage(e.path)) continue;
+    if (e.kind !== 'file') throw refuse(`${join(dir, e.path)} is a link or not a plain file: a type to share has plain files only.`);
+    total += e.size;
+    if (entries.length >= TYPE_PACKAGE_LIMITS.files) throw new OpenArtifactsError('too_large', `${dir} holds more than ${TYPE_PACKAGE_LIMITS.files} files.`);
+    if (total > TYPE_PACKAGE_LIMITS.totalBytes) throw new OpenArtifactsError('too_large', `${dir} is more than ${TYPE_PACKAGE_LIMITS.totalBytes} bytes.`);
+    const file = join(dir, ...e.path.split('/'));
+    const st = statSync(file);
+    entries.push({ name: `${top}/${e.path}`, file, size: st.size, mode: 0o644, mtime: st.mtime });
+  }
+  return zipBytes(entries);
+}
+
+/** Names in one line: the first few, then how many more. */
+const shortList = (names: readonly string[], shown = 5): string => `${names.slice(0, shown).join(', ')}${names.length > shown ? ` and ${names.length - shown} more` : ''}`;
 
 // ---- install, uninstall ---------------------------------------------------------------------------------------------
 

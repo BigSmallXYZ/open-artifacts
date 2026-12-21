@@ -41,9 +41,11 @@ export interface CheckedTypePackage {
   version: string;
   description: string;
   manifest: ArtifactTypeManifest & Record<string, unknown>;
-  /** The zip's one top folder. */
+  /** The zip's one top folder (with `lenient`, the manifest's `slug` for a zip whose files sit at its top). */
   top: string;
   files: CheckedZipFile[];
+  /** With `lenient`: what of the zip was left out (a Finder zip's `__MACOSX/`, dotfiles), by name in the zip. */
+  skipped: string[];
   /** Whether `index.html` is there and carries a `// artifact.json` declaration (a frame type). */
   declared: boolean;
   /** The capabilities the declaration names. */
@@ -58,15 +60,37 @@ export interface CheckedTypePackage {
 
 const listed = (problems: TypeCheckProblem[]): string => problems.map((p) => `  - ${p.message}`).join('\n');
 
+/** The folder name a zip whose files sit at its top is read under, until its manifest names it. */
+const FLAT_TOP = 'package';
+
+/**
+ * What a lenient read leaves out of a package, by its name in the zip: Finder's `__MACOSX/` resource forks, and any
+ * file or folder whose name starts with a dot (`.DS_Store`, `.git/`, `.github/`, `.gitignore`), which a type to share
+ * never holds. `Thumbs.db` and `desktop.ini` too.
+ */
+export function leftOutOfPackage(name: string): boolean {
+  const steps = name.replace(/\/$/, '').split('/');
+  return steps[0] === '__MACOSX' || steps.some((step) => step.startsWith('.') && step !== '.' && step !== '..') || ['Thumbs.db', 'desktop.ini'].includes(steps.at(-1)!);
+}
+
 /**
  * Reads and checks a package's bytes (see the module comment). `source` names it in messages; `as` takes another id;
  * `fix` is the hint a refused id gets (default: install it under another id). Refusals are `OpenArtifactsError`s:
  * `too_large`, `bad_archive`, `invalid_argument`.
  */
-export async function checkTypePackage(bytes: Uint8Array, source: string, o: { as?: string | null; idFix?: string } = {}): Promise<CheckedTypePackage> {
+export async function checkTypePackage(bytes: Uint8Array, source: string, o: { as?: string | null; idFix?: string; lenient?: boolean } = {}): Promise<CheckedTypePackage> {
   let checked: ReturnType<typeof checkZip>;
   try {
-    checked = checkZip(bytes, { noun: 'a type package', maxFiles: TYPE_PACKAGE_LIMITS.files, maxBytes: TYPE_PACKAGE_LIMITS.totalBytes, maxFileBytes: TYPE_PACKAGE_LIMITS.fileBytes, folders: true });
+    checked = checkZip(bytes, {
+      noun: 'a type package',
+      maxFiles: TYPE_PACKAGE_LIMITS.files,
+      maxBytes: TYPE_PACKAGE_LIMITS.totalBytes,
+      maxFileBytes: TYPE_PACKAGE_LIMITS.fileBytes,
+      folders: true,
+      // A zip someone made by hand (or GitHub's): files at its top, and the dotfiles and Finder's `__MACOSX/` a type
+      // to share never holds, left out rather than refused.
+      ...(o.lenient ? { flatTop: FLAT_TOP, skip: leftOutOfPackage } : {}),
+    });
   } catch (error) {
     if (error instanceof ZipRefusal) throw new OpenArtifactsError(error.code === 'too_large' ? 'too_large' : 'bad_archive', `${source}: ${error.message}`);
     throw error;
@@ -88,7 +112,11 @@ export async function checkTypePackage(bytes: Uint8Array, source: string, o: { a
     }
   };
   const manifestText = await read('artifact-type.json');
-  if (manifestText === null) throw new OpenArtifactsError('bad_archive', `${source} has no artifact-type.json in its folder ${checked.top}/.`);
+  if (manifestText === null) {
+    throw new OpenArtifactsError('bad_archive', `${source} has no artifact-type.json ${checked.flat ? 'at its top' : `in its folder ${checked.top}/`}.`, {
+      fix: 'A type package is one type folder (artifact-type.json and the rest), zipped. For a template that is a folder of a GitHub repository, give its address instead (owner/repo/path/to/it).',
+    });
+  }
   let manifest: ArtifactTypeManifest & Record<string, unknown>;
   try {
     const parsed = JSON.parse(manifestText) as unknown;
@@ -138,8 +166,9 @@ export async function checkTypePackage(bytes: Uint8Array, source: string, o: { a
     version: String(manifest.version),
     description: String(manifest.description),
     manifest,
-    top: checked.top,
+    top: checked.flat ? String(manifest.slug || FLAT_TOP) : checked.top,
     files: checked.files,
+    skipped: checked.skipped,
     declared,
     capabilities,
     network: networkOrigins(manifest),

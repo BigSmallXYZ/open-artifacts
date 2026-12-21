@@ -79,6 +79,8 @@ import {
   type MarketplaceView,
   type OpenArtifactsSettings,
   type TypeScope,
+  githubTypeSourceText,
+  type GithubTypeSource,
 } from '@openartifactsai/protocol';
 import { checkTypePackage, type CheckedTypePackage } from '@openartifactsai/server-sdk/type-package';
 import { unpackZipFile, zipBytes } from '@openartifactsai/server-sdk/zip';
@@ -1483,6 +1485,63 @@ async function packEntry(place: Place, entry: CachedEntry): Promise<{ bytes: Uin
     if (link) throw failure('invalid', `${place.where(link.path)} is a link or not a plain file: a type to share has plain files only.`);
     list = listed;
   }
+  return packFiles(place, entry.slug, list, entry.digest);
+}
+
+/**
+ * A type that is a folder of a GitHub repository ({@link GithubTypeSource}: `types install owner/repo[/path]`),
+ * zipped as a package at the commit its ref names now (the default branch's head without one). The files a type to
+ * share never holds (dotfiles and dot folders such as `.github/`) are left out and listed in `skipped`; a link is
+ * refused. A folder with no `artifact-type.json` but a marketplace index is refused as `is_marketplace`, with the
+ * source to add as a marketplace in `current.marketplace`.
+ */
+export async function githubTypePackage(source: GithubTypeSource): Promise<{ bytes: Uint8Array; source: string; commit: string; skipped: string[] }> {
+  const named = `${source.repo}${source.path ? `/${source.path}` : ''}`;
+  const commit = await githubCommit(source.repo, source.ref).catch((error: unknown) => {
+    const reason = marketplaceReason(error);
+    if (reason === 'no_source') {
+      throw new OpenArtifactsError('not_found', `GitHub has no ${source.repo}${source.ref ? ` at ${source.ref}` : ''}, or it is private: a repository is read without signing in.`, {
+        status: 404,
+        fix: 'Check the address. A private template is exported as a .zip and installed from that file.',
+      });
+    }
+    if (reason === 'no_index') throw new OpenArtifactsError('not_found', `GitHub's ${source.repo} is empty.`, { status: 404 });
+    throw error;
+  });
+  const place = githubPlace(source.repo, commit, source.path);
+  const manifest = await place.read('artifact-type.json', MANIFEST_BYTES);
+  if (manifest === null) {
+    const index = (await place.read(MARKETPLACE_FILE, MARKETPLACE_LIMITS.indexBytes)) ?? (await place.read(`${MARKETPLACE_ALT_DIR}/${MARKETPLACE_FILE}`, MARKETPLACE_LIMITS.indexBytes));
+    if (index !== null) {
+      const as = marketplaceSourceText({ source: 'github', repo: source.repo, ...(source.path ? { path: source.path } : {}), ...(source.ref ? { ref: source.ref } : {}) });
+      throw new OpenArtifactsError('is_marketplace', `${named} is a marketplace (it has ${MARKETPLACE_FILE}), not one template: add it as a marketplace, then install its templates from it.`, {
+        status: 400,
+        current: { marketplace: as },
+        fix: `open-artifacts marketplace add ${as}, or Add marketplace in the home page's Templates.`,
+      });
+    }
+    throw new OpenArtifactsError('not_found', `${place.where('artifact-type.json')} is not there: ${named} is not a template or a type.`, {
+      status: 404,
+      fix: 'Give the folder that holds its artifact-type.json: owner/repo/path/to/it.',
+    });
+  }
+  const manifestJson = parseJson(manifest, place.where('artifact-type.json'));
+  const slug = isObject(manifestJson) && typeof manifestJson.slug === 'string' && TYPE_ID.test(manifestJson.slug) ? manifestJson.slug : 'package';
+  const listed = (await place.list('')) ?? [];
+  const skipped = listed.filter((f) => f.path.split('/').some((step) => step.startsWith('.'))).map((f) => f.path);
+  const kept = listed.filter((f) => !skipped.includes(f.path));
+  const link = kept.find((f) => f.kind !== 'file');
+  if (link) throw failure('invalid', `${place.where(link.path)} is a link or not a plain file: a type to share has plain files only.`);
+  const { bytes } = await packFiles(place, slug, kept);
+  return { bytes, source: githubTypeSourceText(source), commit, skipped };
+}
+
+/**
+ * Fetches `list` from `place` and zips it under `slug`: each file's size and sha256 checked when the list gives them,
+ * then the whole against `digest` when given. The limits of a package hold before anything is fetched.
+ */
+async function packFiles(place: Place, slug: string, list: Array<{ path: string; size: number; sha256?: string }>, expected?: string): Promise<{ bytes: Uint8Array; digest: string }> {
+  const entry = { slug, digest: expected };
   if (!list.length) throw failure('invalid', `${entry.slug} has no files.`);
   if (list.length > TYPE_PACKAGE_LIMITS.files) throw failure('invalid', `${entry.slug} has ${list.length} files: a type to share has at most ${TYPE_PACKAGE_LIMITS.files}.`);
   const total = list.reduce((n, f) => n + f.size, 0);

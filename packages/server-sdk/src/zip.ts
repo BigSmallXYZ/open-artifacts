@@ -534,6 +534,16 @@ export interface ZipRules {
    * the file.
    */
   accept?: (entry: ZipEntry, path: string) => string | null;
+  /**
+   * A zip whose files sit at its top (no folder around them, as a zip made of a folder's contents is) is read as if
+   * they were in a folder of this name; without it such a zip is refused.
+   */
+  flatTop?: string;
+  /**
+   * Entries to leave out before any other check, by their full name in the zip (a Finder zip's `__MACOSX/` and
+   * `.DS_Store`): never unpacked, listed in `skipped`.
+   */
+  skip?: (name: string) => boolean;
 }
 
 /** One file of a checked zip: its path under the top folder and the permissions it is written with. */
@@ -571,7 +581,7 @@ export const foldedName = (path: string): string => path.normalize('NFC').toLowe
  * then put to `rules.accept`, when given, before the duplicate and size checks; a string it returns is thrown as an
  * `invalid` refusal. Throws {@link ZipRefusal}.
  */
-export function checkZip(bytes: Uint8Array, rules: ZipRules): { top: string; files: CheckedZipFile[] } {
+export function checkZip(bytes: Uint8Array, rules: ZipRules): { top: string; files: CheckedZipFile[]; flat: boolean; skipped: string[] } {
   const refuse = (message: string): ZipRefusal => new ZipRefusal('invalid', message);
   const tooLarge = (message: string): ZipRefusal => new ZipRefusal('too_large', message);
   let directory: ZipDirectory;
@@ -587,15 +597,22 @@ export function checkZip(bytes: Uint8Array, rules: ZipRules): { top: string; fil
   const files: CheckedZipFile[] = [];
   const seen = new Set<string>();
   const folders = new Set<string>();
+  const skipped: string[] = [];
+  const kept = rules.skip ? directory.entries.filter((entry) => !(rules.skip!(entry.name) && skipped.push(entry.name))) : directory.entries;
+  if (!kept.length) throw refuse(`${rules.noun} is empty.`);
+  // Files at the top (no folder around them): read as if in a folder named `flatTop`, when the caller takes that.
+  const flat =
+    rules.flatTop !== undefined &&
+    kept.some((entry) => !entry.name.endsWith('/') && !(entry.externalAttributes & DOS_DIRECTORY) && !entry.name.replace(/\/$/, '').includes('/'));
   let top: string | undefined;
   let declared = 0;
-  for (const entry of directory.entries) {
-    const name = entry.name;
-    const shown = JSON.stringify(name);
+  for (const entry of kept) {
+    const name = flat ? `${rules.flatTop}/${entry.name}` : entry.name;
+    const shown = JSON.stringify(entry.name);
     if (entry.flags & ENCRYPTED) throw refuse(`${shown} is encrypted; ${rules.noun} never is.`);
     if (entry.method !== 0 && entry.method !== 8) throw refuse(`${shown} is packed with method ${entry.method}; only stored and deflated files are read.`);
     if (name.includes('\0') || name.includes('\\')) throw refuse(`${shown} has a backslash or a NUL in its name.`);
-    if (name.startsWith('/') || /^[A-Za-z]:/.test(name)) throw refuse(`${shown} is an absolute path.`);
+    if (entry.name.startsWith('/') || /^[A-Za-z]:/.test(entry.name)) throw refuse(`${shown} is an absolute path.`);
     const mode = entry.externalAttributes >>> 16;
     const unix = entry.madeBy >>> 8 === UNIX_HOST;
     const kind = unix ? mode & S_IFMT : 0;
@@ -642,7 +659,7 @@ export function checkZip(bytes: Uint8Array, rules: ZipRules): { top: string; fil
   }
   for (const key of seen) if (folders.has(key)) throw refuse(`${key} is in ${rules.noun} both as a file and as a folder.`);
   if (top === undefined) throw refuse(`${rules.noun} is empty.`);
-  return { top, files };
+  return { top, files, flat, skipped };
 }
 
 /** One checked file's bytes: inflated never past its declared size, which must be its real size, with its CRC holding. */

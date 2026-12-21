@@ -41,7 +41,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve as resolvePath, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { endProcess } from '@openartifactsai/server-sdk/child';
-import { LIBRARY_ROUTES, MCP_PROTOCOL_VERSIONS, currentArtifactsUrl, parseEntryKey, modernRequestHeaders, readSse, requestEra, withLegacyHeaderNames, type McpMessage, type ConfigScope, type ConfigSetRequest, type ConfigSetResponse, type DaemonState, type SessionRef, type ToolCallResult, type TypesFromResponse, type TypesNewResponse, type TypePackagePreview, type TypesSettingResponse, type TypesPublishResponse, type TypesUnpublishResponse } from '@openartifactsai/protocol';
+import { LIBRARY_ROUTES, MCP_PROTOCOL_VERSIONS, currentArtifactsUrl, parseEntryKey, parseGithubTypeSource, modernRequestHeaders, readSse, requestEra, withLegacyHeaderNames, type McpMessage, type ConfigScope, type ConfigSetRequest, type ConfigSetResponse, type DaemonState, type SessionRef, type ToolCallResult, type TypesFromResponse, type TypesNewResponse, type TypePackagePreview, type TypesSettingResponse, type TypesPublishResponse, type TypesUnpublishResponse } from '@openartifactsai/protocol';
 import { agentSessionOf, dataChoice, dataLeftOut, DATA_QUESTION, personOnlyRefusal, saidYes, type PersonAct, type PluginAct } from '../agent-session.ts';
 import { api, ensureDaemon, readDaemon, restartDaemon } from '../client.ts';
 import { harnessProfile, shippedProfilesDir } from '../harness.ts';
@@ -97,10 +97,12 @@ open-artifacts types from-skill <folder> --base <type>[,<type>] --id <id> [--sco
                                                      reference files; its scripts are not copied)
 open-artifacts types enable <id> | disable <id>       turn a type on or off (settings.json disabledTypes)
 open-artifacts types trust [<dir>] | untrust [<dir>]  trust a project folder's types (default: this folder) or stop
-open-artifacts types pack <id|folder> [--out <file|dir>]   check a type for sharing and write <id>-<version>.oatype
+open-artifacts types pack <id|folder> [--out <file|dir>]   check a type for sharing and write <id>-<version>.zip
                                                      (prints its path, sha256 and size)
-open-artifacts types install <file.oatype|https://…> [--as <id>] [--yes]   show what the package is (name, version,
-                                                     source, capabilities, network, its SKILL.md), ask, then install it
+open-artifacts types install <file.zip|folder|https://…|owner/repo[/path][#ref]> [--as <id>] [--yes]   show what the
+                                                     package is (name, version, source, capabilities, network, its
+                                                     SKILL.md), ask, then install it; a folder of a GitHub repository
+                                                     is read at its newest commit (.oatype files still install)
 open-artifacts types update <id> [--yes] | uninstall <id>   fetch an installed type again from its source, or remove it
                                                      (one from a marketplace: that marketplace read again; the
                                                      question says what changed: capabilities, sites, SKILL.md)
@@ -1289,7 +1291,7 @@ async function types(sub: string | undefined): Promise<void> {
       const as = flag('as');
       const yes = argv.includes('--yes');
       const [target] = argv.filter((a) => a !== '--yes');
-      if (!target) die(sub === 'install' ? 'types install <file.oatype|https://…|<slug>@<marketplace>> [--as <id>] [--yes]' : 'types update <id> [--yes]');
+      if (!target) die(sub === 'install' ? 'types install <file.zip|folder|https://…|owner/repo[/path][#ref]|<slug>@<marketplace>> [--as <id>] [--yes]' : 'types update <id> [--yes]');
       // `<slug>@<marketplace>`, when it is not a file here: a marketplace entry (types search lists them).
       const entry = sub === 'install' && !isAddress(target) && !existsSync(resolvePath(target)) && parseEntryKey(target) ? target : null;
       const command = sub === 'install' ? `open-artifacts types install ${target}${as ? ` --as ${as}` : ''}` : `open-artifacts types update ${target}`;
@@ -1297,8 +1299,10 @@ async function types(sub: string | undefined): Promise<void> {
       let preview: TypePackagePreview;
       if (sub === 'update') preview = await daemonCall<TypePackagePreview>(LIBRARY_ROUTES.typesUpdate, { id: target });
       else if (entry) preview = await daemonCall<TypePackagePreview>(LIBRARY_ROUTES.typesPreview, { entry, ...(as ? { as } : {}) });
-      else if (isAddress(target)) preview = await daemonCall<TypePackagePreview>(LIBRARY_ROUTES.typesPreview, { url: target, ...(as ? { as } : {}) });
-      else {
+      // An address, or a folder of a GitHub repository (owner/repo[/path][#ref]) when no file or folder here has that name.
+      else if (isAddress(target) || (!existsSync(resolvePath(target)) && parseGithubTypeSource(target))) {
+        preview = await daemonCall<TypePackagePreview>(LIBRARY_ROUTES.typesPreview, { url: target, ...(as ? { as } : {}) });
+      } else {
         let loaded: { bytes: Uint8Array; source: string };
         try {
           loaded = await loadTypePackage(target);
@@ -1349,7 +1353,7 @@ async function types(sub: string | undefined): Promise<void> {
       return out(await daemonCall<object>(LIBRARY_ROUTES.typesUninstall, { id }));
     }
     default:
-      die('types [list] | new <id> [--base <type>] | check <id|folder> [--for-share] | from <page> --id <id> | from <artifact> --as-template --id <id> | from-skill <folder> --base <type> --id <id> | enable <id> | disable <id> | trust [<dir>] | untrust [<dir>] | pack <id|folder> [--out <file>] | install <file|https://…|<slug>@<marketplace>> [--as <id>] [--yes] | update <id> [--yes] | uninstall <id> | search <words> | publish <id> [--remote <site>] [--visibility private|site|link] | unpublish <id> [--remote <site>]');
+      die('types [list] | new <id> [--base <type>] | check <id|folder> [--for-share] | from <page> --id <id> | from <artifact> --as-template --id <id> | from-skill <folder> --base <type> --id <id> | enable <id> | disable <id> | trust [<dir>] | untrust [<dir>] | pack <id|folder> [--out <file>] | install <file.zip|folder|https://…|owner/repo[/path]|<slug>@<marketplace>> [--as <id>] [--yes] | update <id> [--yes] | uninstall <id> | search <words> | publish <id> [--remote <site>] [--visibility private|site|link] | unpublish <id> [--remote <site>]');
   }
 }
 
