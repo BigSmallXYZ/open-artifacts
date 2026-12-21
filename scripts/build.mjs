@@ -20,13 +20,14 @@
  *   dist/daemon/frame-host/                 frame-host and its
  *                                           browser scripts in client/
  *   plugins/dsh/lib, vendor/                the DSH plugin and its vendored daemon
- *   plugins/opencode/dist/gui-experimental.cjs   the OpenCode plugin's part for OpenCode Desktop
  *
  * and the media providers, the command source the daemon runs for speech, transcripts, pictures, music, sound effects
  * and video:
  *
  *   dist/media-providers/media.mjs, package.json   one file (packages/media-providers); the Desktop app carries the
  *                                                   folder, npm publishes it (scripts/build-npm.mjs)
+ *
+ * Also checks the OpenCode Desktop manifest and its files in plugins/opencode/gui/.
  *
  * Usage: node scripts/build.mjs [--only cli|support|editors|types|shell|frame|dsh|opencode|media]
  *        node scripts/build.mjs --only sea [--node <file>]   the single executable (scripts/build-sea.mjs), never by default
@@ -39,6 +40,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkGui } from '../plugins/opencode/scripts/check-gui.mjs';
 import { missingTypeServerFiles } from './vendor-types.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -212,12 +214,6 @@ async function buildDsh() {
   if (result.status !== 0) throw new Error('the DSH plugin build failed');
 }
 
-/** The OpenCode plugin's GUI part, for OpenCode Desktop (plugins/opencode/scripts/build-gui.mjs). */
-async function buildOpencode() {
-  const { buildGui } = await import('../plugins/opencode/scripts/build-gui.mjs');
-  await buildGui();
-}
-
 /**
  * The media providers as one file, `dist/media-providers/media.mjs`, with a package.json naming the package and its
  * version (the daemon reads them: packages/daemon/src/media/package.ts). Node strips no types inside node_modules, so
@@ -280,7 +276,7 @@ if (only === 'shell') {
 }
 if (wants('frame')) await buildFrame();
 if (wants('dsh')) await buildDsh();
-if (wants('opencode')) await buildOpencode();
+if (wants('opencode')) checkGui(join(ROOT, 'plugins', 'opencode'));
 if (wants('media')) await buildMediaProviders();
 // The single executable (scripts/build-sea.mjs): only when asked, never part of the whole build; `--node <file>` passes on.
 if (only === 'sea') {

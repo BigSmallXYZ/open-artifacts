@@ -1,6 +1,6 @@
 /**
  * Pages in OpenCode Desktop, the server part: the daemon's `host.open` (the agent's `Artifact {action: "open"}`, and the
- * daemon's own opening after the first write) becomes the RPC event `open`, which the GUI part (`gui.ts`) receives in
+ * daemon's own opening after the first write) becomes the RPC event `open`, which the GUI part (`gui/init.js`) receives in
  * every Desktop window. The window that has the session's tab shows the page in that session's side browser and answers
  * `opened`; the others leave it. With no answer in {@link OPEN_WAIT_MS}, the answer is not opened and the daemon falls
  * back to the computer's browser, as its profile says (`open: "browser"`).
@@ -19,7 +19,7 @@ import type { OpenCodeContext, OpenCodeRpcRegistration } from './opencode.ts';
 
 /** How long a window has to show a page (as DeepSeek Harness's browser half has). */
 export const OPEN_WAIT_MS = 8_000;
-/** How long a window's hello counts: windows say one every minute (`gui.ts`). */
+/** How long a window's hello counts: windows say one every minute (`gui/init.js`). */
 export const WINDOW_SEEN_MS = 3 * 60_000;
 /** Sets {@link OPEN_WAIT_MS} (milliseconds), for tests. */
 export const OPEN_WAIT_ENV = 'OPENCODE_OPEN_ARTIFACTS_OPEN_WAIT_MS';

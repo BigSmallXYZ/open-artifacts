@@ -27,7 +27,7 @@ plain folders on disk.
 After changing Motion fonts or the stage, rebuild before checking both the player and the offline stills page. The `motion/night-trains` fixture exercises both.
 
 ```bash
-npm run build                  # Build CLI, support.js, all 8 editors, Shell, frame-host, DSH plugin, OpenCode GUI part, media providers
+npm run build                  # Build CLI, support.js, all 8 editors, Shell, frame-host, DSH plugin, media providers and validate OpenCode GUI files
 npm run desktop                # Fresh local Desktop + Vite React/CSS hot updates; runtime edits restart only the daemon, main/preload wait for `r` (--shared-home: your real library)
 npm run build -- --only cli    # Partial build: cli|support|editors|types|shell|frame|dsh|opencode|media (sea: single executable, only when asked)
 node scripts/build-plugins.mjs # Build unified skill + dist/plugins/<name>/ (the skill also carries vendor/agent-plugins/)

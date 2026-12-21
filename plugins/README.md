@@ -29,7 +29,7 @@ arguments and [the agent guide](../docs/agent-guide.md) for handling requests ac
 | [`dsh/`](dsh/README.md) | DeepSeek Harness | native tools, the Open Artifacts sidebar page, comment cards, `/open-artifacts`, a new session started from an artifact's page with the model and reasoning effort you pick | right away: a new turn when the session idles, added to the running turn otherwise (a full adapter, L3) |
 | [`pi/`](pi/README.md) | Pi (`pi` CLI) | native tools, skill, system prompt section, `/open-artifacts` | right away: the owner's words as a user message (a new turn when Pi is idle, steered into the running turn otherwise), anyone else's as a custom message the model reads (a full adapter, L3) |
 | [`omp/`](omp/README.md) | OMP (`omp` CLI) | native tools, skill, system prompt, `/open-artifacts` | right away: the owner's words as a user message (a new turn when OMP is idle, steered into the running turn otherwise), anyone else's as a custom message the model reads (a full adapter, L3) |
-| [`opencode/`](opencode/README.md) | OpenCode 2 (the `opencode` command line, OpenCode Desktop's included) | native tools, skill, system prompt section, `/open-artifacts`, a new session started from an artifact's page with the model you pick, automatic side browser opening on Desktop 2.5.1 ([manual on 2.6.x](opencode/README.md#opencode-desktop-26x)) | right away: the owner's words as a user message (a new turn when the session is idle, steered into the running turn otherwise), anyone else's and system messages as a synthetic message labelled "Open Artifacts" that the model reads, which wakes an idle session too (a full adapter, L3) |
+| [`opencode/`](opencode/README.md) | OpenCode 2 (the `opencode` command line, OpenCode Desktop's included) | native tools, skill, system prompt section, `/open-artifacts`, a new session started from an artifact's page with the model you pick, pages in the [session's side browser](opencode/README.md#opencode-desktop) on Desktop 2.6.4+ | right away: the owner's words as a user message (a new turn when the session is idle, steered into the running turn otherwise), anyone else's and system messages as a synthetic message labelled "Open Artifacts" that the model reads, which wakes an idle session too (a full adapter, L3) |
 | [`hermes/`](hermes/README.md) | Hermes Agent (CLI and gateway) | native tools, skill | in the gateway, right away: the owner's words as a new turn of the session that owns the artifact; anyone else's wait for its next turn, where the model reads them as data (a full adapter over `open-artifacts harness --stdio`, L3) |
 | [`chatgpt/`](chatgpt/README.md) | ChatGPT on the web | MCP tools over HTTPS, a card | in the next tool result, or when the person presses "Send comments to ChatGPT" on the card |
 | [`gemini/`](gemini/README.md) | The Gemini app (macOS), as a local MCP server | MCP tools, through a launcher that runs the computer's runtime (`mcp.sh`, the command its connector runs) | when the person tells Gemini to check them ("check the comments") in any of its chats, or in the result of its next call: no hooks, and nothing can start a Gemini turn |
@@ -171,13 +171,13 @@ order](../docs/agent-guide.md#sound-pictures-and-video-media)). A site's remote 
 agent makes media for a published artifact on the computer it was published from
 ([Hosting](../docs/hosting.md#pages-and-editors-that-make-media)).
 
-Pages open where the person already is: in the app itself when its adapter can show them (DeepSeek Harness; OpenCode
-Desktop 2.5.1, in the session's side browser), else
+Pages open in the app itself when its adapter can show them. DeepSeek Harness can do this, as can OpenCode
+Desktop 2.6.4+ with plugin approval and the side browser enabled for a local session. Other agents open `view_url`
 in the agent app's built-in browser (Codex, Cursor, Claude, Antigravity, VS Code, Kimi Work through its `InAppBrowser`
-tool; WorkBuddy's preview panel), which the agent opens with the page's `view_url`. The daemon opens the computer's browser only when the agent asks it to (`Artifact {action: "open"}`), which
-it does when it has no browser of its own, or when the app's adapter did not show a page its profile sends to the
-browser (`open: "browser"`: OpenCode Desktop 2.6.x, the command line and terminal UI, or no OpenCode Desktop window with the session's
-tab). When the person has turned on "Open agents' artifacts in this app" in Open
+tool) or in WorkBuddy's preview panel. The daemon opens the computer's browser when
+the agent asks it to (`Artifact {action: "open"}`) and has no browser of its own, or when the app's adapter
+cannot show a page its profile sends to the browser (`open: "browser"`). This covers OpenCode sessions in the
+command line, terminal UI or an unsupported window. When the person has turned on "Open agents' artifacts in this app" in Open
 Artifact Desktop (off by default), that browser step goes to the app instead (`opened_in: "desktop"`). Where the
 daemon cannot open a browser (no screen, as on a Remote Orca Server) and Orca's command line is there, the page becomes
 a tab in the Orca workspace that holds the agent's folder, on the Orca desktop paired with it (`opened_in: "orca"`).
@@ -522,11 +522,10 @@ install `omp-open-artifacts` from npm directly (`omp plugin install npm:omp-open
 OpenCode 2 runs its TypeScript as it is, under the Bun built into its own executable, and fetches it from npm itself
 (`opencode plugin add opencode-open-artifacts@<version>`), so it has no catalog in `dist/plugins` either. It carries no
 skill folder: it renders the skill for OpenCode into `~/.agents/open-artifacts/skills/opencode/` and offers it to
-OpenCode as `open-artifacts`. Its one built file is the part for OpenCode Desktop's windows, `dist/gui-experimental.cjs`
-(the `./gui-experimental` export), which `npm run build` (`--only opencode`) bundles from `src/gui.ts`; staging fails
-without it. Desktop 2.5.1 loads it for plugins in the global `opencode.json` and opens pages in the session's side
-browser. Desktop 2.6.x ignores this bundle. The three native tools and optional MCP preview server run independently
-of the window plugin.
+OpenCode as `open-artifacts`. Desktop 2.6.4+ reads `gui/plugin.toml` (the `./gui-experimental` export, contract
+1.22) and runs `gui/init.js`. The package includes these files and `gui/locales/{en,zh}.json` as written.
+`npm run build -- --only opencode` validates the window plugin files. The three native tools and optional MCP
+preview server run independently of the window plugin.
 
 `orca/` is an Orca app plugin, not an agent plugin: `build-plugins.mjs` bundles its worker (`src/main.mjs`, with
 `harness-kit`) into `dist/main.mjs`, copies the manifest, the panel (`panel/index.tsx`, which Orca compiles when it loads)
