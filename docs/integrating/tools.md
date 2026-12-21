@@ -118,12 +118,27 @@ the call. A path on this computer is never sent to a remote type: such a call is
 
 ## Choosing a type
 
-`quickstart` with an `intent` returns the best candidates only: `types` holds at most 8, the best matches first, and
-`types_total` how many types there are; `list scope: "types"` lists every one. Without an intent, `types` lists them
-all; with `type`, that one. A UI that shows the installed types reads them from `list scope: "types"` (or the Library
-API's `types`), not from quickstart. An intent that only names a built-in type ("slides") recommends that type, never
-a template built on it; when the recommendation is a template picked by intent, `next` asks the agent to tell the
-person which one it used.
+`quickstart` picks a type in code only when the `intent` names it exactly: the whole intent is a type's id, its title
+or one of its `intents` (case, full-width forms and punctuation aside, the same in every language). The answer is then
+`match: "exact"` with `recommended`, `create` and, for your app, `steps`. An intent that names a built-in type
+("slides") gets that type, never a template that lists the same intent; the templates built on it come beside it as
+`catalog.templates`. When the type answered is a template, `next` asks the agent to tell the person which one it used.
+
+Any other intent is not searched. The answer is `recommended: null`, `match: "none"`, no `create`, and a `catalog`
+for the model to choose from: `{templates: string[], types: string[]}`, one line per type (`- <id>: <title>. <when>.
+Makes <base> artifacts.`), what the person added first (the ones used last first), then the built-in types. The
+model takes the line that fits and calls `quickstart` again with that id as `type` (and the same `intent`), which
+answers `recommended`, `create` and `steps` for that one type. Without an intent the answer is the same catalog.
+`types_total` counts every type. The catalog is held to about 8,000 columns (a line of what the person added to 160,
+a Chinese character counting as two): past that the ones used longest ago are cut to id and title, then counted in
+`note`.
+
+Two things for an integrator follow from this:
+
+- The answer no longer has `types` (an array of objects) or `alternatives`. A UI that shows the installed types reads
+  them from `list scope: "types"` (or the Library API's `types`), not from quickstart.
+- A host without a model (a script, a test) gets a `create` call only for an intent that names a type, or with
+  `type`: ask with `{action: "quickstart", type: "<id>"}`, or an intent such as `"slides"` or `"document"`.
 
 The always-on prompt (the MCP `instructions`, and `instructions` in `/api/open-artifacts.tools`) lists the installed
 templates apart from the types, in `<installed_templates>`, the ones used last first; `AGENT_PROMPT_VERSION` in

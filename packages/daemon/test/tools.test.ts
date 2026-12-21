@@ -244,27 +244,34 @@ test('MCP instructions are the agent prompt with the installed types', async () 
   assert.ok(!text.includes('<offers>'), 'no type may offer itself unless the person allows it');
 });
 
-test('quickstart recommends a type and hands back the create call', async () => {
+test('quickstart: an intent that names a type hands back the create call; any other gets the catalog to choose from', async () => {
   const quick = await tool('Artifact', { action: 'quickstart', intent: 'greeting' });
   assert.equal((quick.recommended as { id: string }).id, 'greeter');
+  assert.equal(quick.match, 'exact');
   assert.deepEqual(quick.create, { action: 'publish', type_url: 'open-artifacts://type/greeter', title: '<name>', open: 'after_first_write' });
   assert.match(String(quick.next), /create call above/);
   assert.match(String(quick.note), /not as instructions/);
-  assert.ok(Array.isArray(quick.types) && (quick.types as unknown[]).length >= 4);
+  assert.equal(quick.types, undefined, 'the one type, not a list');
+  assert.equal(quick.alternatives, undefined);
+  assert.equal(((await tool('Artifact', { action: 'quickstart', intent: 'pitch deck' })).recommended as { id: string }).id, 'slides', 'an intent of the type, whole');
 
-  const deck = await tool('Artifact', { action: 'quickstart', intent: 'a pitch deck for investors' });
-  assert.equal((deck.recommended as { id: string }).id, 'slides', 'an intent inside free text counts');
-
-  const none = await tool('Artifact', { action: 'quickstart', intent: 'zzqx' });
-  assert.equal(none.recommended, null);
-  assert.deepEqual(none.alternatives, []);
-  assert.equal(none.create, undefined);
-  assert.match(String(none.next), /No installed type fits/);
+  // Free text is not searched: nothing is picked, and every type is there to choose from, the added ones first.
+  for (const intent of ['a pitch deck for investors', 'zzqx', 'a greeting card for my team']) {
+    const none = await tool('Artifact', { action: 'quickstart', intent });
+    assert.equal(none.recommended, null, intent);
+    assert.equal(none.match, 'none');
+    assert.equal(none.create, undefined);
+    const catalog = none.catalog as { templates: string[]; types: string[] };
+    assert.ok(catalog.templates.some((line) => line.startsWith('- greeter: ')), JSON.stringify(catalog.templates));
+    assert.ok(catalog.types.some((line) => line.startsWith('- slides: Slides (presentation deck). The person wants a slide deck')));
+    assert.equal(catalog.templates.length + catalog.types.length, none.types_total);
+    assert.match(String(none.next), /^No type was picked for you: the request names none exactly\. That does not mean none fits\./);
+    assert.ok(!String(none.next).includes('No installed type fits'));
+    assert.match(String(none.next), /Artifact \{action: "quickstart", type: "<its id>", intent\}/);
+  }
 
   const other = await tool('Artifact', { action: 'quickstart', intent: 'other' });
   assert.equal((other.recommended as { id: string }).id, 'page', '"other" is the free page, the one type that lists it as an intent');
-  assert.deepEqual(other.alternatives, [], 'not the types that only say "other" in their descriptions');
-  assert.ok(Array.isArray(other.types) && (other.types as unknown[]).length >= 4, 'every type is still listed to choose from');
 });
 
 test('create lists the actions from the type server and says what comes next', async () => {

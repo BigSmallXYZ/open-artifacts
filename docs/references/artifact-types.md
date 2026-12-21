@@ -132,8 +132,8 @@ not read, and `openPage` refuses a template (`type_not_runnable`), since its art
   a temporary copy of the starter (`template_starter_check`; `template_starter_unchecked` when it cannot run). The
   page rules (`index.html`, the declaration, `entry`) are skipped. `checkTypePackage` (`packages/server-sdk`) refuses the
   same file rules on install; `readTypePackage`'s preview carries `template: {base, starter}`.
-- quickstart's `typeSummary` adds `base`, `template: true`, `inputs` and `start_prompts`; a tie ranks built-in, then
-  user/project/extra, then installed (`scopeRank`). Unit tests: `packages/daemon/test/templates.test.ts`,
+- quickstart's `typeSummary` adds `base`, `template: true`, `inputs` and `start_prompts`; an intent that names several takes the built-in
+  one, then user/project/extra, then installed (`exactMatch` in `packages/protocol/src/quickstart.ts`). Unit tests: `packages/daemon/test/templates.test.ts`,
   `packages/server-sdk/test/frame-page-restricted.test.ts`; e2e: `e2e/templates.test.mjs`.
 
 ## Cross-type composition (`uses`)

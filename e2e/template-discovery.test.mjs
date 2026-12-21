@@ -5,9 +5,11 @@
 // shows, before it asks, the line the prompt will carry for it in every session. Two templates are used (an artifact
 // made with each, through the Artifact tool), and then `/api/open-artifacts.tools` serves the always-on prompt: built-in
 // types keep their full lines, templates are listed apart in <installed_templates>, the ones used last first, a few
-// with full lines, then id and title, the rest counted. quickstart with an intent returns at most 8 candidates and how
-// many types there are; an intent that only names a built-in type gets it; a template picked by intent comes with a
-// next that asks the agent to say which one it used (an installed one by its marketplace entry); named with type, not.
+// with full lines, then id and title, the rest counted. quickstart picks a type only when the intent names it exactly
+// (its id, title or one of its intents): a built-in type before a template that copies its intent, with the templates
+// built on it beside it. Any other intent gets the catalog, one line per type, the templates first, for the agent to
+// choose from and ask for by type; a template comes with a next that asks the agent to say which one it used (an
+// installed one by its marketplace entry).
 //
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -185,27 +187,49 @@ describe('how an agent finds templates', () => {
     assert.equal(all.at(-1), `${KITS + 2 - 24} more installed templates are not listed: call Artifact {action: "quickstart", intent} to find them.`, 'then the count, after the list');
   });
 
-  it('quickstart: at most 8 candidates with the total; a built-in name gets the built-in type', T, async () => {
-    const quick = await tool({ action: 'quickstart', intent: 'kit' });
-    assert.equal(quick.types.length, 8);
-    assert.ok(quick.types_total >= 9 + KITS + 2, `${quick.types_total}`);
-    assert.match(quick.note, /Artifact \{action: "list", scope: "types"\} lists them all/);
+  it('quickstart: an intent that names no type exactly gets the catalog, every template one line; a built-in name gets the built-in type', T, async () => {
     const all = await tool({ action: 'list', scope: 'types' });
-    assert.equal(all.types.length, quick.types_total, 'the full list has them all');
-
-    for (const intent of ['slides', 'make slides']) {
-      const named = await tool({ action: 'quickstart', intent });
-      assert.equal(named.recommended.id, 'slides', intent);
-      assert.equal(named.alternatives[0].id, 'slides-plus', 'the template that matches more words comes after');
-      assert.ok(!named.next.includes('did not name it'));
+    for (const intent of ['translate this article', 'make slides', '帮我整理这一期播客']) {
+      const quick = await tool({ action: 'quickstart', intent });
+      assert.equal(quick.recommended, null, intent);
+      assert.equal(quick.match, 'none');
+      assert.equal(quick.create, undefined);
+      assert.equal(quick.types, undefined);
+      assert.equal(quick.alternatives, undefined);
+      const ids = quick.catalog.templates.map(l => l.slice(2).split(/[ :]/)[0]);
+      assert.equal(ids.length, KITS + 2, 'every template the person added, none cut');
+      assert.deepEqual(ids.slice(0, 3), [kit(5), kit(20), kit(0)], 'used last first, then by id');
+      assert.ok(quick.catalog.templates.includes('- translate (translate@team): Translate. The person asks to translate an barticle/b into Chinese. Makes docs or page artifacts.'));
+      assert.ok(quick.catalog.templates.includes(`- ${kit(0)}: Kit 0. The person wants kit 0. Makes page artifacts.`));
+      assert.ok(quick.catalog.types.some(l => l.startsWith('- slides: Slides')));
+      assert.equal(quick.catalog.templates.length + quick.catalog.types.length, quick.types_total);
+      assert.equal(all.types.length, quick.types_total, 'as many as the full list');
+      assert.match(quick.next, /^No type was picked for you: the request names none exactly\. That does not mean none fits\./);
+      assert.match(quick.next, /call Artifact \{action: "quickstart", type: "<its id>", intent\}/);
+      assert.ok(!quick.next.includes('No installed type fits'));
+      assert.ok(JSON.stringify(quick).length < 12000, `${JSON.stringify(quick).length} characters`);
     }
+
+    // "slides" is an intent of the template too: the built-in type, with the templates built on it to choose instead.
+    const named = await tool({ action: 'quickstart', intent: 'slides' });
+    assert.equal(named.recommended.id, 'slides');
+    assert.equal(named.match, 'exact');
+    assert.equal(named.create.type_url, 'open-artifacts://type/slides');
+    assert.deepEqual(named.catalog.templates.map(l => l.slice(2).split(/[ :]/)[0]), ['slides-plus']);
+    assert.equal(named.catalog.types, undefined);
+    assert.ok(!named.next.includes('did not name it'));
+    // An intent only the template has names the template.
+    assert.equal((await tool({ action: 'quickstart', intent: 'Presentation slides' })).recommended.id, 'slides-plus');
+    assert.equal((await tool({ action: 'quickstart', intent: kit(3) })).recommended.id, kit(3));
   });
 
-  it('a template picked by intent: next asks to say which one, by its marketplace entry; named with type, it does not', T, async () => {
-    const picked = await tool({ action: 'quickstart', intent: 'translate this article' });
-    assert.equal(picked.recommended.id, 'translate');
-    assert.match(picked.next, /translate@team is a template: if the person did not name it, say in one line of your reply that you used the template translate@team/);
-    const named = await tool({ action: 'quickstart', type: 'translate' });
-    assert.ok(!named.next.includes('did not name it'));
+  it('a template, named by the intent or chosen from the catalog: next asks to say which one, by its marketplace entry', T, async () => {
+    for (const args of [{ intent: 'translate' }, { type: 'translate', intent: 'translate this article' }]) {
+      const picked = await tool({ action: 'quickstart', ...args });
+      assert.equal(picked.recommended.id, 'translate');
+      assert.equal(picked.create.type_url, 'open-artifacts://type/translate');
+      assert.equal(picked.catalog, undefined);
+      assert.match(picked.next, /translate@team is a template: if the person did not name it, say in one line of your reply that you used the template translate@team/);
+    }
   });
 });

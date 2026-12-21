@@ -55,7 +55,7 @@ Motion 还可以按时切换一组标题卡，或在转动的地球上画出行�
 - **最后才选 Page**：只有上面的类型都不合适时才选 **`page`**：Agent 写成一张 HTML 页面的小型交互内容（小工具、计算器、小游戏、解释页），按声明开放运行时能力。给出网址要翻译、复刻或保存副本的网页也用 `page`：Agent 把原网页自己的图片、SVG、字体、样式表和脚本搬过来，而不是重画。
 - **先建 Design System**：如果已有品牌规范、前端组件库，或要持续产出多份同一品牌的视觉作品，建议先做一份 **`design-system`**，之后 **`design`**、**`slides`**、**`data`** 和 **`motion`** 都能一键安装并复用同一套配色、字体和组件。
 
-> **给 Agent 的提示：** 如果用户没有在 `/open-artifacts` 后指定类型 ID，调用 `Artifact {action: "quickstart", intent: "<用户意图>"}`，daemon 会推荐最匹配的已安装类型，并在 `related` 中列出可复用的现有作品（例如已有的 `design-system`）。
+> **给 Agent 的提示：** 如果用户没有在 `/open-artifacts` 后指定类型 ID，调用 `Artifact {action: "quickstart", intent: "<用户意图>"}`，请求精确点名了某个类型时，daemon 直接返回它，并在 `related` 中列出可复用的现有作品（例如已有的 `design-system`）；否则返回一份 `catalog`，已安装的模板和类型各一行：选对得上的那一行，用它的 id 作为 `type` 再调一次 quickstart。
 
 ## 数据存储模型（面向 Agent 与开发者）
 

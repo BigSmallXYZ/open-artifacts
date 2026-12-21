@@ -43,6 +43,7 @@ import {
   TYPE_PACKAGE_LIMITS,
   adoptLegacyManifest,
   entryKey,
+  exactMatch,
   freeMarketplaceName,
   galleryOf,
   inputsOf,
@@ -78,6 +79,7 @@ import {
   type MarketplacesResponse,
   type MarketplaceView,
   type OpenArtifactsSettings,
+  type QuickstartCandidate,
   type TypeScope,
   githubTypeSourceText,
   type GithubTypeSource,
@@ -115,7 +117,7 @@ export const AVAILABLE_MAX = 3;
 
 /** What quickstart says beside `available`. */
 export const AVAILABLE_NOTE =
-  'No installed type fits, but these marketplace entries might. To use one, ask the person to install it from Templates on the home page (or with open-artifacts types install <entry> in their own terminal); you cannot install it.';
+  'The request names these marketplace entries, which are not installed here. To use one, ask the person to install it from Templates on the home page (or with open-artifacts types install <entry> in their own terminal); you cannot install it. Otherwise choose from catalog.';
 
 // ---- someone else's words -------------------------------------------------------------------------------------------
 
@@ -920,7 +922,7 @@ export function freeName(name: string, source: MarketplaceSource, configured: Re
 
 // ---- quickstart ------------------------------------------------------------------------------------------------------
 
-/** One entry quickstart names when no installed type fits (`available`). */
+/** One entry quickstart names when the intent names it exactly and no installed type (`available`). */
 export interface AvailableEntry {
   entry: string;
   name: string;
@@ -942,18 +944,9 @@ export type EntryLookup =
  */
 export function availableFields(available: readonly AvailableEntry[], canInstall = false): { available?: AvailableEntry[]; available_note?: string; marketplace_notice?: string } {
   const note = canInstall
-    ? 'These marketplace entries might fit. Install one only if the person explicitly requests that installation (open-artifacts types install <entry>).'
+    ? 'The request names these marketplace entries, which are not installed here. Install one only if the person explicitly requests that installation (open-artifacts types install <entry>). Otherwise choose from catalog.'
     : AVAILABLE_NOTE;
   return available.length ? { available: [...available], available_note: note, marketplace_notice: MARKETPLACE_NOTICE } : {};
-}
-
-/** What quickstart's scoring reads of a type (`tools.ts`): an entry reads as one. */
-export interface ScoredFields {
-  id: string;
-  title: string;
-  description: string;
-  when: string | null;
-  intents: string[];
 }
 
 // ---- the marketplaces of this computer ------------------------------------------------------------------------------
@@ -1318,24 +1311,28 @@ export class Marketplaces {
   }
 
   /**
-   * quickstart's `available`: when no installed type fits, the entries of the marketplaces as last read (never the
-   * network) that `score` (quickstart's own) finds, best first, the official marketplace first on a tie; at most
-   * {@link AVAILABLE_MAX}. An entry whose uid is a type here already is left out.
+   * quickstart's `available`: when the intent names no installed type, the entries of the marketplaces as last read
+   * (never the network) that it names exactly, as quickstart matches an installed type (`exactMatch`: the entry's slug,
+   * its `<slug>@<marketplace>`, its title or one of its intents, whole), the official marketplace first; at most
+   * {@link AVAILABLE_MAX}. Nothing is searched: an entry that merely shares words with the request is not named. An
+   * entry whose uid is a type here already is left out.
    */
-  available(score: (t: ScoredFields) => number, here: ReadonlySet<string>): AvailableEntry[] {
-    const found: Array<{ s: number; item: AvailableEntry }> = [];
+  available(intent: string, here: ReadonlySet<string>): AvailableEntry[] {
+    const listed: Array<QuickstartCandidate & { item: AvailableEntry }> = [];
     for (const { name, setting, read } of this.reads()) {
       if (!read) continue;
       const official = isOfficial(name, setting.source);
       for (const e of read.entries) {
         if (here.has(e.uid)) continue;
-        const s = score({ id: e.slug, title: e.gallery.title || e.name, description: `${e.description} ${e.gallery.summary ?? ''}`.trim(), when: e.when ?? null, intents: e.intents });
-        if (s <= 0) continue;
-        found.push({ s, item: { entry: entryKey(e.slug, name), name: e.name, summary: e.gallery.summary || e.description, base: e.base, marketplace: name, official } });
+        const entry = entryKey(e.slug, name);
+        const item = { entry, name: e.name, summary: e.gallery.summary || e.description, base: e.base, marketplace: name, official };
+        listed.push({ id: e.slug, entry, title: e.gallery.title || e.name, intents: e.intents, source: 'installed', item });
       }
     }
-    found.sort((a, b) => b.s - a.s || Number(b.item.official) - Number(a.item.official) || a.item.entry.localeCompare(b.item.entry));
-    return found.slice(0, AVAILABLE_MAX).map((f) => f.item);
+    return exactMatch(intent, listed)
+      .hits.map((hit) => hit.item)
+      .sort((a, b) => Number(b.official) - Number(a.official) || a.entry.localeCompare(b.entry))
+      .slice(0, AVAILABLE_MAX);
   }
 
   /**

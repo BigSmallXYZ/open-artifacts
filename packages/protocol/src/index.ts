@@ -21,6 +21,7 @@
  * - `shell.ts`: the Shell's chrome and host `postMessage` protocols.
  * - `tools.ts`: the agent tools' schemas.
  * - `prompt.ts`: the agent's system prompt.
+ * - `quickstart.ts`: how quickstart comes to a type: an exact match, else the catalog the model chooses from.
  * - `skill.ts`: the `/open-artifacts` skill as a template (`SKILL.md` is its default rendering).
  * - `settings.ts`: `settings.json`.
  * - `mcp.ts`: MCP versions, messages and one message's answer, shared by the daemon's and the host's `/mcp`.
@@ -74,6 +75,7 @@ export * from './file-hashes.ts';
 export * from './shell.ts';
 export * from './tools.ts';
 export * from './prompt.ts';
+export * from './quickstart.ts';
 export * from './skill.ts';
 export * from './settings.ts';
 export * from './mcp.ts';

@@ -195,11 +195,13 @@ test('permissions: reply covers answering, resolving and reopening threads', asy
   assert.equal((await tool(owner, 'ArtifactComments', { action: 'reply', url, thread_id: 't1', text: 'Done.' })).replied, true);
 });
 
-test('quickstart: type skips matching and answers steps, rules and replaces for the harness', async () => {
+test('quickstart: type answers that type, with steps, rules and replaces for the harness', async () => {
   const who: Who = { harness: 'perm-app', session: 'qs-1', workspace };
   const quick = await tool(who, 'Artifact', { action: 'quickstart', type: 'stamp', intent: 'zzqx nothing matches this' });
   assert.equal((quick.recommended as { id: string }).id, 'stamp');
-  assert.deepEqual(quick.alternatives, []);
+  assert.equal(quick.alternatives, undefined);
+  assert.equal(quick.types, undefined);
+  assert.equal(quick.catalog, undefined);
   assert.deepEqual(quick.create, { action: 'publish', type_url: 'open-artifacts://type/stamp', title: '<name>', open: 'after_first_write' });
   const steps = String(quick.steps);
   assert.ok(steps.includes('**Create it** with the `create` call'));

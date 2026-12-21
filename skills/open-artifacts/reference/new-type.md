@@ -331,8 +331,9 @@ Besides the usual fields (section 3; a template has no `entry`, no `index.html` 
   `license`, `homepage`: what a list of templates shows.
 - On `page`: `openArtifacts.capabilities` (`{"db": {}}` or `["db"]`), which each new page gets, and
   `openArtifacts.network`, the `https://` origins its pages may reach.
-- `intents`: what the person would say. Do not use a built-in type's id (`slides`): quickstart offers the built-in
-  type first on a tie, and `types check` warns.
+- `intents`: what the person would say, as short names: quickstart picks the template only when the whole request is
+  one of them (nothing is searched for inside a sentence; agents choose by `when` there). Do not use a built-in type's
+  id (`slides`): quickstart takes the built-in type first when both are named, and `types check` warns.
 
 ### The starter
 

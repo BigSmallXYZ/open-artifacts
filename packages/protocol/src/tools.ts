@@ -10,6 +10,7 @@
 import type { ActionKind } from './harness.ts';
 import type { TypeSourceKind } from './type-package.ts';
 import type { DesignSystemDefault } from './design-systems.ts';
+import type { QuickstartCatalog } from './quickstart.ts';
 
 /** A JSON Schema property, the subset the tool schemas use. */
 export interface JsonSchemaProperty {
@@ -178,7 +179,7 @@ export interface ArtifactArgs {
   at?: number;
   /** history: every kept version, not only the newest 30. */
   all?: boolean;
-  /** list: only artifacts of this type (id or type_url). quickstart: the type already chosen; no matching. */
+  /** list: only artifacts of this type (id or type_url). quickstart: the type already chosen (from the catalog, or named). */
   type?: string;
   /** list: only artifacts whose title (or a page's description) contains it. quickstart: same as intent. */
   query?: string;
@@ -389,18 +390,25 @@ export interface QuickstartArtifact {
  * the `quickstart.steps` feature.
  */
 export interface QuickstartResult {
+  /**
+   * The type to create: the one `type` names, or the one the intent names exactly (its id, marketplace entry, title or
+   * one of its `intents`, whole; `quickstart.ts`). Null: the intent names none exactly, or several equally, and
+   * {@link catalog} lists the types to choose from. Null does not mean that none fits.
+   */
   recommended: QuickstartType | null;
-  alternatives: QuickstartType[];
+  /** With an intent and no `type`: `exact` (the intent named {@link recommended}) or `none` (choose from {@link catalog}). */
+  match?: 'exact' | 'none';
   /** The exact call that creates the recommended type. */
   create?: { action: 'publish'; type_url: string; title: string; open?: ArtifactArgs['open'] };
   related?: QuickstartArtifact[];
   /**
-   * The installed types. With an intent: the best matches only, at most 8 (matching gathers candidates; choose among
-   * them by their `when`), and {@link types_total} counts them all; `list scope: "types"` lists every one. Without an
-   * intent: all of them. With `type`: that one.
+   * The types to choose from, one line each (id, title and `when`), what the person added first. Given when no type
+   * was picked (both groups), and beside a built-in type the intent named when the person has templates built on it
+   * (`templates` only). Ask for the chosen one with `type`. Earlier daemons answered `types` (objects, at most 8 with
+   * an intent) and `alternatives` instead.
    */
-  types: QuickstartType[];
-  /** How many types {@link types} was chosen from. Left out by daemons from before it was cut. */
+  catalog?: QuickstartCatalog;
+  /** With {@link catalog} for choosing: how many types there are in all (the catalog counts the ones past its budget). */
   types_total?: number;
   next: string;
   note: string;
@@ -424,7 +432,8 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     },
     intent: {
       type: 'string',
-      description: 'quickstart: what is being made (design, design-system, slides, whiteboard, document, data, sheets, motion, page, other), or a few words about it.',
+      description:
+        'quickstart: what is being made. A kind (design, design-system, slides, whiteboard, document, data, sheets, motion, page, other) or the name of a template picks that type; the request in a few words, in any language, gets the catalog of installed templates and types to choose from.',
     },
     scope: {
       type: 'string',
@@ -433,7 +442,7 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     },
     type: {
       type: 'string',
-      description: 'list: only artifacts of this type (an id, or open-artifacts://type/<id>); with design-system, the default design system that applies comes first, marked default (folder, you or site). quickstart: the type already chosen (an id), to get its create call and steps without matching.',
+      description: 'list: only artifacts of this type (an id, or open-artifacts://type/<id>); with design-system, the default design system that applies comes first, marked default (folder, you or site). quickstart: the type already chosen (an id: one you were told, or one whose catalog line fits), to get its create call and steps.',
     },
     query: { type: 'string', description: 'list: only artifacts whose title (or, for a page, its description) contains this text.' },
     limit: { type: 'integer', description: 'list: how many to return (default 50, at most 200). read (file list): how many files (default and at most 400).' },
@@ -582,7 +591,7 @@ export const TOOL_SCHEMAS: Record<ToolName, ToolInputSchema> = {
 export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   Artifact: [
     'Make and change artifacts: typed folders of files that open as live pages the person can view, edit, comment on and export. Actions:',
-    '- quickstart {intent, type?}: call first for a new artifact; recommends a type (or takes the one given) and returns the call that creates it, the steps for this app and similar artifacts that already exist.',
+    '- quickstart {intent, type?}: call first for a new artifact. With type (or an intent that names a type exactly) it returns the call that creates it, the steps for this app and similar artifacts that already exist; with any other intent it returns the catalog, one line per installed template and type: choose one and call quickstart again with its type.',
     '- list {scope: "mine" | "all" | "types" | "folders", type?, query?}: find existing artifacts (each with its library_folder when it is in one), the installed types, or the person\'s library folders.',
     "- publish {type_url, title, folder?, open?}: create an artifact; the result carries its root folder and the type's instructions. publish {url, files, if_match?, check?}: write files when you have no file tools of your own. A page artifact also takes capabilities (on create or write): the runtime capabilities its page may use.",
     '- move {url, library_folder, from?}: file an artifact in a library folder (fld_..., from list scope "folders"), or at the top level ("top"). Only when the person asks.',

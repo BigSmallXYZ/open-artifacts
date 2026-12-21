@@ -257,8 +257,8 @@ the template's, its first when left out); the home page's New and start buttons 
    comments, as a session woken by one does first, names the template too. The artifact opens and changes either way.
 5. Changing a template changes no artifact made with it: only new ones start from the new version.
 
-When several types fit a request equally well, quickstart offers the built-in type first, then yours, then an
-installed one.
+When a request names several types exactly (the same `intents` entry, say), quickstart takes the built-in type first,
+then yours, then an installed one.
 
 ### How an agent comes to use it
 
@@ -276,8 +276,13 @@ installed one.
   type, never a template built on it.
 - **It tells you.** When the agent used a template you did not name, it says in one line of its reply which one it
   used, so you can ask for another.
-- **quickstart.** With an intent, it returns the best candidates only (at most 8, and how many types there are), for
-  the agent to choose among by their `when`.
+- **quickstart.** It picks your template itself only when the request is exactly its id, its title or one of its
+  `intents` ("weekly deck"; case and punctuation aside, in any language). For anything else ("put this week's numbers
+  into slides for Monday") it does not search: it hands the agent a catalog with one line for every template and type
+  you have (the same line as above, yours first, the ones used last first) and the agent chooses by those lines, then
+  asks for the one it chose. So a template is found by what its `when` says, whatever language the request is in.
+  The catalog is kept to about 8,000 columns: past that, the templates used longest ago show only their id and title,
+  and past about a hundred templates the rest are counted.
 
 Write `when` for that: one sentence saying when the template fits, in the words a person would use. Installing a
 template shows you this line as it will appear in every session (`agent prompt:` in the terminal, the same line in
@@ -531,8 +536,8 @@ named by its index's `name`, or `--as`; a name another marketplace has is refuse
 `open-artifacts` is the official one's alone. Adding one that is added already reads it again: the same source, or the
 same GitHub repository and folder given without a branch (`openartifactsai/open-artifacts-templates` is the official
 one, added at `#main`). Agents need full access to add, remove or refresh a marketplace. Other web pages cannot do this.
-Any agent can search entries already on this computer. When no installed type fits, quickstart can suggest entries
-in `available` from the last refresh. You can install one yourself or ask an agent with full access to do so.
+Any agent can search entries already on this computer. When a request names an entry that is not installed (its slug,
+title or one of its intents, exactly), quickstart names it in `available` from the last refresh. You can install one yourself or ask an agent with full access to do so.
 
 How it is read:
 

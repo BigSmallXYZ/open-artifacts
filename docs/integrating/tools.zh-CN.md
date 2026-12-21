@@ -95,10 +95,24 @@ daemon 会提供只读卡片。请加载工具的 `_meta.ui.resourceUri` 指定�
 
 ## 选类型
 
-带 `intent` 的 `quickstart` 只返回最合适的候选：`types` 最多 8 个，最合适的在前，`types_total` 是类型总数；
-`list scope: "types"` 列出全部。不带意图时 `types` 列出全部；带 `type` 时只有那一个。要在界面上显示已安装的类型，
-从 `list scope: "types"`（或 Library API 的 `types`）读，不要从 quickstart 读。意图只是某个内置类型的名字（「slides」）
-时，推荐的是那个内置类型，不会是建在它上面的模板；按意图推荐出模板时，`next` 会让 agent 告诉用户用了哪个。
+只有 `intent` 精确点名时，`quickstart` 才用代码选类型：整个意图就是某个类型的 id、标题或它 `intents` 里的一条
+（不分大小写、全角半角和标点，哪种语言都一样）。这时返回 `match: "exact"`，带 `recommended`、`create`，以及给你的
+应用的 `steps`。意图点到内置类型（「slides」）时给的是那个内置类型，不会是列了同一条意图的模板；建在它上面的模板
+放在旁边的 `catalog.templates` 里。返回的类型是模板时，`next` 会让 agent 告诉用户用了哪个。
+
+其余意图不做搜索。返回 `recommended: null`、`match: "none"`，没有 `create`，另给一份 `catalog` 让模型挑：
+`{templates: string[], types: string[]}`，每个类型一行（`- <id>: <标题>. <when>. Makes <base> artifacts.`），
+用户加的在前（最近用过的在前），然后是内置类型。模型选中对得上的那一行，再用它的 id 作为 `type`（带上同一个
+`intent`）调一次 `quickstart`，拿到这一个类型的 `recommended`、`create` 和 `steps`。不带意图时返回的也是这份目录。
+`types_total` 是类型总数。目录控制在约 8,000 列以内（用户加的类型每行 160 列，一个汉字算两列）：超出后，最久没用的
+只留 id 和标题，再多就只在 `note` 里给个数。
+
+对接入方来说有两点变化：
+
+- 返回里不再有 `types`（对象数组）和 `alternatives`。要在界面上显示已安装的类型，从 `list scope: "types"`
+  （或 Library API 的 `types`）读，不要从 quickstart 读。
+- 没有模型的宿主（脚本、测试）只有在意图点名了类型或带 `type` 时才拿得到 `create`：用
+  `{action: "quickstart", type: "<id>"}`，或者 `"slides"`、`"document"` 这样的意图。
 
 常驻说明（MCP 的 `instructions`，以及 `/api/open-artifacts.tools` 返回的 `instructions`）把已安装的模板和类型分开，
 列在 `<installed_templates>` 里，最近用过的在前；这段文字一变，`@openartifactsai/protocol` 的 `AGENT_PROMPT_VERSION`

@@ -124,6 +124,52 @@ export function templateLine(type: TypeSummary, short = false): string {
   return `- ${name}: ${[text, bases.length ? `Makes ${bases.join(' or ')} artifacts.` : ''].filter(Boolean).join(' ')}`;
 }
 
+/** The author text (title and when) of a catalog line for a type that is not built in, at most this wide ({@link textWidth}). */
+export const CATALOG_LINE_WIDTH = 160;
+/** The title of a short catalog line (id and title only), at most this wide. */
+export const CATALOG_SHORT_LINE_WIDTH = 60;
+
+/** Han, kana, Hangul and full-width forms: each is about as many tokens as two Latin letters, and as wide. */
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
+
+/** How wide a text is: a wide character ({@link WIDE}) counts 2, any other 1. What a catalog's budget is counted in. */
+export function textWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) width += WIDE.test(ch) ? 2 : 1;
+  return width;
+}
+
+/** `text` cut to `max` wide, ending in `…` when it was cut. */
+function cutToWidth(text: string, max: number): string {
+  if (textWidth(text) <= max) return text;
+  let width = 0;
+  let out = '';
+  for (const ch of text) {
+    width += WIDE.test(ch) ? 2 : 1;
+    if (width > max - 1) break;
+    out += ch;
+  }
+  return `${out.trimEnd()}…`;
+}
+
+/**
+ * One line of quickstart's catalog (`quickstart.ts`): the type's id (and its marketplace entry), its title and `when`
+ * (or the first sentence of its description), and for a template the types its artifacts are. No exports, intents or
+ * inputs: quickstart with `type` answers those. The author text is cut by width, so a line in Chinese costs about what
+ * one in English does: {@link CATALOG_LINE_WIDTH}, or {@link MAX_TYPE_TEXT} for a built-in type (our own words, kept as
+ * the prompt has them). `short`: the id and the title only.
+ */
+export function catalogLine(type: TypeSummary, short = false): string {
+  const entry = oneLine(type.entry, 120);
+  const name = entry && entry !== type.id ? `${type.id} (${entry})` : type.id;
+  const title = oneLine(type.title, 80) || type.id;
+  if (short) return `- ${name}: ${cutToWidth(title, CATALOG_SHORT_LINE_WIDTH)}`;
+  const when = oneLine(type.when) || oneLine(firstSentence(type.description));
+  const text = cutToWidth([withStop(title), withStop(when)].filter(Boolean).join(' '), type.source === 'builtin' ? MAX_TYPE_TEXT : CATALOG_LINE_WIDTH);
+  const bases = (type.base ?? []).map((b) => oneLine(b, 40)).filter(Boolean);
+  return `- ${name}: ${[text, bases.length ? `Makes ${bases.join(' or ')} artifacts.` : ''].filter(Boolean).join(' ')}`;
+}
+
 const INTRO =
   'Open Artifacts lets you make artifacts: typed folders of files (a slide deck, a design canvas, a whiteboard, a data dashboard, a spreadsheet, a doc, an animated motion piece, a free HTML page and more) that open as live pages the person can view, edit, comment on and export. You make and change them with the Artifact, ArtifactData and ArtifactComments tools.';
 
@@ -140,7 +186,7 @@ Decide where your output will live before you make anything.
 
 const MAKING_ARTIFACTS = `<making_artifacts>
 - Continuing earlier work: find the artifact with Artifact {action: "list"} and change that one. Do not make a second artifact for a new version.
-- A new artifact: call Artifact {action: "quickstart", intent} once, before reading a type's skill or writing any file, unless you already hold the type's type_url. Then create it with the create call that quickstart returns.
+- A new artifact: call Artifact {action: "quickstart"} before reading a type's skill or writing any file, unless you already hold the type's type_url. When you already know which installed template or type fits (a line of the lists below, when they are given), pass its id as type. Otherwise pass the request as intent: an intent that names no type exactly answers a catalog, one line per template and type, with no type picked; choose the line that fits and call quickstart again with its id as type. Then create it with the create call that quickstart returns.
 - A type's address in the request (open-artifacts://type/<id>, or open-artifacts://type/<slug>@<marketplace> for a marketplace's template, as the prompt in a template's start form or details on the home page gives it) names that type exactly: create it with that type_url as given, without quickstart, and choose no other. When that answers type_missing, the template is not installed here: follow the installation guidance in fix. Wait for installation before creating the artifact.
 - A copy link (https://…/a/<id>/copy) is an artifact someone shared to the web: Artifact {action: "import", source: "<the link>"} makes a local copy of it. A design canvas, a slide deck, a design system or a page shared on claude.ai (https://claude.ai/artifact/<id>) is copied the same way, as an artifact of that type; another kind is refused, its fix saying how to bring it over.
 - Create the artifact once you have the material: its folder starts empty. By default (open: "after_first_write"), the page opens for the person after your first write and shows the rest as it lands, when your app shows pages by itself; open: "never" keeps it closed.
@@ -196,7 +242,7 @@ function toolNamesLine(names: Partial<Record<ToolName, string>> | undefined): st
 const isTemplate = (t: TypeSummary): boolean => (t.base?.length ?? 0) > 0;
 
 /** A time as milliseconds, or null when there is none or it does not parse. */
-function usedAt(value: string | number | null | undefined): number | null {
+export function usedAt(value: string | number | null | undefined): number | null {
   if (value === null || value === undefined || value === '') return null;
   const at = typeof value === 'number' ? value : Date.parse(value);
   return Number.isFinite(at) ? at : null;

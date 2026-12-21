@@ -1,7 +1,7 @@
 /**
  * The built-in `page` type: how the registry resolves it (frame-host in page mode, no index.html of its own), the
  * `capabilities` argument of Artifact publish (kept, cleared, replaced, refused for other types), its title from
- * `<title>`, quickstart's free-text matches, and that only a custom page-style type is refused a site outright.
+ * `<title>`, the words that name it for quickstart, and that only a custom page-style type is refused a site outright.
  */
 import { tempDir } from './helpers.ts';
 import assert from 'node:assert/strict';
@@ -197,12 +197,18 @@ test('adopting a page folder keeps the capabilities its marker declares', async 
   assert.deepEqual(marker(dir).capabilities, { db: true });
 });
 
-test('quickstart: "other" and the plain words for a page find the page type', async () => {
+test('quickstart: "other" and the plain words for a page name the page type; a sentence gets the catalog with its line', async () => {
   const pick = async (intent: string): Promise<string | null> => ((await tool('Artifact', { action: 'quickstart', intent })).recommended as { id: string } | null)?.id ?? null;
-  for (const intent of ['other', '做个小游戏', '帮我做一个网页', '做个解释页', '小工具', 'a mini game', 'a widget to convert units', 'web page']) assert.equal(await pick(intent), 'page', intent);
+  for (const intent of ['other', '小游戏', '网页', '解释页', '小工具', 'mini game', 'Widget', 'web page']) assert.equal(await pick(intent), 'page', intent);
   assert.equal(await pick('landing page'), 'design', 'a landing page stays a design');
-  assert.equal(await pick('a pitch deck'), 'slides');
+  assert.equal(await pick('pitch deck'), 'slides');
   assert.equal(await pick('dashboard'), 'data');
+  // The words inside a sentence are not searched for, in Chinese or English: the agent chooses from the catalog.
+  for (const intent of ['做个小游戏', '帮我做一个网页', 'a widget to convert units']) {
+    const quick = await tool('Artifact', { action: 'quickstart', intent });
+    assert.equal(quick.recommended, null, intent);
+    assert.ok((quick.catalog as { types: string[] }).types.some((line) => line.startsWith('- page: Page (free HTML pages). The person wants a small interactive page')), intent);
+  }
 });
 
 test('a page is not refused before the site is asked; a custom page-style type is', () => {

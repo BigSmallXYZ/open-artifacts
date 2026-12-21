@@ -4,7 +4,7 @@
 // <slug>@<marketplace> --yes` installs it, which `types list` names. Then the entry changes: `--check` says the lock is
 // out of date, `marketplace build` writes it again, `marketplace update` reads it, `types search` says an update is
 // there, and `types update` says what changed (a site added, SKILL.md's new line) before installing it. Inside an
-// agent's session adding a marketplace is refused, and quickstart names an entry that fits as available. Last, a
+// agent's session adding a marketplace is refused, and quickstart names an entry the intent names exactly as available. Last, a
 // local server stands in for GitHub (its API and raw files): a marketplace without a lock is added from owner/repo
 // (its files listed by git/trees) and one of its entries installed, with no credentials sent.
 //
@@ -223,7 +223,7 @@ describe('marketplaces from the command line', () => {
     assert.equal(json(await cli(c, ['types', 'search', 'memo', '--json'])).entries[0].standing, 'installed');
   });
 
-  it('quickstart names an entry that fits as available, for the person to install', T, async () => {
+  it('quickstart names an entry the intent names exactly as available, for the person to install', T, async () => {
     const c = ctx.c;
     const r = await fetch(`${c.state.url}/api/open-artifacts.tools.call`, {
       method: 'POST',

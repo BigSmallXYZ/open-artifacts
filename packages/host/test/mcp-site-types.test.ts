@@ -67,9 +67,24 @@ describe('MCP and the types published to the site', () => {
     const whiteboard = (bos.types as Array<Record<string, unknown>>).find((t) => t.id === 'whiteboard')!;
     assert.equal(whiteboard.third_party_notice, undefined, 'an installed type: no notice');
     assert.ok(typeIds(await host.tool(adaToken, 'Artifact', { action: 'list', scope: 'types' })).includes('secret-kit'), 'its publisher lists it');
-    const quick = await host.tool(boToken, 'Artifact', { action: 'quickstart', intent: 'a poll people answer' });
-    assert.equal((quick.recommended as Record<string, unknown>).id, 'poll-kit');
-    assert.match(String((quick.recommended as Record<string, unknown>).third_party_notice), /publisher/);
+    // quickstart: an intent that names no type gets the catalog, the published types the person may list first.
+    const listing = await host.tool(boToken, 'Artifact', { action: 'quickstart', intent: 'a poll people answer' });
+    assert.equal(listing.recommended, null);
+    assert.equal(listing.match, 'none');
+    const catalog = listing.catalog as { templates: string[]; types: string[] };
+    assert.deepEqual(catalog.templates.map((line) => line.slice(2, line.indexOf(':'))), ['poll-kit']);
+    assert.ok(catalog.types.some((line) => line.startsWith('- whiteboard: ')));
+    assert.match(String(listing.next), /^No type was picked for you: the request names none exactly\. That does not mean none fits\./);
+    assert.ok(!String(listing.next).includes('Do not make an artifact'));
+    // The one chosen from it, by type; or named by the intent, whole.
+    for (const args of [{ type: 'poll-kit', intent: 'a poll people answer' }, { intent: 'poll-kit' }, { type: 'open-artifacts://type/poll-kit' }]) {
+      const quick = await host.tool(boToken, 'Artifact', { action: 'quickstart', ...args });
+      assert.equal((quick.recommended as Record<string, unknown>).id, 'poll-kit', JSON.stringify(args));
+      assert.match(String((quick.recommended as Record<string, unknown>).third_party_notice), /publisher/);
+      assert.deepEqual(quick.create, { action: 'publish', type_url: 'open-artifacts://type/poll-kit', title: '<name>' });
+      assert.equal(quick.catalog, undefined);
+    }
+    assert.equal(((await host.tool(boToken, 'Artifact', { action: 'quickstart', type: 'secret-kit' })).error as { code: string }).code, 'type_missing', 'private: unknown to another member');
   });
 
   it('makes an artifact of one: its uid in the folder, its SKILL.md as instructions after the notice', async () => {

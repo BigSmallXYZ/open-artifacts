@@ -1059,7 +1059,7 @@ describe('marketplaces.image', () => {
 // ---- quickstart -----------------------------------------------------------------------------------------------------
 
 describe("quickstart's available", () => {
-  test('no installed type fits: marketplace entries that would, from what was read (no network), for the person to install', async () => {
+  test('an intent that names no installed type: the marketplace entries it names, from what was read (no network), for the person to install', async () => {
     const before = gh.requests.length;
     const started = await tool({ action: 'quickstart', intent: 'zebrafication' });
     assert.equal(started.recommended, null);
@@ -1068,7 +1068,14 @@ describe("quickstart's available", () => {
     assert.match(started.available_note, /you cannot install it/);
     assert.equal(started.marketplace_notice, MARKETPLACE_NOTICE);
     assert.equal(gh.requests.length, before, 'quickstart reads no marketplace');
-    // An installed type that fits: no available.
+    // The catalog is still there to choose from.
+    assert.ok(started.catalog.types.length > 0);
+    assert.match(started.available_note, /Otherwise choose from catalog/);
+    // An entry is named, never searched for: its slug or one of its intents, whole.
+    assert.deepEqual((await tool({ action: 'quickstart', intent: 'zebra@baoyu' })).available?.map((e: { entry: string }) => e.entry), ['zebra@baoyu']);
+    assert.equal((await tool({ action: 'quickstart', intent: 'some zebrafication for my notes' })).available, undefined);
+    assert.equal((await tool({ action: 'quickstart', intent: 'stripes' })).available, undefined, 'a word of its description is not its name');
+    // An installed type the intent names: no available.
     const fits = await tool({ action: 'quickstart', intent: 'translate' });
     assert.equal(fits.recommended.id, 'translate');
     assert.equal(fits.available, undefined);

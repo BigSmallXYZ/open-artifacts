@@ -2,20 +2,18 @@
  * How an agent comes to a template it was not told about by name.
  *
  * Two places: the always-on prompt (MCP instructions, `/api/open-artifacts.tools`), which lists the installed templates
- * apart from the types, the ones used last with their full line ({@link promptTypes}); and quickstart, whose matching
- * only gathers candidates, at most {@link QUICKSTART_CANDIDATES} of them, for the agent to choose among by their
- * `when`. A request that only names a built-in type ("slides") gets that type, never a template built on it that
- * happens to match more words ({@link namesBuiltin}). When quickstart's pick is a template the agent did not name, its
- * `next` asks the agent to say which one it used ({@link chosenTemplateNote}). The install and update previews show the
- * person the line the prompt will carry ({@link previewPromptLine}).
+ * apart from the types, the ones used last with their full line ({@link promptTypes}); and quickstart, which picks a
+ * type only when the intent names it exactly and otherwise answers the catalog, one line per template and type, for
+ * the agent to choose from (`quickstart.ts` in the protocol; {@link quickstartCandidates} is what it reads of the
+ * types here). An intent that names a built-in type ("slides") gets that type, never a template whose intents copy
+ * it. When the type quickstart answers is a template, its `next` asks the agent to say which one it used if the person
+ * did not name it ({@link chosenTemplateNote}). The install and update previews show the person the line the prompt
+ * will carry ({@link previewPromptLine}).
  */
 
-import { templateBases, templateLine, type ArtifactRecord, type ArtifactTypeManifest, type TypeSummary } from '@openartifactsai/protocol';
+import { templateBases, templateLine, type ArtifactRecord, type ArtifactTypeManifest, type QuickstartCandidate, type TypeSummary } from '@openartifactsai/protocol';
 import { installedEntry, typeSourceOf } from './type-packages.ts';
 import { readFrontmatter, type TypeInfo } from './types.ts';
-
-/** quickstart with an intent lists at most this many types (`types`), the best matches first; `types_total` counts all. */
-export const QUICKSTART_CANDIDATES = 8;
 
 /**
  * When an artifact was last made with each template (or type), by id, in milliseconds: from the artifact records'
@@ -64,20 +62,28 @@ export function promptTypes(types: readonly TypeInfo[], offers: ReadonlySet<stri
 }
 
 /**
- * Whether a quickstart intent only names `t`, a built-in type: the intent (or its meaningful words, `terms`) is the
- * type's id or one of its `intents`, word for word ("slides", "make slides", "做个 slides"). Such a request gets the
- * built-in type, whatever a template built on it matches besides.
+ * The types quickstart matches and lists, as {@link QuickstartCandidate}: where each comes from, its intents, a
+ * template's bases, its marketplace entry and, for what the person added, when it was last used (the catalog lists
+ * those used last first, and they keep their full line longest).
  */
-export function namesBuiltin(t: Pick<TypeInfo, 'scope' | 'id' | 'intents'>, wanted: string, terms: readonly string[]): boolean {
-  if (t.scope !== 'builtin') return false;
-  const keys = new Set([t.id, ...t.intents].map((k) => k.trim().toLowerCase()).filter(Boolean));
-  const said = wanted.trim();
-  return (!!said && keys.has(said)) || (terms.length > 0 && keys.has(terms.join(' ')));
+export function quickstartCandidates(types: readonly TypeInfo[], used: () => ReadonlyMap<string, number>): QuickstartCandidate[] {
+  const lastUsed = types.some((t) => t.scope !== 'builtin') ? used() : new Map<string, number>();
+  return types.map((t) => ({
+    id: t.id,
+    title: t.title,
+    when: t.when,
+    description: t.description,
+    intents: t.intents,
+    source: typeSourceOf(t).source,
+    ...(t.base.length ? { base: t.base } : {}),
+    ...(t.scope !== 'builtin' ? { entry: marketplaceEntryOf(t), lastUsed: lastUsed.get(t.id) ?? null } : {}),
+  }));
 }
 
 /**
- * What quickstart's `next` adds when its pick, by intent, is a template: if the person did not name it, say which one
- * was used. An intent does not mean it was not named ("use the translate template" may come as one), so it asks.
+ * What quickstart's `next` adds when the type it answers is a template: if the person did not name it, say which one
+ * was used. Neither an intent nor a `type` says whether they did (the agent may have chosen it from the catalog, or
+ * "use the translate template" may have come as an intent), so it asks.
  */
 export function chosenTemplateNote(t: Pick<TypeInfo, 'id' | 'scope' | 'base'>): string | null {
   if (!t.base.length) return null;

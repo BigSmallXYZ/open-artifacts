@@ -196,18 +196,22 @@ test('Artifact quickstart and publish make a design artifact from the built-in r
     assert.equal(body.result.isError, false, body.result.content[0]?.text);
     return JSON.parse(body.result.content[0]!.text) as ToolCallResult;
   };
-  const quick = await call({ action: 'quickstart', intent: 'design' });
-  const types = quick.types as Array<{ id: string; scope: string; type_url: string }>;
-  // With an intent, quickstart lists the best candidates (at most 8) and counts them all: the nine built-in types.
+  // Without an intent, quickstart lists every type, one line each: the nine built-in types.
+  const listing = await call({ action: 'quickstart' });
   assert.deepEqual(
-    types.map((t) => t.id),
-    ['design', 'design-system', 'slides', 'data', 'docs', 'motion', 'page', 'sheets'],
+    (listing.catalog as { templates: string[]; types: string[] }).types.map((line) => line.slice(2, line.indexOf(':'))),
+    ['data', 'design', 'design-system', 'docs', 'motion', 'page', 'sheets', 'slides', 'whiteboard'],
     'only allow-listed built-in types',
   );
-  assert.equal(quick.types_total, 9);
-  assert.equal(types[0]!.scope, 'builtin');
+  assert.deepEqual((listing.catalog as { templates: string[] }).templates, []);
+  assert.equal(listing.types_total, 9);
+  // An intent that is a type's id names it.
+  const quick = await call({ action: 'quickstart', intent: 'design' });
+  const design = quick.recommended as { id: string; scope: string; type_url: string };
+  assert.equal(design.id, 'design');
+  assert.equal(design.scope, 'builtin');
 
-  const made = await call({ action: 'publish', type_url: types[0]!.type_url, title: 'Landing page' });
+  const made = await call({ action: 'publish', type_url: design.type_url, title: 'Landing page' });
   const id = artifactIdOf(String(made.url))!;
   const record = daemon.store.require(id);
   assert.equal(record.type, 'design');
@@ -218,7 +222,7 @@ test('Artifact quickstart and publish make a design artifact from the built-in r
   assert.ok(String(made.instructions).length > 500, 'carries the SKILL.md body');
   // The instructions are the part every artifact needs: the rest is the type's reference files, read one at a time.
   assert.match(String(made.instructions), /A reference\/<file> they name is in .*reference: read one when you reach the work it is for, with your file tool or Artifact \{action: "read", type_url: "open-artifacts:\/\/type\/design", path: "reference\/<file>"\}/);
-  const reference = await call({ action: 'read', type_url: types[0]!.type_url, path: 'reference/craft.md' });
+  const reference = await call({ action: 'read', type_url: design.type_url, path: 'reference/craft.md' });
   assert.equal(reference.path, 'reference/craft.md');
   assert.equal(reference.type_url, 'open-artifacts://type/design');
   assert.equal(reference.content, readFileSync(join(daemon.types.get('design')!.dir, 'reference', 'craft.md'), 'utf8'));
@@ -226,7 +230,7 @@ test('Artifact quickstart and publish make a design artifact from the built-in r
   // Only the reference folder is read this way, and a name the type does not have lists the ones it has.
   const refused = async (path: string): Promise<{ code?: string; error?: string; fix?: string }> => {
     const response = await mcp(
-      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'Artifact', arguments: { action: 'read', type_url: types[0]!.type_url, path } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'Artifact', arguments: { action: 'read', type_url: design.type_url, path } } },
       { 'X-Open-Artifacts-Harness': 'dsh', 'X-Open-Artifacts-Session': 'mcp-1', 'X-Open-Artifacts-Workspace': encodeURIComponent(workspace) },
     );
     const body = (await response.json()) as { result: { content: Array<{ text: string }>; isError: boolean } };
@@ -265,8 +269,8 @@ test('MCP from a plugin folder: the session’s folder, from its hook or its Cod
     return JSON.parse(body.result.content[0]!.text) as ToolCallResult;
   };
   const publish = async (thread: string, title: string): Promise<string> => {
-    const types = (await call(thread, { action: 'quickstart', intent: 'design' })).types as Array<{ type_url: string }>;
-    const made = await call(thread, { action: 'publish', type_url: types[0]!.type_url, title });
+    const design = (await call(thread, { action: 'quickstart', intent: 'design' })).recommended as { type_url: string };
+    const made = await call(thread, { action: 'publish', type_url: design.type_url, title });
     return daemon.store.require(artifactIdOf(String(made.url))!).root;
   };
 

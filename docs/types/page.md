@@ -28,7 +28,7 @@
 /open-artifacts page a small memory game with emoji cards
 ```
 
-Ask in plain words too ("make me a widget", "做个小游戏"): with no type word, the agent's quickstart picks `page` when nothing else fits.
+Ask in plain words too ("make me a widget", "做个小游戏"): with no type word, the agent chooses `page` from quickstart's catalog when nothing else fits.
 
 ### Translate or rebuild a web page
 

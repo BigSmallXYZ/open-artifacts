@@ -549,11 +549,20 @@ when its controller is released, another replaces it or the page reloads.
     and on the hosted MCP alike; only the type's `reference/` folder is read that way (for a template on the daemon,
     a file absent from the template's `reference/` falls back to its base type's `reference/` folder; see
     [artifact-types.md](artifact-types.md), "What goes in `SKILL.md`").
-    `quickstart` with an intent scores the enabled types only to gather candidates: `types` is the best
-    `QUICKSTART_CANDIDATES` (8) and `types_total` counts them all (`list scope: "types"` has every one); without an
-    intent it lists them all. An intent that is a built-in type's id or one of its `intents`, word for word (alone or
-    with stop words), ranks that type first (`namesBuiltin`); when the pick is a template, `next` asks the agent to
-    say which one it used (`chosenTemplateNote`; `packages/daemon/src/template-discovery.ts`).
+    `quickstart` decides one thing in code, the same on the daemon and the hosted MCP
+    (`packages/protocol/src/quickstart.ts`): whether the intent names a type exactly (`exactMatch`: its id, marketplace
+    entry, title or one of its `intents`, after `normalizeIntent` folds case, width and punctuation; no scoring, no
+    word splitting, the same rule in every language). A named type answers `match: "exact"` with `recommended` and
+    `create`: a built-in type before the person's own before an installed one, an id before a title or intent, and
+    several of the same standing are no pick; a built-in pick carries the templates built on it as
+    `catalog.templates`. Any other intent (and no intent) answers `recommended: null` and `catalog` (`quickstartCatalog`):
+    one line per enabled, runnable type (`catalogLine` in `prompt.ts`, the prompt's line cut by `textWidth`, where a
+    Han character counts two), `templates` (everything not built in, used last first) then `types`, within
+    `CATALOG_BUDGET` (8,000 columns: short lines for all first, full lines while the budget lasts, the rest counted
+    in `note`); `types_total` counts them all. The model chooses a line and calls `quickstart {type}`, which the
+    hosted MCP takes too. When the type answered is a template, `next` asks the agent to say which one it used
+    (`chosenTemplateNote`; `packages/daemon/src/template-discovery.ts`, whose `quickstartCandidates` maps the
+    registry's types to what the shared module reads).
     A `type_url` may name a template by its marketplace entry, `open-artifacts://type/<slug>@<marketplace>`
     (`TYPE_ENTRY_REF` in `refs.ts`). The home page's `library-page/src/components/PromptBox.tsx` uses
     `library-page/src/gallery/template-prompt.ts` to include this address and the output language in the copied prompt.
@@ -1602,7 +1611,8 @@ when its controller is released, another replaces it or the page reloads.
   package's sha256) and false for a folder read without a lock. `types.update` of such a type re-reads that
   marketplace first. `marketplaces.image` serves only an entry's declared previews and icon (type by extension and
   magic bytes, sha256 against the lock, `nosniff`, a sandbox CSP; `as=json` a data URL). quickstart's `available`
-  (`ToolsOptions.available`) scores cached entries with quickstart's own `score`, never the network. `marketplace
+  (`ToolsOptions.available`) names the cached entries the intent names exactly (quickstart's own `exactMatch` on
+  slug, entry, title and intents), never the network. `marketplace
   build` runs in the CLI process (`checkType --for-share` per folder entry, deterministic JSON, `--check` exits 1).
   The library page's Templates view (`packages/library-page/src/gallery/`, the `gallery` prop of `ArtifactsPage`: the
   daemon's page, Desktop and DSH, not a site's home page) reads `marketplaces`, then `marketplaces.entries` once per

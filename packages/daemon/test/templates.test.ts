@@ -27,7 +27,6 @@ import { loadSettings } from '../src/settings.ts';
 import { checkType } from '../src/type-authoring.ts';
 import { previewText, readTypePackage } from '../src/type-packages.ts';
 import { TEMPLATE_INSTRUCTION_LIMIT } from '../src/templates.ts';
-import { scopeRank } from '../src/tools.ts';
 import { UNOWNED_KEY } from '../src/wake.ts';
 import { TypeRegistry } from '../src/types.ts';
 
@@ -35,8 +34,8 @@ import { TypeRegistry } from '../src/types.ts';
  * Templates (types with `base`): the registry reads them (no page, runtime `template`); an artifact made with one is an
  * artifact of its base, with the template recorded, its starter copied by the package's path rules, its SKILL.md after
  * the base's instructions (a third party's behind its notice); a page made with someone else's template is restricted
- * until the person lifts it; later sessions get the template's part (or one line when it is gone); quickstart ranks a
- * tie built-in, then the person's own, then installed; `types new --base`, `types from --as-template`, `types
+ * until the person lifts it; later sessions get the template's part (or one line when it is gone); quickstart gives an
+ * intent two templates list to the person's own, not the installed one; `types new --base`, `types from --as-template`, `types
  * from-skill`; and the check, pack and install rules (no scripts, no programs, the starter through its base's check).
  */
 
@@ -483,18 +482,16 @@ describe('later: adopt and read', () => {
 });
 
 describe('quickstart', () => {
-  test("a tie goes to the built-in type, then the person's own, then an installed one; a template carries its fields", async () => {
+  test("an intent two templates list goes to the person's own, not the installed one; a template carries its fields", async () => {
     const found = await tool({ action: 'quickstart', intent: 'pitchdeck' });
-    const ids = (found.types as Array<{ id: string }>).map((t) => t.id);
-    assert.ok(ids.indexOf('zz-pitch') < ids.indexOf('aa-pitch'), ids.join(', '));
     assert.equal((found.recommended as { id: string }).id, 'zz-pitch');
+    assert.equal(found.match, 'exact');
     const kit = await tool({ action: 'quickstart', type: 'deck-kit' });
     const summary = kit.recommended as Record<string, any>;
     assert.equal(summary.template, true);
     assert.deepEqual(summary.base, ['slides']);
     assert.deepEqual(summary.inputs, [{ id: 'topic', label: 'Topic', required: true }, { id: 'tone', label: 'Tone' }]);
     assert.deepEqual(summary.start_prompts, [{ id: 'talk', name: 'A talk', prompt: 'A deck about {{topic}}.' }]);
-    assert.deepEqual([scopeRank({ scope: 'builtin' }), scopeRank({ scope: 'user' }), scopeRank({ scope: 'project' }), scopeRank({ scope: 'installed' })], [0, 1, 1, 2]);
   });
 });
 

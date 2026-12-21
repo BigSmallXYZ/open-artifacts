@@ -59,9 +59,15 @@ import {
   typeReferencePath,
   TYPE_ID,
   typeUrl,
+  exactMatch,
+  quickstartCatalog,
+  catalogNext,
+  catalogNoteOf,
+  NO_TYPES_NEXT,
   type ArtifactArgs,
   type ArtifactCommentsArgs,
   type ArtifactDataArgs,
+  type QuickstartCandidate,
   type ToolCallResult,
   type WakeRequestItem,
   type WakeThread,
@@ -137,8 +143,6 @@ interface PublishedType {
   row: SiteTypeRow;
   publisher: string | null;
 }
-const NO_TYPE_FITS =
-  'No installed type fits this request. Do not make an artifact for it: answer in the conversation, or write a file in the project if one is wanted.';
 const SHOW_IT = 'give the person view_url (in an app that shows cards, ShowArtifact {url} shows it with an Open button)';
 /** What a Data dashboard's saved rows are on a hosted server (no connector runs here). */
 const DATA_LIVE_NOTE =
@@ -149,7 +153,6 @@ const DATA_WRITE_KEYS = ['op', 'path', 'collection', 'doc_id', 'data', 'if_match
 const NOT_SENT_NOTE = 'This thread was not sent to you. If the person wants your answer, ask them to send it to you from the page.';
 const DUPLICATE_FIX = 'Do not send it again. If you mean to repeat it, pass acknowledge_duplicate: true.';
 const REPLY_TOO_LONG_FIX = 'Answer in one or two lines; put details in the artifact or in the conversation.';
-const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'about', 'make', 'want', 'need', 'some', 'our', 'your', 'new', 'can', 'its', 'are']);
 
 /** What a remote agent is told on top of the always-on prompt. */
 export const REMOTE_NOTE = [
@@ -182,7 +185,6 @@ export const SNAPSHOT_LINK_ACTION: McpTypeAction = {
   },
 };
 
-const words = (text: string): string => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 /** The type the frame engine runs: a free page, with no version history. */
 const PAGE_TYPE_ID = 'page';
@@ -639,42 +641,50 @@ export class HostTools {
     ].join('\n');
   }
 
+  /**
+   * quickstart, as on a computer (`quickstart.ts` in the protocol): the type `type` names, or the one the intent names
+   * exactly; any other intent gets the catalog, the types published to this site first, for the agent to choose from.
+   */
   async #quickstart(args: ArtifactArgs): Promise<ToolCallResult> {
-    const types = [...this.#s.types.list(), ...(await this.#publishedTypes())];
-    const want = String(args.intent ?? args.query ?? '').trim().toLowerCase();
-    const wanted = words(want);
-    const terms = wanted.trim().split(' ').filter((w) => w.length > 2 && !STOP_WORDS.has(w));
-    const score = (t: McpTypeInfo): number => {
-      if (!want) return 0;
-      let s = 0;
-      const intents = t.intents.map((i) => i.toLowerCase());
-      if (intents.includes(want)) s += 10;
-      else if (intents.some((i) => i.length > 2 && wanted.includes(words(i)))) s += 6;
-      const id = t.id.toLowerCase();
-      if (id.includes(want) || wanted.includes(words(id))) s += 5;
-      const text = `${t.title} ${t.description} ${t.when ?? ''}`.toLowerCase();
-      for (const term of terms) if (text.includes(term)) s += 1;
-      return s;
+    const answer = async (type: McpTypeInfo, match?: 'exact'): Promise<ToolCallResult> => {
+      const related = args.related !== false && type.uses.length && this.#agent.scopes.includes('artifacts.read') ? await this.#related(type, args) : [];
+      const marked = related.some((item) => item.default !== undefined);
+      return {
+        recommended: this.#typeSummary(type),
+        ...(match ? { match } : {}),
+        create: { action: 'publish', type_url: typeUrl(type.id), title: '<name>' },
+        ...(related.length ? { related } : {}),
+        next: related.length
+          ? `Create it with the create call above, then follow the instructions it returns. related lists the person's artifacts of the types ${type.id} builds on (${type.uses.join(', ')}): when one fits the request, read it with Artifact {action: "read", url} and use it.${marked ? ` ${DEFAULT_NOTE}` : ''}`
+          : 'Create it with the create call above, then follow the instructions it returns.',
+        note: TYPE_TEXT_NOTE,
+      };
     };
-    const ranked = types.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s || a.t.id.localeCompare(b.t.id));
-    const fit = ranked.filter(({ s }) => s > 0);
-    const top = fit[0]?.t;
-    const related = top && args.related !== false && top.uses.length && this.#agent.scopes.includes('artifacts.read') ? await this.#related(top, args) : [];
-    const marked = related.some((item) => item.default !== undefined);
+    // The type already chosen (named, or picked from the catalog): its create call.
+    if (args.type !== undefined && args.type !== null && args.type !== '') {
+      const typeId = typeIdOf(String(args.type));
+      if (!typeId) throw invalid('type: a type id (slides) or open-artifacts://type/<id>.');
+      const type = this.#s.types.get(typeId) ?? (await this.#publishedType(typeId))?.info;
+      if (!type) throw httpError('type_missing', `No type ${typeId} is installed on this server.`, { fix: 'Artifact {action: "quickstart"} lists what is; or leave type out and pass an intent.' });
+      return answer(type);
+    }
+    const installed = this.#s.types.list();
+    const published = await this.#publishedTypes();
+    const candidate = (t: McpTypeInfo, source: 'builtin' | 'installed'): QuickstartCandidate => ({ id: t.id, title: t.title, when: t.when ?? null, description: t.description, intents: t.intents, source });
+    // The site's own types stand as the built-in ones do; a type someone published here is listed with the templates.
+    const candidates = [...installed.map((t) => candidate(t, 'builtin')), ...published.map((t) => candidate(t, 'installed'))];
+    const intent = String(args.intent ?? args.query ?? '').trim();
+    const found = exactMatch(intent, candidates);
+    const top = found.pick ? [...installed, ...published].find((t) => t.id === found.pick!.id) : undefined;
+    if (top) return answer(top, 'exact');
+    const built = quickstartCatalog(candidates, { first: found.hits.map((hit) => hit.id) });
     return {
-      recommended: top ? this.#typeSummary(top) : null,
-      alternatives: fit.slice(1, 6).map(({ t }) => this.#typeSummary(t)),
-      ...(top ? { create: { action: 'publish', type_url: typeUrl(top.id), title: '<name>' } } : {}),
-      ...(related.length ? { related } : {}),
-      types: ranked.map(({ t }) => this.#typeSummary(t)),
-      next: top
-        ? related.length
-          ? `Create it with the create call above, then follow the instructions it returns. related lists the person's artifacts of the types ${top.id} builds on (${top.uses.join(', ')}): when one fits the request, read it with Artifact {action: "read", url} and use it.${marked ? ` ${DEFAULT_NOTE}` : ''}`
-          : 'Create it with the create call above, then follow the instructions it returns.'
-        : want
-          ? NO_TYPE_FITS
-          : 'Pick a type and create it with Artifact {action: "publish", type_url, title}, then follow the instructions it returns.',
-      note: TYPE_TEXT_NOTE,
+      recommended: null,
+      ...(intent ? { match: 'none' } : {}),
+      catalog: built.catalog,
+      types_total: built.total,
+      next: built.total ? catalogNext({ intent: !!intent, templates: built.catalog.templates.length > 0, named: found.hits.map((hit) => hit.id) }) : NO_TYPES_NEXT,
+      note: catalogNoteOf({ more: built.more }),
     };
   }
 

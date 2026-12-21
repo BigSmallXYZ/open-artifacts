@@ -84,7 +84,7 @@ Both users and agents can use these rules to pick the right type quickly:
 - **Page last**: Choose **`page`** only when none of the above fits: a small interactive thing (a tool, a calculator, a mini game, an explainer page) the agent writes as one HTML page, with the runtime capabilities it declares. A web page you give by URL to translate, rebuild or copy is a `page` too: the agent carries over its own pictures, SVGs, fonts, stylesheets and scripts rather than redrawing them.
 - **Design System first**: If you have brand guidelines, a product codebase, or recurring visual deliverables, build a **`design-system`** first—then **`design`**, **`slides`**, **`data`**, and **`motion`** can install and reuse its exact colors, typography, fonts, and components.
 
-> **For agents:** If the user does not specify a type word after `/open-artifacts`, call `Artifact {action: "quickstart", intent: "<what they asked for>"}`. The daemon recommends the best installed type and returns `related` artifacts (such as existing `design-system` folders) you can reuse.
+> **For agents:** If the user does not specify a type word after `/open-artifacts`, call `Artifact {action: "quickstart", intent: "<what they asked for>"}`. When the request names a type exactly, the daemon answers that type, with `related` artifacts (such as existing `design-system` folders) you can reuse. Otherwise it answers a `catalog` with one line per installed template and type: choose the line that fits and call quickstart again with its id as `type`.
 
 ## How artifact types store data (for agents & developers)
 
