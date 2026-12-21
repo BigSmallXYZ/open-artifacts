@@ -1,5 +1,7 @@
 # Charts and drawings in a doc
 
+Readers in Editing mode can select and edit the `caption` below a chart or diagram without changing the widget.
+
 Choose the question before picking a chart. Show the measure, the unit and the comparison that answers it. Keep the reader’s original table unless they ask you to remove it. A caption can name the file and the date range. Use the surrounding paragraph to explain the consequence of the finding.
 
 Read `reference/chart-definition.md` for charts, tables and single numbers. For a diagram with individually editable labels, read `reference/diagram.md`. Both use a widget node under the tab and a separate embed block in the text. The node holds JSON data or an SVG drawing. Docs does not run code from it.

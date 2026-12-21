@@ -2287,6 +2287,19 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     try {
       const page = await browser.load(url, { ready: title, ignore: [/\/favicon\.ico$/] });
       assert.equal(await inEditor(page, `${title}?.textContent`), 'Review hours');
+      const caption = `document.querySelector('.doc-visual-caption')`;
+      await clickInEditor(page, title);
+      const [x, y] = await pointInEditor(page, caption);
+      const left = x - await inEditor(page, `${caption}.getBoundingClientRect().width`) / 2;
+      const drag = (type, x) => page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+      await drag('mousePressed', left + 1);
+      await drag('mouseMoved', x);
+      await drag('mouseReleased', x);
+      assert.equal(await inEditor(page, `document.activeElement.value.slice(document.activeElement.selectionStart, document.activeElement.selectionEnd)`), 'Review log');
+      await page.cdp('Input.insertText', { text: '图 2：团队审核时间' });
+      const savedChart = () => JSON.parse(fs.readFileSync(path.join(root, 'doc/tabs', tab + '.json'), 'utf8')).blocks.find(block => block.type === 'embed')?.attrs;
+      assert.ok(await until(() => savedChart()?.caption === '图 2：团队审核时间', 5000));
+      assert.equal(savedChart().ref, 'node/' + hours);
       await clickInEditor(page, `document.querySelector('.doc-embed rect[data-column="hours"][data-row="0"]')`);
       assert.ok(await page.waitFor(`document.querySelector('[data-visual-bar]')?.textContent.includes('Row 1 · hours · 12')`, 5000));
       await clickInEditor(page, title);

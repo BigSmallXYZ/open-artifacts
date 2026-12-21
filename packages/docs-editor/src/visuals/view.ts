@@ -8,6 +8,7 @@ import { docComments, setActive } from '../comments/store.ts';
 import { currentView } from '../editor/format.ts';
 import { blockDropped } from '../history/preview-doc.ts';
 import { sizeOf } from '../images/geometry.ts';
+import { suggestingNow } from '../suggest/mode.ts';
 import { readVisual } from './review.ts';
 import { type Publication, type VisualPart, isWide, record, visualId, visualPart, visualPartName } from './model.ts';
 
@@ -84,7 +85,7 @@ export class VisualView implements NodeView {
   readonly dom = document.createElement('div');
   readonly store = createStore<Drawing>(() => ({ title: 'Widget', item: null }));
   private readonly frame = document.createElement('div');
-  private readonly caption = document.createElement('div');
+  private readonly caption = document.createElement('textarea');
   private readonly stop: () => void;
   private node: PMNode;
   private request = 0;
@@ -102,7 +103,26 @@ export class VisualView implements NodeView {
     this.dom.dataset.visual = visualId(node.attrs.data?.ref) ?? '';
     this.frame.className = 'doc-visual-frame';
     this.caption.className = 'doc-visual-caption';
-    this.dom.append(this.frame, this.caption);
+    const caption = this.caption;
+    caption.rows = 1;
+    caption.id = 'doc-caption-' + ++serial;
+    caption.setAttribute('aria-label', 'Chart caption');
+    const canEdit = () => !view.isDestroyed && view === currentView() && view.editable && useDocs.getState().writable &&
+      !this.node.attrs.suggestId && !suggestingNow();
+    caption.onfocus = () => { caption.readOnly = !canEdit(); };
+    caption.oninput = () => {
+      const pos = canEdit() ? getPos() : undefined;
+      if (pos === undefined || view.state.doc.nodeAt(pos) !== this.node) {
+        caption.value = this.node.attrs.data?.caption ?? '';
+        return;
+      }
+      const data = { ...this.node.attrs.data };
+      if (caption.value) data.caption = caption.value;
+      else delete data.caption;
+      view.dispatch(view.state.tr.setNodeAttribute(pos, 'data', data));
+    };
+    caption.onblur = () => { caption.hidden = !caption.value; };
+    this.dom.append(this.frame, caption);
     views.set(this.dom, this);
     this.update(node);
     const stopProject = useDocs.subscribe((state, before) => {
@@ -112,10 +132,10 @@ export class VisualView implements NodeView {
     const stopThreads = docComments.store.subscribe(() => this.highlight());
     this.stop = () => { stopProject(); stopThreads(); };
     this.dom.onmousedown = event => {
-      if (view === currentView() && event.button === 0) event.preventDefault();
+      if (event.target !== caption && view === currentView() && event.button === 0) event.preventDefault();
     };
     this.dom.onclick = event => {
-      if (view !== currentView() || view.isDestroyed) return;
+      if (event.target === caption || view !== currentView() || view.isDestroyed) return;
       const pos = getPos();
       if (pos === undefined) return;
       const target = event.target instanceof Element ? event.target.closest(partSelector) : null;
@@ -188,7 +208,11 @@ export class VisualView implements NodeView {
     this.node = node;
     if (node.attrs.bid) this.dom.dataset.bid = node.attrs.bid;
     const data = node.attrs.data ?? {};
-    this.caption.textContent = typeof data.caption === 'string' ? data.caption : '';
+    const words = typeof data.caption === 'string' ? data.caption : '';
+    if (this.caption.value !== words) this.caption.value = words;
+    this.caption.hidden = !words && this.caption !== this.dom.ownerDocument.activeElement;
+    if (words) this.frame.setAttribute('aria-describedby', this.caption.id);
+    else this.frame.removeAttribute('aria-describedby');
     this.dom.dataset.align = data.align === 'center' || data.align === 'right' ? data.align : 'left';
     this.renderSize();
     return true;
@@ -244,7 +268,7 @@ export class VisualView implements NodeView {
   ignoreMutation(): boolean { return true; }
 
   stopEvent(event: Event): boolean {
-    return event.type === 'mousedown' || event.type === 'click';
+    return event.target === this.caption || event.type === 'mousedown' || event.type === 'click';
   }
 
   selectNode(): void { this.dom.classList.add('doc-selected'); }
