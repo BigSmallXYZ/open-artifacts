@@ -76,7 +76,7 @@ or `.html`). `types pack` writes `<id>-<version>.zip`; `types install` takes a `
 0.34), a folder, an `https://` address, a GitHub repository or folder (`<owner>/<repo>[/<path>][#<ref>]`, or its
 `github.com` address, read at its newest commit) or a site's type page. `types enable`, `types disable`, `types trust`,
 `types untrust`, `types install`, `types update`, `types uninstall`, `types publish`, `types unpublish`,
-`publish --with-type`, `marketplace add | update | remove` and `unrestrict` (lifting the limits of a page made with someone else's template) are the person's: like `cloud`, `remote` and `site`, they refuse to run inside an agent's session
+`publish --with-type`, `marketplace add | update | remove` and `unrestrict` (lifting the limits of a page made with someone else's template) require full access in an agent session
 (`types publish` puts a type of this computer in a site's catalog, so artifacts of it publish there; `types install
 https://<site>/t/<id>` installs one from its page on a site, through that site's remote when there is one;
 `marketplace add` adds a list of types someone keeps, whose entries `types search` finds and `types install
@@ -93,18 +93,19 @@ an action of kind `write` that needs `create`) makes a local copy of an artifact
 claude.ai from its link (`https://claude.ai/artifact/<id>`), as a design, slides, design-system or page artifact (a
 Claude doc, sheet, whiteboard or dashboard is refused, with how to bring it over instead); a site's MCP does not make
 copies.
-Sharing an artifact to a site (`open-artifacts account login`, `open-artifacts site add | login | remove | default | enable | disable`,
-`open-artifacts share`, with or without `--site`; [Sharing an artifact to the web](../docs/sharing.md)) is the person's
-too: no tool does it, and these commands refuse inside an agent's session (`site list`, `site status`, `share <id> --status`,
-`--refresh` and `share list` still answer). An ordinary live address requires prior access unless the artifact is public.
-Status can include a viewer invitation. Keep it private. The person shares from the Share panel's "Anyone
-with the link" section or from their own terminal. Deleting a shared artifact keeps its link live, and the agent's
-delete answer says so (`web_share`). `site <name> --agent-may-publish on|off` is the person's as well. A share that answers `scope_missing` needs the person to run `open-artifacts site
-login <site>`; one that answers `upgrade_required` carries the site's address, which the agent gives the person. So is
-sharing a library folder (`open-artifacts folder share`, but `--status`) and letting a folder file its source's new
-artifacts by itself (`folder follow <id> auto`); `folder list | show | create | rename | describe | home | move |
-delete` are an agent's when the person asks, and what it files in a shared folder waits for the person
-([the library page and its folders](../docs/library.md)). The `Artifact` tool lists folders (`list` with `scope:
+The local library's [Agent permissions](../docs/settings.md#agent-permissions) apply across apps. In protected mode
+agents can check status and open Share. A site you authorize individually also allows live publishing and withdrawal.
+In sharing mode agents can manage network invitations (`Artifact {action: "share", url, lan: true, role: "viewer"}` or
+`lan: false` to stop), artifact and folder shares and updates. Full access adds CLI administration, site management,
+`folder follow <id> auto`, executable installs and explicitly sending live rows. Only the person changes delegation
+or issues [HTTPS owner sign-in codes](../docs/settings.md#open-your-library-over-https).
+
+The daemon supplies the current mode in its instructions. A portable skill checks `open-artifacts config get agentAccess`.
+A session with cached instructions or schemas may need to reconnect. Keep invitations private. Deleting an artifact leaves
+its shared link live (`web_share`). For `scope_missing` reconnect the site and have the person approve sign-in. For
+`upgrade_required` give them the address in the error.
+
+The `Artifact` tool lists folders (`list` with `scope:
 "folders"`) and files one artifact (`move {url, library_folder, from?}`) on this computer and on a site; on a site a
 move that changes who can open the artifact is refused and left to the person's **Move to**.
 On a site's MCP, creating without `library_folder` uses the [default folder](../docs/library.md#folders-on-a-site)
@@ -325,9 +326,8 @@ state (Desktop: **Download the ZIP** in its **Steps**).
 Things to know:
 
 - Changing commands (`install`, `update`, `uninstall`, `migrate`, `repair`, `remove-legacy`, `prepare`,
-  `update --all`, and `skill install | update | remove`) are yours to run: they are refused inside an agent's
-  session. The one exception: inside a Doubao Work session (harness `doubao`), its agent may run `agents install
-  doubao` and `agents update doubao`, with no flags, so the prompt can work; every other one stays refused there.
+  `update --all`, and `skill install | update | remove`) require full access in an agent session. An exception applies inside a Doubao Work session (harness `doubao`), its agent may run `agents install
+  doubao` and `agents update doubao`, with no flags, so the prompt can work even in protected mode.
   `list`, `guide` and `skill list` only read.
 - `--replace`: the plugin there came from somewhere else (a plugin repository's marketplace, a checkout, an unpacked ZIP, a copy by hand); without it the
   command stops with `needs_replace` and changes nothing.

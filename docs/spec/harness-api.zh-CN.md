@@ -365,12 +365,12 @@ WebSocket 和 stdio 桥用同一套数字回答（`@openartifactsai/protocol` �
 - `home` 是直接放在文件夹里的一个作品，或 `null`（其他的答 `folder_home_invalid`）。
 - `folders.update` 的 `designSystem` 是放在这个文件夹或其上层文件夹里的一个设计系统（id 或 URL），或 `null` 表示不选（其他的答 `design_system_invalid`）。视图里的 `designSystem` 是 `{ id, title, from }`，即文件夹里新的设计和幻灯片要用的那个：它自己选的，否则是上层最近的文件夹选的（`from` 是选它的文件夹）。进了回收站或被移出那个文件夹链的会被跳过。作品是本人自己的默认时，它的视图带 `designDefault: { you: true }`（`design-systems.default`，存在 Open Artifacts 文件夹的 `design-systems.json` 里）。
 - `source` 是 `{ kind: "project", project }`（磁盘上的一个文件夹）或 `{ kind: "session", harness, session }`。它里面不在任何文件夹的作品是 `suggested`（个数；`folders.suggestions` 列出它们）。`folders.create` 带 `source` 而不带 `artifacts` 时，会把来源里还不在任何文件夹的作品放进来；`artifacts`（id 或 URL）放进新文件夹，有一个不存在就什么都不建（`not_found`）。
-- `follow` 是 `suggest`（默认）、`auto`（来源通过 `Artifact` 工具新建、又不在任何文件夹的作品，放进用 `auto` 跟随它来源的最早的文件夹，记一行 `audit:`）或 `off`。带 `X-Open-Artifacts-Agent` 的调用方设 `auto` 会被拒绝（`not_granted`）。
+- `follow` 是 `suggest`（默认）、`auto`（来源通过 `Artifact` 工具新建、又不在任何文件夹的作品，放进用 `auto` 跟随它来源的最早的文件夹，记一行 `audit:`）或 `off`。带 `X-Open-Artifacts-Agent` 的调用方设 `auto` 需要 `agentAccess: "full"`。
 - 文件夹自己或它上层文件夹的某个分享包含它时，`shared` 为 true。`shares`（按站点）是文件夹自己的分享：`{ id, url, endpoint, sync, auto, allow_copy, updated_at, members, folders?, excluded?, behind?, behindBy?, unsent? }`。`sharedBy` 列出每个站点上它上层最近的分享，`{ site, id, name }`。`ended`（按站点）说明没经这台电脑停止就结束了的分享（`revoked`、`removed`、`gone`）。
 
 #### 分享文件夹
 
-这些路由把这台电脑作品库里的文件夹连同里面的一切分享到站点（`packages/daemon/src/folder-shares.ts`）。它们和 `shares.*` 一样把关：只接受命令行和 daemon 自己的页面（其他来源答 `403 not_granted`），除两个 `GET` 外，带 `X-Open-Artifacts-Agent` 的调用方一律被拒绝（`403 not_granted`）。每次改动记一行 `audit:`。
+这些路由把这台电脑作品库里的文件夹连同里面的一切分享到站点（`packages/daemon/src/folder-shares.ts`）。它们和 `shares.*` 一样把关：只接受命令行和 daemon 自己的页面（其他来源答 `403 not_granted`），带 `X-Open-Artifacts-Agent` 的调用方写入时需要[允许分享或完整访问](../settings.zh-CN.md#agent-权限)。每次改动记一行 `audit:`。
 
 | 路由 | 请求体 | 回答 |
 | --- | --- | --- |

@@ -351,6 +351,13 @@ export function localFrameEnv(root: string, ctx: SiteContext, options: LocalFram
     originsFor: (req) => {
       const named = ctx.namedOrigins?.(req.headers.host) ?? null;
       if (!named) return null;
+      if (named.outer) {
+        return {
+          shell: named.shell, shellOrigins: [named.shell],
+          content: named.content, outer: [named.outer],
+          connectSrc: [named.shell.replace(/^https:/, 'wss:')], frameSrc: named.content,
+        };
+      }
       const port = new URL(named.shell).port;
       return {
         shell: named.shell,

@@ -159,7 +159,7 @@
 - **简介**：纯文本，最多 2,000 个字符。
 - **主页**：文件夹里直接放着的一个作品，文件夹的共享副本打开时先显示它。把这个作品移出文件夹或放进回收站，文件夹就没有主页了。
 - **来源**：一个项目（agent 会话工作的磁盘文件夹）或一个 agent 会话。来源里还不在任何文件夹的作品会被**推荐**给这个文件夹；把它移进来就归档了，也可以跳过，它就不再被推荐。建文件夹时给了来源、没点名作品的话，文件夹会收下来源里还不在任何文件夹的作品。
-- **跟随**（follow）：来源的新作品怎么办。`suggest`（默认）推荐它们；`auto` 自动把每个新作品放进文件夹（新作品还不在任何文件夹时，放进第一个跟随它来源的文件夹）；`off` 两样都不做。`auto` 只能由你设：agent 不能设。
+- **跟随**（follow）：来源的新作品怎么办。`suggest`（默认）推荐它们；`auto` 自动把每个新作品放进文件夹（新作品还不在任何文件夹时，放进第一个跟随它来源的文件夹）；`off` 两样都不做。Agent 需要[完整访问权限](settings.zh-CN.md#agent-权限)才能设置 `auto`。
 
 ```bash
 open-artifacts folder create "Q3 复盘" --description "数据和幻灯片" --project .   # 这个项目的作品
@@ -195,7 +195,7 @@ agent 做设计或幻灯片时会向作品库要设计系统，用标为默认�
 - **分享到分享服务，作为快照。** 服务上还没有的作品会作为**通过文件夹分享**的作品上传：在文件夹的链接里能打开（`<分享页>/f/<id>`），用它自己的链接也能打开。你之前单独分享过的作品原样沿用。然后发送文件夹的结构：名字、简介、主页和子文件夹。共享文件夹里的内容都能看到：拿到文件夹链接的任何人都能打开里面的每个作品。上传时还没有缩略图的作品，有了缩略图就会补上预览图（见[共享文件夹里的作品](sharing.zh-CN.md#共享文件夹里的作品)）。
 - **分享到实时站点。** 文件夹会成为你在站点上的一个文件夹（见[来自你电脑的文件夹](#来自你电脑的文件夹)）：里面还没在那里实时发布的作品会先发布，谁能打开它由站点的分享决定，在站点上设，或者从这里设。
 
-不接收文件夹的站点会这么说（`folders_unsupported`），什么都不发送。分享、更新和停止分享文件夹都是你的决定：agent 的会话做不了。
+不接收文件夹的站点会这么说（`folders_unsupported`），什么都不发送。你可以要求有[允许分享或完整访问权限](settings.zh-CN.md#agent-权限)的 Agent 分享文件夹、更新或停止分享。
 
 ```bash
 open-artifacts folder share <id> --site <site>             # 先说明会发送什么，再问你；--yes 跳过提问
@@ -340,4 +340,4 @@ open-artifacts folder delete <id> [--up]                  # --up：里面的东�
 
 ## Agent
 
-文件夹由你来整理：除非你要求，agent 不会把作品放进文件夹。`Artifact {action: "list"}` 给出每个作品的 `library_folder`（它的 id 和由名字组成的路径），`{action: "list", scope: "folders"}` 列出你的文件夹。agent 用 `Artifact {action: "move", url, library_folder}` 归档作品（文件夹 id `fld_…`，或 `top`；带 `from` 时只在作品还在 agent 以为的位置时才移），用 `Artifact {action: "publish", type_url, title, library_folder}` 在你指定的文件夹里、或你在它的页面里新建作品。这不是文件放的位置（那是 `folder`），文件夹不存在时会被拒绝，什么都不会建、不会移。站点上同样的调用也能用，限制见上。整理（新建、移动、重命名文件夹，写简介）通过 `open-artifacts folder …` 或守护进程的 Library API（`folders`、`folders.create`、`folders.update`、`folders.delete`、`folders.move`、`folders.suggestions`，以及 `artifacts.create` 的 `folderId`）。在 agent 的会话里，分享文件夹、停止分享、从分享里排除东西和 `follow auto` 都会被拒绝；移动从不提问、也从不发送；agent 放进共享文件夹的东西等你处理。见 [Agent 如何使用 Open Artifacts](agent-guide.zh-CN.md) 和 [Harness API](spec/harness-api.zh-CN.md#库文件夹)。
+文件夹由你来整理：除非你要求，agent 不会把作品放进文件夹。`Artifact {action: "list"}` 给出每个作品的 `library_folder`（它的 id 和由名字组成的路径），`{action: "list", scope: "folders"}` 列出你的文件夹。agent 用 `Artifact {action: "move", url, library_folder}` 归档作品（文件夹 id `fld_…`，或 `top`；带 `from` 时只在作品还在 agent 以为的位置时才移），用 `Artifact {action: "publish", type_url, title, library_folder}` 在你指定的文件夹里、或你在它的页面里新建作品。这不是文件放的位置（那是 `folder`），文件夹不存在时会被拒绝，什么都不会建、不会移。站点上同样的调用也能用，限制见上。整理（新建、移动、重命名文件夹，写简介）通过 `open-artifacts folder …` 或守护进程的 Library API（`folders`、`folders.create`、`folders.update`、`folders.delete`、`folders.move`、`folders.suggestions`，以及 `artifacts.create` 的 `folderId`）。Agent 需要允许分享或完整访问权限才能改变文件夹的分享状态，包括从分享中排除作品。`follow auto` 需要完整访问权限。Agent 移进共享文件夹的作品仍要等下次明确发送。见 [Agent 如何使用 Open Artifacts](agent-guide.zh-CN.md) 和 [Harness API](spec/harness-api.zh-CN.md#库文件夹)。

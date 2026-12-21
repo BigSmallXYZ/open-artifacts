@@ -105,7 +105,14 @@ export function proxyRequest(req: IncomingMessage, res: ServerResponse, target: 
   }
   const upstream = httpRequest({ host: target.host, port: target.port, method: req.method, path, headers: passedHeaders(req.headers), agent });
   upstream.on('response', (answer) => {
-    res.writeHead(answer.statusCode ?? 502, answer.statusMessage, passedHeaders(answer.headers));
+    const headers = passedHeaders(answer.headers);
+    if (req.headers.host?.endsWith(':0')) {
+      // Remote editors never set a cookie for the library or leave authenticated content in a shared cache.
+      delete headers['set-cookie'];
+      delete headers['clear-site-data'];
+      headers['cache-control'] = 'private, no-store';
+    }
+    res.writeHead(answer.statusCode ?? 502, answer.statusMessage, headers);
     // An event stream's first lines go out at once, not when a buffer fills.
     res.flushHeaders();
     answer.pipe(res);
@@ -147,7 +154,10 @@ export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer,
       return;
     }
     const lines = [`HTTP/1.1 101 ${answer.statusMessage || 'Switching Protocols'}`];
-    for (let i = 0; i < answer.rawHeaders.length; i += 2) lines.push(`${answer.rawHeaders[i]}: ${answer.rawHeaders[i + 1]}`);
+    for (let i = 0; i < answer.rawHeaders.length; i += 2) {
+      if (req.headers.host?.endsWith(':0') && answer.rawHeaders[i]?.toLowerCase() === 'set-cookie') continue;
+      lines.push(`${answer.rawHeaders[i]}: ${answer.rawHeaders[i + 1]}`);
+    }
     socket.write(`${lines.join('\r\n')}\r\n\r\n`);
     if (serverHead.length) socket.write(serverHead);
     if (head.length) server.write(head);

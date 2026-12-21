@@ -17,7 +17,8 @@ harness profile 是 daemon 在适配器开口之前（以及之外）对一个 A
 - 适配器的报告叠在随附的 profile 之上。适配器不能设置的字段、或形状不对的字段会被丢弃。
 - `open-artifacts harness list [--json]` 显示每个 harness 生效的 profile 及其来源。
 - `open-artifacts harness remove <name>` 删除 `<home>/harnesses/` 里的文件；随附的 profile 重新生效。随附的 profile 永远不会被删除。
-- `harness add` 和 `harness remove` 由人决定：在 Agent 会话里运行会被拒绝。
+- Agent 会话执行 `harness add` 和 `harness remove` 需要 `agentAccess: "full"`。只有用户能设置
+  [Agent 权限](../settings.zh-CN.md#agent-权限)，harness profile 和项目不能授予这些权限。
 
 ## 字段
 

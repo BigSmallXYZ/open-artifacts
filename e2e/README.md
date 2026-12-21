@@ -725,6 +725,14 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - The Ask pane opens by itself beside an empty design no session owns, without taking the focus; closed by the person (**Hide**) it stays closed after a reload; opened again from the bar it takes the focus and opens by itself again after a reload; `?ask=0` keeps it closed. Beside a written doc (its editor) it does not open by itself.
 - A blank dashboard no session owns opens on its format cards: a real click on Scrollyteller picks it; a CSV picked with **Import a file** is listed under its name, then as stored (CSV). A real click on **Build** sends one request, which waits in the unowned inbox (the format and the file's `/_blob/` url), and the page says **Waiting for an agent** with the format and the file's name and points to **Ask Agent**, where a toast used to say "Request prepared" and go. A session that adopts the dashboard gets the request in that call's result.
 
+**Owner access** (`owner-access.test.mjs`, OpenSSL, with Chrome for the browser checks)
+
+- Settings shows which browser is signed in. Signing out revokes just that browser's session, including when its cookie is replayed.
+- An isolated daemon listens on loopback under a test DNS name. A temporary certificate and browser pin exercise real HTTPS.
+- Sign in once, reject replay, unrelated origins and daemon control routes, save agent permissions and a slide, open
+  a Page on three distinct origins and watch a live edit. Restart to check session invalidation and port reservations.
+- Disabling the listener closes the live stream and editor ports. The original local page stays available.
+
 **The daemon's home page and its settings** (`home-settings.test.mjs`, Chrome only)
 
 - A real daemon, started in the test's own process from source in a temporary home, with two artifacts made as two apps' agents make them (two harnesses).

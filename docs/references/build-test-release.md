@@ -97,6 +97,7 @@ npm run e2e -- --only slides,docs     # Run selected E2E suites
 npm run e2e -- --no-browser           # Skip Chrome DevTools checks (E2E_BROWSER=0)
 npm run e2e -- --keep                 # Keep temp artifact directories and print their paths
 npm run e2e -- --concurrency 4        # Suites at once (default: half the cores, 2 to 8; longest suites start first)
+npm run e2e -- --only owner-access    # OpenSSL creates a temporary test certificate. Chrome checks HTTPS login and editing.
 npm run e2e -- --only agents          # `open-artifacts agents`: fake claude/codex/copilot/grok/hermes/pi/omp/devin on PATH, a fake opencode (version 1, then 2), a fake WorkBuddy command line (OPEN_ARTIFACTS_WORKBUDDY_BIN), a fake Doubao dbx (OPEN_ARTIFACTS_DBX_BIN; elsewhere it names a missing file, so no real dbx or npx runs) and fake Orca, DeepSeek Harness, Doubao Work, Kimi Work and MiniMax Code apps (Kimi's `kimi-daimon` and the Node.js it runs with inside a fake `Kimi.app`; a fake `MiniMax Code.app` and its `~/.minimax`), throwaway HOME, no real app (needs the built skill)
 npm run e2e -- --only doubao          # The Doubao Work plugin's ZIP, unpacked where Doubao puts a skill and run in a task folder: its launcher downloads this build's runtime from a fake npm registry (needs the built skill; no network)
 npm run e2e -- --only opencode        # The OpenCode plugin (`plugins/opencode`) in the real OpenCode 2 when one is installed; skipped otherwise (its case (g) needs `npm run build -- --only opencode`)

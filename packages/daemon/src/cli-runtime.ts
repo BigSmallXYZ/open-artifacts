@@ -9,8 +9,8 @@
  *                                         with no word: the update policy in effect and where it comes from; with one:
  *                                         sets it in settings.json (`default` removes the person's setting)
  *
- * `update`, `pin` and setting the policy are refused inside an agent session, like `harness add`: they decide which code
- * runs here. The person's own `runtime update` works under `bundled` (they typed it); only the machine switch refuses it.
+ * `update`, `pin` and setting the policy determine which code runs here. Agents need full access for them.
+ * The person's own `runtime update` works under `bundled` (they typed it); only the machine switch refuses it.
  */
 
 import { readDaemon, validRange } from '@openartifactsai/harness-kit';

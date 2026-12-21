@@ -85,6 +85,8 @@ describe('MCP OAuth', () => {
     const result = init.body.result as Record<string, unknown>;
     assert.equal(result.protocolVersion, '2025-06-18');
     assert.match(String(result.instructions), /Open Artifacts runs on a server/);
+    assert.match(String(result.instructions), /On this site Artifact share reports/);
+    assert.doesNotMatch(String(result.instructions), /agentAccess|lan: true|open-artifacts site login/);
     const list = await host.rpc(tokens.access_token, 'tools/list', {}, { 'mcp-protocol-version': '2025-06-18' });
     const names = ((list.body.result as { tools: Array<{ name: string }> }).tools).map((t) => t.name);
     assert.deepEqual(names.sort(), ['Artifact', 'ArtifactComments', 'ArtifactData', 'ShowArtifact']);

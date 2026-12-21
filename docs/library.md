@@ -226,7 +226,7 @@ A folder of your computer's library can carry more than a name. Each of these is
   folder yet.
 - **Follow**: what the source's new artifacts do. `suggest` (the default) suggests them, `auto` files each new one in
   the folder by itself (the first folder that follows its source, when it is in no folder yet), `off` does neither.
-  `auto` is yours to set: an agent cannot.
+  An agent needs [full access](settings.md#agent-permissions) to set `auto`.
 
 ```bash
 open-artifacts folder create "Q3 review" --description "Numbers and the deck" --project .   # this project's artifacts
@@ -289,8 +289,8 @@ and its subfolders, at any depth. It is shared the way a site takes folders:
   computer](#a-folder-from-your-computer)): its artifacts not live there yet are published first, and who may open it is
   the site's sharing, set there or from here.
 
-A site that does not take folders says so (`folders_unsupported`) and nothing is sent. Sharing, updating and stopping a
-folder are yours: an agent's session cannot.
+A site that does not take folders says so (`folders_unsupported`) and nothing is sent. You can ask an agent with
+[Allow sharing or Full access](settings.md#agent-permissions) to share a folder, update it or stop sharing it.
 
 ```bash
 open-artifacts folder share <id> --site <site>             # says what goes, then asks; --yes skips the question
@@ -565,7 +565,7 @@ named or whose page you made it from with `Artifact {action: "publish", type_url
 not where the files go (that is `folder`), and a folder that does not exist is refused before anything is made or
 moved. On a site the same calls work, with the limits above. Arranging (making, moving, renaming, describing folders) goes through
 `open-artifacts folder …` or the daemon's Library API (`folders`, `folders.create`, `folders.update`, `folders.delete`,
-`folders.move`, `folders.suggestions`, and `folderId` of `artifacts.create`). Inside an agent's session, sharing a
-folder, stopping it, leaving things out of its share and `follow auto` are refused, a move is never asked and never
-sent, and what the agent files in a shared folder waits for you. See [How agents use Open Artifacts](agent-guide.md)
+`folders.move`, `folders.suggestions`, and `folderId` of `artifacts.create`). An agent needs sharing or full access to change a
+folder share, including what it leaves out. `follow auto` requires full access. Moving an artifact into a shared
+folder still leaves it waiting for the next explicit update. See [How agents use Open Artifacts](agent-guide.md)
 and the [Harness API](spec/harness-api.md#library-folders).

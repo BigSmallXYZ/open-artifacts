@@ -42,6 +42,7 @@ import { resolve as resolvePath, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { endProcess } from '@openartifactsai/server-sdk/child';
 import { LIBRARY_ROUTES, MCP_PROTOCOL_VERSIONS, currentArtifactsUrl, parseEntryKey, parseGithubTypeSource, modernRequestHeaders, readSse, requestEra, withLegacyHeaderNames, type McpMessage, type ConfigScope, type ConfigSetRequest, type ConfigSetResponse, type DaemonState, type SessionRef, type ToolCallResult, type TypesFromResponse, type TypesNewResponse, type TypePackagePreview, type TypesSettingResponse, type TypesPublishResponse, type TypesUnpublishResponse } from '@openartifactsai/protocol';
+import type { OwnerStatus } from '../owner-access.ts';
 import { agentSessionOf, dataChoice, dataLeftOut, DATA_QUESTION, personOnlyRefusal, saidYes, type PersonAct, type PluginAct } from '../agent-session.ts';
 import { api, ensureDaemon, readDaemon, restartDaemon } from '../client.ts';
 import { harnessProfile, shippedProfilesDir } from '../harness.ts';
@@ -73,7 +74,21 @@ import pkg from '../../package.json' with { type: 'json' };
 
 const argv = process.argv.slice(2);
 
+const ACCESS_USAGE = `open-artifacts access enable --host <ip> --cert <pem> --key <pem> [--name <dns-or-ip>] [--port <n>] [--last-port <n>]
+open-artifacts access status | code | disable
+
+Open this entire library from your other devices over HTTPS. Disabled by default.
+Use a dedicated address on a trusted network. The browser must trust the certificate for --name
+(defaults to --host). When binding 0.0.0.0 or :: supply --name. Keep the private key on this computer.
+By default the library uses port 4840. Allow the next 1024 ports or set --last-port for separate editor origins.
+Enable in your own terminal. Enter the single-use code within 5 minutes. Each session lasts up to 12 hours.
+Use code to sign in again, status for the address and ports, and disable to disconnect all browsers.
+The address and certificate paths persist across restarts. All four commands accept --json.`;
+
 const USAGE = `open-artifacts daemon run [--port <n>] | ensure | status | stop | restart
+open-artifacts access enable --host <ip> --cert <pem> --key <pem> [--name <dns-or-ip>] [--port 4840] [--last-port 5864]
+                                                     serve this entire library over HTTPS on a dedicated host
+open-artifacts access status | code | disable         inspect, issue a single-use browser sign-in code or close access
 open-artifacts mcp [--harness <name>] [--session-env <VAR>] [--channel] [--events] [--no-workspace]   stdio MCP server, bridged to the daemon
                                                      (--session-env: the variable that holds the session id; --channel: push comment notices, claude/channel;
                                                      --events: MCP 2026-07-28 and its Events extension, feedback as artifact.feedback events;
@@ -121,7 +136,7 @@ open-artifacts marketplace build [<folder>] [--check]   write marketplace.lock.j
                                                      folder entry checked for sharing first); --check: exit 1 when the
                                                      lock there is out of date
 open-artifacts unrestrict <artifact id>              lift the restriction of a page made with a template you did not
-                                                     write, once you have read it (not from inside an agent session)
+                                                     write, after review (agents need full access)
 open-artifacts import <artifact.zip | link> [--folder <dir>]   an artifact's archive (its Download zip) as an
                                                      artifact here, its type (the same uid) here too; or a Motion
                                                      film's source ZIP (Motion's Export, or claude.ai's) as a
@@ -143,7 +158,8 @@ open-artifacts config [list] [--workspace <dir>] [--harness <name>]   the settin
                                                      and what of the project's settings file is not used
 open-artifacts config get <key> [--workspace <dir>]   one value in effect
 open-artifacts config set <key> <value> [--project | --local]   set artifactsLocation (home | workspace), artifactsDir,
-                                                     homeWorkspace, serverPort, share.endpoint (the share service's
+                                                     homeWorkspace, serverPort, agentAccess (protected|sharing|full),
+                                                     share.endpoint (the share service's
                                                      https address), share.enabled (true | false: sharing to the web
                                                      at all), orca.wakeIdleAgents (auto | on | off: type a line to wake
                                                      an idle agent in an Orca terminal) or orca.wakeLine (that line)
@@ -231,13 +247,10 @@ open-artifacts folder suggestions <id> | dismiss <id> <artifact>…   its source
 open-artifacts folder share <id> [--site <site>] [--sync snapshot|live] [--update] [--auto on|off] [--yes]
                      | --status | --stop | --exclude|--include <item>… [--site <site>]   share a folder on a site: one link
 open-artifacts --version | -v                         print this runtime's version
-publish, unpublish and remote add / remove / default / auto are the person's decisions: run inside an agent's session,
-they are refused, and the agent asks the person instead (so are harness add / remove, runtime update / pin / policy,
-types enable / disable / trust / untrust / install / update / uninstall, marketplace add / update / remove, agents,
-except list, guide and skill list,
-account login, site add / remove / default / login / logout / enable / disable, share, except --status, --refresh and
-share list, folder share, except --status, and folder follow auto). Inside an agent's session, what is filed in a
-shared folder waits there, not sent, for the person.`;
+By default, sharing and administration are the person's decisions. In your own terminal, choose
+open-artifacts config set agentAccess protected|sharing|full. Sharing allows sharing artifacts and folders,
+including publishing and unpublishing. Full also delegates CLI administration, including installs and site changes.
+Only you can change agent permissions. Agents still identify themselves, and sign-in still needs your approval.`;
 
 /** Takes `--name <value>` out of the arguments. */
 function flag(name: string): string | undefined;
@@ -1123,7 +1136,7 @@ async function publish(target: string | undefined): Promise<void> {
   const isId = /^(open-artifacts:\/\/artifact\/)?art_[0-9a-z]+$/.test(currentArtifactsUrl(target));
   const command = `open-artifacts publish ${target}${name ? ` --remote ${name}` : ''}${withType ? ' --with-type' : ''}`;
   if (AGENT) {
-    // Publishing its type is never an agent's, whatever the site allows.
+    // A site-specific grant covers only the artifact.
     if (withType) personOnly('type-publish', command);
     // Which site it would go to decides whether the person allowed it: the one named, else the default.
     const remote = name ?? (await daemonCall<{ cloud?: CloudStatus }>('remotes')).cloud?.default ?? null;
@@ -1424,7 +1437,7 @@ async function config(sub: string | undefined): Promise<void> {
       const [key, value] = argv;
       if (!key || (sub === 'set' && value === undefined)) die(sub === 'set' ? 'config set <key> <value> [--project | --local]' : 'config unset <key> [--project | --local]');
       const scope: ConfigScope = project ? 'project' : local ? 'local' : 'user';
-      personOnly('config-set', `open-artifacts config ${sub} ${key}${sub === 'set' ? ` ${value}` : ''}${project ? ' --project' : local ? ' --local' : ''}`);
+      personOnly(key.trim() === 'agentAccess' ? 'agent-access' : 'config-set', `open-artifacts config ${sub} ${key}${sub === 'set' ? ` ${value}` : ''}${project ? ' --project' : local ? ' --local' : ''}`);
       const request: ConfigSetRequest = { key, value: sub === 'set' ? value! : null, scope, workspace };
       const done = await daemonCall<ConfigSetResponse>(LIBRARY_ROUTES.configSet, request);
       const where = done.scope === 'project' ? `this project's settings (${done.file})` : done.scope === 'local' ? `your settings for the project ${done.project} (${done.file})` : `your settings (${done.file})`;
@@ -1433,6 +1446,34 @@ async function config(sub: string | undefined): Promise<void> {
     default:
       die('config [list] | get <key> | set <key> <value> [--project | --local] | unset <key> [--project | --local]');
   }
+}
+
+async function ownerAccess(action = 'status'): Promise<void> {
+  if (['help', '-h', '--help'].includes(action) || argv.includes('--help') || argv.includes('-h')) return out(ACCESS_USAGE);
+  if (!['enable', 'status', 'code', 'disable'].includes(action)) die('access enable | status | code | disable');
+  const json = argv.includes('--json');
+  if (json) argv.splice(argv.indexOf('--json'), 1);
+  if (action !== 'status') personOnly('owner-access', `open-artifacts access ${action}`);
+  let options;
+  if (action === 'enable') {
+    for (const [i, value] of argv.entries()) {
+      if (value.startsWith('--') && (!argv[i + 1] || argv[i + 1]!.startsWith('--'))) die(`Give a value for ${value}.`);
+    }
+    const host = flag('host');
+    const cert = flag('cert');
+    const key = flag('key');
+    if (!host || !cert || !key) die('access enable --host <ip> --cert <pem> --key <pem> [--name <dns-or-ip>] [--port <n>] [--last-port <n>]');
+    const port = Number(flag('port', '4840'));
+    options = { host, name: flag('name', host), port, lastPort: Number(flag('last-port', String(Math.min(port + 1024, 65535)))), cert: resolvePath(cert), key: resolvePath(key) };
+  }
+  if (argv.length) die(`Unknown access argument: ${argv[0]}`);
+  const answer = await daemonCall<OwnerStatus>('owner.access', { action, options });
+  if (json) return out(answer);
+  if (!answer.enabled) return out(answer.problem ? `Remote access is off. ${answer.problem}` : 'Remote access is off. Run open-artifacts access --help for setup.');
+  out(`Owner library: ${answer.origin} (listening on ${answer.host}, ports ${answer.listening?.join(', ')}, editors up to ${answer.lastPort}).`);
+  if (answer.loginCode) out(`This gives full access to the library. Keep the code private. It works once for 5 minutes.
+${answer.loginCode}`);
+  else out('Run open-artifacts access code to sign in, or open-artifacts access disable to disconnect all browsers.');
 }
 
 async function main(): Promise<void> {
@@ -1475,6 +1516,9 @@ async function main(): Promise<void> {
       return chatgpt();
     case 'home':
       return out(openArtifactsHome());
+    case 'access':
+      if (sub === '--json') argv.unshift(sub);
+      return ownerAccess(sub === '--json' ? 'status' : sub);
     case 'config':
       // `config --workspace <dir>` lists, as `config list` does.
       if (sub?.startsWith('--')) {

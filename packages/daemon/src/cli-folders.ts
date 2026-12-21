@@ -15,9 +15,8 @@
  *                     [--update] [--no-copy] [--auto on|off] [--yes]
  *   folder share <id> --status [--fresh] | --stop [--site <site>] | --exclude|--include <item>… [--site <site>]
  *
- * Sharing a folder, stopping it, leaving things out of its share and `follow auto` are the person's decisions: refused
- * inside an agent session here and by the daemon. Inside one, an agent may make, fill and change folders; what it
- * files in a shared folder waits there, not sent, until the person sends it.
+ * Agents need sharing or full access to share a folder, stop it or exclude items, and full access for `follow auto`.
+ * Filing an artifact in a shared folder from an agent session leaves it waiting to be sent.
  */
 
 import { resolve } from 'node:path';

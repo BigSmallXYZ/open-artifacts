@@ -9,7 +9,7 @@
 每个路由都是 daemon 上的 `/api/open-artifacts.<name>`（`WEB_SHARE_ROUTES`）。它们属于用户本人：
 
 - **谁可以调用：**命令行（daemon 令牌），以及 daemon 自己的 Shell 和主页。来自其他任何源的请求（包括作品页面）一律 `403` 拒绝。
-- **agent：**请求带 `X-Open-Artifacts-Agent`（在 agent 会话里运行的命令）时，`webshare.signin`、`.start`、`.update`、`.stop` 和 `.settings` 被拒绝（`403 not_granted`）。没有任何 MCP 工具能到达它们。
+- 带 `X-Open-Artifacts-Agent` 的请求调用 `webshare.start`、`.update`、`.stop`、`.settings` 需要 `agentAccess` 为 `sharing` 或 `full`。账号变更（包括登录和退出）需要 `full`。拒绝时返回 `403 not_granted`。MCP 不调用这些接口。
 - **关闭时：**关闭分享到网上时（`sharing.enabled` 为 false，或它未设置时旧的 `share.enabled` 为 false），除 `.account`、`.status`、`.signout`、`.signin.wait` 和 `.signin.cancel` 外，其余路由都回答 `403 share_disabled`。
 - **方法：**`.account`、`.status`、`.facts` 和 `.list` 用 `GET`；其余用 `POST`，正文为 JSON。用错方法回答 `405`。
 - **失败**是 `{ code, message, fix?, current? }`。服务的错误码原样透传；它附带的字段（`limit`、`value`、`missing`、`retry_after` 等）放在 `current` 里。

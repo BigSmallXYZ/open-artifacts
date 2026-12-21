@@ -44,8 +44,9 @@ test('inside an agent session every one of the person\'s decisions is refused, w
     assert.ok(refusal, act);
     assert.match(refusal, /is the person's decision, and this command runs inside an agent session \(codex: CODEX_THREAD_ID is set\), so it was not done\./);
     assert.match(refusal, /\nAsk the person to .+, or to run `open-artifacts something` in their own terminal\.$/);
-    // The override is never advertised to the agent.
-    assert.doesNotMatch(refusal, /agentMayPublish|settings/);
+    assert.match(refusal, /Settings → Access & limits → Agent permissions/);
+    assert.equal(refusal.includes('Allow sharing or Full access'), act === 'publish' || act === 'unpublish');
+    assert.doesNotMatch(refusal, /config set agentAccess|agentMayPublish/);
   }
   // A person's own terminal: nothing is refused.
   for (const act of acts) assert.equal(personOnlyRefusal(act, null, { remote: 'work', settings: {}, command: 'x' }), null);
@@ -73,7 +74,7 @@ test('a dashboard\'s data: asked at a terminal, left out without one, never conf
   for (const yes of ['y', 'Y', 'yes', ' YES ']) assert.equal(saidYes(yes), true, yes);
   for (const no of ['', 'n', 'no', 'yep', 'sure']) assert.equal(saidYes(no), false, no);
   assert.match(dataLeftOut('art_1', 'no-terminal'), /Share panel \("Publish its data"\) or with `open-artifacts publish art_1` in their own terminal, which asks\.$/);
-  assert.match(dataLeftOut('art_1', 'agent'), /An agent session never publishes a dashboard's data\.$/);
+  assert.match(dataLeftOut('art_1', 'agent'), /requires full access and an explicit --data/);
 });
 
 test('the markers are the union over every profile: a reported or personal profile adds markers and never removes one', () => {
@@ -105,4 +106,20 @@ test('the markers are the union over every profile: a reported or personal profi
   }
   // No profile names a variable: no marker of its own.
   assert.equal(agentSessionOf({ HOME: '/home/ada' }, dirs), null);
+});
+
+test('delegation is scoped and cannot grant itself', () => {
+  const agent = agentSessionOf({ CODEX_THREAD_ID: 't-1' }, SHIPPED);
+  const allowed = (act: PersonAct, agentAccess: 'protected' | 'sharing' | 'full') =>
+    !personOnlyRefusal(act, agent, { settings: { agentAccess }, command: 'x' });
+  for (const mode of ['protected', 'sharing', 'full'] as const) {
+    assert.equal(allowed('agent-access', mode), false);
+    assert.equal(allowed('owner-access', mode), false);
+    for (const act of ['publish', 'unpublish', 'share-start', 'share-settings', 'share-stop', 'folder-share', 'folder-stop'] as const) {
+      assert.equal(allowed(act, mode), mode !== 'protected', act);
+    }
+    for (const act of ['data', 'share-login', 'remote-add', 'remote-auto', 'type-trust', 'type-publish', 'config-set', 'agent-plugin', 'folder-follow'] as const) {
+      assert.equal(allowed(act, mode), mode === 'full', act);
+    }
+  }
 });

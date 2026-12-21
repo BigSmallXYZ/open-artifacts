@@ -189,14 +189,36 @@ open-artifacts config set artifactsDir docs/artifacts --project   # 写进这个
 open-artifacts config unset artifactsLocation [--local | --project]
 ```
 
-- **键：**`artifactsLocation`、`artifactsDir`、`homeWorkspace`、`serverPort`、`sharing.enabled`、`sharing.defaultSite`、`sharing.autoShare`，旧的 `share.endpoint` 和 `share.enabled`（会写成取代它们的 `sharing` 键），以及 `orca.wakeIdleAgents` 和 `orca.wakeLine`。`--project` 和 `--local` 只接受前两个。`sharing` 各键见[把作品分享到网上](sharing.zh-CN.md#设置)，`orca` 各键见[叫醒 Orca 终端里的 agent](#你的文件)；它们只有你自己的文件里才有。
+- **键：**`artifactsLocation`、`artifactsDir`、`homeWorkspace`、`serverPort`、`agentAccess`、`sharing.enabled`、`sharing.defaultSite`、`sharing.autoShare`，旧的 `share.endpoint` 和 `share.enabled`（会写成取代它们的 `sharing` 键），以及 `orca.wakeIdleAgents` 和 `orca.wakeLine`。`--project` 和 `--local` 只接受前两个。`sharing` 各键见[把作品分享到网上](sharing.zh-CN.md#设置)，`orca` 各键见[叫醒 Orca 终端里的 agent](#你的文件)；它们只有你自己的文件里才有。
 - **哪个项目：**当前文件夹所在的项目；`--workspace <dir>` 指定另一个。`--harness <name>` 让 `list` 和 `get` 按那个
   应用的会话来回答（`--harness claude-code`）。
 - `list` 给每个值一个 `source`：`local`（你，对这个项目）、`project`（项目的文件）、`user`（你）、`environment`、
   `harness`（应用的默认值）或 `default`。`project.ignored` 列出项目文件里没被采用的键。
 - `set` 和 `unset` 经过 daemon，所以改动立刻生效。手动改了文件之后，重启它：`open-artifacts daemon restart`。
-- **只有你能改设置。**在 agent 的会话里，`config set` 和 `config unset` 会被拒绝，和信任项目、发布一样；`list` 和
-  `get` 在哪都能用。`--project` 在文件里什么都不剩时会把文件删掉。
+- Agent 可以用 `list` 和 `get`。更改设置需要**完整访问**。删除最后一项项目设置时，空文件会一起删掉。
+
+## Agent 权限
+
+在本机作品库打开**设置 → 权限与限额 → Agent 权限**，选好权限，核对允许的操作，再点**保存权限**。
+这项选择对**使用这个作品库的所有 Agent 应用**生效，包括已打开的会话。也可以在自己的终端里设置。
+
+```bash
+open-artifacts config get agentAccess
+open-artifacts config set agentAccess sharing
+open-artifacts config set agentAccess protected
+```
+
+| `agentAccess` | 你明确要求时，Agent 可以做什么 |
+| --- | --- |
+| `protected`（保护模式，默认） | 查看分享状态，替你打开分享面板。你仍可[按站点授权](sharing.zh-CN.md#agent-权限)，允许在指定站点发布和撤回实时作品。 |
+| `sharing`（允许分享） | 还可以分享作品和文件夹，创建局域网邀请，修改链接和自动更新设置，向已连接的站点发布，或停止分享。拿到链接的人可能获得访问权限。 |
+| `full`（完整访问） | 还可以用管理命令修改配置、管理站点、信任项目、安装可执行代码，并在明确指定时发布连接器的实时数据。仅在信任所有接入的 Agent 时开启。 |
+
+只有你能更改上述授权、管理远程登录。项目配置不能授予这些权限。原有的 Agent 应用沙箱、站点权限、模型和连接器授权仍然有效。
+这些限制依赖应用标识自己的会话，无法隔离本来就能以你的系统身份读写文件的程序。
+
+`config unset agentAccess` 恢复保护模式，立即限制后续操作。已有链接、站点单独授权、自动更新和已发布的内容会保留，需要单独关闭。
+如果插件缓存了旧指引，重新连接插件或新建对话即可刷新。
 
 ## 0.23 之前的名字
 
@@ -233,7 +255,7 @@ open-artifacts config unset artifactsLocation [--local | --project]
 | --- | --- |
 | **分享** | 作品分享到的站点（本网络、官方站点、你添加的站点）：添加站点、登录、默认站点、自动分享、关闭站点、移除站点（见[站点](sharing.zh-CN.md#站点)）。在 Open Artifacts Desktop 里，站点的 **…** 菜单还有**打开站点**：提供实时分享的站点在 Desktop 标签页里打开，其他站点在浏览器里打开它的页面（见[在 Desktop 里管理站点](sharing.zh-CN.md#在-desktop-里管理站点)）。 |
 | **模型** | 你的模型来源：添加、编辑、测试、设为默认、删除；以及每个 Agent 应用的命令行用哪个模型、多大推理强度（见[下文](#模型允许和连接器)）。 |
-| **权限与限额** | **以后都允许**和它用的来源、你按类型允许过的类型（每一项都能撤销）、每个作品每小时的调用次数、每次回答最多输出的 token。 |
+| **权限与限额** | 本机作品库的 [Agent 权限](#agent-权限)、**以后都允许**和它用的来源、你按类型允许过的类型（每一项都能撤销）、每个作品每小时的调用次数、每次回答最多输出的 token。 |
 | **用量** | 每个作品今天、本月和累计的模型调用次数与 token；**导出 JSON** 或 **导出 CSV**。 |
 | **类型** | 类型从哪些文件夹找、**安装类型**、**新建类型**、启用或停用类型、更新或卸载安装的类型、信任项目里的类型（见[自己做类型](custom-types.zh-CN.md)）。你连接的网站上的类型在**模板库**里，这一节有去那里的链接。 |
 | **关于** | 正在运行的版本、**检查更新**、更新方式（**自动更新**、**有更新时提醒**或**关闭**）、有新版本时的更新或**立即重启切换**按钮，以及更新日志。点击首页标题旁边的 `v…` 版本号也会在更新日志顶部打开同样的检查与更新选项。 |
@@ -337,6 +359,40 @@ API key（OpenAI、Anthropic 或 Gemini 兼容的接口、代理，或者你网�
 不保存**，密钥就只留在这个标签页的内存里。你的许可和用量也存在浏览器里，退出登录会先忘掉这个账户的密钥。只有在这个站点上你自己拥有的作品里，才能按类型或对所有作品允许。站点的运营者可以
 关掉这项功能，或限定可用的接口（[自托管](hosting.zh-CN.md)）。站点上的页面用不了连接器。
 
+## 通过 HTTPS 打开自己的作品库
+
+想在私有网络里的另一台设备上继续工作，可以直接启用内置的 HTTPS 入口。原来的 daemon 仍然读写原文件，无需部署站点或上传作品。
+**登录后的浏览器可以管理整个作品库**，包括删除作品、更改 Agent 权限、安装类型和启动 Agent 会话。给别人看作品请用[分享面板](sharing.zh-CN.md)。
+
+1. 选择**专用**的 IP 或域名。同一个地址上其他端口的 HTTPS 服务也会收到登录 Cookie。
+   准备另一台设备信任、覆盖该域名或 IP 的证书，把 PEM 格式的证书链和私钥保存在运行 Open Artifacts 的电脑上。
+2. 在这台电脑上用自己的终端运行下面的命令，换成你的地址和路径。证书覆盖 IP 时可以省略 `--name`，直接用 IP 打开。
+   监听所有网卡（`--host 0.0.0.0` 或 `--host ::`）时必须提供 `--name`。用防火墙把访问范围限制在受信任的设备内。
+
+```bash
+open-artifacts access enable --host 192.168.1.20 --name library.example.com --cert /path/fullchain.pem --key /path/key.pem --port 4840 --last-port 4899
+```
+
+3. 在另一台设备的浏览器里打开命令显示的 HTTPS 地址，输入登录码。登录码 5 分钟内有效，只能使用一次。
+   重新获取会让前一个未使用的码失效。每次登录最长保持 12 小时。请勿把登录码发给 Agent 或放进网址里。
+
+```bash
+open-artifacts access status    # 查看地址和当前使用的端口
+open-artifacts access code      # 获取新登录码
+open-artifacts access disable   # 断开所有远程浏览器并关闭入口
+```
+
+在**设置 → 权限与限额 → 远程访问作品库**中可以查看当前地址。在远程设备上选择**退出当前浏览器**即可结束本次登录，其他设备仍然保持连接。
+
+作品库的默认端口是 4840。默认可用后续 1024 个端口（最大 65535）按需打开编辑器。
+每个类型的编辑器和每个隔离的网页都使用独立来源，分配时会跳过已占用的端口，重启后保留分配记录。
+两台设备之间要能通过原端口号访问指定范围。自定义服务需支持按名称访问（`localNames`）。只想转发一个端口可以用下面的 SSH 方式。
+
+远程访问默认关闭。开启后 daemon 会保持运行，将地址、端口范围和证书路径保存在 Open Artifacts 主目录下的 `owner-access.json`，
+在 `owner-ports.json` 中保存来源分配。重启 daemon 后自动恢复监听，所有登录码和浏览器会话都会失效。
+如果证书或端口不可用，可以用 `access status` 查看原因，本机仍可正常使用。要换地址、端口范围或证书，先关闭再重新启用。
+原有回环端口、CLI、MCP 和 Harness 接口仍只供本机使用。所有 `access` 命令均支持 `--json`。
+
 ## 从另一台电脑打开：只要一个端口
 
 Open Artifacts 跑在你不在跟前的电脑上（没有屏幕的服务器，用 SSH 或 Tailscale 这样的私有网络连过去）时，你在自己电脑的
@@ -347,9 +403,10 @@ Open Artifacts 跑在你不在跟前的电脑上（没有屏幕的服务器，�
 ssh -N -L 4800:127.0.0.1:4800 you@server      # 在你的电脑上运行，然后打开 http://127.0.0.1:4800/
 ```
 
-你这边换一个端口也一样（`-L 4801:127.0.0.1:4800`，然后打开 `http://127.0.0.1:4801/`）：页面跟着浏览器用的端口走。地址
-必须是 `127.0.0.1` 或 `localhost`；别的名字 daemon 一律拒绝，比如服务器在私有网络里的地址。自己的网页界面里显示页面的
-agent 应用（DeepSeek Harness 的 `dsh web`）给页面的是 daemon 自己的地址：这时两边要用同一个端口号，应用自己的端口另外转发。
+你这边换一个端口也一样（`-L 4801:127.0.0.1:4800`，然后打开 `http://127.0.0.1:4801/`）：页面跟着浏览器用的端口走。通过 SSH 转发时，
+请在浏览器里使用 `127.0.0.1` 或 `localhost`。需要用私有网络地址直连时，请用 [HTTPS](#通过-https-打开自己的作品库)。
+有些 Agent 应用（如 DeepSeek Harness 的 `dsh web`）在自己的网页里嵌入 daemon 的页面，使用 daemon 的原地址。
+这时两边要用同一个端口号，应用自己的端口另外转发。
 
 每个类型的编辑器、每个页面仍各用自己的源：`<类型>.type.localhost` 和 `<作品 id>.frame.localhost`。浏览器把这些名字送到
 回环地址，所以它们也走这条转发，daemon 再交给类型的服务器。一个页面存在浏览器里的东西，别的页面读不到。
@@ -393,6 +450,6 @@ doctor 只读取：它不改你的设置，也不改别的应用的设置。
   `location: "home"`。给了确切路径：`folder`。工作区受限的应用会拒绝 `location: "home"`（`not_granted`）。
 - 新建结果里的 `root` 就是写文件的地方。它在你的工作文件夹之外时，结果的 `notes` 会说明：告诉人文件夹在哪；如果
   你的应用不让你往那里写，用 `Artifact {action: "publish", url, files}` 发送文件。
-- 不要自己运行 `open-artifacts config set`，也不要为了改作品位置去编辑任何一份设置文件。把命令告诉人。
+- 只有在具有完整访问权限且用户明确要求时才运行 `config set`。授权和登录码由用户管理。不要直接改文件绕过拒绝。
 - 不要编辑 `models.json`、`grants.json` 或 `connectors.json`，也不要替人允许页面使用模型或连接器。你写的页面用到模型
   或连接器时，要能处理 `not_granted` 这个结果：告诉人去哪里允许（对话框，或页面的 **AI 模型**面板）。

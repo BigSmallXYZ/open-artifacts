@@ -12,6 +12,10 @@ agent, or a web app with a local helper, in JavaScript or not. After reading it 
 You can stop at any level below and have something that works. Each level says what to write, what the person sees,
 and how to check it.
 
+Local agent apps share the library's [agent permissions](settings.md#agent-permissions). Keep the session identity on
+delegated calls and refresh cached prompts and tool schemas on reconnect. The optional [HTTPS library](settings.md#open-your-library-over-https)
+serves owner browsers. Adapters still use the loopback connection.
+
 ## The parts
 
 ```text

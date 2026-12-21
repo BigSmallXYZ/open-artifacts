@@ -62,6 +62,7 @@ export function setSavedFileListener(listener: ((path: string) => void) | null):
 /** Creates the backend for a page base; replaced in tests. */
 let makeProvider = (base: string): CapabilityProvider => createLocalProvider({
   base,
+  withCredentials: !cloudPolicy && location.protocol === 'https:' && new URL(base).protocol === 'https:' && new URL(base).hostname === location.hostname && new URL(base).port !== location.port,
   onAccessChange(change) {
     // Moving this artifact to the trash ends its stream, sometimes before the delete response arrives.
     // On success the Shell is already leaving for the library (in a portal, it says so). A reload here would open the trashed URL.

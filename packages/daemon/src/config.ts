@@ -9,6 +9,7 @@
 import { existsSync, rmSync, rmdirSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import {
+  AGENT_ACCESS,
   DEFAULT_SHARE_ENDPOINT,
   LOCAL_SITE,
   OFFICIAL_SITE,
@@ -58,6 +59,10 @@ const KEYS: Record<string, { project: boolean; parse(value: string, scope: Confi
       const dir = value.trim();
       return dir.startsWith('~') || isAbsolute(dir) ? dir : fail('homeWorkspace is an absolute path (or ~/...).');
     },
+  },
+  agentAccess: {
+    project: false,
+    parse: (value) => AGENT_ACCESS.find((level) => level === value) ?? fail('agentAccess is protected, sharing or full.'),
   },
   serverPort: {
     project: false,
@@ -219,6 +224,7 @@ export function configSet(request: ConfigSetRequest): ConfigSetResponse {
   const scope: ConfigScope = request.scope ?? 'user';
   if (scope !== 'user' && scope !== 'project' && scope !== 'local') throw bad('scope: user, project or local.');
   const key = keyOf(request.key, scope);
+  if (key === 'agentAccess' && request.value !== null && typeof request.value !== 'string') throw bad('Choose an agent access level.');
   const value = request.value === null || request.value === undefined ? null : KEYS[key]!.parse(String(request.value), scope);
   if (scope === 'user') {
     const saved = savedSettings();
@@ -287,6 +293,7 @@ export function configList(workspace: string | null, harness: string | null, har
       value: settings.homeWorkspace,
       source: typeof saved.homeWorkspace === 'string' ? 'user' : process.env.OPEN_ARTIFACTS_HOME_WORKSPACE ? 'environment' : 'default',
     },
+    agentAccess: { value: settings.agentAccess, source: from('agentAccess') },
     serverPort: { value: settings.serverPort, source: process.env.OPEN_ARTIFACTS_PORT ? 'environment' : from('serverPort') },
     'share.endpoint': { value: snapshotEndpoint, source: endpointSet ? 'user' : 'default' },
     'share.enabled': { value: sharing.enabled, source: enabledSet ? 'user' : 'default' },

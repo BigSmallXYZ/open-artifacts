@@ -2,18 +2,9 @@
  * Whether an `open-artifacts` command runs inside an agent's session, and which of the person's own decisions it then
  * refuses.
  *
- * The rule (decision 14, and section 21 for a dashboard's rows): only a person publishes an artifact to a site,
- * connects or disconnects a site, chooses the default site or turns automatic publishing on or off, and only a
- * person's own publish confirms that a dashboard's connector rows go to the site. The agent's tools never do these
- * (`Artifact {action: "share"}` only reports, unless the person set `sharing.sites.<name>.agentMayPublish`). But an agent
- * that has a shell can run this command line too, and the daemon takes whoever holds its token for the person.
- *
- * So the command line looks for the variables the agent apps set in the commands their agents run (each harness
- * profile's `markers` and `sessionEnv`, the union over every profile file) and refuses those commands there, with one sentence telling the
- * agent what to do instead: ask the person. A person's own terminal has none of these variables, so nothing changes
- * for them. The one override is the person's setting `sharing.sites.<name>.agentMayPublish` (publish and unpublish on that
- * site only); connecting, removing, the default site, automatic publishing and a dashboard's data have none: they
- * are done in the Share panel or a terminal of the person's own.
+ * Each harness profile's markers and sessionEnv identify commands in an agent session. The person's agentAccess
+ * setting applies to all those sessions. In protected mode they can still delegate publishing for individual sites.
+ * Keep the caller's identity even for delegated operations so the daemon can record who asked.
  *
  * This is a guard rail, not a security boundary. The agent runs as the person's operating-system user: it can unset
  * the variables, call the daemon's routes with the token in `daemon.json`, or edit `settings.json`. What the guard
@@ -109,7 +100,7 @@ export function agentSessionOf(env: Readonly<Record<string, string | undefined>>
   return null;
 }
 
-/** One of the person's own decisions the command line refuses inside an agent session. */
+/** A command that requires the owner or a specific grant in an agent session. */
 export type PersonAct =
   | 'publish'
   | 'unpublish'
@@ -127,6 +118,8 @@ export type PersonAct =
   | 'type-disable'
   | 'type-trust'
   | 'type-untrust'
+  | 'owner-access'
+  | 'agent-access'
   | 'config-set'
   | 'type-install'
   | 'type-update'
@@ -137,6 +130,7 @@ export type PersonAct =
   | 'marketplace-remove'
   | 'marketplace-update'
   | 'share-login'
+  | 'share-logout'
   | 'share-start'
   | 'share-update'
   | 'share-auto'
@@ -172,19 +166,22 @@ const ACT_TEXT: Record<PersonAct, { what: string; panel: string }> = {
   'type-trust': { what: "Trusting a project's types", panel: 'trust the project in the Types tab of the home page' },
   'type-untrust': { what: "Taking back the trust in a project's types", panel: 'run the command' },
   // Where artifacts go and the like: standing configuration of this computer or of a repository.
+  'owner-access': { what: 'Managing remote access to the whole library', panel: 'run the command' },
+  'agent-access': { what: 'Changing the permissions of agent sessions', panel: 'choose agent access in Settings' },
   'config-set': { what: 'Changing an Open Artifacts setting', panel: 'run the command' },
   // Another publisher's type, whose instructions agents will be given: the person reads it and decides.
   'type-install': { what: 'Installing a type', panel: 'install it from the Types tab of the home page, where they read it first' },
   'type-update': { what: 'Updating an installed type', panel: 'update it from the Types tab of the home page' },
   'type-uninstall': { what: 'Uninstalling a type', panel: 'uninstall it from the Types tab of the home page' },
-  // A type's pages and instructions go to everyone who opens its artifacts on the site: never an agent's to send.
+  // A type's pages and instructions go to everyone who opens its artifacts on the site.
   'type-publish': { what: 'Publishing a type to a site', panel: 'run the command' },
   'type-unpublish': { what: 'Taking a type off a site', panel: 'run the command' },
   // Where the home page's Templates lists types from, whose publishers' words and packages the person reads and decides on.
   'marketplace-add': { what: 'Adding a marketplace', panel: 'add it from Templates on the home page' },
   'marketplace-remove': { what: 'Removing a marketplace', panel: 'remove it from Templates on the home page' },
   'marketplace-update': { what: 'Reading a marketplace again', panel: 'refresh it from Templates on the home page' },
-  // Anyone with the link sees what goes to the share service: never an agent's to send, change or take down.
+  // Anyone with the link sees what goes to the share service.
+  'share-logout': { what: 'Signing this computer out of the share service', panel: 'run the command' },
   'share-login': { what: 'Signing this computer in to the share service', panel: 'run the command' },
   'share-start': { what: 'Sharing an artifact to the web (anyone with the link can see it)', panel: 'run the command' },
   'share-update': { what: 'Updating an artifact shared to the web', panel: 'run the command' },
@@ -197,24 +194,28 @@ const ACT_TEXT: Record<PersonAct, { what: string; panel: string }> = {
   'folder-follow': { what: 'Letting a library folder file new artifacts of its source by itself (follow auto)', panel: 'run the command' },
   // Every harness's connection drops and every open page reconnects: the person's call, not one session's.
   'daemon-restart': { what: 'Restarting the Open Artifacts daemon (every connected app and open page reconnects)', panel: 'restart it' },
-  // What another agent app loads and runs: one agent never installs into, or takes out of, another.
+  // What another agent app loads and runs.
   'agent-plugin': { what: 'Installing, updating or removing the Open Artifacts plugin of an agent app', panel: 'do it in Open Artifacts Desktop (Agent plugins in the sidebar)' },
   'agent-skill': { what: 'Installing, updating or removing a copy of the Open Artifacts skill', panel: 'do it in Open Artifacts Desktop (Agent plugins in the sidebar)' },
-  // A page made with a template someone else wrote: its HTML is theirs, and only the person, having read it, lifts its limits.
+  // A page made with someone else's template contains their HTML. Lifting its limits requires full access.
   'artifact-unrestrict': { what: "Lifting the restriction of a page made with someone else's template", panel: 'read the page, then lift it from the page' },
 };
 
-/**
- * Whether the person let agents do `act` on `remote`: `sharing.sites.<remote>.agentMayPublish` (or the older
- * `remotes.<remote>.agentMayPublish`) for publish and unpublish; nothing else has an override.
- */
+// Sharing delegates individual artifacts and folders. Connecting accounts, sending live connector rows, installing
+// code and changing standing defaults all require a separate decision.
+const SHARE_ACTIONS = new Set<PersonAct>([
+  'publish', 'unpublish', 'share-start', 'share-update', 'share-auto', 'share-settings', 'share-stop', 'folder-share', 'folder-stop',
+]);
+
+/** An agent cannot grant its own permissions, even with full CLI access. */
 export function agentMay(act: PersonAct, remote: string | null | undefined, settings: SharingKeys): boolean {
-  if (act !== 'publish' && act !== 'unpublish') return false;
-  return !!remote && sharingOf(settings).sites[remote]?.agentMayPublish === true;
+  if (act === 'agent-access' || act === 'owner-access') return false;
+  if (settings.agentAccess === 'full' || (settings.agentAccess === 'sharing' && SHARE_ACTIONS.has(act))) return true;
+  return (act === 'publish' || act === 'unpublish') && !!remote && sharingOf(settings).sites[remote]?.agentMayPublish === true;
 }
 
 /** The settings {@link agentMay} reads. */
-type SharingKeys = Pick<OpenArtifactsSettings, 'remotes' | 'share' | 'cloud' | 'sharing'>;
+type SharingKeys = Pick<OpenArtifactsSettings, 'agentAccess' | 'remotes' | 'share' | 'cloud' | 'sharing'>;
 
 /** An agent app's plugin an `agent-plugin` command changes: the app (`doubao`) and what is done to it. */
 export interface PluginAct {
@@ -245,8 +246,10 @@ export function personOnlyRefusal(
   if (!agent || agentMay(act, options.remote, options.settings)) return null;
   if (act === 'agent-plugin' && agentMayChangePlugin(agent, options.plugin)) return null;
   const text = ACT_TEXT[act];
+  const scope = act === 'agent-access' || act === 'owner-access' ? 'Only the person can do this.'
+    : `This requires ${SHARE_ACTIONS.has(act) ? 'Allow sharing or Full access' : 'Full access'} in Settings → Access & limits → Agent permissions.`;
   return (
-    `${text.what} is the person's decision, and this command runs inside an agent session (${agent.harness}: ${agent.variable} is set), so it was not done.\n` +
+    `${scope}\n${text.what} is the person's decision, and this command runs inside an agent session (${agent.harness}: ${agent.variable} is set), so it was not done.\n` +
     `Ask the person to ${text.panel}, or to run \`${options.command}\` in their own terminal.`
   );
 }
@@ -284,5 +287,5 @@ export function saidYes(answer: string): boolean {
 /** What `open-artifacts publish` prints when a dashboard went up without its rows. */
 export function dataLeftOut(id: string, choice: 'no-terminal' | 'agent'): string {
   const how = `Its live data was not published: the page there shows no figures until the person publishes the data, from the dashboard's Share panel ("Publish its data") or with \`open-artifacts publish ${id}\` in their own terminal, which asks.`;
-  return choice === 'agent' ? `${how} An agent session never publishes a dashboard's data.` : how;
+  return choice === 'agent' ? `${how} Publishing connector rows from an agent session requires full access and an explicit --data request with open-artifacts share.` : how;
 }

@@ -8,6 +8,7 @@
  */
 
 import { OpenArtifactsError } from './errors.ts';
+import type { AgentAccess } from './settings.ts';
 import type { ResolvedEntry, TypeRuntime, TypeScope } from './manifest.ts';
 import type { LinkSiteType, SiteTypeDetail } from './link.ts';
 import type { ArtifactWebShare, WebShareProgress } from './share.ts';
@@ -60,7 +61,7 @@ export interface ArtifactRecord {
    * A `page` artifact whose first files came from a template the person did not write (an installed one, or one of a
    * project not trusted yet): its page runs as that template's would, in the restricted frame (`installedTypeCsp`),
    * reaching only `network` (the template's `openArtifacts.network`), with no capability beyond `capabilities` (the
-   * template's `openArtifacts.capabilities`). The person lifts it (`artifacts.unrestrict`); an agent cannot.
+   * template's `openArtifacts.capabilities`). Lifting it (`artifacts.unrestrict`) in an agent session requires full access.
    * Absent: not restricted.
    */
   restricted?: { by: 'template'; network: string[]; capabilities: string[] } | null;
@@ -825,6 +826,14 @@ export function askRequestText(value: unknown): string {
   return text;
 }
 
+export const OWNER_SIGN_OUT_PATH = '/_open-artifacts/sign-out';
+
+/** Settings → Access. Only the local CLI can change the listener or ask for a sign-in code. */
+export interface LibraryAccessStatus {
+  agentAccess: AgentAccess;
+  remote?: { origin: string | null; signedIn: boolean };
+}
+
 /** Library API route names (after `/api/open-artifacts.`). */
 export const LIBRARY_ROUTES = {
   artifacts: 'artifacts',
@@ -839,10 +848,13 @@ export const LIBRARY_ROUTES = {
   desktopSettings: 'desktop.settings',
   /**
    * `POST` {@link ConfigSetRequest}: sets or removes one plain setting (`open-artifacts config set | unset`), in the
-   * person's settings file, a project's own, or the person's entry for a project. The person's to do: refused from
-   * another origin and inside an agent's session.
+   * person's settings file, a project's own, or the person's entry for a project. Refused from another origin.
+   * Agents need full access and cannot set their own permissions.
    */
   configSet: 'config.set',
+  /** The settings view reads {@link LibraryAccessStatus} and can only change agentAccess. */
+  accessStatus: 'access.status',
+  setAgentAccess: 'access.agent.set',
   events: 'events',
   share: 'artifact.share',
   /** `GET`/`HEAD ?id=`: the artifact's folder as a .zip (the type server's `/__open-artifacts/archive`). */
@@ -918,8 +930,8 @@ export const LIBRARY_ROUTES = {
    * (`FolderShareStartRequest`: shares it, or sends what changed since; an artifact that could not go is left out and
    * said in the progress, the tree goes all the same), `folders.share.settings` (`FolderShareSettingsRequest`),
    * `folders.share.stop` (`FolderShareStopRequest`) and `folders.share.exclude` (`FolderShareExcludeRequest`). A site
-   * that does not take folders is refused (`folders_unsupported`). Each one but the two `GET`s is the person's:
-   * refused inside an agent's session, as sharing an artifact is.
+   * that does not take folders is refused (`folders_unsupported`). Changing sharing in an agent
+   * session requires sharing or full access.
    */
   foldersShareFacts: 'folders.share.facts',
   foldersShareStatus: 'folders.share.status',

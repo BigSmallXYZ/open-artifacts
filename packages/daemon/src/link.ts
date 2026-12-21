@@ -27,6 +27,7 @@
  * (`data-refresh.ts` holds that rule). Each event is acknowledged once handled.
  */
 
+import { agentMay } from './agent-session.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, watch, type Dirent, type FSWatcher } from 'node:fs';
 import { dirname, extname, join, sep } from 'node:path';
@@ -1179,7 +1180,7 @@ export class LinkHub {
 
   /** Whether the person lets the agent publish to `name` (`sharing.sites.<name>.agentMayPublish`, or the older `remotes.<name>.agentMayPublish`). */
   agentMayPublish(name: string): boolean {
-    return sharingOf(this.o.settings()).sites[name]?.agentMayPublish === true;
+    return agentMay('publish', name, this.o.settings());
   }
 
   /**

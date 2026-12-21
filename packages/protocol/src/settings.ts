@@ -92,6 +92,13 @@ export interface ConfigListResponse {
   };
 }
 
+/** What the person delegates to local agent sessions. Unknown or missing values keep the safeguards. */
+export const AGENT_ACCESS = ['protected', 'sharing', 'full'] as const;
+export type AgentAccess = (typeof AGENT_ACCESS)[number];
+
+export function agentAccessOf(value: unknown): AgentAccess {
+  return value === 'sharing' || value === 'full' ? value : 'protected';
+}
 
 /** Settings. */
 export interface OpenArtifactsSettings {
@@ -115,6 +122,8 @@ export interface OpenArtifactsSettings {
   };
   /** Preferred daemon port. */
   serverPort: number;
+  /** Local agent permissions, across apps. A project cannot grant these. */
+  agentAccess?: AgentAccess;
   /** Folder under a workspace where new artifacts go ({@link artifactsLocation} `workspace`, and under {@link homeWorkspace}). */
   artifactsDir: string;
   /**
@@ -146,8 +155,8 @@ export interface OpenArtifactsSettings {
   remotes?: Record<string, { agentMayPublish?: boolean }>;
   /**
    * Publishing to the cloud as a whole. A sibling of {@link remotes} rather than a key inside it, so it can never
-   * collide with a remote's name (a remote may well be called `default`). Only a person changes it (the CLI's
-   * `remote default` / `remote auto`, or the Share panel), never an agent's tool.
+   * collide with a remote's name (a remote may well be called `default`). The CLI's `remote default` and `remote auto`
+   * require full access in an agent session.
    */
   cloud?: CloudSettings;
   /**
@@ -163,14 +172,14 @@ export interface OpenArtifactsSettings {
   /**
    * Where artifacts are shared to (`sites.ts`): the sites, the default one, automatic sharing, and whether this
    * computer shares to the web at all. It replaces {@link share}, {@link cloud}'s `default` and `publish`, and
-   * {@link remotes}, which are still read (`sharingOf`). Only a person changes it (the settings page, the Share panel,
-   * `open-artifacts site`), never an agent's tool, and only the person's own settings file is read for it.
+   * {@link remotes}, which are still read (`sharingOf`). Only the person's settings file is read. An agent needs
+   * full access for site administration and can never grant itself publishing permission.
    */
   sharing?: SharingSettings;
   /**
    * Agents in Orca's terminals on this computer, when no Orca plugin speaks for them (a Remote Orca Server): the daemon
-   * wakes an idle one by typing a line into its terminal (`orca-wake.ts`). Only a person changes it
-   * (`open-artifacts config set orca.<key>`).
+   * wakes an idle one by typing a line into its terminal (`orca-wake.ts`). In an agent session
+   * `open-artifacts config set orca.<key>` requires full access.
    */
   orca?: OrcaSettings;
 }

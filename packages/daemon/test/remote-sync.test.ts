@@ -798,12 +798,35 @@ test('the agent publishes to a remote only when the person allows it', async () 
 
   daemon.settings = { ...daemon.settings, remotes: { dev: { agentMayPublish: true } } };
   try {
+    const definition = daemon.tools.definitions().find(({ name }) => name === 'Artifact')!;
+    assert.equal(definition.annotations?.openWorldHint, true);
+    assert.equal('lan' in definition.inputSchema.properties, false);
     const shared = await tool('Artifact', { action: 'share', url, cloud: 'dev' });
     assert.equal(shared.error, undefined, JSON.stringify(shared.error));
     assert.equal(shared.view_url, `${host.url}/a/${id}`);
     assert.ok(host.artifacts.has(id));
   } finally {
     daemon.settings = { ...daemon.settings, remotes: {} };
+  }
+});
+
+test('delegating sharing permits publishing and revoking it stops new publications', async () => {
+  const previous = daemon.settings;
+  const publishAsAgent = (id: string) => tool('Artifact', { action: 'share', url: `open-artifacts://artifact/${id}`, cloud: 'dev' });
+  try {
+    daemon.settings = { ...previous, agentAccess: 'sharing' };
+    const first = await create('Delegated publishing');
+    const shared = await publishAsAgent(first);
+    assert.equal(shared.error, undefined, JSON.stringify(shared.error));
+    assert.equal(shared.view_url, `${host.url}/a/${first}`);
+    daemon.settings = { ...previous, agentAccess: 'protected' };
+    const second = await create('Private again');
+    const refused = await publishAsAgent(second);
+    assert.equal((refused.error as { code: string }).code, 'not_granted');
+    assert.ok(host.artifacts.has(first));
+    assert.ok(!host.artifacts.has(second));
+  } finally {
+    daemon.settings = previous;
   }
 });
 

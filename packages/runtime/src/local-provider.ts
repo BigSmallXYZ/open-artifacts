@@ -102,6 +102,8 @@ type DocExportedNotes = Awaited<ReturnType<DocCapability['exportFile']>>['notes'
 export interface LocalProviderOptions {
   /** The page base URL; defaults to the directory of `location.href`. */
   base?: string;
+  /** The owner's HTTPS Shell and editor share a login cookie across their separate ports. */
+  withCredentials?: boolean;
   /**
    * Called once when the event stream was cut and the server no longer lets
    * this viewer in as before (instead of reconnecting forever). Default:
@@ -149,6 +151,7 @@ function makeClientId(): string {
 export function createLocalProvider(options: LocalProviderOptions = {}): CapabilityProvider {
   const base = new URL(options.base ?? './', location.href);
   const client = makeClientId();
+  const request = (target: string, init?: RequestInit) => fetch(target, options.withCredentials ? { ...init, credentials: 'include', redirect: 'error' } : init);
   const url = (path: string, query?: Record<string, string>): string => {
     const target = new URL(path, base);
     for (const [key, value] of Object.entries(query ?? {})) target.searchParams.set(key, value);
@@ -158,7 +161,7 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
   const json = async <T>(path: string, init?: RequestInit, query?: Record<string, string>): Promise<T> => {
     let response: Response;
     try {
-      response = await fetch(url(path, query), init);
+      response = await request(url(path, query), init);
     } catch (error) {
       throw new ArtifactError('unavailable', error instanceof Error ? error.message : String(error));
     }
@@ -211,7 +214,7 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
     dispatch(event.type as ServerEventName, JSON.parse((event as MessageEvent<string>).data) as ServerEvents[ServerEventName]);
   };
   const useEventSource = (): void => {
-    const source = new EventSource(url(API.events, { client }));
+    const source = new EventSource(url(API.events, { client }), { withCredentials: !!options.withCredentials });
     fallback = source;
     for (const name of listeners.keys()) source.addEventListener(name, fromSource);
     // Also on each reconnect the EventSource makes by itself.
@@ -258,7 +261,7 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
       if (!was) return false;
       let response: Response;
       try {
-        response = await fetch(url(API.session), { cache: 'no-store' });
+        response = await request(url(API.session), { cache: 'no-store' });
       } catch {
         return false; // the server is down: keep reconnecting
       }
@@ -477,7 +480,7 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
         exportFile: async (query) => {
           let response: Response;
           try {
-            response = await fetch(url(DOC_API.exportFile, { format: query.format, ...(query.tab ? { tab: query.tab } : {}), ...(query.paper ? { paper: query.paper } : {}) }), { cache: 'no-store' });
+            response = await request(url(DOC_API.exportFile, { format: query.format, ...(query.tab ? { tab: query.tab } : {}), ...(query.paper ? { paper: query.paper } : {}) }), { cache: 'no-store' });
           } catch (error) {
             throw new ArtifactError('unavailable', error instanceof Error ? error.message : String(error));
           }
@@ -599,7 +602,7 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
   async function fetchBytes(route: string, query: Record<string, string>): Promise<Uint8Array> {
     let response: Response;
     try {
-      response = await fetch(url(route, query), { cache: 'no-store' });
+      response = await request(url(route, query), { cache: 'no-store' });
     } catch (error) {
       throw new ArtifactError('unavailable', error instanceof Error ? error.message : String(error));
     }

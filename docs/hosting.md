@@ -2,6 +2,8 @@
 
 [中文](hosting.zh-CN.md)
 
+For your own browser on another device, you can [enable HTTPS in the local daemon](settings.md#open-your-library-over-https) without deploying a site. A signed-in browser has owner access to the entire library while the computer is running.
+
 Open Artifacts makes artifacts (slides, docs, sheets, dashboards, whiteboards, designs, motion) on your own computer.
 A **site** is a server that gives those artifacts a **web address** that works when your computer is off. People
 sign in there, open what is shared with them, edit and comment together. Your agent **publishes** an artifact to the

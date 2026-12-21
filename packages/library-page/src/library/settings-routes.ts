@@ -6,6 +6,8 @@
 
 /** Each route the settings view calls (`/api/open-artifacts.<name>`), and its method. */
 export const SETTINGS_ROUTES = Object.freeze({
+  'access.status': 'GET',
+  'access.agent.set': 'POST',
   'models.list': 'GET',
   'models.catalog': 'GET',
   'models.set': 'POST',

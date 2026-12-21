@@ -161,7 +161,7 @@ export interface SiteContext {
    * (`http://<id>.frame.localhost:<port>`), on the port the browser used. `null` for the server's own addresses (its
    * port, the literal hosts), which keep `contentOrigin`.
    */
-  namedOrigins?(host: string | undefined): { shell: string; content: string } | null;
+  namedOrigins?(host: string | undefined): { shell: string; content: string; outer?: string } | null;
 }
 
 /** One open artifact, as actions see it. */
@@ -552,6 +552,7 @@ export class TypeServer {
   private readonly secret: string | null;
   private readonly idleMs: number;
   private readonly byId = new Map<string, Mounted>();
+  private readonly ownerFrames = new Map<string, { shell: string; content: string; outer: string }>();
   private readonly byPage = new Map<string, Mounted>();
   private readonly mounting = new Map<string, Promise<Mounted>>();
   private hosts = new Set<string>();
@@ -672,9 +673,10 @@ export class TypeServer {
   }
 
   /** {@link SiteContext.namedOrigins} for artifact `id`. */
-  private namedOrigins(id: string, host: string | undefined): { shell: string; content: string } | null {
+  private namedOrigins(id: string, host: string | undefined): { shell: string; content: string; outer?: string } | null {
     if (!this.options.localNames) return null;
     const port = typeHostOf(host)?.port ?? artifactHostOf(host)?.port;
+    if (port === '0') return this.ownerFrames.get(id) ?? null;
     if (port === undefined || port === String(this.port)) return null;
     return { shell: localTypeOrigin(this.type, port), content: localArtifactOrigin(id, port) };
   }
@@ -795,6 +797,7 @@ export class TypeServer {
     const entry = this.byId.get(id);
     if (!entry) return false;
     this.byId.delete(id);
+    this.ownerFrames.delete(id);
     this.byPage.delete(entry.page);
     try {
       const file = join(entry.root, STATE_FILE);
@@ -945,7 +948,11 @@ export class TypeServer {
       return sendJson(res, 200, withLegacyMarker(health));
     }
     if (path === TYPE_SERVER_ROUTES.open && !get) {
+      const { ownerOrigins, shell } = body as Partial<OpenRequest>;
       const entry = await this.open(body as Partial<OpenRequest>);
+      if (ownerOrigins?.content && shell && this.options.localNames) {
+        this.ownerFrames.set(entry.id, { shell: ownerOrigins.editor, content: ownerOrigins.content, outer: shell });
+      }
       const page = `${this.origin}${entry.page}`;
       const result: OpenResult = { url: page, page_url: page };
       return sendJson(res, 200, result);

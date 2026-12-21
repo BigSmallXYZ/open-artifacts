@@ -937,11 +937,14 @@ export type EntryLookup =
   | { found: 'no-marketplace' };
 
 /**
- * quickstart's fields for entries it found (none: nothing): `available`, the note that only the person installs one,
+ * quickstart's fields for entries it found (none: nothing): `available`, the installation guidance,
  * and the notice that their words are their publishers'.
  */
-export function availableFields(available: readonly AvailableEntry[]): { available?: AvailableEntry[]; available_note?: string; marketplace_notice?: string } {
-  return available.length ? { available: [...available], available_note: AVAILABLE_NOTE, marketplace_notice: MARKETPLACE_NOTICE } : {};
+export function availableFields(available: readonly AvailableEntry[], canInstall = false): { available?: AvailableEntry[]; available_note?: string; marketplace_notice?: string } {
+  const note = canInstall
+    ? 'These marketplace entries might fit. Install one only if the person explicitly requests that installation (open-artifacts types install <entry>).'
+    : AVAILABLE_NOTE;
+  return available.length ? { available: [...available], available_note: note, marketplace_notice: MARKETPLACE_NOTICE } : {};
 }
 
 /** What quickstart's scoring reads of a type (`tools.ts`): an entry reads as one. */

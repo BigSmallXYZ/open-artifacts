@@ -395,7 +395,7 @@ export class HostTools {
   /** The MCP instructions: the always-on prompt with the installed types, and the note for a remote agent. */
   instructions(): string {
     const types = this.#s.types.list().map((t) => ({ id: t.id, title: t.title, ...(t.when ? { when: t.when } : {}), description: t.description, exports: t.exports, offer: null }));
-    return `${agentPrompt({ types })}\n\n${REMOTE_NOTE}`;
+    return `${agentPrompt({ types, hosted: true })}\n\n${REMOTE_NOTE}`;
   }
 
   /**
@@ -1197,7 +1197,7 @@ export class HostTools {
   }
 
   async #share(args: ArtifactArgs): Promise<ToolCallResult> {
-    if (args.lan !== undefined || args.links !== undefined || args.cloud !== undefined) {
+    if (args.lan !== undefined || args.role !== undefined || args.links !== undefined || args.cloud !== undefined) {
       throw httpError('not_granted', 'Only the person changes how an artifact is shared, in the Share panel of its page.', {
         fix: 'Give the person view_url with ?panel=share (Artifact {action: "open", url, panel: "share"} returns it).',
       });

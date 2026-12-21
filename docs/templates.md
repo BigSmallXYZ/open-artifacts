@@ -89,7 +89,8 @@ When you have an example you like (a file, a link, an artifact), give it to your
   template needs that you did not say. A template from a marketplace is named by its entry (`<id>@<marketplace>`), which
   finds it whatever id it was installed under. The same prompt works on another computer: where the template is not
   installed, the agent says so and gives a link that opens it on that computer's home page, where its owner installs it
-  with one click. An official template not installed here has **Install and copy** in the prompt box of its Use
+  with one click. You can also explicitly ask an agent with [full access](settings.md#agent-permissions) to install it.
+  An official template not installed here has **Install and copy** in the prompt box of its Use
   dialog.
 - On the home page, press **Use** on its card in **Templates**, under the **New** tiles (or find it in the Templates tab,
   under **This computer**). Its start form

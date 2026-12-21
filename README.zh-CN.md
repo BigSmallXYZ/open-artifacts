@@ -173,6 +173,14 @@ node artifact-types/design/scripts/cli.mjs wait ./my-design                 # �
 其他命令：`check`、`generate`、`upload`、`context`、`comments`、`history`、`share`、`status`、`stop` 等。不带参数运行
 CLI 可以看到完整列表。
 
+## 远程访问和 Agent 授权
+
+Open Artifacts 默认只允许本机访问。要在另一台设备上编辑同一份文件，可以指定监听地址和证书，
+[开启内置 HTTPS 入口](docs/settings.zh-CN.md#通过-https-打开自己的作品库)，无需额外部署服务。
+
+在**设置 → 权限与限额 → Agent 权限**中，为接入本机作品库的所有 Agent 选择**保护模式**（默认）、**允许分享**或**完整访问**。
+[查看各级权限](docs/settings.zh-CN.md#agent-权限)。
+
 ## 部署到自己的服务器
 
 站点给你的作品一个网址，你的电脑关机也能打开：别人登录后打开分享给自己的作品，一起编辑、评论，你的 Agent 把作品发布到

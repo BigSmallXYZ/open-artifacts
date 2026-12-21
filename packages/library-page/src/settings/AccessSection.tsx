@@ -2,12 +2,89 @@
  * Settings → Access: "Always allow" (on with the source it records), the types allowed as a whole (each can be taken
  * back), and the limits (calls per artifact per hour, output tokens per answer).
  */
+import { AGENT_ACCESS, agentAccessOf, OWNER_SIGN_OUT_PATH, type AgentAccess, type LibraryAccessStatus } from '@openartifactsai/protocol';
 import type { GrantsListResponse, GrantsRevokeRequest, ModelsListResponse, TypesResponse } from '@openartifactsai/protocol';
 import { useEffect, useMemo, useState } from 'react';
 import { alwaysAllowOf, alwaysAllowRequest, alwaysSourceOf, limitsRequestOf, typeAllowancesOf, type LimitsDraft } from './logic/access.ts';
 import { sourceLabelOf, sourceOptions, typeNameOf } from './logic/usage.ts';
 import { SettingsButton, SettingsGroup, SettingsNote, SettingsRow, SettingsSelect, SettingsSwitch } from './primitives.tsx';
 import { errorText, Loading, useRead, useSettings } from './shared.tsx';
+
+/** Agent access applies across apps. Preview the scope before saving, including when using the arrow keys. */
+function LocalAccess() {
+  const { api, t } = useSettings();
+  const current = useRead<LibraryAccessStatus>('access.status');
+  const [choice, choose] = useState<AgentAccess | null>(null);
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [error, setError] = useState('');
+  const saved = current.data?.agentAccess;
+  const remote = current.data?.remote;
+  const level = choice ?? saved;
+  const changed = !!choice && choice !== saved;
+  const busy = status === 'saving';
+  const save = async () => {
+    if (!changed || busy) return;
+    setStatus('saving');
+    setError('');
+    try {
+      await api.call('access.agent.set', { body: { value: choice } });
+      setStatus('saved');
+      current.again();
+    } catch (failure) {
+      setError(errorText(failure));
+      setStatus('idle');
+    }
+  };
+  useEffect(() => {
+    if (choice === saved) choose(null);
+  }, [saved, choice]);
+  const labels = { protected: t('agentProtected'), sharing: t('agentSharing'), full: t('agentFull') };
+  return (
+    <>
+      <SettingsGroup title={t('agentPermissions')}>
+        {level && (
+          <SettingsRow label={t('agentScope')} labelFor="oa-agent-access"
+            hint={t('agentCurrent', { level: labels[saved ?? 'protected'] })}
+            detail={
+              <>
+                <SettingsNote tone={level === 'full' ? 'warning' : 'info'} id="oa-agent-detail">
+                  {t(level === 'full' ? 'agentFullHint' : level === 'sharing' ? 'agentSharingHint' : 'agentProtectedHint')}
+                </SettingsNote>
+                {changed && status !== 'saved' && (
+                  <div className="oa-set-form-actions">
+                    <SettingsButton variant="quiet" disabled={busy} onClick={() => { choose(null); setError(''); }}>{t('dialog.cancel')}</SettingsButton>
+                    <SettingsButton variant={level === 'full' ? 'danger' : 'primary'} disabled={busy} onClick={() => void save()}>{t('agentApply')}</SettingsButton>
+                  </div>
+                )}
+                {status === 'saved' && <SettingsNote role="status" tone="success">{t('agentApplied')}</SettingsNote>}
+              </>
+            }
+          >
+            <SettingsSelect id="oa-agent-access" aria-describedby="oa-agent-detail" value={level} disabled={busy}
+              onChange={(value) => { choose(agentAccessOf(value)); setStatus('idle'); setError(''); }}>
+              {AGENT_ACCESS.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
+            </SettingsSelect>
+          </SettingsRow>
+        )}
+        {(error || current.error) && <SettingsRow detail={<SettingsNote tone="danger">{error || current.error}</SettingsNote>} />}
+      </SettingsGroup>
+      {remote && (
+        <SettingsGroup title={t('remoteLibrary')}>
+          <SettingsRow
+            label={remote.origin ?? t('remoteOff')}
+            hint={t(remote.signedIn ? 'remoteSignedIn' : remote.origin ? 'remoteOnHint' : 'remoteSetup')}
+          >
+            {remote.signedIn && (
+              <form method="post" action={OWNER_SIGN_OUT_PATH}>
+                <SettingsButton type="submit">{t('remoteSignOut')}</SettingsButton>
+              </form>
+            )}
+          </SettingsRow>
+        </SettingsGroup>
+      )}
+    </>
+  );
+}
 
 /** "Always allow" and the types allowed as a whole. */
 function Permissions({ models, grants, titles, reload }: { models: ModelsListResponse; grants: GrantsListResponse; titles: ReadonlyMap<string, string>; reload(): void }) {
@@ -174,7 +251,7 @@ function Limits({ models, reload }: { models: ModelsListResponse; reload(): void
 
 /** The section. */
 export function AccessSection() {
-  const { t } = useSettings();
+  const { api, t } = useSettings();
   const models = useRead<ModelsListResponse>('models.list');
   const grants = useRead<GrantsListResponse>('grants.list');
   const types = useRead<TypesResponse>('types');
@@ -184,12 +261,16 @@ export function AccessSection() {
     grants.again();
   };
   const failed = models.error || grants.error;
-  if (!models.data || !grants.data) return failed ? <SettingsNote tone="danger">{t('modelsCouldNotLoad', { error: failed })}</SettingsNote> : <Loading t={t} />;
   return (
     <div className="oa-set-stack">
+      {!api.browserKeys && <LocalAccess />}
       {failed && <SettingsNote tone="danger">{t('modelsCouldNotLoad', { error: failed })}</SettingsNote>}
-      <Permissions models={models.data} grants={grants.data} titles={titles} reload={reload} />
-      <Limits models={models.data} reload={reload} />
+      {models.data && grants.data ? (
+        <>
+          <Permissions models={models.data} grants={grants.data} titles={titles} reload={reload} />
+          <Limits models={models.data} reload={reload} />
+        </>
+      ) : !failed && <Loading t={t} />}
     </div>
   );
 }

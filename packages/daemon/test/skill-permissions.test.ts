@@ -265,6 +265,21 @@ function listed(id: string, extra: Partial<ListedType> = {}): ListedType {
 
 const catalogOf = (types: ListedType[], offers: string[] = []) => ({ skillCatalog: () => ({ types, offers }) });
 
+test('skill.get: both the skill and the prompt follow the current delegation', () => {
+  const caller = { harness: 'perm-app', session: null, workspace };
+  const get = (agentAccess: 'protected' | 'sharing' | 'full') => skillFor({}, {
+    harness: caller.harness, caller, tools: { skillCatalog: () => ({ types: [], offers: [], agentAccess }) },
+  });
+  const tags = new Set<string>();
+  for (const mode of ['protected', 'sharing', 'full'] as const) {
+    const result = get(mode);
+    assert.ok(result.body.includes(`Local agentAccess is ${mode}.`));
+    assert.ok(result.prompt?.includes(`Local agentAccess is ${mode}.`));
+    tags.add(result.etag);
+  }
+  assert.equal(tags.size, 3);
+});
+
 test('skill.get: the harness renders its command, rules and types; the etag follows the text, not the version', () => {
   const caller = { harness: 'perm-app', session: null, workspace };
   const one = skillFor({}, { harness: 'perm-app', caller, version: '1.0.0', tools: catalogOf([listed('alpha')]) });

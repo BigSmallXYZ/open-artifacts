@@ -72,7 +72,7 @@ daemon 会提供只读卡片。请加载工具的 `_meta.ui.resourceUri` 指定�
 | `write` | 写作品自己的目录或存储 | `Artifact` 的 `publish`、`call`、`import`（从复制链接或 claude.ai 链接复制出的新作品）；`ArtifactData` 的其余操作，包括 `delete`（它删除一个文档）；`ArtifactComments` 的 `reply`、`resolve`、`reopen` |
 | `ui` | 改变人看到的内容 | `Artifact` 的 `open` |
 | `remove` | 删除作品，或从别的会话手里拿走作品 | `Artifact` 的 `delete`、`adopt` |
-| `person` | 只是报告人做的事 | `Artifact` 的 `share` |
+| `person` | 报告状态，授权后可更改分享 | `Artifact` 的 `share` |
 
 用类别来设计你自己的审批提示，别用操作名列表。把总是要确认的类别写进 profile 的 `policy.confirm`；skill 会告诉 Agent 这些操作由人批准。
 
@@ -88,7 +88,10 @@ daemon 会提供只读卡片。请加载工具的 `_meta.ui.resourceUri` 指定�
 | `ArtifactData` | 全部操作 |
 | `ArtifactComments` | 除 `wait` 外的全部操作 |
 
-本机上的类型什么也不会发出电脑。只有装了启用状态的远程类型时，工具注解 `openWorldHint` 才是 `true`。`Artifact` 的 `import` 会从网上读取，但不发出这台电脑的任何东西：它向复制链接所指的分享服务读取这个分享的文件（不带令牌、不带 cookie、不跟随重定向），对 claude.ai 链接则向 claude.ai 和这个作品的内容源读取设计画布、幻灯片、设计系统或网页的文件（不带令牌、不带 cookie，只跟随同一个源上指向作品当前版本的那一次重定向），链接就写在调用里，运行前人就能看到；站点的托管 MCP 不提供它（`unsupported`）。类型在所有列出它的地方都会带 `remote`（和 `origin`），所以你的 Agent 和界面在调用前就能知道。本机路径永远不会发给远程类型：这样的调用会被以 `unsupported` 拒绝。详情见[远程类型](remote-types.zh-CN.md)。
+获得[允许分享或完整访问](../settings.zh-CN.md#agent-权限)后，`Artifact` 的 `share` 会列出 `lan` 和 `role`。
+`lan: true` 生成邀请（默认为 `viewer`，还可选 `commenter` 或 `editor`）。`lan: false` 停止局域网分享。
+`cloud` 可发布到已连接的站点，保护模式下单独授权的站点也可以。这些写操作需要 `modify`。
+`openWorldHint` 反映启用的远程类型，`Artifact` 还会考虑分享授权。`Artifact` 的 `import` 会从网上读取，但不发出这台电脑的任何东西：它向复制链接所指的分享服务读取这个分享的文件（不带令牌、不带 cookie、不跟随重定向），对 claude.ai 链接则向 claude.ai 和这个作品的内容源读取设计画布、幻灯片、设计系统或网页的文件（不带令牌、不带 cookie，只跟随同一个源上指向作品当前版本的那一次重定向），链接就写在调用里，运行前人就能看到；站点的托管 MCP 不提供它（`unsupported`）。类型在所有列出它的地方都会带 `remote`（和 `origin`），所以你的 Agent 和界面在调用前就能知道。本机路径永远不会发给远程类型：这样的调用会被以 `unsupported` 拒绝。详情见[远程类型](remote-types.zh-CN.md)。
 
 ## 选类型
 

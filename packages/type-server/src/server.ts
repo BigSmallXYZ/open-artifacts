@@ -421,6 +421,8 @@ export interface OpenRequest {
   /** Type name; required when the server hosts more than one type. */
   type?: TypeName;
   title?: string;
+  /** The HTTPS editor is reached only through the authenticated daemon proxy. */
+  ownerOrigins?: { editor: string };
   /** Origin of an Open Artifacts Shell framing the page. */
   shell?: string;
   /** The Shell's own address for this artifact, on the `shell` origin (`/a/<id>` of the daemon). */
@@ -526,6 +528,7 @@ class OpenArtifacts {
    * top-level document is sent; `null` when the Shell gave none.
    */
   readonly shells = new Map<string, string | null>();
+  ownerProxy?: { editor: string; shell: string; viewer: string | null };
   /** Last listing pushed to pages; the base of change detection. */
   listing: FileListing = {};
   /** When the agent (or anyone outside the page) last changed a file. */
@@ -1324,7 +1327,9 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       artifact.title = title;
     }
     // A later open without an address (the CLI's `--shell`) keeps the one the Shell gave.
-    if (shell) artifact.shells.set(shell, viewerAddress(request.viewer, shell) ?? artifact.shells.get(shell) ?? null);
+    if (shell && request.ownerOrigins && !hosting) {
+      artifact.ownerProxy = { editor: request.ownerOrigins.editor, shell, viewer: viewerAddress(request.viewer, shell) };
+    } else if (shell) artifact.shells.set(shell, viewerAddress(request.viewer, shell) ?? artifact.shells.get(shell) ?? null);
     // Written by a newer type release: its pages are a viewer's (the daemon's word; a host's API has no such call).
     if (!hosting) await refreshReadOnly(artifact);
     // Shared before (`.sharing.json`): back on the network, so the links handed out work again. Not hosted: the host
@@ -1612,6 +1617,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
   /** The request's Origin when it is a Shell that framed this artifact's page. */
   const shellOriginOf = (artifact: OpenArtifacts, req: IncomingMessage): string | null => {
     const origin = req.headers.origin;
+    if (!hosting && req.headers.host?.endsWith(':0')) return origin && origin === artifact.ownerProxy?.shell ? origin : null;
     return origin && artifact.shells.has(origin) ? origin : null;
   };
 
@@ -2786,7 +2792,8 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     if (hosting) return hosting.shellUrl(artifact.id);
     const shell = url.searchParams.get(SHELL_PARAMS.shell);
     if (!shell) return null;
-    const viewerAt = artifact.shells.get(shell);
+    const proxy = !hosting && req.headers.host?.endsWith(':0') ? artifact.ownerProxy : undefined;
+    const viewerAt = proxy && proxy.shell === shell ? proxy.viewer : artifact.shells.get(shell);
     if (viewerAt && who.role === 'owner' && sharing.isLocal(req)) return viewerAt;
     if (rel === 'index.html' && OWN_SHELL_TYPES.has(artifact.type) && shell === 'http://' + req.headers.host) return `/${artifact.type}/${artifact.token}/`;
     return null;
@@ -2983,7 +2990,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       const template = await readFile(resolve(options.assetsDir, 'shell/index.html'), 'utf8');
       const page = hosting
         ? new URL(`${artifact.type}/${encodeURIComponent(token!)}/index.html`, hosting.pageBase(artifact.id)).href
-        : new URL('./index.html', 'http://' + req.headers.host + url.pathname).href;
+        : new URL('./index.html', (req.headers.host?.endsWith(':0') && artifact.ownerProxy ? artifact.ownerProxy.editor : 'http://' + req.headers.host) + url.pathname).href;
       const roleLink = who.role === 'owner' || hosting ? undefined : sharing.view(artifact.id).links[who.role]?.url;
       const invite = roleLink && new URL(new URL(roleLink).pathname, page).href;
       const boot: ShellBoot = {
@@ -3102,7 +3109,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     /** The page's own origin, a Shell that framed it (its broker), or none (tools). */
     const originAllowed = (artifact: OpenArtifacts): boolean => {
       const origin = req.headers.origin;
-      let allowed = origin === undefined || artifact.shells.has(origin);
+      let allowed = origin === undefined || !!shellOriginOf(artifact, req);
       if (!allowed && origin !== undefined) {
         try {
           allowed = new URL(origin).host === req.headers.host && req.headers['sec-fetch-site'] !== 'cross-site';

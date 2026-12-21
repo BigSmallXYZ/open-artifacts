@@ -41,6 +41,17 @@ const read = (file: string): Record<string, unknown> => JSON.parse(readFileSync(
 beforeEach(() => rmSync(files.settings(), { force: true }));
 
 describe('configSet', () => {
+  test('agent access defaults closed, also on invalid settings. A project cannot grant it.', () => {
+    const mode = () => configList(null, null).values.agentAccess?.value;
+    assert.equal(mode(), 'protected');
+    writeFileSync(files.settings(), JSON.stringify({ agentAccess: 'yes' }));
+    assert.equal(mode(), 'protected');
+    assert.throws(() => configSet({ key: 'agentAccess', value: 'yes' }), /protected, sharing or full/);
+    for (const scope of ['project', 'local'] as const) {
+      assert.throws(() => configSet({ key: 'agentAccess', value: 'full', scope, workspace: repo() }), /not a project's/);
+    }
+  });
+
   test("the person's file: one key changes, the others stay; unset removes it", () => {
     writeFileSync(files.settings(), JSON.stringify({ trustedProjects: ['/x'], serverPort: 4900 }));
     const done = configSet({ key: 'artifactsLocation', value: 'home' });
@@ -205,6 +216,55 @@ describe('the daemon and the command line', () => {
     });
     assert.equal(made.error, undefined, JSON.stringify(made.error));
     assert.equal(made.root, join(top, 'artifacts', 'config-deck'));
+  });
+
+  test('access help, disabled defaults and owner-only controls', async () => {
+    const agent = { CODEX_THREAD_ID: 'access-test' };
+    const help = await cli(['access', 'enable', '--help'], agent);
+    assert.equal(help.code, 0);
+    assert.match(help.stdout, /--host <ip> --cert <pem> --key <pem>/);
+    const status = async () => JSON.parse((await cli(['access', 'status', '--json'], agent)).stdout);
+    assert.deepEqual(await status(), { enabled: false });
+    assert.match((await cli(['access', 'enable', '--host', '0.0.0.0', '--cert', 'test.pem', '--key', 'test.key'])).stderr, /--name/);
+    assert.match((await cli(['access', 'enable', '--host', '127.0.0.1', '--port', '3000', '--last-port', '3000', '--cert', 'test.pem', '--key', 'test.key'])).stderr, /higher --last-port/);
+    assert.equal((await cli(['config', 'set', 'agentAccess', 'full'])).code, 0);
+    try {
+      for (const action of ['enable', 'code', 'disable']) {
+        const denied = await cli(['access', action], agent);
+        assert.equal(denied.code, 1);
+        assert.match(denied.stderr, /Only the person can do this/);
+      }
+      assert.deepEqual(await status(), { enabled: false });
+    } finally {
+      await cli(['config', 'unset', 'agentAccess']);
+    }
+  });
+
+  test('CLI, settings view, prompt and tool schema agree, including after revocation', async () => {
+    const agent = { CODEX_THREAD_ID: 'thread-1' };
+    const asAgent = { 'x-open-artifacts-agent': 'codex:thread-1' };
+    const schema = () => daemon.tools.definitions().find((t) => t.name === 'Artifact')!.inputSchema.properties;
+    const set = (value: string, extra: Record<string, string> = {}) => fetch(`${state.url}/api/open-artifacts.access.agent.set`, {
+      method: 'POST', headers: { origin: state.url, 'content-type': 'application/json', ...extra }, body: JSON.stringify({ value, key: 'serverPort' }),
+    });
+    assert.equal(schema().lan, undefined);
+    assert.equal((await set('sharing', { origin: 'https://other.invalid' })).status, 403);
+    assert.equal((await set('sharing', asAgent)).status, 403);
+    assert.equal((await set('sharing')).status, 200);
+    assert.deepEqual(saved(), { agentAccess: 'sharing' });
+    assert.equal((await cli(['config', 'get', 'agentAccess'])).stdout.trim(), 'sharing');
+    assert.equal(schema().lan?.type, 'boolean');
+    assert.match(daemon.tools.instructions(), /Local agentAccess is sharing/);
+    assert.equal((await cli(['config', 'set', 'agentAccess', 'full'], agent)).code, 1);
+    assert.equal((await cli(['config', 'set', 'agentAccess', 'full'])).code, 0);
+    assert.equal((await cli(['config', 'set', 'artifactsDir', 'my-assets'], agent)).code, 0);
+    assert.equal((await cli(['config', 'unset', 'agentAccess'], agent)).code, 1);
+    assert.equal((await post({ key: ' agentAccess ', value: null }, asAgent)).status, 403);
+    assert.equal((await set('protected', asAgent)).status, 403);
+    assert.equal((await set('protected')).status, 200);
+    assert.match(daemon.tools.instructions(), /Local agentAccess is protected/);
+    assert.equal(schema().lan, undefined);
+    assert.equal((await cli(['config', 'set', 'artifactsDir', 'no'], agent)).code, 1);
   });
 
   test('the command line: set, get, list and unset, in each place; refused when an agent runs it', async () => {

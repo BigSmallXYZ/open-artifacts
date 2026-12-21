@@ -207,11 +207,10 @@ export interface ArtifactArgs {
   args?: Record<string, unknown>;
   /** open: the Shell panel to show the person, `share` (its Share panel) or `export` (its Export tab). */
   panel?: ArtifactPanel;
-  /**
-   * Refused: only the person changes sharing, in the Shell's Share panel.
-   * Kept here so an agent that still sends them gets an answer that says so.
-   */
+  /** share: with delegated sharing, start one network invitation (viewer by default), or stop LAN sharing. */
   lan?: boolean;
+  role?: 'viewer' | 'commenter' | 'editor';
+  /** Legacy multi-link changes are refused. */
   links?: { editor?: boolean; commenter?: boolean; viewer?: boolean };
   /**
    * Refused: publish writes `files`, and a picture or font a page names is stored with the type's `upload` action.
@@ -512,7 +511,7 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     cloud: {
       type: 'string',
       description:
-        "share: publish the artifact to this cloud remote (its name, as `open-artifacts remote list` shows it). It works only on a remote the person set up and let agents publish to (agentMayPublish); otherwise the person publishes it, from the Share panel or with `open-artifacts publish <id> --remote <name>`.",
+        "share: publish the artifact to this cloud remote (its name, as `open-artifacts remote list` shows it). Requires agentMayPublish on that site or delegated sharing access.",
     },
   },
 };
@@ -589,7 +588,7 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     "- call {url, name, args?}: run one of the type's actions (check, upload, ...). A long one answers {task, pending: true}; its result comes later as a message.",
     '- adopt {url | folder}: take over an artifact, or add an existing folder. Only when the person asks.',
     '- import {source}: make a local copy of an artifact shared to the web, from its copy link (https://…/a/<id>/copy) or its page link, or of a design canvas, a slide deck, a design system or a page shared on claude.ai (https://claude.ai/artifact/<id>), as an artifact of that type (design, slides, design-system or page).',
-    "- share {url}: whether it is shared on the local network, and its links. Only the person changes that, in the page's Share panel.",
+    "- share {url}: whether it is shared on the local network, and its links. Use cloud to publish to an authorized site, or open the Share panel for the person.",
     '- delete {url}: forget an artifact; its folder stays. Only when the person asks.',
   ].join('\n'),
   ArtifactData:
@@ -646,13 +645,22 @@ export const TOOL_REMOTE_ACTIONS: Record<ToolName, readonly string[]> = {
  * `remote`: which installed, enabled types are remote: `any` (some type is), `actions` (one of them answers actions,
  * so its documents and comments are there too). Without it, as when every type is local.
  */
-export function toolDefinitions(remote: { any: boolean; actions: boolean } = { any: false, actions: false }): ToolDefinition[] {
+export function toolDefinitions(remote: { any: boolean; actions: boolean; networkSharing?: boolean } = { any: false, actions: false }): ToolDefinition[] {
   return (Object.keys(TOOL_SCHEMAS) as ToolName[]).map((name) => {
-    const open = name === 'Artifact' ? remote.any : remote.actions;
+    const sharing = name === 'Artifact' && remote.networkSharing;
+    const open = name === 'Artifact' ? remote.any || sharing : remote.actions;
+    const schema = TOOL_SCHEMAS[name];
     return {
       name,
       description: TOOL_DESCRIPTIONS[name],
-      inputSchema: TOOL_SCHEMAS[name],
+      inputSchema: sharing ? {
+        ...schema,
+        properties: {
+          ...schema.properties,
+          lan: { type: 'boolean', description: 'share: true opens an invitation on this network, false stops network sharing. Only on request.' },
+          role: { type: 'string', enum: ['viewer', 'commenter', 'editor'], description: 'share with lan true: the requested invitation (default viewer).' },
+        },
+      } : schema,
       annotations: open ? { ...TOOL_ANNOTATIONS[name], openWorldHint: true } : TOOL_ANNOTATIONS[name],
       actions: TOOL_ACTION_KINDS[name],
       remoteActions: [...TOOL_REMOTE_ACTIONS[name]],

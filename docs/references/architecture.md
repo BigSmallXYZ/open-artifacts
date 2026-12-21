@@ -100,7 +100,7 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   step's own check turns what the app said into the engine's error (`sign_in_first`, `app_signed_out`, `app_not_running`,
   `needs_approval` with the fingerprint, which `--approve` passes back: `ActionOptions.approve`; `doubao_sign_in`,
   `doubao_refused`; `kimi_refused`, `kimi_installed_elsewhere`). A step's `RunOptions.redact` takes a secret out of its command and output before they are shown
-  or kept. Every changing subcommand is the person's: it is refused inside an agent session (`PersonAct` `agent-plugin`,
+  or kept. Changing subcommands in agent sessions require full access (`PersonAct` `agent-plugin`,
   `agent-skill`; `prepare` and `--approve` included); `list`, `guide` and `skill list` are allowed. The one exception
   (`agentMayChangePlugin` in `agent-session.ts`, the `PluginAct` the command passes to `personOnlyRefusal`): a session
   of harness `doubao` may run a plain `agents install doubao` or `agents update doubao` (no `--replace`,
@@ -478,6 +478,30 @@ artifact apps keep their ad hoc outer signatures. See `apps/desktop/RELEASING.md
 The public website (open-artifacts.ai) is maintained outside this repository and is deployed separately after a
 release. Its documentation pages are rendered from `docs/` (EN and zh-CN), so a relative link in a doc has to point
 at a file that exists in this repository.
+
+## Owner access and delegation
+
+- `packages/daemon/src/owner-access.ts` runs optional HTTPS listeners inside the local daemon. `open-artifacts
+  access enable|status|code|disable` uses the local token-protected `owner.access` command. Only status is available
+  to agent sessions. `owner-access.json` stores the explicit bind IP, browser name, port range and PEM paths.
+  It restores on startup independently of loopback. Workspace-only daemons do not enable it.
+- Sessions and the latest one-use code live in memory. Code lifetime is five minutes, session lifetime twelve hours.
+  Disabling access destroys every connection. The host-only cookie spans ports, so use a dedicated name. The
+  listener checks Host, Origin and fetch metadata, limits the main port to browser routes and removes credentials
+  before forwarding. The CLI, MCP, Type API and Harness API stay on loopback.
+- Editors and frame content use separate HTTPS ports, assigned on demand. `owner-ports.json` reserves origins across
+  restarts. The daemon dispatches authenticated editor requests by internal name with port `0`, through the same
+  control-path filter as local named requests. The type server receives `ownerOrigins` on open. Its Shell allowlist
+  is separate from local requests. The frame host gets the outer Shell, inner shell and content origins for that
+  artifact. Browser tests live in `e2e/owner-access.test.mjs`.
+- The global `agentAccess` setting defaults to `protected`. `agentMay` in `agent-session.ts` applies to the CLI and
+  daemon. `sharing` delegates artifact and folder shares. `full` also delegates CLI administration. Neither grants
+  control of delegation, HTTPS access or browser-only consents. `access.status` reads the agent permission and
+  browser connection state. `access.agent.set` changes only the agent permission. A same-origin POST to
+  `/_open-artifacts/sign-out` revokes one browser session and closes its streams. The CLI has `config get|set|unset agentAccess`.
+- The prompt, portable skill, Harness skill, quickstart and tool definitions describe these grants. A delegated
+  `Artifact share` with `lan` checks `modify`, requests one link (viewer by default) or stops sharing, and records the
+  caller. Keep the agent header on delegated CLI requests. Cached text never replaces the check on the operation.
 
 ## Agent tools & wake loop
 
@@ -1176,7 +1200,7 @@ when its controller is released, another replaces it or the page reloads.
   it writes a `.gitignore` (`*`) there. A `root` outside the caller's workspace adds a note to the create result (the
   agent may send files with `publish`'s `files`). `open-artifacts config [list] | get | set | unset [--project | --local]`
   reads locally (`configList`) and writes through the Library route `config.set` (`configSet`: the person's file, the
-  project's file, or the person's `projects` entry), which refuses another origin and an agent's session (`personOnly`
+  project's file, or the person's `projects` entry), which refuses another origin and requires full access in an agent session (`personOnly`
   `config-set`) and is logged as an `audit:` line. `OPEN_ARTIFACTS_HOME_WORKSPACE` names `homeWorkspace` when the file
   does not (the tests use it: `scripts/test-env.mjs`, `packages/daemon/test/helpers.ts`, `e2e/run.mjs`).
   `doctor-location.ts` reports the location in effect and its source for a harness and a folder, warns when it is
@@ -1234,8 +1258,7 @@ when its controller is released, another replaces it or the page reloads.
   Library routes `types.new`, `types.check`, `types.from`, `types.enable`, `types.disable`, `types.trust`
   (`packages/daemon/src/type-authoring.ts`). The routes refuse any `Origin` but the daemon's own (`http://<one of its
   hosts>`), even with the token, and a cross-site `Sec-Fetch-Site`; `types.enable`, `types.disable` and `types.trust`
-  also refuse a call that says it comes from an agent's session (`X-Open-Artifacts-Agent`), and the CLI refuses them
-  there (`personOnly`, `type-enable`/`type-disable`/`type-trust`/`type-untrust`). Each change is logged as an
+  require full access for an agent session (`X-Open-Artifacts-Agent`). The CLI checks this too (`personOnly`, `type-enable`/`type-disable`/`type-trust`/`type-untrust`). Each change is logged as an
   `audit:` line, reloads the settings and broadcasts `types/changed`. The `types` route's `projects` lists the types of
   known project folders (session workspaces, trusted projects, the home workspace, projects a type was made in) for
   the library page's Settings → Types (`packages/library-page/src/settings/TypesSection.tsx`). `type.icon` is a Library read: `api()` sends every other `type.*` name to the Type API.
@@ -1248,9 +1271,8 @@ when its controller is released, another replaces it or the page reloads.
   `types from-skill <folder> --base <type>` (`types.from` with `skill`, an absolute path, token only,
   `templateFromSkill`), all in `packages/daemon/src/template-authoring.ts`. `Artifact publish` with a template's
   `type_url` (and `base`) makes an artifact of the base type with `template` in its record and marker
-  (`packages/daemon/src/templates.ts`). `open-artifacts unrestrict <id>` (`artifacts.unrestrict`; the CLI refuses it in
-  an agent's session, `personOnly` `artifact-unrestrict`, and the route refuses another `Origin` and
-  `X-Open-Artifacts-Agent`) clears `ArtifactRecord.restricted`, logs an `audit:` line, reopens the page and broadcasts
+  (`packages/daemon/src/templates.ts`). `open-artifacts unrestrict <id>` (`artifacts.unrestrict`, restricted to the owner
+  or full access in an agent session, `personOnly` `artifact-unrestrict`) clears `ArtifactRecord.restricted`, logs an `audit:` line, reopens the page and broadcasts
   `artifacts/changed`; frame-host reads the restriction from the Type API (`TypeApiArtifact.restricted`) at each mount.
   The Shell says so above the page (`RestrictedNotice.tsx`, with **Lift restriction…** behind a `ConfirmDialog` for the
   local owner role) and so does the library card's More actions menu (`ArtifactTemplate.tsx` in library-page, which
@@ -1278,7 +1300,7 @@ when its controller is released, another replaces it or the page reloads.
   text and takes it out of the inbox (the ledger: `taken`, or `drafted` with no session id); an adopt gets it through
   `handOff` as any waiting message.
 
-- **Restarts**: `open-artifacts daemon restart` (refused in an agent's session, `personOnly` `daemon-restart`) and the
+- **Restarts**: `open-artifacts daemon restart` (requires full access in an agent's session, `personOnly` `daemon-restart`) and the
   kit's `restartDaemon` / `Harness.daemon.restart()` stop a daemon that answers its health check (`replaceDaemon`),
   wait for its process and start another (`ensureDaemon`); `HarnessClient.across` holds the kit's reconnects meanwhile.
   `Harness.daemon.stop()` (the kit's `stopDaemon`, also under `restartDaemon`) stops it the same way and then
@@ -1758,7 +1780,7 @@ key for the address). The person decides it: the command line (`open-artifacts a
 `packages/daemon/src/cli-share.ts`) and the Shell's Share panel ("Anyone with the link",
 `packages/shell/src/lib/web-share.ts` for its states and sentences, `SharePanel.tsx` for the section) drive the daemon's
 `webshare.*` routes; no MCP tool reaches
-them (`Artifact import` only reads a share, below), and a request with `X-Open-Artifacts-Agent` or from another origin is refused. Contract and shapes:
+them (`Artifact import` only reads a share, below). Cross-origin requests are refused. Agent writes require delegation. Contract and shapes:
 `packages/protocol/src/share.ts` and [docs/spec/share-service.md](../spec/share-service.md).
 
 | Module (`packages/daemon/src/`) | Responsibility |
@@ -1809,8 +1831,9 @@ on a site (`ShareTarget`, `SharesView`) and the two route families. The discover
 
 Two route families, after `/api/open-artifacts.`, served by `Daemon.sitesCall` and `Daemon.sharesCall` and gated like
 `webshare.*`: from the command line (the daemon token) or this daemon's own Shell and home page, never from an artifact's
-page or another origin, and every route that changes something is refused to a caller that says it runs inside an agent's
-session (`X-Open-Artifacts-Agent`). Each change is an `audit:` line in `daemon.log`; no answer carries a token.
+page or another origin. For `X-Open-Artifacts-Agent` requests, the daemon checks the current grant for the operation.
+Sharing access covers individual shares. Site administration and publishing live query rows require full access.
+Each change leaves an `audit:` line in `daemon.log`. No answer carries a token.
 
 | Routes | |
 | --- | --- |
@@ -1834,9 +1857,10 @@ which it writes as the new keys. Install presets add `OPEN_ARTIFACTS_DEFAULT_SIT
 (`preset.ts`). `LinkHub` keeps `remote add | list | status | remove | default | auto` and `publish | unpublish` working on
 the same data: its default and automatic-publishing writes go to `sharing.defaultSite` and `sharing.autoShare`.
 
-The person's commands are refused inside an agent's session by `agent-session.ts`, which also tells the person's own
-`agentMayPublish` for a site: with it set, a live share to that site and its `--stop` go through for the agent (never
-`--with-type` or `--data`). Tests: `packages/daemon/test/sites.test.ts` against the fake services in `e2e/lib/`.
+In protected mode `agentMayPublish` delegates only live publishing and withdrawal on the named site. The same
+exception applies to `shares.start` and `shares.stop` for a plain live artifact. Conversions, invitations, types and
+live data are outside the site grant. See [Owner access and delegation](#owner-access-and-delegation) and
+`packages/daemon/test/two-way-site.test.ts`.
 
 **A site with both ways on two origins.** The official site takes snapshots on its own origin and live artifacts where
 its discovery's `live.api` says (`SiteRegistry.liveOriginOf`, `SiteView.liveUrl`); it is one site, and

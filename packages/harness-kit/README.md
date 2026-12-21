@@ -71,6 +71,11 @@ harness.on('artifact', ({ session, artifact, change }) => myApp.card(session, ar
   `exit`) before it quits, so `daemon.json` and the lock do not stay behind
   ([runtime guide](../../docs/integrating/runtime.md#electron-apps-with-the-runasnode-fuse-off)).
 
+Use the daemon's current instructions and `tools.list` result on each connection. The person's
+[agent permissions](../../docs/settings.md#agent-permissions) can change while a session runs. Keep the session
+identity on delegated requests and respect a refusal. The [HTTPS library](../../docs/settings.md#open-your-library-over-https)
+is for the owner's browser. The kit keeps its local connection.
+
 ## The `Harness` object
 
 | Member | Does |

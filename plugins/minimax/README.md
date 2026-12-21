@@ -175,9 +175,9 @@ model unless MiniMax Code's MCP client declares sampling; such a page offers the
   `OPEN_ARTIFACTS_HOME` and the other `OPEN_ARTIFACTS_*` variables set for MiniMax Code reach the MCP server but not
   the hooks. With `OPEN_ARTIFACTS_HOME` set, the hooks and the MCP server would use two different homes: keep the
   default home with MiniMax Code, and put settings in `settings.json` or `preset.json` there.
-- **Commands that are yours.** No variable is known that marks MiniMax's agent's commands (the profile has no
-  `sessionEnv` or `markers`), so the commands that are yours alone (`open-artifacts agents …`, `config set`,
-  `remote …`, `runtime update`) are not refused when its agent runs them.
+- **Agent permissions.** MiniMax does not expose a known session marker (`sessionEnv` or `markers`). The CLI cannot
+  identify MiniMax agent commands and therefore cannot enforce [agent permissions](../../docs/settings.md#agent-permissions)
+  on them. Use MiniMax's own command approvals for sensitive operations.
 - **Concurrent sessions** may need a handover for comments ([above](#send-to-agent)).
 - **The first session** on a computer without a runtime: the hooks do nothing until the MCP server has downloaded one,
   so until the next hook registers the session its tool calls are tied to no session and no folder, and an artifact

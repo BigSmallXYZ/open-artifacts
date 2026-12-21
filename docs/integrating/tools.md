@@ -86,7 +86,7 @@ cannot set it: the daemon removes one a type server sends.
 | `write` | writes the artifact's own folder or store | `Artifact` `publish`, `call`, `import` (a new artifact, copied from a copy link or a claude.ai link); every other `ArtifactData` action, `delete` included (it removes one document); `ArtifactComments` `reply`, `resolve`, `reopen` |
 | `ui` | changes what the person sees | `Artifact` `open` |
 | `remove` | removes an artifact or takes it from another session | `Artifact` `delete`, `adopt` |
-| `person` | only reports what a person does | `Artifact` `share` |
+| `person` | reports status and can change sharing when delegated | `Artifact` `share` |
 
 Use the kinds for your own approval prompts instead of a list of action names. Put the kinds you always confirm in the
 profile's `policy.confirm`; the skill then tells the agent that the person approves those.
@@ -105,8 +105,10 @@ another computer.
 | `ArtifactData` | every action |
 | `ArtifactComments` | every action but `wait` |
 
-For a type on this computer nothing leaves it. The tool annotation `openWorldHint` is `true` only while an enabled remote
-type is installed. `Artifact` `import` reads from the web but sends nothing of this computer's: it asks the share
+With [sharing or full access](../settings.md#agent-permissions), `Artifact` advertises `lan` and `role` on `share`.
+`lan: true` opens an invitation (`viewer` by default, also `commenter` or `editor`). `lan: false` stops LAN sharing.
+`cloud` can publish to a connected site, including in protected mode with a site grant. These writes require `modify`.
+The `openWorldHint` annotation reflects enabled remote types and, for `Artifact`, delegated sharing. `Artifact` `import` reads from the web but sends nothing of this computer's: it asks the share
 service its copy link names for that share's files (no token, no cookie, no redirect followed), or, for a claude.ai
 link, claude.ai and that artifact's content origin for a design canvas's, slide deck's, design system's or page's files (no token, no cookie, no redirect
 followed but the one to the artifact's current version on that same origin), and the person can see the link in the

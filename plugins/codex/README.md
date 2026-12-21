@@ -111,6 +111,17 @@ until you allow the page, and the Shell's AI models panel shows each artifact's 
 
 This entry was checked against one captured run of `codex`.
 
+## Agent permissions and other devices
+
+The Open Artifacts daemon supplies the current local permissions in the plugin instructions. Choose **Settings →
+Access & limits → Agent permissions** in your library. **Protected** is the default. **Allow sharing** lets Codex
+handle artifact links and publication on request. **Full access** adds administrative CLI operations, including
+installing executable code. These [permissions](../../docs/settings.md#agent-permissions) apply to all connected
+agent apps and are independent of Codex's own sandbox. Start a new thread if older instructions are still shown.
+
+To reach this library in your own browser on a private network, [enable HTTPS](../../docs/settings.md#open-your-library-over-https)
+in the daemon. The plugin keeps using the local connection.
+
 ## Publish to a server
 
 Codex gives a plugin's MCP server only a few variables of its own (`HOME`, `PATH`, `USER`, …), so `OPEN_ARTIFACTS_*`

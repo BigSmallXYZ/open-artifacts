@@ -2,8 +2,8 @@
  * A page made with someone else's template runs restricted (`ArtifactView.restricted`): it reaches only its own files
  * and the sites the template declared. This bar above the page says so, and offers to lift the restriction: the person
  * confirms first (what lifting it means, and whose template it is), then `artifacts.unrestrict`, and the page opens
- * again without it. Only the person lifts it, on this computer: the daemon refuses the route from inside an agent's
- * session, and a site's page or a snapshot shows the bar without the button.
+ * again without it. An agent needs full access to do the same via the CLI. A site's page or a snapshot
+ * shows the bar without the button.
  */
 import { ShieldAlert } from 'lucide-react';
 import { useState } from 'react';

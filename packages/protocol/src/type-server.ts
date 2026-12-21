@@ -109,6 +109,8 @@ export interface OpenRequest {
   title?: string;
   /** Preferred UI language, e.g. `en` or `zh-CN`. */
   lang?: string;
+  /** Local servers only. Origins assigned to the editor and (for frame types) its content by the HTTPS listener. */
+  ownerOrigins?: { editor: string; content?: string };
   /** Origin of the Shell that will frame the page. */
   shell?: string;
   /**

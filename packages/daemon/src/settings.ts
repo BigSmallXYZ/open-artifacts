@@ -6,6 +6,7 @@
 
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
+  agentAccessOf,
   ARTIFACTS_LOCATIONS,
   DEFAULT_SETTINGS,
   ORCA_WAKE_MODES,
@@ -39,6 +40,7 @@ export function loadSettings(preset: Pick<CloudPreset, 'publish'> = {}): OpenArt
   const merged: OpenArtifactsSettings = {
     ...DEFAULT_SETTINGS,
     ...saved,
+    agentAccess: agentAccessOf(saved.agentAccess),
     typeRoots: { ...DEFAULT_SETTINGS.typeRoots, ...(saved.typeRoots ?? {}) },
     wake: { ...DEFAULT_SETTINGS.wake, ...(saved.wake ?? {}) },
   };

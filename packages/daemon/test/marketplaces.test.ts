@@ -1112,6 +1112,16 @@ describe('a type_url that names a marketplace entry', () => {
     assert.equal(missing.body.current.marketplace_notice, MARKETPLACE_NOTICE);
     assert.equal((await failing({ action: 'quickstart', type: 'zebra@baoyu' })).body.code, 'type_missing');
     assert.equal(gh.requests.length, before, 'no marketplace is read');
+    const previous = daemon.settings;
+    try {
+      daemon.settings = { ...previous, agentAccess: 'full' };
+      const delegated = await failing({ action: 'publish', type_url: 'open-artifacts://type/zebra@baoyu', title: 'Stripes' });
+      assert.doesNotMatch(delegated.body.message, /Only the person/);
+      assert.match(delegated.body.fix, /explicit request.*open-artifacts types install zebra@baoyu/);
+      assert.equal(gh.requests.length, before);
+    } finally {
+      daemon.settings = previous;
+    }
     // No such entry, and no such marketplace: said as such.
     const none = await failing({ action: 'publish', type_url: 'open-artifacts://type/nobody@baoyu', title: 'x' });
     assert.match(none.body.message, /The marketplace baoyu lists no template nobody\./);

@@ -236,7 +236,7 @@ describe('the settings view', () => {
     // The sites (Settings → Sharing) through the same list.
     const sites = await call('sites');
     assert.ok(sites.ok && Array.isArray((sites.value as { sites?: unknown }).sites), js(sites));
-    for (const refused of ['runtime.update', 'runtime.policy', 'runtime.restart', 'artifacts.delete', 'desktop.settings', '__proto__', 7]) {
+    for (const refused of ['runtime.update', 'runtime.policy', 'runtime.restart', 'artifacts.delete', 'desktop.settings', 'config.set', 'owner.access', '__proto__', 7]) {
       const out = await call(refused, { body: {} });
       assert.equal(out.ok, false, js(refused));
       if (!out.ok) assert.match(out.error, /not a settings route/, js(refused));
@@ -250,6 +250,38 @@ describe('the settings view', () => {
       assert.ok(await ui.waitFor(`!!document.querySelector('${main} .oa-set-group')`, 20_000), `${id} drew nothing`);
       // Not a failed read of the section's own route (its whole-section error line).
       assert.equal(await ui.run<boolean>(`!!document.querySelector('${main} > .oa-set-note[data-tone=danger], ${main} .oa-set-stack > .oa-set-note[data-tone=danger]')`), false, id);
+    }
+  });
+
+  it('previews agent permissions, saves only on request and lets the owner take them back', T, async () => {
+    const get = async () => {
+      const result = await ui.run<Reply<{ agentAccess: string }>>(`desktop.library.settings('access.status', null)`);
+      assert.ok(result.ok, js(result));
+      return result.value.agentAccess;
+    };
+    const choose = async (level: string) => {
+      await ui.run(`(() => {
+        const select = document.getElementById('oa-agent-access');
+        select.value = ${js(level)};
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+    };
+    const buttons = '.oa-set-main[data-settings-section=access] .oa-set-form-actions';
+    await ui.go('access');
+    assert.ok(await ui.waitFor(`document.getElementById('oa-agent-access')?.value === 'protected'`));
+    await choose('full');
+    assert.ok(await ui.waitFor(`document.getElementById('oa-agent-detail')?.dataset.tone === 'warning'`));
+    assert.equal(await get(), 'protected');
+    assert.equal(await ui.click(`${buttons} [data-variant=quiet]`), true);
+    assert.ok(await ui.waitFor(`document.getElementById('oa-agent-access')?.value === 'protected'`));
+    for (const level of ['full', 'protected']) {
+      await choose(level);
+      assert.equal(await ui.click(`${buttons} [data-variant=${level === 'full' ? 'danger' : 'primary'}]`), true);
+      assert.ok(await ui.waitFor(`!!document.querySelector('#oa-agent-detail ~ [role=status]')`));
+      assert.equal(await get(), level);
+      await ui.go('usage');
+      await ui.go('access');
+      assert.ok(await ui.waitFor(`document.getElementById('oa-agent-access')?.value === ${js(level)}`));
     }
   });
 

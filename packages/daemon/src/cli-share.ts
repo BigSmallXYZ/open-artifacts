@@ -25,8 +25,7 @@
  *
  * The older spellings (`share <id>` with no site, `account`, `remote`, `publish`) do what they did.
  *
- * Signing in, sharing, updating, stopping and changing a share are the person's decisions: inside an agent session they
- * are refused (`agent-session.ts`), and the daemon refuses them too. Every call goes through the daemon, which keeps the
+ * Both the command line and the daemon check the person's delegation for requests from agent sessions. Every call goes through the daemon, which keeps the
  * token: nothing here ever sees it.
  */
 
@@ -211,6 +210,7 @@ export async function accountCommand(sub: string | undefined, io: ShareCommandIo
       }
     }
     case 'logout': {
+      io.personOnly('share-logout', `open-artifacts account logout${at}`);
       const done = await io.call<{ endpoint: string; signedOut: boolean; revoked: boolean }>(WEB_SHARE_ROUTES.signOut, { ...(endpoint ? { endpoint } : {}) });
       if (json) return out(done);
       if (!done.signedOut) return out(`This computer was not signed in to ${done.endpoint}.`);
@@ -335,7 +335,7 @@ export function siteLine(site: SiteView): string {
     who,
     `${count(site.shared, 'artifact')} ${site.id === LOCAL_SITE ? 'shared' : 'published'}`,
     ...(site.isDefault ? ['default'] : []),
-    ...(site.agentMayPublish ? ['agents may share'] : []),
+    ...(site.agentMayPublish ? ['agents may publish in protected mode'] : []),
   ]
     .filter(Boolean)
     .join('\t');
@@ -359,7 +359,7 @@ export function siteText(site: SiteView): string {
   if (site.caps.live?.guests === false) lines.push('  A live artifact’s link works only for people signed in to the site.');
   if (!site.caps.live && site.caps.upgrade?.live) lines.push(`  Live artifacts: paid feature (upgrade at ${site.caps.upgrade.url}).`);
   lines.push(`  ${count(site.shared, 'artifact')} ${site.id === LOCAL_SITE ? 'shared on this network' : 'published here from this computer'}.`);
-  if (site.url) lines.push(`  An agent's session ${site.agentMayPublish ? 'may' : 'may not'} share there (open-artifacts site ${site.id} --agent-may-publish ${site.agentMayPublish ? 'off' : 'on'}).`);
+  if (site.url) lines.push(`  In protected mode agents ${site.agentMayPublish ? 'may' : 'may not'} publish there (open-artifacts site ${site.id} --agent-may-publish ${site.agentMayPublish ? 'off' : 'on'}).`);
   if (site.signIn) lines.push(`  Signing in: open ${site.signIn.verification_uri_complete} and check the code ${site.signIn.user_code}.`);
   if (site.insecure) lines.push('  Plain http: what is sent there can be read on the way.');
   return lines.join('\n');
@@ -389,10 +389,10 @@ export async function siteCommand(sub: string | undefined, io: ShareCommandIo): 
     // `site <site> --agent-may-publish on|off`: whether an agent's session may share an artifact there.
     if (agentMay !== 'on' && agentMay !== 'off') throw usage('--agent-may-publish on|off');
     if (!sub || sub.startsWith('--') || args.length) throw usage('site <site> --agent-may-publish on|off');
-    io.personOnly('config-set', `open-artifacts site ${sub} --agent-may-publish ${agentMay}`);
+    io.personOnly('agent-access', `open-artifacts site ${sub} --agent-may-publish ${agentMay}`);
     const view = await io.call<SitesView>(SITES_ROUTES.settings, { site: sub, agentMayPublish: agentMay === 'on' });
     if (json) return out(view);
-    return out(agentMay === 'on' ? `An agent's session may share artifacts to ${sub} now (it still cannot sign in, stop a share or change settings).` : `An agent's session may not share artifacts to ${sub} now.`);
+    return out(`In protected mode, agents ${agentMay === 'on' ? 'may' : 'may not'} publish to ${sub}.`);
   }
   switch (sub ?? 'list') {
     case 'list': {
@@ -698,6 +698,8 @@ async function siteShareCommand(target: string | undefined, rawSite: string | un
     return show({ ...view, sites: selected, lingering: [] }, said, role ?? 'viewer');
   };
   const command = `open-artifacts share ${target} --site ${chosen}${sync ? ` --sync ${sync}` : ''}${access ? ` --access ${access}` : ''}${role ? ` --role ${role}` : ''}${noCopy ? ' --no-copy' : ''}${auto ? ` --auto ${auto}` : ''}${template ? ` --template ${template}` : ''}${withType ? ' --with-type' : ''}${data ? ' --data' : ''}`;
+  if (withType) io.personOnly('type-publish', command);
+  if (data) io.personOnly('data', command);
   if (chosen === LOCAL_SITE) {
     io.personOnly('share-start', command);
     const view = await io.call<SharesView>(SHARES_ROUTES.start, { id: target, site: chosen, ...(access ? { access } : {}), ...(role ? { role } : {}) });
@@ -709,10 +711,8 @@ async function siteShareCommand(target: string | undefined, rawSite: string | un
     io.personOnly('share-start', command);
     if (facts.sync === 'live' && !facts.live?.signedIn) throw new OpenArtifactsError('unauthorized', `This computer is not signed in to ${chosen} for live artifacts.`, { fix: `Sign in first: open-artifacts site login ${chosen} --sync live.` });
   } else if (facts.sync === 'live') {
-    // Publishing to a site, which the person may have let agents do there; its data and type are their word only.
-    io.personOnly('publish', command, chosen);
-    if (withType) io.personOnly('type-publish', command);
-    if (data) io.personOnly('data', command);
+    // A site-specific grant covers a live publish without invitation changes.
+    io.personOnly(access || role ? 'share-start' : 'publish', command, chosen);
     if (!facts.live?.signedIn) throw new OpenArtifactsError('unauthorized', `This computer is not signed in to ${chosen}.`, { fix: `Sign in first: open-artifacts site login ${chosen}.` });
   } else {
     io.personOnly('share-start', command);

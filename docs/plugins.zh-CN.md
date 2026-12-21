@@ -2,6 +2,8 @@
 
 [English](plugins.md)
 
+本页的插件适用于托管站点。[本机 Agent 权限](settings.zh-CN.md#agent-权限)无法覆盖站点策略。个人作品库的 HTTPS 入口由 daemon 提供，不加载站点插件。
+
 **插件**把只有你的组织才知道的东西加到站点上：大家怎么登录、谁能打开什么、哪些操作必须拒绝、出了什么事要通知哪些系统。
 它是一个 JavaScript 文件（或一个 npm 包），站点启动时加载。同一个插件在 Node 站点和 Cloudflare 上都能跑。
 

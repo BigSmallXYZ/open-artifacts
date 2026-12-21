@@ -10,9 +10,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { agentMay } from './agent-session.ts';
 import { localThreadPictures } from './comment-pictures.ts';
 import {
   ARTIFACT_PANELS,
+  type AgentAccess,
   artifactIdOf,
   ARTIFACTS_LOCATIONS,
   COMMENT_HEADER,
@@ -30,6 +32,7 @@ import {
   actionKindOf,
   agentPrompt,
   toolDefinitions,
+  sharingOf,
   quickstartSteps,
   artifactUrl,
   errorBody,
@@ -509,6 +512,8 @@ export interface ToolsOptions {
   /** The type's actions (`GET /__open-artifacts/actions`, kept); `start: false` does not start a stopped server. `null`: not known. */
   typeActions: (type: TypeInfo, options?: { start?: boolean }) => Promise<TypeAction[] | null>;
   shareOf: (record: ArtifactRecord) => Promise<ShareAccess>;
+  /** The same invitation and stop operations as the Share panel. */
+  networkSharing?: (id: string, on: boolean, role: NonNullable<ArtifactArgs['role']>) => Promise<void>;
   log: (line: string) => void;
   /**
    * A long action answered `{task, pending: true}`: the daemon delivers its
@@ -710,8 +715,7 @@ export class Tools {
 
   /**
    * The tool definitions (MCP `tools/list`, `tools.list`). Each lists the actions that leave this computer for a
-   * remote type (`remoteActions`); `openWorldHint` is true while an enabled remote type is installed (visible from
-   * `workspace`, when given).
+   * remote type (`remoteActions`). `openWorldHint` also covers permission to publish or share on the network.
    */
   definitions(workspace?: string | null): ToolDefinition[] {
     let any = false;
@@ -725,7 +729,10 @@ export class Tools {
     } catch {
       /* the type roots cannot be read now: as when every type is local */
     }
-    return toolDefinitions({ any, actions });
+    const settings = this.o.settings();
+    const canPublish = !!this.o.link && Object.values(sharingOf(settings).sites).some((site) => site.agentMayPublish);
+    const networkSharing = !!this.o.networkSharing && agentMay('share-start', null, settings);
+    return toolDefinitions({ any: any || canPublish, actions, networkSharing });
   }
 
   /**
@@ -733,20 +740,22 @@ export class Tools {
    * Given the harness, its tool names, and no offers when its `policy.offer` is `asked`.
    */
   instructions(workspace?: string | null, harness?: string | null): string {
-    const offers = new Set(this.o.settings().offers ?? []);
+    const { agentAccess, offers: saved } = this.o.settings();
+    const offers = new Set(saved ?? []);
     // Templates are listed apart, the ones used last first: when each was last used comes from the artifact records.
     const listed = this.o.types.list(workspace).filter((t) => t.enabled && t.runnable);
     const types: TypeSummary[] = promptTypes(listed, offers, () => lastUsedByType(this.o.store.list()));
-    if (!harness) return agentPrompt({ types });
+    if (!harness) return agentPrompt({ types, agentAccess });
     const profile = harnessProfile(harness);
-    const base = agentPrompt({ types, toolNames: profile.toolNames, offer: profile.policy?.offer !== 'asked' });
+    const base = agentPrompt({ types, agentAccess, toolNames: profile.toolNames, offer: profile.policy?.offer !== 'asked' });
     const rules = String(profile.rules ?? '').trim();
     return rules ? `The rules of ${profile.title || harness}, the app you work in. They win over everything else here:\n\n${rules}\n\n${base}` : base;
   }
 
   /** The installed types and the ones the person lets agents offer: what `skill.get` and `commands.list` list. */
-  skillCatalog(workspace: string | null): { types: ListedType[]; offers: string[] } {
-    return { types: this.o.types.list(workspace), offers: [...(this.o.settings().offers ?? [])] };
+  skillCatalog(workspace: string | null): { types: ListedType[]; offers: string[]; agentAccess?: AgentAccess | undefined } {
+    const { agentAccess, offers } = this.o.settings();
+    return { types: this.o.types.list(workspace), offers: [...(offers ?? [])], agentAccess };
   }
 
   /**
@@ -830,7 +839,7 @@ export class Tools {
       case 'import':
         return this.importShared(args, caller);
       case 'share':
-        return this.share(args);
+        return this.share(args, caller);
       case 'delete': {
         const record = this.o.store.require(args.url);
         this.allow(caller, 'remove', 'Artifact delete');
@@ -839,7 +848,7 @@ export class Tools {
         this.o.store.remove(record.id);
         // A share to the web is the person's: an agent's delete never stops it, and says that it stays live.
         const shared = record.share
-          ? ` It is still shared to the web at ${link}: anyone with that link can still open it. Tell the person; only they can stop it (on the share service's page for their shares, ${webShareAccountUrl(record.share.endpoint)}).`
+          ? ` It is still shared to the web at ${link}: anyone with that link can still open it. Tell the person. They can stop it at ${webShareAccountUrl(record.share.endpoint)}.`
           : '';
         return { deleted: artifactUrl(record.id), note: `The record is gone; the folder ${record.root} stays.${shared}`, ...(link ? { web_share: link } : {}) };
       }
@@ -924,20 +933,25 @@ export class Tools {
         fix: 'Ask the person where the template comes from; do not pick another type unless they ask for one.',
       });
     }
+    const install = agentMay('type-install', null, this.o.settings());
     if (lookup.found === 'no-marketplace') {
       return new OpenArtifactsError('type_missing', `${typeId} is the template ${key.slug} of the marketplace ${key.marketplace}, which is not added on this computer.`, {
-        fix: `Tell the person: they add the marketplace (Add marketplace in Templates on the home page, or open-artifacts marketplace add <its source> in their own terminal), then install ${key.slug} from it; you cannot do either. Then create it again with the same type_url.`,
+        fix: install
+          ? `Check the marketplace source with the person. With their explicit request you can add it with open-artifacts marketplace add <source>, then install ${typeId}.`
+          : `Tell the person: they add the marketplace (Add marketplace in Templates on the home page, or open-artifacts marketplace add <its source> in their own terminal), then install ${key.slug} from it; you cannot do either. Then create it again with the same type_url.`,
       });
     }
     // Its name and summary are its publisher's words: in `current`, beside the notice that says so, not in the message.
     const where = lookup.official ? 'the official marketplace' : `the marketplace ${key.marketplace}`;
-    return new OpenArtifactsError('type_missing', `The template ${typeId} of ${where} is not installed on this computer. Only the person installs templates.`, {
-      fix: [
-        link
-          ? `Give the person this link: ${link}. It opens the template on the home page, where they press Install`
-          : 'Ask the person to install it from Templates on the home page',
-        ` (or they run open-artifacts types install ${typeId} in their own terminal). When they say it is installed, create it again with the same type_url. Do not pick another type unless they ask.`,
-      ].join(''),
+    return new OpenArtifactsError('type_missing', `The template ${typeId} of ${where} is not installed on this computer.${install ? '' : ' Only the person installs templates.'}`, {
+      fix: install
+        ? `On an explicit request to install this template, run open-artifacts types install ${typeId}, then create it again with the same type_url. Otherwise give the person ${link ?? 'the entry in Templates'}.`
+        : [
+            link
+              ? `Give the person this link: ${link}. It opens the template on the home page, where they press Install`
+              : 'Ask the person to install it from Templates on the home page',
+            ` (or they run open-artifacts types install ${typeId} in their own terminal). When they say it is installed, create it again with the same type_url. Do not pick another type unless they ask.`,
+          ].join(''),
       current: {
         entry: typeId,
         ...(link ? { install_url: link } : {}),
@@ -1015,7 +1029,7 @@ export class Tools {
       .sort((a, b) => named(a.t) - named(b.t) || b.s - a.s || scopeRank(a.t) - scopeRank(b.t) || a.t.id.localeCompare(b.t.id));
     const fit = ranked.filter(({ t, s }) => (s > 0 || named(t) === 0) && t.runnable);
     const top = fit[0]?.t;
-    // Nothing installed fits: entries of the marketplaces that would, for the person to install (an agent cannot).
+    // Offer matching marketplace entries without installing anything on a search.
     const available = !top && want ? (this.o.available?.(score) ?? []) : [];
     const related = top && args.related !== false ? this.relatedTo(top, caller, args) : [];
     const harness = top ? this.forHarness(top, args, caller) : this.rulesOf(caller);
@@ -1041,7 +1055,7 @@ export class Tools {
           ? NO_TYPE_FITS
           : 'Pick a type and create it with Artifact {action: "publish", type_url, title, open: "after_first_write"}, then follow the instructions it returns.',
       note: cut ? `${TYPE_TEXT_NOTE} types lists the ${listed.length} best matches of ${ranked.length}: choose by their when; Artifact {action: "list", scope: "types"} lists them all.` : TYPE_TEXT_NOTE,
-      ...availableFields(available),
+      ...availableFields(available, agentMay('type-install', null, this.o.settings())),
       ...harness,
     };
   }
@@ -1083,6 +1097,7 @@ export class Tools {
     const where = typeLocation(top);
     const steps = quickstartSteps({
       ...options,
+      agentAccess: this.o.settings().agentAccess,
       cli: runtimeCli(),
       comments: commentRouteOf(caller.harness, conn?.caps, !!conn?.caps.wake),
       ...(where.remote && where.origin ? { remote: where.origin } : {}),
@@ -1361,7 +1376,7 @@ export class Tools {
         : null,
       script && check ? `- Running \`${scriptRunner()} ${shellWord(script)} check ${shellWord(record.root)}\` as written works too.` : null,
       !restricted && scriptRunner() !== 'node' ? `- Where they say \`node\`, run \`${scriptRunner()}\` instead: Open Artifacts runs here with that program, and there may be no \`node\`.` : null,
-      "- Do not run the script's open, serve, share or wait commands: Open Artifacts serves the page. The person shares it from the page's Share panel (Artifact {action: \"open\", url, panel: \"share\"}).",
+      "- Do not run the script's open, serve, share or wait commands: Open Artifacts serves the page. You can open the Share panel (Artifact {action: \"open\", url, panel: \"share\"}).",
       `- Comments and requests sent from the page come to you as "${COMMENT_HEADER}" / "${REQUEST_HEADER}" messages; read them with ArtifactComments {action: "read", url} and answer with {action: "reply", url, thread_id, text}.`,
       type.store === 'db' ? `- The document store: ArtifactData (${DATA_ACTIONS.join(', ')}).` : null,
       type.store === 'doc'
@@ -2147,15 +2162,27 @@ export class Tools {
   }
 
   /**
-   * LAN sharing, as it is: the person changes it in the Shell's Share panel,
-   * never the agent (`lan` and `links` are refused).
+   * Reports LAN sharing. Delegated requests can open a single invitation or stop network sharing.
    */
-  private async share(args: ArtifactArgs): Promise<ToolCallResult> {
+  private async share(args: ArtifactArgs, caller: SessionRef): Promise<ToolCallResult> {
     let record = this.o.store.require(args.url);
-    if (args.lan !== undefined || args.links !== undefined) {
-      throw new OpenArtifactsError('not_granted', "Only the person changes how an artifact is shared, in the Share panel of its page.", {
-        fix: 'Artifact {action: "open", url, panel: "share"} opens the panel for them.',
+    const network = args.lan !== undefined || args.links !== undefined || args.role !== undefined;
+    const delegated = !!this.o.networkSharing && agentMay('share-start', null, this.o.settings());
+    if (network && !delegated) {
+      throw new OpenArtifactsError('not_granted', 'Network sharing is not delegated to this session.', {
+        fix: 'Artifact {action: "open", url, panel: "share"} opens the panel for the person.',
       });
+    }
+    if (network || args.cloud !== undefined) this.allow(caller, 'modify', 'Artifact share');
+    if (network) {
+      const role = args.role ?? 'viewer';
+      if (args.cloud !== undefined || args.links !== undefined || typeof args.lan !== 'boolean' ||
+          (args.role !== undefined && !args.lan) || !['viewer', 'commenter', 'editor'].includes(role)) {
+        throw new OpenArtifactsError('invalid_argument', 'Use lan: true with one role (viewer, commenter or editor), or lan: false by itself.');
+      }
+      if (record.remote) throw new OpenArtifactsError('unsupported', 'Change sharing on the site where this artifact is published.');
+      await this.o.networkSharing!(record.id, args.lan, role);
+      this.o.log(`audit: ${args.lan ? `opened a ${role} invitation for` : 'stopped network sharing of'} ${record.id}, asked by Artifact share (${JSON.stringify(sessionKeyOf(caller) ?? caller.harness)})`);
     }
     if (args.cloud !== undefined && !(record.remote && record.remote.name === args.cloud)) {
       // A type no site runs (a custom one): say so first, rather than that only the person may publish it. A page
@@ -2176,7 +2203,7 @@ export class Tools {
         url: artifactUrl(record.id),
         view_url: record.remote.url,
         cloud: { remote: record.remote.name, host: record.remote.host, view_url: record.remote.url, syncedAt: record.remote.syncedAt },
-        note: `Published to ${record.remote.host}: people open it at view_url, as its owner shares it there. Keep writing files in the folder: they sync to the host, and what people change there comes back. The person changes sharing in the Share panel.${(() => {
+        note: `Published to ${record.remote.host}: people open it at view_url, as its owner shares it there. Keep writing files in the folder: they sync to the host, and what people change there comes back. The Share panel shows access.${(() => {
           const offline = this.o.link?.offlineNote(record);
           return offline ? ` ${offline}` : '';
         })()}`,
@@ -2184,13 +2211,15 @@ export class Tools {
     }
     const access = await this.o.shareOf(record);
     const view = await access.view();
-    const shownLinks = Object.fromEntries(Object.entries(view.links ?? {}).map(([role, link]) => [role, link?.on ? (link.url ?? 'on') : 'off']));
+    const shownLinks = Object.fromEntries(Object.entries(view.links ?? {}).filter(([role]) => !network || (args.lan && role === (args.role ?? 'viewer'))).map(([role, link]) => [role, link?.on ? (link.url ?? 'on') : 'off']));
     return {
       url: artifactUrl(record.id),
       lan: view.lan,
       addresses: view.addresses ?? [],
       links: shownLinks,
-      note: view.lan
+      note: delegated
+        ? view.lan ? 'Network links use plain HTTP. Give only the requested invitation to the person.' : 'Network sharing is off.'
+        : view.lan
         ? 'Shared on this network: anyone with a link opens the artifact in that role (editors change it, commenters comment, viewers look). Only the person on this computer can send comments to you. The links are plain HTTP. The person changes or stops sharing in the Share panel.'
         : 'Only this computer opens it. The person shares it on the network from the Share panel: Artifact {action: "open", url, panel: "share"} opens it for them.',
     };

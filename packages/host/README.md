@@ -5,6 +5,8 @@ you control: an EC2 or Lightsail instance, any VPS, or a machine at home. People
 with them, edit and comment together, and share by email, group, domain or link. Agents work with the same artifacts
 through the remote MCP endpoint, or through a computer's local daemon that is linked to the host.
 
+For your own second device, the local daemon can [serve your library over HTTPS](../../docs/settings.md#open-your-library-over-https) without running a host. A host adds separate accounts, site permissions and availability when your computer is off.
+
 **What the host is:**
 
 - one process;
@@ -613,15 +615,12 @@ leaves delivery to Link or remote MCP.
 default; with one remote, that one is always the default). `open-artifacts remote auto on` publishes every artifact
 created from then on to the default remote by itself, in the background.
 
-Publishing, unpublishing, connecting or removing a site, the default site, automatic publishing and a dashboard's
-data are the person's decisions:
+The local CLI checks [agent permissions](../../docs/settings.md#agent-permissions) for commands from agent sessions.
+The host continues to enforce account permissions, scopes and plugin policies.
 
-- Run inside an agent's session (the command sees a variable the agent app sets, such as `CLAUDECODE`,
-  `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` or `ANTIGRAVITY_CONVERSATION_ID`), `publish`, `unpublish` and
-  `remote add` / `remove` / `default` / `auto` are refused, with a sentence telling the agent to ask the person. A
-  person's own terminal has none of these variables. The person can let agents publish and unpublish on one site with
-  `"remotes": {"<name>": {"agentMayPublish": true}}` in `<OPEN_ARTIFACTS_HOME>/settings.json`; the other decisions
-  have no override.
+- In protected mode, an individual site can allow live publishing and withdrawal with `agentMayPublish`.
+  Sharing access delegates artifact and folder shares. Full access also delegates CLI administration and explicit
+  publication of live rows with `share --data`.
 - `publish` of a dashboard with live data asks at a terminal whether its rows go to the site too; with no terminal
   (or in an agent's session) the dashboard is published without its rows, and the command says how to add them.
 - The daemon writes every publish, unpublish, data confirmation, site change and automatic-publishing change to

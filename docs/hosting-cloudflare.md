@@ -395,17 +395,12 @@ set a computer up without a browser approval, use the admin API below. Seen on 2
 approval, `publish`, the page with its frame from `art-….example.com`, local edits appearing on the open page about 4 s
 later, share links, a guest joining, and a request from the page's Ask pane reaching the computer.
 
-**Publishing is the person's.** An agent cannot do this step for them. Run from an agent's session (Claude Code,
-Codex, Antigravity, or any agent app whose session variables are set), `open-artifacts publish` and `remote add`
-stop with, for example:
+**Agent permissions.** In the default protected mode an agent needs a site grant (`agentMayPublish`)
+to publish to a particular site. You can also grant [Allow sharing or Full access](settings.md#agent-permissions)
+for connected sites. Adding a site with `remote add` requires full access. You still approve the computer in your browser.
+See [connecting agents](connecting-agents.md#the-default-site-and-publishing-by-itself).
 
-```
-open-artifacts: Publishing an artifact to a site is the person's decision, and this command runs inside an agent session (claude-code: CLAUDECODE is set), so it was not done.
-Ask the person to publish it from the artifact’s Share panel, or to run `open-artifacts publish art_0mwrnigw79b6e26beae1fac85 --remote work` in their own terminal.
-```
-
-(run here). The person can let agents publish to one site (`agentMayPublish`, see
-[connecting-agents.md](connecting-agents.md#the-default-site-and-publishing-by-itself)). And `publish` run without a
+Running `publish` without a
 terminal (a script, CI, a pipe) puts a dashboard up **without its rows**, because the question it asks needs someone
 to answer it:
 

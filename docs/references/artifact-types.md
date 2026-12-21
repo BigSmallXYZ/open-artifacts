@@ -119,8 +119,8 @@ not read, and `openPage` refuses a template (`type_not_runnable`), since its art
 - **A page from an untrusted page template** gets `ArtifactRecord.restricted` (`templateRestriction`: the template's
   `openArtifacts.network` and capability names) and the template's `openArtifacts.capabilities` as its own. frame-host
   asks the Type API (`TypeApiArtifact.restricted`) at each mount and runs it with `installedTypeCsp`, the restricted
-  sandbox and `FrameEnv.capabilityLimit`; `artifacts.unrestrict` (CLI `open-artifacts unrestrict`, person only, refused
-  with `X-Open-Artifacts-Agent` or another origin) clears it and reopens the page.
+  sandbox and `FrameEnv.capabilityLimit`. `artifacts.unrestrict` (CLI `open-artifacts unrestrict`) clears it and reopens
+  the page. The owner or an agent with full access can do this. A request from another web origin is refused.
 - **Authoring** (`packages/daemon/src/template-authoring.ts`): `newTemplate` (`types new --base`), `templateFromArtifact`
   (`types from --as-template`; a doc's starter is its Markdown export, `docMarkdown` in the daemon) and
   `templateFromSkill` (`types from-skill`; the route takes the folder only with the daemon's token).

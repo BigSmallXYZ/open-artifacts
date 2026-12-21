@@ -207,6 +207,14 @@ node artifact-types/design/scripts/cli.mjs wait ./my-design                 # bl
 Other commands: `check`, `generate`, `upload`, `context`, `comments`, `history`, `share`, `status`, `stop`, … Run the
 CLI with no arguments for the full list.
 
+## Access your library and delegate sharing
+
+Open Artifacts starts on this computer only. To edit the same files from a second device, [enable the daemon's
+HTTPS listener](docs/settings.md#open-your-library-over-https) with your address and certificate. No separate service is needed.
+
+In **Settings → Access & limits → Agent permissions**, choose **Protected** (default), **Allow sharing** or
+**Full access** for all local agent apps. [Compare permissions](docs/settings.md#agent-permissions).
+
 ## Deploy to your own server
 
 A site gives your artifacts a web address that works when your computer is off: people sign in, open what is shared

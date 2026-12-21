@@ -98,6 +98,8 @@ export function homeRootProblem(root: string, home: string = openArtifactsHome()
 
 /** Well-known files and folders under {@link openArtifactsHome}. */
 export const files = {
+  ownerAccess: (): string => join(openArtifactsHome(), 'owner-access.json'),
+  ownerPorts: (): string => join(openArtifactsHome(), 'owner-ports.json'),
   daemon: (): string => join(openArtifactsHome(), 'daemon.json'),
   lock: (): string => join(openArtifactsHome(), 'daemon.lock'),
   settings: (): string => join(openArtifactsHome(), 'settings.json'),

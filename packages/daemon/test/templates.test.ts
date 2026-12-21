@@ -335,7 +335,8 @@ describe('making an artifact with a template', () => {
     assert.deepEqual((await view(id)).restricted, rec.restricted);
     assert.deepEqual((await tool({ action: 'read', url: made.url })).restricted, rec.restricted, 'read says so too');
 
-    // Lifting it is the person's: not from inside an agent's session, not from another origin; once, from the CLI.
+    assert.match(JSON.stringify(made.notes), /unrestrict <id> requires full agent access/);
+    // The owner can lift the restriction. An agent in the default mode and another web origin cannot.
     const fromAgent = await post(R.unrestrict, { id }, { ...token(), 'X-Open-Artifacts-Agent': 'dsh' });
     assert.equal(fromAgent.status, 403);
     assert.match(fromAgent.body.message, /for the person to decide/);
@@ -348,6 +349,25 @@ describe('making an artifact with a template', () => {
     assert.equal(lifted.body.restricted, undefined);
     assert.equal(record(id).restricted, null);
     assert.equal((await post(R.unrestrict, { id }, token())).body.changed, false);
+  });
+
+  test('only full delegation allows an agent to lift a page restriction, with the same origin checks', async () => {
+    const made = await tool({ action: 'publish', type_url: 'open-artifacts://type/page-kit', title: 'Reviewed template', open: 'never' });
+    const id = artifactIdOf(String(made.url))!;
+    const agent = { ...token(), 'X-Open-Artifacts-Agent': 'dsh' };
+    try {
+      assert.equal((await post(R.setAgentAccess, { value: 'sharing' }, token())).status, 200);
+      assert.equal((await post(R.unrestrict, { id }, agent)).status, 403);
+      assert.equal((await post(R.setAgentAccess, { value: 'full' }, token())).status, 200);
+      assert.equal((await post(R.unrestrict, { id }, { ...agent, Origin: 'https://other.example' })).status, 403);
+      assert.ok(record(id).restricted);
+      const result = await post(R.unrestrict, { id }, agent);
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      assert.equal(result.body.changed, true);
+      assert.equal(record(id).restricted, null);
+    } finally {
+      assert.equal((await post(R.configSet, { key: 'agentAccess', value: null }, token())).status, 200);
+    }
   });
 
   test('a restricted page is copied restricted, with its template', async () => {

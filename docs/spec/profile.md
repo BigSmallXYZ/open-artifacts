@@ -21,7 +21,8 @@ profiles that ship. The type is `HarnessProfile` in `packages/protocol/src/harne
 - `open-artifacts harness list [--json]` shows the profile in effect for each harness and where it comes from.
 - `open-artifacts harness remove <name>` removes the file in `<home>/harnesses/`; the shipped profile is in effect again.
   A shipped profile is never removed.
-- `harness add` and `harness remove` are the person's decisions: run inside an agent's session they are refused.
+- In an agent session, `harness add` and `harness remove` require `agentAccess: "full"`. Only a person sets
+  [agent permissions](../settings.md#agent-permissions). A harness profile or a project cannot grant them.
 
 ## Fields
 

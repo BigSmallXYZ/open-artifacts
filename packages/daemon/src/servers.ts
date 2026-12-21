@@ -358,7 +358,7 @@ export class TypeServers {
   }
 
   /** The artifact's page (absolute addresses): a URL template filled in, or `/__open-artifacts/open` asked of the server. */
-  async open(type: TypeInfo, record: Pick<OpenRequest, 'id' | 'workspaceDirectory'> & { root: string; title: string }, context: { lang?: string; shell: string }): Promise<{ url: string; page_url: string }> {
+  async open(type: TypeInfo, record: Pick<OpenRequest, 'id' | 'workspaceDirectory'> & { root: string; title: string }, context: { lang?: string; shell: string; ownerOrigins?: OpenRequest['ownerOrigins'] }): Promise<{ url: string; page_url: string }> {
     const entry = remoteEntry(type);
     if (entry.kind === 'url' && !entry.open) {
       const url = fillTemplate(entry.url, { id: record.id, lang: context.lang, root: record.root });
@@ -375,6 +375,7 @@ export class TypeServers {
     const request: OpenRequest = {
       id: record.id, root: record.root, title: record.title, lang: context.lang || 'en',
       shell: context.shell, viewer: context.shell + shellPath(record.id),
+      ...(entry.kind === 'server' && context.ownerOrigins ? { ownerOrigins: context.ownerOrigins } : {}),
       ...(record.workspaceDirectory ? { workspaceDirectory: record.workspaceDirectory } : {}),
     };
     const out = await this.call<Partial<OpenResult>>(type, 'POST', TYPE_SERVER_ROUTES.open, request);

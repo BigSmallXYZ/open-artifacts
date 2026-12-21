@@ -2,6 +2,8 @@
 
 [中文](plugins.zh-CN.md)
 
+These policies apply to the hosted site. [Local agent permissions](settings.md#agent-permissions) do not override them. The local HTTPS library runs in the daemon and does not load site plugins.
+
 A **plugin** adds to a site what only your organisation knows: how people sign in, who may open what, what must be
 refused, and which other systems to tell when something happens. It is one JavaScript file (or an npm package) that
 the site loads when it starts. The same plugin runs on the Node site and on Cloudflare.

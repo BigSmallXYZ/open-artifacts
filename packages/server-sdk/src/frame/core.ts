@@ -191,6 +191,7 @@ interface RequestOrigins {
   shell: string;
   /** The origins its requests may come from. */
   shellOrigins: ReadonlySet<string>;
+  outer?: readonly string[];
   /** The page's origin, or null: each viewer's ({@link FrameEnv.pageOrigin}). */
   content: string | null;
   connectSrc: readonly string[];
@@ -830,7 +831,7 @@ export class FrameCore {
     const shellOrigins = new Set([named.shell, ...named.shellOrigins]);
     // As for the fixed ones (the mount check): a restricted page never shares an origin with its inner shell.
     if (this.restricted && [...shellOrigins].some((o) => originOf(o) === originOf(named.content))) return this.fixedOrigins;
-    return { shell: named.shell, shellOrigins, content: named.content, connectSrc: named.connectSrc, frameSrc: named.frameSrc };
+    return { shell: named.shell, shellOrigins, outer: named.outer, content: named.content, connectSrc: named.connectSrc, frameSrc: named.frameSrc };
   }
 
   /** The inner shell's own requests: from its origin, never from a page elsewhere. */
@@ -876,6 +877,7 @@ export class FrameCore {
   /** What one viewer's inner shell needs to start, at the origins of the request that asks (`req`). */
   session(viewer: FrameViewer, req?: FrameRequest): FrameSession {
     const origins = this.originsOf(req);
+    const outer = origins.outer ?? this.env.origins.outer;
     this.capabilitiesChanged();
     const flags: Record<string, boolean> = {};
     const openArtifacts = isObject(this.config.openArtifacts) ? this.config.openArtifacts : {};
@@ -889,7 +891,7 @@ export class FrameCore {
       contract: CONTRACT,
       contentOrigin: this.pageOriginFor(viewer, origins),
       shellOrigin: origins.shell,
-      ...(this.env.origins.outer?.length ? { outerOrigins: [...this.env.origins.outer] } : {}),
+      ...(outer?.length ? { outerOrigins: [...outer] } : {}),
       ...(this.env.sampleBy === 'shell' ? { sampleBy: 'shell' as const } : {}),
       brokerGen: this.brokerGen,
       grants: this.grantsFor(viewer),

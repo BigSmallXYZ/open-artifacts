@@ -466,8 +466,8 @@ when sharing is on and some site takes folders. On this computer:
   and no `artifacts` files the source's artifacts that are in no folder yet; `artifacts` (ids or URLs) are filed in the
   new folder, and one that is not there makes nothing (`not_found`).
 - `follow` is `suggest` (the default), `auto` (a new artifact of the source, made through the `Artifact` tool and in no
-  folder, is filed in the oldest folder that follows its source with `auto`, an `audit:` line) or `off`. `auto` is
-  refused (`not_granted`) to a caller that sends `X-Open-Artifacts-Agent`.
+  folder, is filed in the oldest folder that follows its source with `auto`, an `audit:` line) or `off`. `auto` requires
+  `agentAccess: "full"` for a caller that sends `X-Open-Artifacts-Agent`.
 - `shared` is true when a share of the folder, or of a folder above it, takes it. `shares` (by site) are the folder's
   own shares: `{ id, url, endpoint, sync, auto, allow_copy, updated_at, members, folders?, excluded?, behind?, behindBy?,
   unsent? }`. `sharedBy` lists the nearest share above it on each site, `{ site, id, name }`. `ended` (by site) says a
@@ -477,8 +477,7 @@ when sharing is on and some site takes folders. On this computer:
 
 These routes share a folder of this computer's library to a site, with everything in it (`packages/daemon/src/folder-shares.ts`).
 They are gated as `shares.*`: from the command line or the daemon's own pages only (another origin is `403 not_granted`),
-and every one but the two `GET`s is refused (`403 not_granted`) to a caller that sends `X-Open-Artifacts-Agent`. Each
-change is an `audit:` line.
+and writes from `X-Open-Artifacts-Agent` callers require [sharing or full access](../settings.md#agent-permissions). The daemon logs who asked for each change.
 
 | Route | Body | Answers |
 | --- | --- | --- |

@@ -368,16 +368,11 @@ curl -s https://open-artifacts.<your-subdomain>.workers.dev/__open-artifacts/hea
 `art-….example.com`、本地改动大约 4 秒后出现在打开的页面上、分享链接、访客加入，以及从页面的 Ask 面板发出的请求到达
 电脑。
 
-**发布由人来做。** Agent 不能替人完成这一步。在 Agent 的会话里（Claude Code、Codex、Antigravity，或任何设置了会话变量的
-Agent 应用）运行 `open-artifacts publish` 和 `remote add` 会停下，比如：
+**Agent 权限。** 默认的保护模式下，你可以[按站点授权](connecting-agents.zh-CN.md#默认站点和自动发布)（`agentMayPublish`）。
+也可以选择[允许分享或完整访问](settings.zh-CN.md#agent-权限)，让 Agent 按你的要求发布到已连接的站点。
+用 `remote add` 添加站点需要完整访问权限。你仍需在浏览器中批准这台电脑。
 
-```
-open-artifacts: Publishing an artifact to a site is the person's decision, and this command runs inside an agent session (claude-code: CLAUDECODE is set), so it was not done.
-Ask the person to publish it from the artifact’s Share panel, or to run `open-artifacts publish art_0mwrnigw79b6e26beae1fac85 --remote work` in their own terminal.
-```
-
-（在这里运行过）。这个人可以允许 Agent 发布到某一个站点（`agentMayPublish`，见
-[connecting-agents.zh-CN.md](connecting-agents.zh-CN.md#默认站点和自动发布)）。另外，没有终端时（脚本、CI、管道）运行
+没有终端时（脚本、CI、管道）运行
 `publish`，仪表盘上去时**不带数据行**，因为它要问的那个问题需要有人回答：
 
 ```

@@ -213,7 +213,7 @@ open-artifacts config set artifactsDir docs/artifacts --project   # in this proj
 open-artifacts config unset artifactsLocation [--local | --project]
 ```
 
-- **Keys:** `artifactsLocation`, `artifactsDir`, `homeWorkspace`, `serverPort`, `sharing.enabled`,
+- **Keys:** `artifactsLocation`, `artifactsDir`, `homeWorkspace`, `serverPort`, `agentAccess`, `sharing.enabled`,
   `sharing.defaultSite`, `sharing.autoShare`, the older `share.endpoint` and `share.enabled` (written as the
   `sharing` keys that replaced them), `orca.wakeIdleAgents` and `orca.wakeLine`. `--project` and `--local` take the
   first two. The `sharing` keys are about [sharing an artifact to the web](sharing.md#settings), the `orca` keys about
@@ -225,8 +225,34 @@ open-artifacts config unset artifactsLocation [--local | --project]
   that are not used.
 - `set` and `unset` go through the daemon, so it uses the change at once. After editing a file by hand, restart it:
   `open-artifacts daemon restart`.
-- **Only you change settings.** Inside an agent's session `config set` and `config unset` are refused, as trusting a
-  project or publishing is; `list` and `get` work anywhere. `--project` removes the file when nothing is left in it.
+- Agents can use `list` and `get`. Changing settings requires **Full access**. Removing the last project setting
+  deletes the empty file.
+
+## Agent permissions
+
+In your local library, open **Settings → Access & limits → Agent permissions**. Pick a level, check what it allows,
+then choose **Save permissions**. It applies to **all agent apps using this library**, including existing sessions.
+You can also use your own terminal.
+
+```bash
+open-artifacts config get agentAccess
+open-artifacts config set agentAccess sharing
+open-artifacts config set agentAccess protected
+```
+
+| `agentAccess` | What you delegate on request |
+| --- | --- |
+| `protected` (default) | Agents check sharing status and open the Share panel for you. You can still allow live publishing and removal on [individual sites](sharing.md#agent-permissions). |
+| `sharing` | Agents can also share artifacts and folders, create network invitations, change links and automatic updates, publish to connected sites and stop sharing. A link may give its holder access. |
+| `full` | Also lets agents use administrative CLI commands, including changing settings, managing sites, trusting projects, installing executable code and explicitly publishing live connector rows. Choose this only if you trust every connected agent. |
+
+Only you can change these grants or manage HTTPS sign-ins. Project settings cannot grant access. This choice leaves
+your agent app's sandbox, site permissions and the prompts for model and connector access in place. Open Artifacts
+relies on apps identifying their sessions. Use operating system permissions to restrict access to files and processes.
+
+`config unset agentAccess` restores `protected`. This stops new delegated actions. Existing links, per-site grants,
+automatic updates and published content keep working until you turn them off separately. A plugin may have cached its
+instructions. Reconnect it or start a new conversation to refresh them.
 
 ## Names from before 0.23
 
@@ -266,7 +292,7 @@ open **Configurações** and choose a section such as **Compartilhamento** (Shar
 | --- | --- |
 | **Sharing** | The sites artifacts are shared to (this network, the official site, the ones you added): adding a site, signing in, the default site, automatic sharing, turning a site off, removing one ([Sites](sharing.md#sites)). In Open Artifacts Desktop a site's **…** menu also has **Open site**: a site with live sharing opens in a Desktop tab, another opens its page in your browser ([Sites in Desktop](sharing.md#sites-in-desktop)). |
 | **Models** | Your model sources: add, edit, test, make one the default, remove. The model and effort of each agent app's command line ([below](#models-permissions-and-connectors)). |
-| **Access & limits** | **Always allow** and the source it uses, the types you allowed as a whole (each can be taken back), the calls per artifact per hour and the output tokens per answer. |
+| **Access & limits** | [Agent permissions](#agent-permissions) for the local library, **Always allow** and the source it uses, the types you allowed as a whole (each can be taken back), the calls per artifact per hour and the output tokens per answer. |
 | **Usage** | Each artifact's model calls and tokens today, this month and in all; **Export JSON** or **Export CSV**. |
 | **Types** | Where types are found, **Install type**, **New type**, turning a type on or off, updating or uninstalling an installed type, trusting a project's types ([Your own types](custom-types.md)). The types on the sites you connected are in **Templates**, which this section links to. |
 | **About** | The version running, **Check for updates**, the update mode (**Automatic**, **Notify me**, or **Off**), an update or **Restart now** when a newer version is offered or waiting, and the changelog. Clicking the `v…` badge next to the home page title opens the same update controls above the changelog. |
@@ -405,6 +431,48 @@ Your permissions and usage are kept in the browser too, and signing out forgets 
 a page for its type or every artifact is offered only on artifacts you own on that site. The site's
 operator can turn this off or limit the endpoints ([hosting](hosting.md)). Connectors are not available to pages on a site.
 
+## Open your library over HTTPS
+
+To work on your own artifacts from another device on a private network, enable the built-in HTTPS listener. The same
+daemon serves your original files. No site deployment or upload is needed. For someone else, use the
+[Share panel](sharing.md). **A signed-in browser can control the entire library**, including deleting artifacts,
+changing agent permissions, installing types and starting agent sessions.
+
+1. Choose a **dedicated** IP or DNS name. Other HTTPS services at that name, even on different ports, would receive
+   the same sign-in cookie. Use a certificate trusted by the other device that covers the name or IP you will open.
+   Keep the PEM certificate chain and private key on the computer running Open Artifacts.
+2. On that computer, run the following in your own terminal. Replace the address and paths. For an IP certificate
+   omit `--name` and open the IP. If you bind all interfaces (`--host 0.0.0.0` or `--host ::`), supply `--name`.
+   Limit access to trusted devices with your firewall.
+
+```bash
+open-artifacts access enable --host 192.168.1.20 --name library.example.com --cert /path/fullchain.pem --key /path/key.pem --port 4840 --last-port 4899
+```
+
+3. Open the printed HTTPS address in the other browser and enter the code privately. The code grants one sign-in
+   for five minutes. Requesting another invalidates the unused one. Each browser stays signed in for up to 12 hours.
+   Never send the code to an agent or paste it into a URL.
+
+```bash
+open-artifacts access status    # address and ports currently in use
+open-artifacts access code      # issue a new code
+open-artifacts access disable   # disconnect every browser and forget the listener
+```
+
+**Settings → Access & limits → Remote library access** shows the current address. On a remote device, choose
+**Sign out of this browser** to end that session and leave your other devices connected.
+
+The default library port is 4840. By default the next 1024 ports (up to 65535) are available for editors. Each
+editor type and each isolated page gets its own origin. Ports open on demand, skip occupied ports and keep their
+assignments across restarts. Allow the configured range on the same ports between your devices. A custom server
+needs named addresses (`localNames`). For a single forwarded port, use [SSH](#from-another-computer-through-one-port).
+
+Access starts off. Enabling it keeps the daemon awake and saves the address, ports and certificate paths in
+`owner-access.json` under the Open Artifacts home. `owner-ports.json` keeps origin assignments. Restarting the daemon
+restores the listener and invalidates all codes and sessions. If the certificate or port is unavailable, check
+`access status`. Local use still works. To change the address, range or credentials, disable and enable it again.
+The existing loopback port, CLI, MCP and Harness interfaces stay local. Each `access` command also accepts `--json`.
+
 ## From another computer, through one port
 
 When Open Artifacts runs on a computer you do not sit at (a server without a screen, reached over SSH or a private
@@ -417,8 +485,8 @@ ssh -N -L 4800:127.0.0.1:4800 you@server      # on your computer, then open http
 ```
 
 Another port on your side works the same (`-L 4801:127.0.0.1:4800`, then `http://127.0.0.1:4801/`): the pages follow
-the port your browser used. The address must be `127.0.0.1` or `localhost`; the daemon refuses any other name, such as
-the server's address on your private network. An agent app whose own web interface shows the pages (DeepSeek
+the port your browser used. On the forwarded port use `127.0.0.1` or `localhost`. For direct access
+to a private address, use [HTTPS](#open-your-library-over-https). An agent app whose own web interface shows the pages (DeepSeek
 Harness's `dsh web`) gives them the daemon's own address: there, forward the same port number on both sides, besides
 the app's own port.
 
@@ -469,8 +537,8 @@ doctor only reads: it changes neither your settings nor another app's.
 - The create result's `root` is where the files go. When it is outside your working folder the result's `notes` say
   so: tell the person where the folder is, and if your app does not let you write there, send the files with
   `Artifact {action: "publish", url, files}`.
-- Never run `open-artifacts config set` yourself, and do not edit either settings file to change where artifacts go.
-  Tell the person the command.
+- Use `config set` only with full access and an explicit request. Leave permission changes and sign-in codes to
+  the person. Do not edit the settings files to bypass a refusal.
 - Never edit `models.json`, `grants.json` or `connectors.json`, and never allow a page's model or connector use for
   the person. A page you write that uses a model or a connector must work when the answer is `not_granted`: tell the
   person where to allow it (the dialog, or the page's **AI models** panel).

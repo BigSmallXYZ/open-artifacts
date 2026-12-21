@@ -873,6 +873,21 @@ export class Shares {
     throw new OpenArtifactsError('unsupported', `${entry.id} offers nothing Open Artifacts can share to.`, { status: 422 });
   }
 
+  /** The per-site exception covers a plain live publish or its removal, without conversions or invitations. */
+  publishSite(body: Record<string, unknown>, stop: boolean): string | null {
+    if (Object.keys(body).some(key => !['id', 'url', 'site', 'sync'].includes(key))) return null;
+    try {
+      const record = this.o.store.require(body.id ?? body.url);
+      const entry = stop ? this.stopSite(record, body.site) : this.site(body.site);
+      if (!entry.remote || entry.id === LOCAL_SITE) return null;
+      if (stop) return entry.remote === record.remote?.name && !this.converted(record) ? entry.id : null;
+      const sync = this.syncFor(record, entry, body.sync);
+      return sync === 'live' && !this.conversion(record, entry, sync) ? entry.id : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** `POST shares.start`. */
   async start(body: Partial<ShareStartRequest> & { url?: unknown }): Promise<{ view: SharesView; site: string; sync: SyncMode; converted?: true }> {
     const record = this.o.store.require(body.id ?? body.url);

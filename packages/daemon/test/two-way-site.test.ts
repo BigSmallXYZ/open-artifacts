@@ -555,9 +555,18 @@ test('the command line: --status --site, --agent-may-publish, --auto/--copy/--re
   assert.equal(run.code, 0, run.stderr);
   assert.equal(saved().sharing.sites.official.agentMayPublish, true);
   run = await cli(['site', 'list']);
-  assert.match(run.stdout, /^official\t.*agents may share/m);
+  assert.match(run.stdout, /^official\t.*agents may publish in protected mode/m);
   run = await cli(['site', 'show', 'official']);
-  assert.match(run.stdout, /An agent's session may share there/);
+  assert.match(run.stdout, /In protected mode agents may publish there/);
+  const another = artifact('Per-site grant');
+  const publish = { id: another, site: 'official', sync: 'live' };
+  for (const extra of [{ sync: 'snapshot' }, { access: 'public' }, { role: 'viewer' }, { data: true }, { withType: true }]) {
+    assert.equal((await call(SHARES_ROUTES.start, { ...publish, ...extra }, undefined, AGENT)).code, 'not_granted');
+  }
+  assert.equal((await call(SHARES_ROUTES.start, publish, undefined, AGENT)).code, undefined);
+  assert.ok(daemon.store.get(another)!.remote);
+  assert.equal((await call(SHARES_ROUTES.stop, { id: another, site: 'official' }, undefined, AGENT)).code, undefined);
+  assert.ok(!daemon.store.get(another)!.remote);
   run = await cli(['site', 'official', '--agent-may-publish', 'off']);
   assert.equal(saved().sharing.sites.official.agentMayPublish, false);
   assert.equal((await call(SITES_ROUTES.settings, { site: 'official', agentMayPublish: true }, undefined, AGENT)).code, 'not_granted');

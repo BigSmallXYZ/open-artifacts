@@ -238,8 +238,8 @@ template's `openArtifacts.network`, and no capability beyond the template's. Onc
 open-artifacts unrestrict art_…
 ```
 
-That is yours to do: it is refused from inside an agent's session and from other web pages. The page itself says so too:
-a bar above it says it runs restricted and which sites it may reach, and **Lift restriction…** there (or in its card's
+You can also ask an agent with [full access](settings.md#agent-permissions) to run this command after you review the page.
+Requests from other web pages are refused. A bar above the page lists the sites it may reach. **Lift restriction…** there (or in its card's
 More actions menu on the home page) asks you first, then lifts it. The artifact's title menu and its card's More
 actions menu name the template it was made with.
 
@@ -344,10 +344,9 @@ open-artifacts types disable trip-planner
 open-artifacts types enable trip-planner
 ```
 
-Or use the switch on the type's row in **Settings → Types**. While a type is off, no agent can make an artifact of it. This
-is yours to decide: the command refuses to run from inside an agent's session, and the daemon refuses it from other
-web pages and from a call that says it comes from an agent's session. These are guard rails, not a boundary: a program
-on your computer that does not say where it runs from can still make the call.
+Or use the switch on the type's row in **Settings → Types**. While a type is off, no agent can make an artifact of it.
+An agent needs [full access](settings.md#agent-permissions) to turn a type on or off. The daemon refuses requests
+from other web pages. It relies on local programs identifying their agent sessions.
 
 ## Trust a project
 
@@ -364,8 +363,8 @@ cd ~/code/my-app && open-artifacts types trust
 open-artifacts types untrust ~/code/my-app
 ```
 
-Or press **Trust this project** beside the project in **Settings → Types**. Like turning a type on or off, trusting is
-yours to do, and refused from inside an agent's session in the same way. `OPEN_ARTIFACTS_TRUST_PROJECTS=1` trusts every project (for tests and CI).
+Or press **Trust this project** beside the project in **Settings → Types**. Agents need full access
+to trust a project. `OPEN_ARTIFACTS_TRUST_PROJECTS=1` trusts every project (for tests and CI).
 
 ## Share a type
 
@@ -411,8 +410,8 @@ made by hand may have its files at its top, and Finder's `__MACOSX/` and `.DS_St
 so). A GitHub repository that is a marketplace is refused, with the address to add as one. Before anything is installed you
 see what the package is: its id, version, where it came from, its sha256, the capabilities its page asks for, the
 sites it may reach, and its `SKILL.md` in full (what agents will be told when they make one). The command line asks
-`[y/N]`; `--yes` skips the question once you have read it. Installing, updating and uninstalling are yours to do:
-refused from inside an agent's session and from other web pages, like turning a type off.
+`[y/N]`; `--yes` skips the question once you have read it. Agents need full access to install, update or uninstall
+types. Other web pages cannot do this.
 
 What an installed type may do is less than a type of your own:
 
@@ -477,10 +476,9 @@ Adding a marketplace installs nothing and trusts nothing: each install still sho
 named by its index's `name`, or `--as`; a name another marketplace has is refused until you give `--as`, and
 `open-artifacts` is the official one's alone. Adding one that is added already reads it again: the same source, or the
 same GitHub repository and folder given without a branch (`openartifactsai/open-artifacts-templates` is the official
-one, added at `#main`). Adding, removing and reading a marketplace again are yours to do:
-refused inside an agent's session and from other web pages. Searching and reading what was read are not; when no
-installed type fits a request, an agent's quickstart may name entries that would (`available`, from what was read
-last, never the network) and is told to ask you to install one.
+one, added at `#main`). Agents need full access to add, remove or refresh a marketplace. Other web pages cannot do this.
+Any agent can search entries already on this computer. When no installed type fits, quickstart can suggest entries
+in `available` from the last refresh. You can install one yourself or ask an agent with full access to do so.
 
 How it is read:
 
@@ -599,7 +597,7 @@ marketplace** stays off:
 - GitHub or the address cannot be reached, takes too long, or what is there is not a marketplace: said plainly, with
   what Open Artifacts was told.
 
-Installs, updates and marketplaces stay yours: these are the page's buttons, and an agent cannot press them.
+Use these buttons yourself or ask an agent with full access to run the corresponding CLI commands.
 
 **The Templates shelf.** Under the **New** tiles (the built-in types only), the home page has a **Templates**
 shelf: your installed templates first (the ones you used last first), then the official marketplace's templates not
@@ -680,14 +678,14 @@ open-artifacts types unpublish trip-planner --remote work
 - **Artifacts of it.** `open-artifacts publish <id>` of an artifact whose type the site does not have is refused with
   the type's id and both commands to run. `--with-type` publishes the type first, with `link` visibility, then the
   artifact. The site takes the artifact only with a type of the `uid` it was made with (`type_mismatch` otherwise).
-  Automatic publishing leaves these artifacts alone: their type goes to a site by your hand.
+  Automatic publishing skips these artifacts. Publish the type separately first.
 - **New versions.** An artifact open on the site picks up a new version at once: its page reloads with the new files
   and the new network list.
 - **Unpublish.** While artifacts still use the type it is only delisted: no longer listed or downloaded, no new
   artifacts of it, and the ones there keep opening. With none left, the site deletes it. Publishing it again lists it
   again.
-- **Yours to do.** Publishing and unpublishing a type, and `--with-type`, are refused from inside an agent's session,
-  whatever the site lets agents publish. An agent on the site is told that a published type's text is its
+- **Agent permissions.** Publishing or unpublishing a type and using `--with-type` require full access in an agent
+  session. A grant to publish artifacts alone does not cover types. An agent on the site is told that a published type's text is its
   publisher's, as with an installed one.
 
 Who may publish types at all is the site's choice (`OA_TYPES_PUBLISH`: site admins by default; always `off` on a

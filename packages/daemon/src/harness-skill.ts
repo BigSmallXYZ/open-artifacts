@@ -16,6 +16,7 @@ import {
   SKILL_COMMAND,
   SKILL_COMMAND_NAME,
   agentPrompt,
+  type AgentAccess,
   oneLine,
   renderSkillBody,
   skillDescription,
@@ -40,7 +41,7 @@ export const SKILL_METHODS = ['skill.get', 'commands.list'] as const satisfies R
 
 /** The installed types and the ones the person lets agents offer (`settings.offers`): what the daemon's tools know. */
 export interface SkillCatalog {
-  skillCatalog(workspace: string | null): { types: ListedType[]; offers: string[] };
+  skillCatalog(workspace: string | null): { types: ListedType[]; offers: string[]; agentAccess?: AgentAccess | undefined };
 }
 
 /** What the handler is given about the calling adapter. */
@@ -143,12 +144,12 @@ function localized(type: ListedType, locale: string | undefined): { title: strin
 }
 
 /** The types a harness's skill and command menu list: enabled, runnable, not shadowed. */
-function catalogOf(context: SkillCallContext): { types: ListedType[]; offers: string[] } | null {
+function catalogOf(context: SkillCallContext): { types: ListedType[]; offers: string[]; agentAccess?: AgentAccess | undefined } | null {
   const tools = context.tools as Partial<SkillCatalog> | undefined;
   if (!tools || typeof tools.skillCatalog !== 'function') return null;
   try {
-    const { types, offers } = tools.skillCatalog(context.caller.workspace ?? null);
-    return { types: types.filter((t) => t.enabled && t.runnable && !t.shadowedBy), offers };
+    const { types, offers, agentAccess } = tools.skillCatalog(context.caller.workspace ?? null);
+    return { types: types.filter((t) => t.enabled && t.runnable && !t.shadowedBy), offers, agentAccess };
   } catch {
     return null;
   }
@@ -163,8 +164,12 @@ export function etagOf(parts: unknown): string {
 export function skillFor(params: Partial<SkillParams>, context: SkillCallContext): SkillResult {
   const form = params.form ?? 'full';
   if (form !== 'full' && form !== 'entry') throw new OpenArtifactsError('invalid_argument', 'form: "entry" or "full".');
-  const options: SkillOptions = { ...harnessSkillOptions(context.harness, context.caps, params), cli: context.cli ?? runtimeCli() };
   const catalog = catalogOf(context);
+  const options: SkillOptions = {
+    ...harnessSkillOptions(context.harness, context.caps, params),
+    cli: context.cli ?? runtimeCli(),
+    agentAccess: catalog?.agentAccess,
+  };
   const body = `${renderSkillBody(options, form)}\n\n${skillTypesSection(catalog ? catalog.types.map((t) => ({ id: t.id, title: t.title, description: t.description })) : null)}`;
   const description = skillDescription(options);
   const profile = harnessProfile(context.harness);
@@ -172,7 +177,7 @@ export function skillFor(params: Partial<SkillParams>, context: SkillCallContext
   if (catalog) {
     const offers = new Set(catalog.offers);
     const types: TypeSummary[] = catalog.types.map((t) => ({ id: t.id, title: t.title, when: t.when, description: t.description, exports: t.exports, offer: offers.has(t.id) ? t.offer : null }));
-    prompt = agentPrompt({ types, toolNames: options.toolNames, offer: profile.policy?.offer !== 'asked' });
+    prompt = agentPrompt({ types, agentAccess: catalog.agentAccess, toolNames: options.toolNames, offer: profile.policy?.offer !== 'asked' });
   }
   const name = options.command ?? SKILL_COMMAND;
   return {
