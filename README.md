@@ -125,7 +125,7 @@ own repository with the app's own commands. Keep to one way per computer;
 | [DeepSeek Harness](https://www.npmjs.com/package/dsh-open-artifacts) | In Plugins, choose **Add plugin** and enter `dsh-open-artifacts` as the npm package. In the CLI, run `dsh plugin --profile web add dsh-open-artifacts` for the web profile (without dsh installed, `npx -p @deepseek-ai/dsh dsh plugin --profile web add dsh-open-artifacts`; pnpm is needed). |
 | [Pi](plugins/pi/README.md) | Run `pi install npm:pi-open-artifacts`, then start a new Pi session. |
 | [OMP](plugins/omp/README.md) | Run `omp plugin install npm:omp-open-artifacts`, then start a new OMP session. |
-| [OpenCode](plugins/opencode/README.md) (OpenCode 2) | Run `opencode plugin add opencode-open-artifacts`, then start a new session. |
+| [OpenCode](plugins/opencode/README.md) (OpenCode 2) | Run `opencode plugin add opencode-open-artifacts`, then start a new session. Desktop 2.6.x opens artifacts in your default browser. See [how to open them in the side browser](plugins/opencode/README.md#opencode-desktop-26x). |
 | [Hermes Agent](plugins/hermes/README.md) | Clone `https://github.com/openartifactsai/open-artifacts-hermes` as `~/.hermes/plugins/open-artifacts`, run `hermes plugins enable open-artifacts`, and allow it to start turns with `hermes config set plugins.entries.open-artifacts.allow_gateway_injection true`. For a shared gateway, [link each profile to its own account](plugins/hermes/README.md#multiple-profiles-in-one-gateway). |
 
 To upgrade, run your app's update command from the linked guide (`claude plugin update`, `codex plugin marketplace
