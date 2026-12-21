@@ -119,6 +119,7 @@ export const filmComments: CommentsController<VideoAnchor> = createComments<Vide
   canRemove: () => maybeSession()?.canRemoveComments ?? false,
   agentName: () => useWorking.getState().name,
   agentWakesIdle: () => useWorking.getState().wakesIdle,
+  agentUnowned: () => useWorking.getState().unowned,
   viewerName: () => maybeSession()?.viewer.name ?? words.YOU,
   onModeChange: (on) => {
     if (on) pause();

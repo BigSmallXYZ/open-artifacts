@@ -64,6 +64,8 @@ export interface AgentBadge {
   name: string;
   /** false: an idle agent is not woken (Cursor); what is sent waits until the person next talks to it. */
   wakesIdle?: boolean;
+  /** true: no agent session owns this artifact yet (`AgentStatus.unowned`). */
+  unowned?: boolean;
   /** The owner session as its app shows it, said under "Working…" (`AgentStatus.session`). */
   session?: AgentSessionInfo;
 }

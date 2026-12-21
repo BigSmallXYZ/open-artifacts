@@ -178,6 +178,7 @@ import { Shares } from './shares.ts';
 import { bridgeSession, callerFromRequest, handleMcp, uiFromRequest, type McpMessage, type McpReply } from './mcp.ts';
 import { McpEventsHub } from './mcp-events.ts';
 import { nudgeableSession, nudgeReady, nudgeSession } from './nudge.ts';
+import { antigravitySubagent } from './session-info.ts';
 import { startOf } from './harness-profiles.ts';
 import { profileSessionModels, profileStarterHarness, profileStarters, startProfileSession } from './session-starter.ts';
 import { HostStarters, hostStarterOf } from './host-starters.ts';
@@ -748,6 +749,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   /** The session keys whose harness runs a hook when the agent stops: the daemon hears those sessions' turns end. */
   /** Sessions that have run a `Stop` hook, by key: their turns end there, not when an artifact's page goes quiet. */
   private readonly stopHooks = new Set<string>();
+  /** Antigravity conversations checked against `GetConversation` for `parentConversationId` (subagents do not register as owners). */
+  private readonly antigravitySubagents = new Map<string, boolean>();
   /** Whether the caller supplied a custom `nudge` callback (tests). */
   private readonly customNudge: boolean;
   /** Short-lived cache of `nudgeReady(harness)` so listing many artifacts checks an app's hub/command at most every 2 s. */
@@ -2598,6 +2601,17 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const take = this.viewPictures.then(() => snapshotPage(chrome, { url: at.href, width, height, area }));
     this.viewPictures = take.catch(() => undefined);
     return take;
+  }
+
+  /** Whether `session` is an Antigravity subagent conversation (`metadata.parentConversationId` is set), cached once resolved. */
+  private async isAntigravitySubagent(session: string): Promise<boolean> {
+    const cached = this.antigravitySubagents.get(session);
+    if (cached !== undefined) return cached;
+    const subagent = await antigravitySubagent(session);
+    if (subagent === null) return false;
+    if (this.antigravitySubagents.size >= 500) this.antigravitySubagents.clear();
+    this.antigravitySubagents.set(session, subagent);
+    return subagent;
   }
 
   /** Whether the daemon can start a turn in an unattached `target` session now (Orca terminal or profile `nudge`). */
@@ -5360,11 +5374,18 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
           reply?: unknown;
         }>(req);
         const ref: SessionRef = { harness: String(body.harness ?? 'mcp'), session: body.session || null, workspace: body.workspace || null };
+        // Antigravity subagents (browser, image-generator, research) fire hooks under the same language server; skip
+        // them so they neither taint the shared PID, pollute recent sessions, collide with their parent's active turn,
+        // nor drain its workspace inbox.
+        if (ref.harness === 'antigravity' && ref.session && (await this.isAntigravitySubagent(ref.session))) {
+          return sendJson(res, 200, { messages: [] });
+        }
         for (const pid of Array.isArray(body.pids) ? body.pids : []) this.harnesses.registerPid(Number(pid), ref);
         // The Orca pane the agent runs in (`ORCA_PANE_KEY`), where a line wakes it (`orca-wake.ts`); a hook that names
         // none says the session is not in Orca now.
         const pane = orcaPaneKey(body.orca && typeof body.orca === 'object' ? body.orca.pane : null);
-        this.harnesses.remember(ref, { orca: pane ? { pane } : null });
+        const activeTurnEvent = body.event === 'SessionStart' || body.event === 'UserPromptSubmit' || (body.event === 'Stop' && body.take !== false);
+        this.harnesses.remember(ref, { orca: pane ? { pane } : null, ...(activeTurnEvent ? { stoppedAt: null } : {}) });
         // Learn now which Orca that is (a server's person is elsewhere), before a page or a message needs it.
         if (pane) void this.orcaKind.read(ref.workspace && isAbsolute(ref.workspace) && existsSync(ref.workspace) ? ref.workspace : undefined);
         const keys = [sessionKeyOf(ref), sessionKeyOf({ harness: ref.harness, session: null, workspace: ref.workspace })].filter((k): k is string => !!k);

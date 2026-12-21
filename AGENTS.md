@@ -56,6 +56,12 @@ and `node scripts/build-npm.mjs` to catch package and declaration errors before 
 for selected Desktop release regressions. Desktop release still runs the full native suites. Run `npm run e2e` locally.
 Tests must pass on both platforms. See "Tests that also run on Windows" in `docs/references/build-test-release.md`.
 
+## Git workflow
+
+- Commit changes proactively as you complete milestones rather than leaving finished work uncommitted.
+- Once a task is complete and verified, proactively merge the changes into `main`.
+- When merging into `main`, squash all commits for the task into a single commit on `main` (e.g. `git merge --squash <branch>` and commit), keeping any `Co-authored-by` trailers.
+
 ## Issue attribution
 
 When a commit addresses a GitHub issue, include the issue author as a co-author by default. Leave a blank line after

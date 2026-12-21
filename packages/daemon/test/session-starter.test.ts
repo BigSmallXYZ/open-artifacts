@@ -7,7 +7,7 @@
 
 import { tempDir } from './helpers.ts';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { ArtifactView, DaemonState, HarnessStart, HarnessesResponse, SessionModelsResult, StartSessionResult } from '@openartifactsai/protocol';
@@ -282,6 +282,24 @@ test('profileSessionModels and startProfileSession: the running app\'s models, a
     writeFileSync(join(hubs, 'hub.json'), '{}');
     assert.deepEqual(await profileSessionModels('lister', options), { models: [{ id: 'tier', label: 'Tier' }] });
     assert.deepEqual(calls, []);
+
+    // A stale hub file with a recycled PID (older mtime, dead port) does not shadow a newer live hub file, and a
+    // newer unreachable hub falls through to an older live one.
+    const multiHubs = tempDir('open-artifacts-start-multi-hubs-');
+    writeFileSync(join(multiHubs, 'hub_1.json'), JSON.stringify({ pid: process.pid, httpPort: 1, token: 'stale' }));
+    writeFileSync(join(multiHubs, 'hub_2.json'), JSON.stringify({ pid: process.pid, httpPort: port, token: 'secret' }));
+    utimesSync(join(multiHubs, 'hub_1.json'), 1_750_000_000, 1_750_000_000);
+    utimesSync(join(multiHubs, 'hub_2.json'), 1_700_000_000, 1_700_000_000);
+    status = 200;
+    const multiStart = { ...listingStart({ dir: multiHubs, pattern: '^hub_\\d+\\.json$', pid: 'pid' }), env: { FAKE_APP_TOKEN: '${file.token}' } };
+    assert.deepEqual(await profileSessionModels('lister-multi', { startOf: () => multiStart, now: () => clock }), { models: listed });
+    const triedTokens: string[] = [];
+    const fallbackRun: StartRun = async (_command, _args, env) => {
+      triedTokens.push(String(env.FAKE_APP_TOKEN));
+      return env.FAKE_APP_TOKEN === 'stale' ? { error: new Error('connection refused') } : { stdout: '{}' };
+    };
+    assert.equal((await startProfileSession('lister-multi', { text: 'Go' }, { startOf: () => multiStart, run: fallbackRun })).started, true);
+    assert.deepEqual(triedTokens, ['stale', 'secret']);
   } finally {
     server.close();
   }

@@ -140,6 +140,25 @@ export function draftedText(agentName?: string | null, zh = chinese()): { sent: 
 }
 
 /**
+ * The words for a comment sent on an artifact that no agent session owns yet (`AgentStatus.unowned`): nothing is woken
+ * until the person picks or starts a session in Ask Agent. English, or Simplified Chinese when the page's language is
+ * Chinese (matching {@link draftedText}).
+ */
+export function unownedText(zh = chinese()): { title: string; description: string; note: string } {
+  return zh
+    ? {
+        title: '已暂存给智能体',
+        description: '当前文档还没有关联任何智能体会话。请打开右上角 Ask Agent 选择或新建一个会话来接手。',
+        note: '尚未关联智能体会话：请打开 Ask Agent 选择或新建会话',
+      }
+    : {
+        title: 'Saved for an agent',
+        description: 'No session owns this artifact yet. Open Ask Agent to pick a session or start one.',
+        note: 'No session owns this yet: open Ask Agent to hand it over',
+      };
+}
+
+/**
  * Longest Ask a person can send from an editor, in UTF-8 bytes of the trimmed words: what the Shell's Ask and
  * claude.ai's take (`MAX_ASK_BYTES` of `@openartifactsai/protocol`). Longer words are refused when sent, with
  * {@link ASK_TOO_LONG} and the draft kept, never cut. What the editor adds after them (the selection, the slide) does

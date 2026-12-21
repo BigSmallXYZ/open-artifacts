@@ -5,12 +5,12 @@
 
 import { TEST_HOME, tempDir } from './helpers.ts';
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { SessionInfo, SessionInfoName, SessionRef } from '@openartifactsai/protocol';
 import { addUserProfile, harnessProfile, saveAdapterProfile, sessionInfoOf } from '../src/harness-profiles.ts';
-import { effortLabel, latestLine, plainLine, readSessionInfo, SESSION_INFO_TTL_MS, SessionInfos, splitModelLabel } from '../src/session-info.ts';
+import { antigravitySubagent, effortLabel, latestLine, plainLine, readSessionInfo, SESSION_INFO_TTL_MS, SessionInfos, splitModelLabel } from '../src/session-info.ts';
 
 const lines = (...entries: unknown[]): string => entries.map((entry) => `${JSON.stringify(entry)}\n`).join('');
 
@@ -120,6 +120,24 @@ test('session info: Antigravity: the title from the running app, the model as it
   calls.length = 0;
   assert.deepEqual(await readSessionInfo('antigravity', ref, { home, modelLabels, fetch: answer({ annotations: { title: 'x' } }) }), { model: 'Gemini 4 Carbon', effort: 'High' });
   assert.equal(calls.length, 0);
+
+  // Stale hub with a recycled PID falls through to the live hub; antigravitySubagent detects parentConversationId.
+  writeFileSync(join(hub, 'hub_123.json'), JSON.stringify({ pid: process.pid, httpPort: 51234, csrfToken: 'stale' }));
+  writeFileSync(join(hub, 'hub_456.json'), JSON.stringify({ pid: process.pid, httpPort: 54567, csrfToken: 'live' }));
+  utimesSync(join(hub, 'hub_123.json'), 1_700_000_000, 1_700_000_000);
+  utimesSync(join(hub, 'hub_456.json'), 1_750_000_000, 1_750_000_000);
+  const byPort = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u.includes(':51234/')) throw new Error('ECONNREFUSED');
+    const body = JSON.parse(String(init?.body ?? '{}')) as { conversationId?: string };
+    if (body.conversationId === 'sub-1') {
+      return new Response(JSON.stringify({ id: 'sub-1', metadata: { parentConversationId: 'conv-1', rootConversationId: 'conv-1' } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: 'conv-1', metadata: { rootConversationId: 'conv-1' }, annotations: { title: 'Root chat' } }), { status: 200 });
+  }) as typeof fetch;
+  assert.deepEqual(await readSessionInfo('antigravity', ref, { home, modelLabels, fetch: byPort }), { title: 'Root chat', model: 'Gemini 4 Carbon', effort: 'High' });
+  assert.equal(await antigravitySubagent('sub-1', { home, fetch: byPort }), true);
+  assert.equal(await antigravitySubagent('conv-1', { home, fetch: byPort }), false);
   rmSync(home, { recursive: true, force: true });
 });
 

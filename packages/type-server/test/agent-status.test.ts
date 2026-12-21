@@ -25,6 +25,11 @@ test("agent status: the daemon's name for the agent, and whether an idle one is 
   const failing = { presence: async () => Promise.reject(new Error('down')) } as unknown as TypeApi;
   assert.deepEqual(await agentStatus(root, failing, false, 'art_gone'), { available: true, busy: false, name: 'Agent' });
   assert.deepEqual(await agentStatus(root, null, false), { available: false, busy: false, name: 'Agent', queued: 0, requests: [] });
+
+  const unowned = {
+    presence: async () => ({ presence: 'none', canSend: true, canSendSession: false, busy: false, agentName: 'Agent', wakesIdle: true }),
+  } as unknown as TypeApi;
+  assert.deepEqual(await agentStatus(root, unowned, false, 'art_unowned'), { available: true, busy: false, name: 'Agent', unowned: true });
 });
 
 test('agent status: busy while the owner session runs a turn, before it writes anything', async () => {

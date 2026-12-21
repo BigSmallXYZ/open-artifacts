@@ -64,7 +64,9 @@ working folder was not measured; when it does not, the agent sends the files thr
 [Settings](../../docs/settings.md).
 
 If several conversations share the MCP server, Open Artifacts uses the conversation ID or a unique match from the
-hooks. When it cannot tell the conversations apart, the new artifact stays unowned. Check `root` in the publish
+hooks (ignoring finished conversations whose `Stop` hook has run, as well as subagent conversations such as the
+`browser` or `image-generator` subagents). Only when multiple root conversations are running concurrently and cannot
+be told apart does a new artifact stay unowned. Check `root` in the publish
 result. Without a known workspace the default is your Open Artifacts folder. Comments wait until a conversation
 takes over. In the Ask pane, pick the intended conversation under **Recent sessions** if available. If the
 conversation can identify itself to Open Artifacts, you can also paste the take-over prompt there.

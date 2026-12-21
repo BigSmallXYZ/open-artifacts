@@ -568,6 +568,8 @@ export interface LiveSession {
 interface KnownSession extends SessionRef {
   title?: string;
   seenAt: string;
+  /** When its latest hook turn stopped (`Stop` with nothing left to hand over); cleared when a new session or turn starts. */
+  stoppedAt?: string;
   /** The Orca pane the session's agent runs in, as its latest hook said (`ORCA_PANE_KEY`): `orca-wake.ts` types into it. */
   orca?: { pane: string };
 }
@@ -757,14 +759,16 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
    * line typed into the pane would reach this one). A session that this brings back as there ({@link hookStatus}) is a
    * change.
    */
-  remember(ref: SessionRef, extra: { title?: string; orca?: { pane: string } | null } = {}): string | null {
+  remember(ref: SessionRef, extra: { title?: string; orca?: { pane: string } | null; stoppedAt?: string | null } = {}): string | null {
     const key = sessionKeyOf(ref);
     if (!key) return null;
     const before = this.known[key];
     const was = this.hookStatus(key, ref.harness);
-    const { orca, ...rest } = extra;
+    const { orca, stoppedAt, ...rest } = extra;
     // A call that does not know the folder keeps the one a hook said.
     const next: KnownSession = { ...(before ?? {}), ...ref, workspace: ref.workspace || before?.workspace || null, ...rest, seenAt: new Date().toISOString() };
+    if (stoppedAt === null) delete next.stoppedAt;
+    else if (typeof stoppedAt === 'string') next.stoppedAt = stoppedAt;
     if (orca) {
       next.orca = { pane: orca.pane };
       for (const [other, session] of Object.entries(this.known)) {
@@ -817,23 +821,50 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
     return null;
   }
 
-  /** Each session has one entry. A second match is enough to rule out a guess, regardless of hook order. */
-  private recentMatch(harness: string, workspace?: string | null, maxAgeMs = recentSessionMaxAgeMs()): SessionRef | 'ambiguous' | null {
+  /** Whether `s` could still be executing a turn right now (explicitly running in `hookTurns`, or recently active without `Stop`). */
+  private isPossiblyRunning(s: KnownSession, now: number): boolean {
+    const key = sessionKeyOf(s);
+    if (!key) return false;
+    const turn = this.hookTurns.get(key);
+    if (turn && now - turn.at <= HOOK_TURN_MAX_MS) return true;
+    if (s.stoppedAt) return false;
+    const seen = Date.parse(s.seenAt);
+    return Number.isFinite(seen) && now - seen <= HOOK_TURN_MAX_MS;
+  }
+
+  /**
+   * Each session has one entry. A second candidate rules out a guess unless `preferActive` is set and exactly one
+   * candidate is still running a turn (earlier conversations that already finished via `Stop` or aged past
+   * {@link HOOK_TURN_MAX_MS} cannot be making the current MCP call).
+   */
+  private recentMatch(harness: string, workspace?: string | null, maxAgeMs = recentSessionMaxAgeMs(), preferActive = true): SessionRef | 'ambiguous' | null {
     if (!harness || harness === 'mcp' || harness === 'unknown') return null;
-    const cutoff = Date.now() - maxAgeMs;
-    let match: SessionRef | null = null;
+    const now = Date.now();
+    const cutoff = now - maxAgeMs;
+    const candidates: KnownSession[] = [];
     for (const s of Object.values(this.known)) {
       if (s.harness !== harness || !s.session) continue;
       const seen = Date.parse(s.seenAt);
       if (!Number.isFinite(seen) || seen < cutoff) continue;
       if (workspace && (!s.workspace || !samePath(s.workspace, workspace))) continue;
-      if (match) return 'ambiguous';
-      match = { harness, session: s.session, workspace: s.workspace || null };
+      candidates.push(s);
     }
-    return match;
+    if (!candidates.length) return null;
+    if (candidates.length === 1) {
+      const only = candidates[0]!;
+      return { harness, session: only.session, workspace: only.workspace || null };
+    }
+    if (preferActive) {
+      const running = candidates.filter((s) => this.isPossiblyRunning(s, now));
+      if (running.length === 1) {
+        const only = running[0]!;
+        return { harness, session: only.session, workspace: only.workspace || null };
+      }
+    }
+    return 'ambiguous';
   }
 
-  /** Without a private process, only a single recent session of this app can identify the caller. */
+  /** Without a private process, only a single recent (or sole active-turn) session of this app can identify the caller. */
   recentSession(harness: string, workspace?: string | null, maxAgeMs?: number): SessionRef | null {
     const match = this.recentMatch(harness, workspace, maxAgeMs);
     return match === 'ambiguous' ? null : match;
@@ -842,7 +873,7 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
   /** Hooks also take the workspace inbox. It cannot own new work when several conversations could take it. */
   ownerFor(caller: SessionRef): SessionRef | null {
     if (caller.session) return caller;
-    if (!caller.workspace || this.recentMatch(caller.harness, caller.workspace) === 'ambiguous') return null;
+    if (!caller.workspace || this.recentMatch(caller.harness, caller.workspace, undefined, false) === 'ambiguous') return null;
     return caller;
   }
 
@@ -900,10 +931,18 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
   /** A `Stop` hook with nothing left to hand over ended the turn of `keys`. */
   hookStopped(keys: readonly (string | null | undefined)[]): void {
     let changed = false;
+    let persisted = false;
+    const now = new Date().toISOString();
     for (const key of keys) {
-      if (!key || !this.hookTurns.delete(key)) continue;
-      changed = true;
+      if (!key) continue;
+      if (this.hookTurns.delete(key)) changed = true;
+      const known = this.known[key];
+      if (known && known.stoppedAt !== now) {
+        this.known[key] = { ...known, stoppedAt: now };
+        persisted = true;
+      }
     }
+    if (persisted) this.persist();
     if (changed) this.emit('changed');
   }
 

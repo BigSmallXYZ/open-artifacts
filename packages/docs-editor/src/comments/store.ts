@@ -165,6 +165,7 @@ export const docComments: CommentsController<DocAnchor> = createComments<DocAnch
   canRemove: canRemoveAny,
   agentName,
   agentWakesIdle: () => useCommentUi.getState().agent?.wakesIdle,
+  agentUnowned: () => useCommentUi.getState().agent?.unowned,
   viewerName: () => myName() ?? 'You',
   noun: 'doc',
   annotate: docAnnotate,

@@ -10,6 +10,7 @@
  */
 
 import { uiText } from './language.ts';
+import { unownedText } from '../agent.ts';
 import { useCapability, type CommentAuthor, type CommentSendOptions, type CommentsCapability, type CommentThread, type JsonRecord, type Peer } from '@openartifactsai/runtime';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { AGENT_KEY, foldName, MENTION_PEOPLE_LIMIT, mentionLimitText, peopleNamed, type MentionPerson } from './mentions.ts';
@@ -71,6 +72,8 @@ export interface CommentsAdapter<A> {
   agentName?(): string;
   /** false: the agent is not woken while it idles, so the toast tells the person to message it. */
   agentWakesIdle?(): boolean | undefined;
+  /** true: no session owns this artifact yet, so the toast tells the person to hand it over in Ask Agent. */
+  agentUnowned?(): boolean | undefined;
   /** The viewer's name (the new comment's pin shows their initials; default `You`). */
   viewerName?(): string;
   /** People the editor knows besides those the host lists and the threads name (listed after the host's, before authors). */
@@ -312,14 +315,19 @@ export interface MessageOptions {
   detail?: string;
 }
 
-/** Under a thread sent to the agent that has not taken it yet; one that is not woken while it idles needs a message. */
-export function queuedNote(agent: { name: string; wakesIdle?: boolean }, labels?: MessageLabels): string {
+/** Under a thread sent to the agent that has not taken it yet; one with no owner or not woken while idle says what to do. */
+export function queuedNote(agent: { name: string; wakesIdle?: boolean; unowned?: boolean }, labels?: MessageLabels): string {
+  if (agent.unowned) return unownedText().note;
   const { uiFormat, uiText } = labels ?? plainLabels;
   return agent.wakesIdle === false ? uiFormat`${agent.name} gets this on its next turn: send it a message to start one` : uiText('Waiting for the agent');
 }
 
-/** The toast after a thread goes to the agent; one that is not woken while it idles needs a message from the person. */
-export function sentNotice(name: string, wakesIdle: boolean | undefined, labels?: MessageLabels): { title: string; description?: string } {
+/** The toast after a thread goes to the agent; one with no owner or not woken while idle tells the person what to do. */
+export function sentNotice(name: string, wakesIdle: boolean | undefined, labels?: MessageLabels, unowned?: boolean): { title: string; description?: string } {
+  if (unowned) {
+    const { title, description } = unownedText();
+    return { title, description };
+  }
   const uiFormat = labels?.uiFormat ?? plainLabels.uiFormat;
   return wakesIdle === false
     ? { title: uiFormat`Sent to ${name}`, description: uiFormat`${name} gets it on its next turn. If it is idle, send it a message there to start one.` }
@@ -768,7 +776,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       const cap = capability;
       try {
         put(await writing('send', () => (parts?.userText || parts?.selectionSnapshot ? cap.sendToAgent(id, parts) : cap.sendToAgent(id))));
-        notify(sentNotice(adapter.agentName?.() || uiText('the agent'), adapter.agentWakesIdle?.(), adapter.labels));
+        notify(sentNotice(adapter.agentName?.() || uiText('the agent'), adapter.agentWakesIdle?.(), adapter.labels, adapter.agentUnowned?.()));
         return true;
       } catch (error) {
         failed(error);
@@ -795,7 +803,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
           sent++;
         }
       }
-      if (sent) notify(sentNotice(adapter.agentName?.() || uiText('the agent'), adapter.agentWakesIdle?.(), adapter.labels));
+      if (sent) notify(sentNotice(adapter.agentName?.() || uiText('the agent'), adapter.agentWakesIdle?.(), adapter.labels, adapter.agentUnowned?.()));
       const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
       if (failure) failed(failure.reason);
     },

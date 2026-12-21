@@ -7,6 +7,7 @@ test('a thread waiting for an agent that is not woken while it idles says to mes
   assert.equal(queuedNote({ name: 'Codex' }), 'Waiting for the agent');
   assert.equal(queuedNote({ name: 'Codex', wakesIdle: true }), 'Waiting for the agent');
   assert.equal(queuedNote({ name: 'Cursor', wakesIdle: false }), 'Cursor gets this on its next turn: send it a message to start one');
+  assert.match(queuedNote({ name: 'Agent', unowned: true }), /Ask Agent/);
 });
 
 test('the toast after sending says the same, only for an agent that is not woken', () => {
@@ -14,6 +15,9 @@ test('the toast after sending says the same, only for an agent that is not woken
   const cursor = sentNotice('Cursor', false);
   assert.equal(cursor.title, 'Sent to Cursor');
   assert.match(String(cursor.description), /next turn.*send it a message/);
+  const unowned = sentNotice('Agent', true, undefined, true);
+  assert.notEqual(unowned.title, 'Sent to Agent');
+  assert.match(String(unowned.description), /Ask Agent/);
 });
 
 test('a queued request says when the agent gets it, by whether it is woken while it idles', () => {

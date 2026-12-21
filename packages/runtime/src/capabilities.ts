@@ -325,6 +325,8 @@ export interface AgentStatus {
   name: string;
   /** false: an idle agent is not woken; what is sent waits until the person next talks to it. Left out: it is woken. */
   wakesIdle?: boolean;
+  /** true: no agent session owns this artifact yet; sent comments wait until a session takes it over (Ask Agent). */
+  unowned?: boolean;
   /**
    * true: the agent asked the person something (a form, a question in the chat) and its work waits on the answer.
    * It is still at work, so pages show that it waits on them rather than that it stopped. Left out: it does not.

@@ -64,7 +64,7 @@ function AgentProgress({ thread }: { thread: CommentThread }): ReactNode {
     <div className="flex items-start gap-1.5 text-[12px] text-chrome-muted" role="status">
       <Initial name={name} agent size="md" />
       <div className="min-w-0 flex-1">
-        <span className="block truncate">{status === 'pending' && !taken ? (agent?.busy ? `Queued while ${name} is busy` : queuedNote({ name, ...(agent?.wakesIdle !== undefined ? { wakesIdle: agent.wakesIdle } : {}) })) : thread.agent?.drafted ? draftedText(name).label : 'Working…'}</span>
+        <span className="block truncate">{status === 'pending' && !taken ? (agent?.busy ? `Queued while ${name} is busy` : queuedNote({ name, ...(agent?.wakesIdle !== undefined ? { wakesIdle: agent.wakesIdle } : {}), ...(agent?.unowned ? { unowned: true } : {}) })) : thread.agent?.drafted ? draftedText(name).label : 'Working…'}</span>
         {session ? (
           <span data-agent-session="" title={session.tip} className="block truncate text-[11px] opacity-80">
             {session.text}

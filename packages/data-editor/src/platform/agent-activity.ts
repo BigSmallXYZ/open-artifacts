@@ -24,6 +24,8 @@ export interface AgentActivityState {
   name: string;
   /** `false`: an idle agent is not woken by a request (it waits until the person next talks to it). */
   wakesIdle: boolean;
+  /** `true`: no agent session owns this artifact yet. */
+  unowned?: boolean;
   /** A new request for an already open page. */
   place?: AgentView | null;
 }
@@ -42,7 +44,7 @@ export function watchAgentActivity(agent: AgentCapability | null | undefined): (
   const stop = watchAgentStatus(agent, (status: AgentStatus) => {
     const changed = status.shows?.n !== previous;
     useAgentActivity.setState({
-      available: status.available, name: status.name, wakesIdle: status.wakesIdle !== false,
+      available: status.available, name: status.name, wakesIdle: status.wakesIdle !== false, unowned: status.unowned === true,
       ...(first ? { place: null } : changed ? { place: status.shows ?? null } : {}),
     });
     first = false;

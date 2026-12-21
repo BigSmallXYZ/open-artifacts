@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import type { SessionInfo, SessionInfoName, SessionRef } from '@openartifactsai/protocol';
 import { sessionKeyOf } from './store.ts';
 import { codexHome, codexThreadRolloutFile } from './codex.ts';
-import { appHome, liveEnvFile } from './nudge.ts';
+import { appHome, liveEnvFiles } from './nudge.ts';
 import { profileSessionModels } from './session-starter.ts';
 
 /** How one strategy reads a session; never throws (an unknown part is left out). */
@@ -168,26 +168,54 @@ const record = (value: unknown): Record<string, unknown> | null => (value && typ
 /** Where the Antigravity app says it listens (as its profile's nudge finds it). */
 const ANTIGRAVITY_HUB = { dir: '~/.gemini/antigravity/daemon', pattern: '^hub_\\d+\\.json$', pid: 'pid' };
 
+/** Reads one conversation from the running Antigravity hub (trying newest live hub file first). */
+async function antigravityConversation(
+  session: string,
+  context: { home?: string; fetch?: typeof fetch; alive?: (pid: number) => boolean; timeoutMs?: number } = {},
+): Promise<Record<string, unknown> | null> {
+  const hubs = liveEnvFiles(ANTIGRAVITY_HUB, ['httpPort', 'csrfToken'], context.home ?? appHome(), context.alive);
+  for (const hub of hubs) {
+    const port = String(hub.httpPort ?? '');
+    const token = String(hub.csrfToken ?? '');
+    if (!/^\d{1,5}$/.test(port) || !token) continue;
+    try {
+      const response = await (context.fetch ?? fetch)(`http://127.0.0.1:${port}/product.v1.ConversationService/GetConversation`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'connect-protocol-version': '1', 'x-antigravity-csrf-token': token },
+        body: JSON.stringify({ conversationId: session }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(context.timeoutMs ?? APP_TIMEOUT_MS),
+      });
+      if (!response.ok) continue;
+      const answer = record(await response.json());
+      if (answer) return answer;
+    } catch {
+      // Stale hub file (recycled PID) or unreachable port: try the next candidate.
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether an Antigravity conversation is a subagent (`metadata.parentConversationId` is set, e.g. `browser` or
+ * `image-generator`). Returns `null` when the running app cannot be reached or the id is invalid.
+ */
+export async function antigravitySubagent(
+  session: string,
+  context: { home?: string; fetch?: typeof fetch; alive?: (pid: number) => boolean; timeoutMs?: number } = {},
+): Promise<boolean | null> {
+  if (!SESSION_ID.test(session)) return null;
+  const answer = await antigravityConversation(session, { ...context, timeoutMs: context.timeoutMs ?? 500 });
+  if (!answer) return null;
+  const parent = record(answer.metadata)?.parentConversationId;
+  return typeof parent === 'string' && parent.length > 0;
+}
+
 /** The conversation's title, as the running app gives it (its sidebar's name), else its first words. */
 async function antigravityTitle(session: string, context: SessionInfoContext): Promise<string | undefined> {
-  const hub = liveEnvFile(ANTIGRAVITY_HUB, ['httpPort', 'csrfToken'], context.home ?? appHome());
-  const port = String(hub?.httpPort ?? '');
-  const token = String(hub?.csrfToken ?? '');
-  if (!/^\d{1,5}$/.test(port) || !token) return undefined;
-  try {
-    const response = await (context.fetch ?? fetch)(`http://127.0.0.1:${port}/product.v1.ConversationService/GetConversation`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'connect-protocol-version': '1', 'x-antigravity-csrf-token': token },
-      body: JSON.stringify({ conversationId: session }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(APP_TIMEOUT_MS),
-    });
-    if (!response.ok) return undefined;
-    const answer = record(await response.json());
-    return plainLine(record(answer?.annotations)?.title, TITLE_MAX) ?? plainLine(record(answer?.state)?.summary, 60);
-  } catch {
-    return undefined;
-  }
+  const answer = await antigravityConversation(session, context);
+  if (!answer) return undefined;
+  return plainLine(record(answer.annotations)?.title, TITLE_MAX) ?? plainLine(record(answer.state)?.summary, 60);
 }
 
 /** The labels of the models the app's picker lists, by id. */

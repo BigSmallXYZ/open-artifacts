@@ -618,7 +618,12 @@ when its controller is released, another replaces it or the page reloads.
   the daemon confines it to the workspace supplied by the bridge. A conflicting workspace then prevents creation. Without an ID, `bridgeSession` handles both MCP
   and `session.resolve`. `HarnessHub` marks an ancestor shared by different sessions of one app as ambiguous until
   restart. A nearer private process can still match. Otherwise only one recent session of the app can match, filtered
-  by workspace when supplied (two hours by default, `OPEN_ARTIFACTS_RECENT_SESSION_MS`). With several matches, the
+  by workspace when supplied (two hours by default, `OPEN_ARTIFACTS_RECENT_SESSION_MS`); when multiple sessions were
+  seen in that window, `recentMatch` prefers the sole session still running a turn (neither ended by a `Stop` hook,
+  whose `stoppedAt` is persisted in `sessions.json`, nor aged past `HOOK_TURN_MAX_MS`). Antigravity subagent hooks
+  (`metadata.parentConversationId` on `GetConversation`, cached per conversation id) are ignored so `browser` and
+  other subagents do not taint shared parent PIDs, pollute `sessions.json` / `recentSessions`, collide with their
+  parent's active turn, or drain workspace inboxes. With several active matches (or several idle ones), the
   daemon keeps a known working folder but leaves new artifacts unowned so the next hook cannot take their feedback
   from the workspace inbox. Without a workspace, normal home placement and workspace confinement still apply.
 - **Plugin launchers**. A harness reached only through the command line (`entry: "cli"`, Doubao Work) runs it through its skill's launcher, `plugins/doubao/src/launch.ts`, which sets `OPEN_ARTIFACTS_HARNESS` and `OPEN_ARTIFACTS_PLUGIN_DIR` (the skill folder) and takes `DOUBAO_*` credential variables out of the runtime's environment. MiniMax Code's plugin runs its MCP server and its hooks through the same kind of launcher (`plugins/minimax/src/launch.ts`, `OPEN_ARTIFACTS_PLUGIN_DIR` the plugin's folder, `MCODE_PROVIDER_API_KEY` and `MINIMAX_`/`MAVIS_`/`MCODE_` credential variables taken out). Both are settings over `packages/daemon/src/light-launcher.ts` (`launch`, `LightPlugin`), which picks the runtime, downloads the plugin's version when there is none, and never downloads for a `hook`: with no runtime, a hook exits 0 at once.
@@ -1280,7 +1285,9 @@ when its controller is released, another replaces it or the page reloads.
   shipped profile or the person's own (`NEVER_FROM_ADAPTER`; `addUserProfile` checks it). `GET harnesses` adds
   `starters` (`profileStarters`: `{ id: "profile:<harness>", harness, title, models }`, `PROFILE_STARTER_PREFIX`; left
   out when empty) for each profiled harness (`profiledHarnesses`) whose `start` can run now: its program is found
-  (`nudgeProgram`) and its environment can be made (`commandEnv`: with an `envFile`, a live file, so the app runs). A
+  (`nudgeProgram`) and its environment can be made (`commandEnv` / `commandEnvs`: with an `envFile`, live files ordered
+  newest `mtimeMs` first via `liveEnvFiles`, ignoring `EPERM` recycled system PIDs and falling through to the next live
+  file when an older/recycled hub fails to connect). A
   harness with a connected, non-polling adapter that says `caps.sessions.start` is skipped: the adapter is asked. The
   Shell's `handOverChoices` merges `starters` into the same list of apps (one entry per app, and an app offered this
   way is not also named as one to paste the prompt into). `harnesses.models?adapter=profile:<harness>` answers the

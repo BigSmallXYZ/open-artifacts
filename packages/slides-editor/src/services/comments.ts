@@ -54,6 +54,7 @@ export const slidesComments = createComments<SlideAnchor>({
   canRemove: () => maybeSession()?.canRemoveComments ?? false,
   agentName: () => useAgent.getState().status.name,
   agentWakesIdle: () => useAgent.getState().status.wakesIdle,
+  agentUnowned: () => useAgent.getState().status.unowned,
   onModeChange(on) {
     if (on) useView.getState().endTextEdit();
   },

@@ -80,6 +80,7 @@ export const designComments = createComments<DesignAnchor>({
   canRemove: () => session().canRemoveComments,
   agentName: () => useAgent.getState().status.name,
   agentWakesIdle: () => useAgent.getState().status.wakesIdle,
+  agentUnowned: () => useAgent.getState().status.unowned,
   onModeChange(on) {
     if (!on) return;
     const view = useView.getState();

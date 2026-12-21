@@ -1096,6 +1096,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       status.busy !== was.busy ||
       status.name !== was.name ||
       status.wakesIdle !== was.wakesIdle ||
+      status.unowned !== was.unowned ||
       status.waitingForPerson !== was.waitingForPerson ||
       status.queued !== was.queued ||
       requestsKey(status.requests) !== requestsKey(was.requests) ||

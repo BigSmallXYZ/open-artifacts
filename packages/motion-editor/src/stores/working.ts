@@ -17,6 +17,8 @@ export interface WorkingState {
   name: string;
   /** `false`: an idle agent is not woken by a request (it waits until the person next talks to it). */
   wakesIdle: boolean;
+  /** `true`: no agent session owns this artifact yet. */
+  unowned?: boolean;
   /** The agent asked the person something and its work waits on the answer (it still counts as working). */
   waitsOnYou: boolean;
   asked: AskedRequest | null;

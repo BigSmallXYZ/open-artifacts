@@ -134,7 +134,8 @@ export function useAgentBadge(): AgentBadge {
   const available = useAgentActivity((s) => s.available);
   const name = useAgentActivity((s) => s.name);
   const wakesIdle = useAgentActivity((s) => s.wakesIdle);
-  return useMemo(() => ({ available, name, wakesIdle }), [available, name, wakesIdle]);
+  const unowned = useAgentActivity((s) => s.unowned);
+  return useMemo(() => ({ available, name, wakesIdle, ...(unowned ? { unowned: true } : {}) }), [available, name, wakesIdle, unowned]);
 }
 
 export function CommentLayer(): ReactElement | null {

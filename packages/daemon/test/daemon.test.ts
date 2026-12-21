@@ -2,7 +2,8 @@ import { TEST_HOME, tempDir, until } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
@@ -455,6 +456,76 @@ test('Antigravity: MCP binds a design and its comments only to an identifiable c
     assert.equal(await write({ sessionId: a.session }), 1);
     assert.deepEqual(daemon.store.require(made.id).owner, a);
     assert.equal(await write({ sessionId: a.session }), 0);
+  });
+
+  await t.test('after earlier conversations stop, the sole active turn owns new artifacts and receives comments', async () => {
+    // End every other conversation's turn with Stop, leaving only b actively running.
+    await api(state, 'hook', { event: 'Stop', ...a, pids: [99001] });
+    await api(state, 'hook', { event: 'Stop', ...a, session: 'ag-conv-c', pids: [99001] });
+    await api(state, 'hook', { event: 'UserPromptSubmit', ...b, pids: [99001] });
+    const made = await publish('AG Sole Active Turn', shared);
+    assert.deepEqual(made.owner, b);
+    assert.equal(dirname(made.root), join(wsB, 'artifacts'));
+    await api(state, LIBRARY_ROUTES.ask, { id: made.id, text: 'Tighten the intro' });
+    assert.equal(nudges.get(made.id), sessionKeyOf(b));
+    assert.equal(daemon.inbox.count(sessionKeyOf(b)!), 1);
+    assert.equal(daemon.inbox.peek('unowned').some((item) => item.artifactId === made.id), false);
+
+    // Once b also stops (first Stop delivers its inbox and keeps running; second Stop ends the turn), multiple idle conversations are ambiguous again.
+    const continued = await api<{ messages: string[] }>(state, 'hook', { event: 'Stop', ...b, pids: [99001] });
+    assert.equal(continued.messages.length, 1);
+    const ended = await api<{ messages: string[] }>(state, 'hook', { event: 'Stop', ...b, pids: [99001] });
+    assert.deepEqual(ended.messages, []);
+    assert.equal(daemon.harnesses.recentSession('antigravity', null), null);
+  });
+
+  await t.test('Antigravity subagent hooks (parentConversationId) do not register, taint PIDs, or steal inbox messages', async () => {
+    const appHome = tempDir('open-artifacts-ag-sub-home-');
+    const hubDir = join(appHome, '.gemini', 'antigravity', 'daemon');
+    mkdirSync(hubDir, { recursive: true });
+    const hubServer = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { conversationId?: string };
+        const isSub = body.conversationId === 'ag-sub-browser';
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            id: body.conversationId,
+            metadata: {
+              rootConversationId: 'ag-root-only',
+              ...(isSub ? { parentConversationId: 'ag-root-only' } : {}),
+            },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => hubServer.listen(0, '127.0.0.1', resolve));
+    const port = (hubServer.address() as AddressInfo).port;
+    writeFileSync(join(hubDir, `hub_${port}.json`), JSON.stringify({ pid: process.pid, httpPort: port, csrfToken: 'tok-sub' }));
+    const prevAppHome = process.env.OPEN_ARTIFACTS_APP_HOME;
+    process.env.OPEN_ARTIFACTS_APP_HOME = appHome;
+    try {
+      const rootWs = tempDir('open-artifacts-ag-root-ws-');
+      const root = { harness: 'antigravity', session: 'ag-root-only', workspace: rootWs };
+      const sub = { harness: 'antigravity', session: 'ag-sub-browser', workspace: rootWs };
+      // Root runs a turn under language server PID 99123, then spawns a browser subagent under the same PID.
+      await api(state, 'hook', { event: 'UserPromptSubmit', ...root, pids: [99123] });
+      daemon.inbox.append(sessionKeyOf({ harness: 'antigravity', session: null, workspace: rootWs })!, { kind: 'wake', text: 'For root only', at: new Date().toISOString() });
+      const subOut = await api<{ messages: string[] }>(state, 'hook', { event: 'PreInvocation', ...sub, pids: [99123] });
+      assert.deepEqual(subOut.messages, [], 'subagent must not drain the workspace inbox');
+      // PID 99123 was not tainted by the subagent and root is still uniquely identified.
+      const made = await publish('AG Root With Subagent', { 'X-Open-Artifacts-Harness': 'antigravity', 'X-Open-Artifacts-PPID': '99123' });
+      assert.deepEqual(made.owner, root);
+      assert.equal(dirname(made.root), join(rootWs, 'artifacts'));
+      // Subagent never entered recentSessions.
+      assert.equal(daemon.harnesses.recentSessions(() => true).some((s) => s.session === sub.session), false);
+    } finally {
+      if (prevAppHome === undefined) delete process.env.OPEN_ARTIFACTS_APP_HOME;
+      else process.env.OPEN_ARTIFACTS_APP_HOME = prevAppHome;
+      hubServer.close();
+    }
   });
 
   // Stale sessions outside the freshness window are not matched.
