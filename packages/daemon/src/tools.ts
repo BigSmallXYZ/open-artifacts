@@ -1216,9 +1216,15 @@ export class Tools {
     const mine = (a: ArtifactRecord): boolean => !!a.owner && sessionKeyOf(a.owner) === me;
     const inProject = this.projectScope(workspace);
     const changed = (a: ArtifactRecord): boolean => !!a.lastUserEditAt && (!a.agentSeenAt || a.lastUserEditAt > a.agentSeenAt);
+    // `project`: one project's artifacts, whatever folder the caller works in (within what it may reach at all).
+    if (args.project !== undefined && (typeof args.project !== 'string' || !isAbsolute(args.project))) {
+      throw new OpenArtifactsError('invalid_argument', 'project: the absolute path of a folder of the project.');
+    }
+    const ofProject = args.project === undefined ? null : this.projectScope(resolve(args.project));
     const matched = this.o.store
       .list()
       .filter((a) => this.reachable(a, workspace) && (scope === 'all' || mine(a) || inProject(a)))
+      .filter((a) => !ofProject || ofProject(a))
       .filter((a) => (!typeId || a.type === typeId) && (!query || this.searchText(a).toLowerCase().includes(query)));
     // Design systems: the default one that applies first, marked (added when the scope left it out).
     const pick = typeId === DESIGN_SYSTEM_TYPE && !query ? this.designDefaultFor(args) : null;
@@ -1236,6 +1242,7 @@ export class Tools {
         ...(this.o.descriptionOf?.(a) ? { description: this.o.descriptionOf(a)! } : {}),
         type: a.type,
         root: a.root,
+        project: a.project ?? null,
         view_url: this.o.viewUrl(a.id),
         updatedAt: a.updatedAt,
         mine: mine(a),

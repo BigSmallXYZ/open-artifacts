@@ -187,6 +187,12 @@ export interface ArtifactArgs {
   limit?: number;
   /** list / read (file list): `next_cursor` of the previous page. */
   cursor?: string;
+  /**
+   * list: only artifacts of the project of this folder (absolute): the record says so (`project`), or its folder is
+   * inside it. A linked Git working tree names the project of its main one. With `scope: "all"` a caller that works
+   * in no folder of the project (an app's own list) reads one project's artifacts without reading every page.
+   */
+  project?: string;
   /** publish with url: per file, the sha256 it must still have, `null` (must not exist) or `"*"` (any). */
   if_match?: Record<string, string | null>;
   /** publish with url: run the type's `check` action after writing. */
@@ -447,6 +453,11 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     query: { type: 'string', description: 'list: only artifacts whose title (or, for a page, its description) contains this text.' },
     limit: { type: 'integer', description: 'list: how many to return (default 50, at most 200). read (file list): how many files (default and at most 400).' },
     cursor: { type: 'string', description: 'list / read (file list): the next_cursor of the previous page.' },
+    project: {
+      type: 'string',
+      description:
+        "list: only the artifacts of one project, named by an absolute folder in it (a linked Git working tree counts as its main one). Each listed artifact says its own project. Combine with scope: \"all\" when you work in no folder of that project.",
+    },
     type_url: {
       type: 'string',
       description: 'publish without url: the type to create from (open-artifacts://type/<id>, from quickstart). read without url: the type to describe.',
