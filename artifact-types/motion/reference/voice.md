@@ -126,6 +126,13 @@ put the necessary words on screen and say what they will hear. If they ask for a
 their own, leave a script and describe where to start it. A video can still play its own sound
 subject to the owner's music settings.
 
+**Captions with no voice.** For a film that is to be spoken later, or read with the sound off, write the script into
+`modules/narration.js` all the same, each line without `audio`: `{ at: T.yard + 0.3, text: "The furnace is lit
+before dawn.", dur: 2.6 }`. It shows as a caption, is switched and exported as every caption is, and nothing is heard.
+Its `dur` is the time to say it (§1's rates) and at least 1.2 s; the rules on fit (§3) hold. The film then follows §3's
+picture rules for a film that speaks. To voice it later, record the lines, give each its `audio` and the clip's `dur`,
+and retime as §3 says. Don't mix the two kinds in a film, and never say such a film has a voiceover.
+
 On a film with narration, you can adjust the timing of a take and correct a caption to match
 what is actually spoken. A different spoken sentence needs a new clip. Keep the original until
 a replacement exists and explain any lines that could not be changed.
@@ -270,7 +277,7 @@ kit.narration((T) => ({ lines: [
 ```
 
 - `T`: each scene's start by id (`T.pour`, `T['an-id']`); `T.END`, the film's end. `dur`: the clip's seconds.
-- `text` is the caption, shown in the bottom quarter. The score ducks under the voice by itself. `captions: false` or
+- `audio` left out: a caption with no voice (above). `text` is the caption, shown in the bottom quarter. The score ducks under the voice by itself. `captions: false` or
   `duck: -18` beside `lines`: only if they ask.
 
 A film with no list of scenes (later.md) never runs `narration.js`: its script ends with one statement more, on a line

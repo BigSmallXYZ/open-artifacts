@@ -1,8 +1,12 @@
 import type { FilmSeconds, NarrationLine, PlaySeconds } from '@openartifactsai/motion-core';
 import type { NarrationLimits, PlayedNarrationLine } from '../protocol.ts';
 
+/** A narration line with no recording (its `audio` is left out): its words show as a caption, and nothing is heard. */
+export type UnvoicedLine = Pick<NarrationLine, 'at' | 'dur' | 'text'>;
+
 export interface ReadNarration {
   lines: NarrationLine[];
+  unvoiced: UnvoicedLine[];
   duck: number | null;
   captions: false | { style?: string };
 }
@@ -34,6 +38,7 @@ export function readNarration(
   const all: unknown[] = given['lines'];
   if (all.length > limits.maxLines) console.error('narration has ' + all.length + ' lines; only the first ' + limits.maxLines + ' are used');
   const lines: NarrationLine[] = [];
+  const unvoiced: UnvoicedLine[] = [];
   all.slice(0, limits.maxLines).forEach((entry, i) => {
     const line = fields(entry);
     const at = line?.['at'];
@@ -41,14 +46,14 @@ export function readNarration(
     const text = line?.['text'];
     const audio = line?.['audio'];
     const from = line?.['from'];
+    const captionOnly = line !== null && audio === undefined && from === undefined;
     if (
       typeof at !== 'number' ||
       typeof dur !== 'number' ||
       !(at >= 0 && at < duration) ||
       !(dur > 0 && dur <= limits.maxLineSeconds) ||
       typeof text !== 'string' ||
-      typeof audio !== 'string' ||
-      !audio ||
+      (!captionOnly && (typeof audio !== 'string' || !audio)) ||
       (from !== undefined && !(typeof from === 'number' && from >= 0 && Number.isFinite(from)))
     ) {
       console.error(
@@ -56,8 +61,12 @@ export function readNarration(
           (i + 1) +
           ' is left out. It needs { at, text, audio, dur }: a start in seconds inside the film, the words, the name of an audio asset, and that audio’s length in seconds (' +
           limits.maxLineSeconds +
-          ' at most); at and dur as numbers, and from, where given, a second of that asset (0 or more)',
+          ' at most); at and dur as numbers, and from, where given, a second of that asset (0 or more). A line with no recording leaves audio and from out: its words show as a caption',
       );
+      return;
+    }
+    if (typeof audio !== 'string') {
+      unvoiced.push({ at: at as FilmSeconds, text, dur });
       return;
     }
     if (from === undefined && clips.has(audio)) {
@@ -71,12 +80,13 @@ export function readNarration(
   const style = fields(captions)?.['style'];
   return {
     lines,
+    unvoiced,
     duck: typeof given['duck'] === 'number' ? given['duck'] : null,
     captions: captions === false ? false : typeof style === 'string' ? { style } : {},
   };
 }
 
-/** Words shown over the film for a while: a narration line, or a clip's (kit.video's captions), which plays no take. */
+/** Words shown over the film for a while: a narration line, or one that plays no take (a line with no recording, or a clip's, kit.video's captions). */
 export type CaptionLine = Pick<PlayedNarrationLine, 'at' | 'dur' | 'text'> & Partial<PlayedNarrationLine> & { lang?: string };
 
 /** A line over LONGEST_CUE characters shows in parts of about equal length, split at spaces, each for its share of the line's time. */

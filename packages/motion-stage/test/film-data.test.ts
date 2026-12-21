@@ -86,6 +86,26 @@ test('narration lines outside the film or its limits are left out and named', ()
   assert.equal(readNarration('nothing', 10, { maxLines: 1, maxLineSeconds: 1 }), null);
 });
 
+test('a narration line with no recording is read as a caption, apart from the lines that are played', () => {
+  const read = readNarration(
+    {
+      lines: [
+        { at: 0.3, dur: 2, text: 'Recorded', audio: 'a.mp3' },
+        { at: 3, dur: 2.5, text: 'Only shown' },
+        { at: 6, dur: 2, text: 'No name', audio: '' },
+        { at: 7, dur: 1, text: 'A cut of nothing', from: 2 },
+        { at: 40, dur: 1, text: 'Too late' },
+      ],
+    },
+    10,
+    { maxLines: 10, maxLineSeconds: 30 },
+  );
+  assert.deepEqual(read?.lines.map((line) => line.text), ['Recorded']);
+  assert.deepEqual(read?.unvoiced, [{ at: 3, dur: 2.5, text: 'Only shown' }]);
+  assert.equal(errors.length, 3, 'an empty name, a cut with no asset and a line past the end are still left out');
+  assert.match(errors[0] ?? '', /A line with no recording leaves audio and from out/);
+});
+
 test('a narration line may cut from its asset: from is kept, a bad one leaves the line out, a clip without one is named', () => {
   const read = readNarration(
     {

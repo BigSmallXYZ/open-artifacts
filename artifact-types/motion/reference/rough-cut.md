@@ -279,7 +279,7 @@ before editing any of those files.
 | `modules/shared-<n>-<thing>.js` | The kit (`shared-1-kit.js`), and each place or thing that scenes share, one module each; they run after `shared.js` in the order of `<n>`, each in its own scope. |
 | `modules/scene-<id>.js` | One scene: one `kit.scene('<id>', {init, render, rough?})` call. |
 | `modules/score.js` | `kit.score((S, T) => …)`: the music and effects (`reference/sound.md`). |
-| `modules/narration.js` | `kit.narration((T) => ({lines: […]}))`: a voiceover, or a clip's own sound, and its captions (`reference/voice.md`). |
+| `modules/narration.js` | `kit.narration((T) => ({lines: […]}))`: a voiceover, or a clip's own sound, and its captions; or captions alone, where a line has no `audio` (`reference/voice.md`). |
 | `modules/take-words.json` | An optional script for someone to read while recording. Follow [Voice](voice.md) for writing it once and the page's import. |
 | `modules/tuned.json` | The editor's chosen control values and keyframes. See [Controls](controls.md). |
 | `modules/clip-music.json` | The editor's soundtrack checks and decisions for imported files, shared across versions. |

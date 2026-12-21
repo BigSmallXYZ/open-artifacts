@@ -2,7 +2,8 @@
  * Reading and moving the start (`at`) of narration lines in the film's own code, where the narration is written as
  * `kit.narration((T) => ({ lines: [...] }))` in `modules/narration.js`, or as `window.CUT.narration = { lines: [...] }`
  * in the script. Only plain, unambiguous code is read: one narration, every line an object literal with a quoted
- * `text`, a quoted `audio` name and a numeric `dur`. Anything else is left to the agent.
+ * `text`, a quoted `audio` name (none for a line with no recording, shown as a caption only) and a numeric `dur`.
+ * Anything else is left to the agent.
  */
 
 import { FILM_SCRIPT_PATH, MODULES_COLLECTION, NARRATION_MODULE, scanStringLiterals, splitModule, storeBytes, MAX_DOC_BYTES } from '@openartifactsai/motion-core';
@@ -19,7 +20,8 @@ interface CodeSpan {
 }
 
 interface NarrationCodeLine {
-  audio: string;
+  /** null: a line with no recording, whose words show as a caption only. */
+  audio: string | null;
   text: CodeSpan;
   at: CodeSpan | undefined;
   /** The take's length in the film's seconds. */
@@ -114,12 +116,12 @@ function scanLines(source: string, index: number): NarrationCodeLine[] | null {
     }
     at += 1;
     const [text, audio, dur] = (['text', 'audio', 'dur'] as const).map((key) => properties.get(key));
-    if (text === undefined || audio === undefined || dur === undefined) return null;
-    const audioCode = source.slice(audio.start, audio.end);
+    if (text === undefined || dur === undefined) return null;
+    const audioCode = audio === undefined ? null : source.slice(audio.start, audio.end);
     const durCode = source.slice(dur.start, dur.end);
     const quotedText = QUOTES.includes(source[text.start] ?? ' ') && skipQuoted(source, text.start) === text.end;
-    if (!quotedText || !AUDIO_PATTERN.test(audioCode) || !NUMBER_PATTERN.test(durCode)) return null;
-    lines.push({ audio: audioCode.slice(1, -1), text, at: properties.get('at'), dur: Number(durCode), durSpan: dur });
+    if (!quotedText || (audioCode !== null && !AUDIO_PATTERN.test(audioCode)) || !NUMBER_PATTERN.test(durCode)) return null;
+    lines.push({ audio: audioCode === null ? null : audioCode.slice(1, -1), text, at: properties.get('at'), dur: Number(durCode), durSpan: dur });
   }
 }
 
@@ -165,9 +167,9 @@ function lineAtCode(code: NarrationCode, audio: string): string | null {
   return shiftNarrationAt(value, 0) === null ? null : value;
 }
 
-/** A line's place in the code: its take, its `at` code (`undefined`: it has none) and its length in film seconds. */
+/** A line's place in the code: its take (null: none recorded), its `at` code (`undefined`: it has none) and its length in film seconds. */
 export interface NarrationAt {
-  audio: string;
+  audio: string | null;
   at: string | undefined;
   dur: number;
 }
@@ -200,7 +202,9 @@ export function narrationAtFor(film: NarrationFilm, audio: string): string | nul
 export function movableTakes(film: NarrationFilm, lines: readonly { audio: string }[], laid: readonly LaidItem[] = []): Set<string> {
   const code = findNarrationCode(film);
   const extra = laid.some((item) => item.was !== undefined);
-  if (code === null || !(code.lines.length === lines.length || (extra && code.lines.length > lines.length))) return new Set();
+  // A line with no recording is in the code but not among the lines that are played.
+  const recorded = code?.lines.filter((line) => line.audio !== null).length ?? 0;
+  if (code === null || !(recorded === lines.length || (extra && recorded > lines.length))) return new Set();
   return new Set(lines.filter((line) => lineAtCode(code, line.audio) !== null).map((line) => line.audio));
 }
 

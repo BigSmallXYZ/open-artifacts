@@ -1,5 +1,4 @@
 import { MAX_CLIP_CAPTIONS, clearOfSpans, playSeconds, type PlayedLaidLine } from '@openartifactsai/motion-core';
-import type { NarrationReport } from '../protocol.ts';
 import { captionLayer } from './captions.ts';
 import type { CaptionLine } from './captions.ts';
 import { clipCaptions } from './clips.ts';
@@ -20,12 +19,12 @@ export interface LaidCaptions {
 /**
  * Puts every line said on the film's one caption layer, so they show in the player and in every export: what the clips
  * say (kit.video's `captions`) and the laid videos, then the narration's (it is heard over a clip, which dips under it),
- * then the takes' (recorded over both). The narration's `captions: false` leaves out only its own lines; its
+ * then the takes' (recorded over both). `narration` is the lines it shows: none under its `captions: false`; its
  * `{ style }` styles them all. A clip's lines move with the picture, as the clip does.
  */
 export function addClipCaptions(
   cut: Cut,
-  narration: NarrationReport | null,
+  narration: readonly CaptionLine[],
   clock: SceneClock,
   laid: LaidCaptions = { lines: [], hushed: [] },
 ): void {
@@ -38,8 +37,7 @@ export function addClipCaptions(
   if (clips.length === 0 && laid.lines.length === 0 && laid.hushed.length === 0) return;
   const placed = laid.lines.map((line) => ({ ...line, at: playSeconds(line.at) }));
   const said: Array<CaptionLine & { take?: true }> = [...clips, ...placed].sort((a, b) => a.at - b.at).slice(0, MAX_CLIP_CAPTIONS);
-  // The narration's lines are on the layer only where it made one.
-  const spoken = film.captions !== null && narration !== null ? clearOfSpans(narration.lines, laid.hushed) : [];
+  const spoken = clearOfSpans(narration, laid.hushed);
   const shown = [...said.filter((line) => line.take !== true), ...spoken, ...said.filter((line) => line.take === true)];
   if (shown.length === 0) {
     film.captions = null;

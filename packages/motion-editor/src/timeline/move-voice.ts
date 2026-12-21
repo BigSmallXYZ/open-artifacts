@@ -69,7 +69,8 @@ export function voiceAlongMove(
       if (!keeps(at, line.dur, shift)) return { why: 'voice' };
       if (Math.abs(shift) < NEAR) continue;
       const moved = shiftNarrationAt(line.at, shift);
-      if (moved === null) return { why: 'unread' };
+      // The code is rewritten by a line's take: one with no recording, timed by a number, is the agent's to move.
+      if (moved === null || line.audio === null) return { why: 'unread' };
       changes.push({ audio: line.audio, was: line.at, now: moved });
       continue;
     }

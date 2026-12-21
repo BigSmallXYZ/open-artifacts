@@ -84,3 +84,17 @@ test('leaving out the starts makes films that differ only in times alike', () =>
   const b = withoutNarrationAts(film(moved.data.text));
   assert.equal(a.modules[0]!.text, b.modules[0]!.text);
 });
+
+test('a line with no recording is read beside the recorded ones, which the page still moves', () => {
+  const text = `kit.narration((T) => ({ lines: [
+    { at: T.yard + 0.3, dur: 2, text: "Recorded", audio: "line-1" },
+    { at: T.yard + 3, dur: 2.4, text: "Only a caption" },
+  ] }));`;
+  const code = findNarrationCode(film(text));
+  assert.deepEqual(
+    code?.lines.map((line) => line.audio),
+    ['line-1', null],
+  );
+  assert.deepEqual([...movableTakes(film(text), [{ audio: 'line-1' }])], ['line-1']);
+  assert.equal(findNarrationCode(film(text.replace('"line-1"', 'takes[0]'))), null, 'a take named by code is the agent’s');
+});

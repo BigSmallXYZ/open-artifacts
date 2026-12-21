@@ -4,6 +4,7 @@
 // start Chrome without that one, so that a regression fails here and never puts the dialog on the screen.
 // Then stills of scenes that draw on `kit.fx` only part of the time, one of them through a clip: a frame takes the
 // canvas's drawing where there is one, and the canvas left blank (not read then) leaves nothing behind.
+// Then a narration line with no recording: its words show as a caption for its seconds, and no line is left out.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,6 +48,7 @@ const SCENES = {
     { id: 'card', name: 'Card', dur: 2, desc: 'One headline.' },
     { id: 'flash', name: 'Flash', dur: 3, desc: 'A red box on the fx canvas from 1 s to 2 s.' },
     { id: 'clipped', name: 'Clipped', dur: 2, desc: 'The fx canvas filled red through a clip on its left half, from 0.5 s to 1 s.' },
+    { id: 'said', name: 'Said', dur: 2, desc: 'An empty scene under one caption, from 0.2 s to 1.2 s.' },
   ],
 };
 
@@ -80,6 +82,12 @@ const CLIPPED = `kit.scene('clipped', {
   },
 });`;
 
+const SAID = `kit.scene('said', { init() {}, render() {} });`;
+
+const NARRATION = `kit.narration((T) => ({ lines: [
+  { at: T.said + 0.2, dur: 1, text: "Only shown, not heard" },
+] }));`;
+
 describe(`${TYPE} stills without a login keychain`, { skip: skip() }, () => {
   let run, root, switches;
 
@@ -105,6 +113,8 @@ describe(`${TYPE} stills without a login keychain`, { skip: skip() }, () => {
       { op: 'set', path: 'modules/scene-card.js', data: { kind: 'js', text: CARD } },
       { op: 'set', path: 'modules/scene-flash.js', data: { kind: 'js', text: FLASH } },
       { op: 'set', path: 'modules/scene-clipped.js', data: { kind: 'js', text: CLIPPED } },
+      { op: 'set', path: 'modules/scene-said.js', data: { kind: 'js', text: SAID } },
+      { op: 'set', path: 'modules/narration.js', data: { kind: 'js', text: NARRATION } },
       { op: 'set', path: 'film/script', data: { code: 'window.CUT = kit.scenes();' } },
     ];
     const wrote = await run.run(['write-db', root, JSON.stringify(writes)]);
@@ -148,5 +158,25 @@ describe(`${TYPE} stills without a login keychain`, { skip: skip() }, () => {
     const clipped = look('5.750');
     assert.ok(red(clipped(0.25, 0.6)), `inside the clip at 5.75 s: ${clipped(0.25, 0.6)}`);
     assert.ok(ground(clipped(0.75, 0.6)), `outside the clip at 5.75 s: ${clipped(0.75, 0.6)}`);
+  });
+
+  it('shows a narration line with no recording as a caption, for its own seconds', { timeout: 180_000 }, async () => {
+    const out = tmpDir('motion-stills-said');
+    // Said runs from 7 s to 9 s, its caption from 7.2 s to 8.2 s.
+    const made = await run.run(['stills', root, '--at', '7.700,8.600', '--out', out], { timeout: 150_000 });
+    const said = made.stdout + made.stderr;
+    assert.equal(made.code, 0, said);
+    assert.doesNotMatch(said, /narration line \d+ is left out/);
+    const darker = (seconds) => {
+      const png = readPng(fs.readFileSync(path.join(out, `t_${seconds}.png`)));
+      let count = 0;
+      for (let x = 0.2; x < 0.8; x += 0.01) {
+        const [r, g, b] = png.pixel(Math.floor(x * png.width), Math.floor(0.9 * png.height));
+        if (r < 0x20 && g < 0x40 && b < 0x50) count += 1;
+      }
+      return count;
+    };
+    assert.ok(darker('7.700') > 5, 'the caption and its ground, near the bottom of the frame');
+    assert.equal(darker('8.600'), 0, 'nothing once the line is over');
   });
 });

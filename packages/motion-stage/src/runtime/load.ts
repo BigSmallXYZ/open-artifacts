@@ -17,7 +17,7 @@ import {
 import type { FilmSeconds, LaidPart, LaidPlan, LaidRecord, PlaySeconds, ScoreData } from '@openartifactsai/motion-core';
 import type { Chapter, NarrationReport, PlayedNarrationLine, StageFilm, StageMeta } from '../protocol.ts';
 import { addAssets, assetUrl } from './assets.ts';
-import { captionLayer, readNarration } from './captions.ts';
+import { captionLayer, readNarration, type CaptionLine } from './captions.ts';
 import { addClipCaptions, type LaidCaptions } from './clip-captions.ts';
 import { narrationOverlaps, playedClipSound, soundingClips } from './clips.ts';
 import { errorPhase, failedToLoad, reportError, setErrorPhase, setLateHandler, thrownLine } from './console.ts';
@@ -172,7 +172,13 @@ function laidCaptions(record: LaidRecord | null, plan: LaidPlan, parts: LaidPart
   return { lines: [...laidVideoLines(plan.shown, languageTag), ...heardTakeLines(record, parts)], hushed: takeHushSpans(record, parts) };
 }
 
-function narrationOf(cut: Cut, given: StageFilm, clock: SceneClock): NarrationReport | null {
+/** The cut's narration: what the host plays (`report`), and every line it shows as a caption, those with no recording too. */
+interface FilmNarration {
+  report: NarrationReport;
+  captions: CaptionLine[];
+}
+
+function narrationOf(cut: Cut, given: StageFilm, clock: SceneClock): FilmNarration | null {
   const limits = given.narration;
   if (!limits || cut.narration === undefined || cut.narration === null) return null;
   try {
@@ -190,8 +196,11 @@ function narrationOf(cut: Cut, given: StageFilm, clock: SceneClock): NarrationRe
         ...(line.from !== undefined ? { from: line.from } : {}),
       }))
       .sort((a, b) => a.at - b.at);
-    if (read.captions !== false) film.captions = captionLayer(lines, read.captions.style, Math.min(cut.width, cut.height), fontFamilies.sans);
-    return { lines, duck: read.duck };
+    const unvoiced = read.unvoiced.filter((line) => !clock.hides(line.at)).map((line) => ({ at: clock.back(line.at), dur: line.dur, text: line.text }));
+    const captions: CaptionLine[] = [...lines, ...unvoiced].sort((a, b) => a.at - b.at);
+    if (read.captions === false) return { report: { lines, duck: read.duck }, captions: [] };
+    film.captions = captionLayer(captions, read.captions.style, Math.min(cut.width, cut.height), fontFamilies.sans);
+    return { report: { lines, duck: read.duck }, captions };
   } catch (error) {
     film.captions = null;
     console.error('the narration could not be read, so the film plays without it: ' + messageOf(error));
@@ -346,11 +355,12 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
     takeRecord(looks ? parseRetouchedRecord(looks.text) : null);
     setTitles(findModule(HAND_TITLES_MODULE)?.text ?? null);
     forgetReading();
-    const narration = narrationOf(cut, given, clock);
+    const said = narrationOf(cut, given, clock);
+    const narration = said?.report ?? null;
     if (narration) meta.narrators = narrationChoices(cut.narration);
     const laidRecord = handLaid();
     film.laid = makeLaidLayer(laidRecord, clock.parts);
-    addClipCaptions(cut, narration, clock, laidCaptions(laidRecord, film.laid.plan, laidParts(clock.parts)));
+    addClipCaptions(cut, said?.captions ?? [], clock, laidCaptions(laidRecord, film.laid.plan, laidParts(clock.parts)));
     if (film.captions?.cues.length) meta.captionCues = film.captions.cues;
     if (laidRecord?.captions?.off) meta.captionsOff = true;
     const hush = narration === null || laidRecord === null ? null : narrationHush(laidRecord, laidParts(clock.parts));

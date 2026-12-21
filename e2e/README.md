@@ -394,10 +394,11 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - The export asking for the sound while the player is still measuring the score (as it does when a film opens) waits for that measure, told as the first half, and takes its gain: two renders, not three.
 - In the editor, each stretch of the sound's render is held 1.5 s, so a 15 fps MP4 has its frames drawn long before its sound: the dialog says **Rendering sound…** with a share that moves forward, then saves the file. Before the fix it said 100% (0% in 0.26.1, where the sound came before the frames) until the sound was made.
 
-**Motion: stills without a login keychain, and `kit.fx` drawn part of the time** (`motion-stills.test.mjs`, two cases, Chrome only; skipped on Windows)
+**Motion: stills without a login keychain, and `kit.fx` drawn part of the time** (`motion-stills.test.mjs`, three cases, Chrome only; skipped on Windows)
 
 - Under a `HOME` with no login keychain, `stills` draws a PNG, and on macOS its Chrome is started with `--use-mock-keychain`, so it never stops at "Keychain Not Found". The browser runs through a stand-in that writes down its switches and, on macOS, will not start Chrome without that one: before the fix the case fails there instead of putting the dialog on the screen.
 - A frame does not read the `#fx` canvas while nothing has drawn on it since it was cleared, and still takes every drawing: in one run of stills, a scene's red box on `kit.fx` (from 1 s to 2 s of the scene) is in the still at 3.5 s and gone at 2.5 s and 4.5 s, and another scene's fill through a clip on the left half is red on the left only at 5.75 s and gone at 6.5 s.
+- A line of `modules/narration.js` with no `audio` shows as a caption for its own seconds: the caption's dark ground is near the bottom of the frame at 7.7 s and gone at 8.6 s, and `stills` names no line as left out. Before the change such a line was dropped, so a film with no recorded voice had no captions.
 
 **Motion: comments on a frame, with the shared annotation tools** (`motion.test.mjs`, "comment marks", a 1280×720 film of its own at 30 fps whose orange runner crosses the frame 10 px a frame, Chrome only)
 
