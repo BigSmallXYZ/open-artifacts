@@ -231,7 +231,9 @@ open-artifacts config unset artifactsLocation [--local | --project]
 ## Agent permissions
 
 In your local library, open **Settings → Access & limits → Agent permissions**. Pick a level, check what it allows,
-then choose **Save permissions**. It applies to **all agent apps using this library**, including existing sessions.
+then choose **Save permissions**. Until you save, agents keep the level they had, and **Cancel** puts the menu back.
+It applies to **all agent apps using this library**, including existing sessions. Under **Protected** the page also
+names the sites you still let agents publish to one by one ([per-site permission](sharing.md#agent-permissions)).
 You can also use your own terminal.
 
 ```bash
@@ -292,7 +294,7 @@ open **Configurações** and choose a section such as **Compartilhamento** (Shar
 | --- | --- |
 | **Sharing** | The sites artifacts are shared to (this network, the official site, the ones you added): adding a site, signing in, the default site, automatic sharing, turning a site off, removing one ([Sites](sharing.md#sites)). In Open Artifacts Desktop a site's **…** menu also has **Open site**: a site with live sharing opens in a Desktop tab, another opens its page in your browser ([Sites in Desktop](sharing.md#sites-in-desktop)). |
 | **Models** | Your model sources: add, edit, test, make one the default, remove. The model and effort of each agent app's command line ([below](#models-permissions-and-connectors)). |
-| **Access & limits** | [Agent permissions](#agent-permissions) for the local library, **Always allow** and the source it uses, the types you allowed as a whole (each can be taken back), the calls per artifact per hour and the output tokens per answer. |
+| **Access & limits** | [Agent permissions](#agent-permissions) and [Remote access](#open-your-library-over-https) for the local library, then, under **Model use by pages**, **Always allow** and the source it uses, the types you allowed as a whole (each can be taken back), the calls per artifact per hour and the output tokens per answer. |
 | **Usage** | Each artifact's model calls and tokens today, this month and in all; **Export JSON** or **Export CSV**. |
 | **Types** | Where types are found, **Install type**, **New type**, turning a type on or off, updating or uninstalling an installed type, trusting a project's types ([Your own types](custom-types.md)). The types on the sites you connected are in **Templates**, which this section links to. |
 | **About** | The version running, **Check for updates**, the update mode (**Automatic**, **Notify me**, or **Off**), an update or **Restart now** when a newer version is offered or waiting, and the changelog. Clicking the `v…` badge next to the home page title opens the same update controls above the changelog. |
@@ -440,7 +442,13 @@ changing agent permissions, installing types and starting agent sessions.
 
 1. Choose a **dedicated** IP or DNS name. Other HTTPS services at that name, even on different ports, would receive
    the same sign-in cookie. Use a certificate trusted by the other device that covers the name or IP you will open.
-   Keep the PEM certificate chain and private key on the computer running Open Artifacts.
+   Keep the PEM certificate chain and private key on the computer running Open Artifacts. Two ways to get one without
+   running anything else:
+   - [mkcert](https://github.com/FiloSottile/mkcert): `mkcert 192.168.1.20` writes `192.168.1.20.pem` and
+     `192.168.1.20-key.pem`. Each other device must trust mkcert's root certificate once (`mkcert -CAROOT` shows
+     where it is).
+   - On a [Tailscale](https://tailscale.com/kb/1153/enabling-https) network, `tailscale cert <machine>.<tailnet>.ts.net`
+     writes a certificate every browser trusts. Use that name as `--name` and the machine's Tailscale IP as `--host`.
 2. On that computer, run the following in your own terminal. Replace the address and paths. For an IP certificate
    omit `--name` and open the IP. If you bind all interfaces (`--host 0.0.0.0` or `--host ::`), supply `--name`.
    Limit access to trusted devices with your firewall.
@@ -449,9 +457,10 @@ changing agent permissions, installing types and starting agent sessions.
 open-artifacts access enable --host 192.168.1.20 --name library.example.com --cert /path/fullchain.pem --key /path/key.pem --port 4840 --last-port 4899
 ```
 
-3. Open the printed HTTPS address in the other browser and enter the code privately. The code grants one sign-in
-   for five minutes. Requesting another invalidates the unused one. Each browser stays signed in for up to 12 hours.
-   Never send the code to an agent or paste it into a URL.
+3. Open the printed HTTPS address in the other browser and enter the code privately. The code (twelve characters in
+   groups of four, such as `7K2M-Q9XD-4HTR`; case and spaces do not matter) grants one sign-in for five minutes.
+   Five wrong tries cancel it, and requesting another invalidates the unused one. Each browser stays signed in for up
+   to 12 hours. Never send the code to an agent or paste it into a URL.
 
 ```bash
 open-artifacts access status    # address and ports currently in use
@@ -459,8 +468,9 @@ open-artifacts access code      # issue a new code
 open-artifacts access disable   # disconnect every browser and forget the listener
 ```
 
-**Settings → Access & limits → Remote library access** shows the current address. On a remote device, choose
-**Sign out of this browser** to end that session and leave your other devices connected.
+**Settings → Access & limits → Remote access** shows whether it is on, the address to copy and the command for a
+code, or, when the saved listener could not start again, why. On a remote device, choose **Sign out** there to end
+that browser's session and leave your other devices connected.
 
 The default library port is 4840. By default the next 1024 ports (up to 65535) are available for editors. Each
 editor type and each isolated page gets its own origin. Ports open on demand, skip occupied ports and keep their

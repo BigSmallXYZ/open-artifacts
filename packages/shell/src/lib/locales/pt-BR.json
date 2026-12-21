@@ -680,7 +680,7 @@
   "wsShareAgain": "Você pode compartilhar de novo: ele recebe um link novo.",
   "wsShareAgainRemoved": "Você pode compartilhar de novo: se o serviço de compartilhamento o restaurou, ele mantém o link; senão, recebe um link novo.",
   "wsDisabled": "O compartilhamento na web está desligado neste computador. Ligue com open-artifacts config set share.enabled true.",
-  "wsNotGranted": "Esta ação requer permissão. Verifique Acesso e limites em Configurações ou use seu próprio terminal.",
+  "wsNotGranted": "Não dá para mudar o compartilhamento de onde esta página está aberta. Abra o artefato pela sua biblioteca ou execute open-artifacts share no seu próprio terminal.",
   "wsSignedOut": "Você saiu de {host}. Entre de novo e tente outra vez.",
   "wsSuspended": "Sua conta em {host} está suspensa, então nada pode ser compartilhado nem atualizado.",
   "wsForbidden": "Este compartilhamento pertence a outra conta.",

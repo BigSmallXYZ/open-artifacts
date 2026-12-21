@@ -77,12 +77,15 @@ const argv = process.argv.slice(2);
 const ACCESS_USAGE = `open-artifacts access enable --host <ip> --cert <pem> --key <pem> [--name <dns-or-ip>] [--port <n>] [--last-port <n>]
 open-artifacts access status | code | disable
 
-Open this entire library from your other devices over HTTPS. Disabled by default.
-Use a dedicated address on a trusted network. The browser must trust the certificate for --name
+Open this entire library from your other devices over HTTPS, served by this computer. Off by default.
+Use a dedicated address on a trusted network. The other device's browser must trust the certificate for --name
 (defaults to --host). When binding 0.0.0.0 or :: supply --name. Keep the private key on this computer.
+A certificate: \`mkcert <name or IP>\` makes one your devices trust once they install mkcert's root CA; on a
+tailnet, \`tailscale cert <machine>.<tailnet>.ts.net\` makes one every browser trusts.
 By default the library uses port 4840. Allow the next 1024 ports or set --last-port for separate editor origins.
-Enable in your own terminal. Enter the single-use code within 5 minutes. Each session lasts up to 12 hours.
-Use code to sign in again, status for the address and ports, and disable to disconnect all browsers.
+Enable it in your own terminal, open the address it prints on the other device and enter the sign-in code there.
+A code works once, for 5 minutes, and stops after 5 wrong tries. Each browser stays signed in for up to 12 hours.
+Use code to sign in again, status for the address and ports, and disable to sign out every browser.
 The address and certificate paths persist across restarts. All four commands accept --json.`;
 
 const USAGE = `open-artifacts daemon run [--port <n>] | ensure | status | stop | restart
@@ -1469,11 +1472,18 @@ async function ownerAccess(action = 'status'): Promise<void> {
   if (argv.length) die(`Unknown access argument: ${argv[0]}`);
   const answer = await daemonCall<OwnerStatus>('owner.access', { action, options });
   if (json) return out(answer);
-  if (!answer.enabled) return out(answer.problem ? `Remote access is off. ${answer.problem}` : 'Remote access is off. Run open-artifacts access --help for setup.');
-  out(`Owner library: ${answer.origin} (listening on ${answer.host}, ports ${answer.listening?.join(', ')}, editors up to ${answer.lastPort}).`);
-  if (answer.loginCode) out(`This gives full access to the library. Keep the code private. It works once for 5 minutes.
-${answer.loginCode}`);
-  else out('Run open-artifacts access code to sign in, or open-artifacts access disable to disconnect all browsers.');
+  if (!answer.enabled) {
+    if (action === 'disable') return out('Remote access is off. Every browser that was signed in is signed out.');
+    if (answer.problem) return out(`Remote access is off: ${answer.problem}\nFix that, then run open-artifacts access enable again (open-artifacts access --help).`);
+    return out('Remote access is off. To open this library from your other devices, see open-artifacts access --help.');
+  }
+  out(`Remote access is on: ${answer.origin}`);
+  out(`  Listening on ${answer.host}, ports in use ${answer.listening?.join(', ')}; editors may use ports up to ${answer.lastPort}.`);
+  if (answer.loginCode) {
+    out(`\nSign-in code: ${answer.loginCode}`);
+    out('  Open the address above on your other device and enter this code. It works once, for 5 minutes.');
+    out('  Anyone with it can manage your whole library: keep it private, and never give it to an agent.');
+  } else out('Get a sign-in code with open-artifacts access code. Sign out every browser with open-artifacts access disable.');
 }
 
 async function main(): Promise<void> {

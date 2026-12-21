@@ -4362,7 +4362,10 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (name === R.accessStatus) {
           if (!get) throw new OpenArtifactsError('invalid_argument', `${name} is a read (GET).`, { status: 405 });
           const answer: LibraryAccessStatus = { agentAccess: this.settings.agentAccess ?? 'protected' };
-          if (!this.workspaceFoldersOnly) answer.remote = { origin: this.ownerAccess.origin ?? null, signedIn: this.ownerRequests.has(req) };
+          if (!this.workspaceFoldersOnly) {
+            const problem = this.ownerAccess.problem;
+            answer.remote = { origin: this.ownerAccess.origin ?? null, signedIn: this.ownerRequests.has(req), ...(problem ? { problem } : {}) };
+          }
           return sendJson(res, 200, answer);
         }
         if (get) throw new OpenArtifactsError('invalid_argument', `${name} is a write (POST).`, { status: 405 });

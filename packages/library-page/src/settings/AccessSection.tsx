@@ -1,24 +1,30 @@
 /**
- * Settings → Access: "Always allow" (on with the source it records), the types allowed as a whole (each can be taken
- * back), and the limits (calls per artifact per hour, output tokens per answer).
+ * Settings → Access: what agents may do and remote access (the person's own library only), "Always allow" (on with the
+ * source it records), the types allowed as a whole (each can be taken back), and the limits (calls per artifact per
+ * hour, output tokens per answer).
  */
-import { AGENT_ACCESS, agentAccessOf, OWNER_SIGN_OUT_PATH, type AgentAccess, type LibraryAccessStatus } from '@openartifactsai/protocol';
+import { AGENT_ACCESS, agentAccessOf, OWNER_SIGN_OUT_PATH, type AgentAccess, type LibraryAccessStatus, type SitesView } from '@openartifactsai/protocol';
 import type { GrantsListResponse, GrantsRevokeRequest, ModelsListResponse, TypesResponse } from '@openartifactsai/protocol';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { alwaysAllowOf, alwaysAllowRequest, alwaysSourceOf, limitsRequestOf, typeAllowancesOf, type LimitsDraft } from './logic/access.ts';
 import { sourceLabelOf, sourceOptions, typeNameOf } from './logic/usage.ts';
 import { SettingsButton, SettingsGroup, SettingsNote, SettingsRow, SettingsSelect, SettingsSwitch } from './primitives.tsx';
-import { errorText, Loading, useRead, useSettings } from './shared.tsx';
+import { CopyBlock, errorText, Loading, type Read, Tag, useRead, useSettings } from './shared.tsx';
 
-/** Agent access applies across apps. Preview the scope before saving, including when using the arrow keys. */
-function LocalAccess() {
+/** A translated sentence with `{command}` shown as code. */
+function withCommand(text: string, command: string): ReactNode {
+  const [before, after] = text.split('{command}');
+  return after === undefined ? text : <>{before}<code className="oa-set-code">{command}</code>{after}</>;
+}
+
+/** What agents may do: one level for every agent app, previewed before it is saved, and taken back the same way. */
+function AgentAccess({ current }: { current: Read<LibraryAccessStatus> }) {
   const { api, t } = useSettings();
-  const current = useRead<LibraryAccessStatus>('access.status');
+  const sites = useRead<SitesView>('sites');
   const [choice, choose] = useState<AgentAccess | null>(null);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState('');
   const saved = current.data?.agentAccess;
-  const remote = current.data?.remote;
   const level = choice ?? saved;
   const changed = !!choice && choice !== saved;
   const busy = status === 'saving';
@@ -39,49 +45,111 @@ function LocalAccess() {
     if (choice === saved) choose(null);
   }, [saved, choice]);
   const labels = { protected: t('agentProtected'), sharing: t('agentSharing'), full: t('agentFull') };
+  // In protected mode a site the person allowed by itself still takes an agent's publish: say which.
+  const allowed = (sites.data?.sites ?? []).filter((site) => site.agentMayPublish).map((site) => site.name);
+  const failed = error || current.error;
+  return (
+    <SettingsGroup title={t('agentPermissions')}>
+      {level ? (
+        <SettingsRow
+          label={t('agentScope')}
+          labelFor="oa-agent-access"
+          hint={t('agentScopeHint')}
+          detail={
+            <>
+              <SettingsNote tone={level === 'full' ? 'warning' : 'info'} id="oa-agent-detail">
+                {t(level === 'full' ? 'agentFullHint' : level === 'sharing' ? 'agentSharingHint' : 'agentProtectedHint')}
+              </SettingsNote>
+              {level === 'protected' && allowed.length > 0 && <SettingsNote>{t('agentSitesAllowed', { sites: allowed.join(', ') })}</SettingsNote>}
+              {changed && status !== 'saved' && (
+                <div className="oa-set-form-actions">
+                  <span className="oa-set-hint oa-set-push">{t('agentUnsaved', { level: labels[saved ?? 'protected'] })}</span>
+                  <SettingsButton variant="quiet" disabled={busy} onClick={() => { choose(null); setError(''); }}>{t('dialog.cancel')}</SettingsButton>
+                  <SettingsButton variant={level === 'full' ? 'danger' : 'primary'} disabled={busy} onClick={() => void save()}>
+                    {busy && <span className="oa-spinner" aria-hidden="true" />}
+                    {t('agentApply')}
+                  </SettingsButton>
+                </div>
+              )}
+              {status === 'saved' && <SettingsNote role="status" tone="success">{t('agentApplied')}</SettingsNote>}
+              {failed && <SettingsNote tone="danger">{failed}</SettingsNote>}
+            </>
+          }
+        >
+          <SettingsSelect id="oa-agent-access" aria-describedby="oa-agent-detail" value={level} disabled={busy}
+            onChange={(value) => { choose(agentAccessOf(value)); setStatus('idle'); setError(''); }}>
+            {AGENT_ACCESS.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
+          </SettingsSelect>
+        </SettingsRow>
+      ) : (
+        <SettingsRow detail={failed ? <SettingsNote tone="danger">{failed}</SettingsNote> : <Loading t={t} />} />
+      )}
+    </SettingsGroup>
+  );
+}
+
+/**
+ * HTTPS access to this library from the person's other devices. Turned on, off and signed in to only from a terminal
+ * on this computer; a browser that came through it can sign itself out here.
+ */
+function RemoteAccess({ remote }: { remote: NonNullable<LibraryAccessStatus['remote']> }) {
+  const { t } = useSettings();
+  if (remote.signedIn) {
+    return (
+      <SettingsGroup title={t('remoteLibrary')} data-testid="remote-access" data-state="signed-in">
+        <SettingsRow label={t('remoteThisBrowser')} hint={t('remoteSignedIn')}>
+          <form method="post" action={OWNER_SIGN_OUT_PATH}>
+            <SettingsButton type="submit">{t('remoteSignOut')}</SettingsButton>
+          </form>
+        </SettingsRow>
+      </SettingsGroup>
+    );
+  }
+  if (remote.origin) {
+    return (
+      <SettingsGroup title={t('remoteLibrary')} data-testid="remote-access" data-state="on">
+        <SettingsRow label={t('remoteAccess')} hint={t('remoteOnHint')} detail={<CopyBlock text={remote.origin} t={t} testId="remote-address" />}>
+          <Tag tone="accent">{t('remoteOn')}</Tag>
+        </SettingsRow>
+        <SettingsRow
+          label={t('remoteSignIn')}
+          hint={t('remoteSignInHint')}
+          detail={
+            <>
+              <CopyBlock text="open-artifacts access code" t={t} testId="remote-code-command" />
+              <SettingsNote>{withCommand(t('remoteTurnOff'), 'open-artifacts access disable')}</SettingsNote>
+            </>
+          }
+        />
+      </SettingsGroup>
+    );
+  }
+  return (
+    <SettingsGroup title={t('remoteLibrary')} data-testid="remote-access" data-state="off">
+      <SettingsRow
+        label={t('remoteAccess')}
+        hint={t('remoteSetup')}
+        detail={
+          <>
+            {remote.problem && <SettingsNote tone="warning">{t('remoteProblem', { problem: remote.problem })}</SettingsNote>}
+            <CopyBlock text="open-artifacts access --help" t={t} />
+          </>
+        }
+      >
+        <Tag>{t('remoteOff')}</Tag>
+      </SettingsRow>
+    </SettingsGroup>
+  );
+}
+
+/** The person's own library: what agents may do, and remote access when this daemon can offer it. */
+function LocalAccess() {
+  const current = useRead<LibraryAccessStatus>('access.status');
+  const remote = current.data?.remote;
   return (
     <>
-      <SettingsGroup title={t('agentPermissions')}>
-        {level && (
-          <SettingsRow label={t('agentScope')} labelFor="oa-agent-access"
-            hint={t('agentCurrent', { level: labels[saved ?? 'protected'] })}
-            detail={
-              <>
-                <SettingsNote tone={level === 'full' ? 'warning' : 'info'} id="oa-agent-detail">
-                  {t(level === 'full' ? 'agentFullHint' : level === 'sharing' ? 'agentSharingHint' : 'agentProtectedHint')}
-                </SettingsNote>
-                {changed && status !== 'saved' && (
-                  <div className="oa-set-form-actions">
-                    <SettingsButton variant="quiet" disabled={busy} onClick={() => { choose(null); setError(''); }}>{t('dialog.cancel')}</SettingsButton>
-                    <SettingsButton variant={level === 'full' ? 'danger' : 'primary'} disabled={busy} onClick={() => void save()}>{t('agentApply')}</SettingsButton>
-                  </div>
-                )}
-                {status === 'saved' && <SettingsNote role="status" tone="success">{t('agentApplied')}</SettingsNote>}
-              </>
-            }
-          >
-            <SettingsSelect id="oa-agent-access" aria-describedby="oa-agent-detail" value={level} disabled={busy}
-              onChange={(value) => { choose(agentAccessOf(value)); setStatus('idle'); setError(''); }}>
-              {AGENT_ACCESS.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
-            </SettingsSelect>
-          </SettingsRow>
-        )}
-        {(error || current.error) && <SettingsRow detail={<SettingsNote tone="danger">{error || current.error}</SettingsNote>} />}
-      </SettingsGroup>
-      {remote && (
-        <SettingsGroup title={t('remoteLibrary')}>
-          <SettingsRow
-            label={remote.origin ?? t('remoteOff')}
-            hint={t(remote.signedIn ? 'remoteSignedIn' : remote.origin ? 'remoteOnHint' : 'remoteSetup')}
-          >
-            {remote.signedIn && (
-              <form method="post" action={OWNER_SIGN_OUT_PATH}>
-                <SettingsButton type="submit">{t('remoteSignOut')}</SettingsButton>
-              </form>
-            )}
-          </SettingsRow>
-        </SettingsGroup>
-      )}
+      <AgentAccess current={current} />
+      {remote && <RemoteAccess remote={remote} />}
     </>
   );
 }

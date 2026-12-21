@@ -76,8 +76,8 @@ function resolve(entry: SettingsSectionEntry, t: Translate, canCreate: boolean, 
         return <AboutSection />;
     }
   };
-  // Keys kept in this browser (a site's page): Models says where they are.
-  const description = entry === 'models' && browserKeys ? t('browserModelsSub') : t(shared.description);
+  // Keys kept in this browser (a site's page): Models says where they are, and Access & limits has only the models' part.
+  const description = browserKeys && entry === 'models' ? t('browserModelsSub') : browserKeys && entry === 'access' ? t('browserAccessSub') : t(shared.description);
   return { id: entry, label: t(shared.label), icon: <Icon d={shared.icon} size={16} />, description, render };
 }
 

@@ -831,7 +831,11 @@ export const OWNER_SIGN_OUT_PATH = '/_open-artifacts/sign-out';
 /** Settings → Access. Only the local CLI can change the listener or ask for a sign-in code. */
 export interface LibraryAccessStatus {
   agentAccess: AgentAccess;
-  remote?: { origin: string | null; signedIn: boolean };
+  /**
+   * HTTPS access to this library (`open-artifacts access`): its address while on, whether this browser came through
+   * it, and, while off, why the saved listener could not start again.
+   */
+  remote?: { origin: string | null; signedIn: boolean; problem?: string };
 }
 
 /** Library API route names (after `/api/open-artifacts.`). */

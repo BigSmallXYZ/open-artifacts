@@ -731,6 +731,10 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - An isolated daemon listens on loopback under a test DNS name. A temporary certificate and browser pin exercise real HTTPS.
 - Sign in once, reject replay, unrelated origins and daemon control routes, save agent permissions and a slide, open
   a Page on three distinct origins and watch a live edit. Restart to check session invalidation and port reservations.
+- A sign-in code is twelve characters in groups of four. Typed in lower case, with spaces, or with O, I or L for 0 and 1,
+  it still signs in. Five wrong tries cancel it (an `audit:` line), and a new code works.
+- A certificate that cannot be read, or an origin map that is damaged, leaves remote access off after a restart, and
+  `access.status` on this computer says why (`remote.problem`).
 - Disabling the listener closes the live stream and editor ports. The original local page stays available.
 
 **The daemon's home page and its settings** (`home-settings.test.mjs`, Chrome only)

@@ -102,9 +102,13 @@ describe('HTTPS owner library', { skip }, () => {
     assert.equal((await send(listUrl, { headers: { host: 'localhost:' + port } })).status, 421);
     assert.equal((await login('incorrect')).status, 401);
     const first = await cli('code');
+    // Twelve characters in groups of four, without the letters people mistake for digits.
+    assert.match(first.loginCode, /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){2}$/);
     const second = await cli('code');
     assert.equal((await login(first.loginCode)).status, 401);
-    const signed = await login(second.loginCode);
+    // Typed back on a phone: lower case, spaces for dashes, O for 0 and I or L for 1 all work.
+    const typed = second.loginCode.toLowerCase().replaceAll('-', ' ').replaceAll('0', 'o').replaceAll('1', 'l');
+    const signed = await login(encodeURIComponent(typed));
     assert.equal(signed.status, 303);
     const header = signed.headers['set-cookie'][0];
     assert.match(header, /HttpOnly; Secure; SameSite=Strict/);
@@ -117,6 +121,18 @@ describe('HTTPS owner library', { skip }, () => {
     }
     assert.equal((await cli('status')).loginCode, undefined);
     assert.ok(!fs.readFileSync(path.join(tmp, 'home/logs/daemon.log'), 'utf8').includes(second.loginCode));
+  });
+
+  it('cancels a code after five wrong tries', T, async () => {
+    const { loginCode } = await cli('code');
+    for (let i = 0; i < 5; i++) {
+      const wrong = await login('ZZZZ-ZZZZ-ZZZ' + i);
+      assert.equal(wrong.status, 401);
+      assert.match(wrong.text, /role=alert/);
+    }
+    assert.equal((await login(loginCode)).status, 401, 'the code must stop working after five wrong tries');
+    assert.match(fs.readFileSync(path.join(tmp, 'home/logs/daemon.log'), 'utf8'), /sign-in code was cancelled after 5 wrong tries/);
+    assert.equal((await login((await cli('code')).loginCode)).status, 303);
   });
 
   it('signs out only this browser and shows connection status without secrets', T, async () => {
@@ -171,10 +187,10 @@ describe('HTTPS owner library', { skip }, () => {
       await home.evaluate("const menu = document.querySelector('#oa-agent-access'); menu.value = 'sharing'; menu.dispatchEvent(new Event('change', { bubbles: true }))");
       assert.equal(daemon.settings.agentAccess, 'protected');
       await home.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Save permissions').click()");
-      assert.ok(await home.waitFor("document.body.textContent.includes('Current access is Allow sharing')", 6000), await report(home));
+      assert.ok(await home.waitFor("!!document.querySelector('#oa-agent-detail ~ [role=status]') && document.querySelector('#oa-agent-access').value === 'sharing'", 6000), await report(home));
       assert.equal(daemon.settings.agentAccess, 'sharing');
       assert.deepEqual(home.problems, []);
-      assert.ok(await home.waitFor(`!!document.querySelector('form[action="/_open-artifacts/sign-out"] button')`, 5000));
+      assert.ok(await home.waitFor(`!!document.querySelector('[data-testid=remote-access][data-state=signed-in] form[action="/_open-artifacts/sign-out"] button')`, 5000));
 
 
       const deck = await tool({ action: 'publish', type_url: 'open-artifacts://type/slides', title: 'Remote deck', open: 'never' });
@@ -298,7 +314,10 @@ describe('HTTPS owner library', { skip }, () => {
     fs.writeFileSync(path.join(tmp, 'home', 'owner-ports.json'), '{"7":"bad"}');
     assert.match(await restart(), /Invalid owner port assignment/);
     fs.unlinkSync(cert);
-    assert.match(await restart(), /ENOENT/);
+    assert.match(await restart(), /Cannot read --cert .*ENOENT/);
+    // Settings says why remote access is off, on this computer.
+    const status = await (await fetch(daemon.origin + '/api/open-artifacts.access.status')).json();
+    assert.deepEqual(status.remote, { origin: null, signedIn: false, problem: (await cli('status')).problem });
     fs.writeFileSync(path.join(tmp, 'home', 'owner-access.json'), '{');
     assert.match(await restart(), /--host|settings|JSON/i);
     assert.deepEqual(await cli('disable'), { enabled: false });

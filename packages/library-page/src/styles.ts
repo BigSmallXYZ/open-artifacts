@@ -525,6 +525,7 @@ ${START_FORM_CSS}
 .oa-set-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .oa-set-code,.oa-set-copy code,.oa-set-pre,.oa-set-picker-id{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .oa-set-code{padding:0 5px;border-radius:4px;background:var(--oa-page-hover-bg);font-size:12px}
+.oa-set-note .oa-set-code{white-space:nowrap}
 .oa-set-loading{display:flex;align-items:center;gap:8px;margin:0;color:var(--oa-page-text-tertiary);font-size:13px;line-height:20px}
 .oa-set-note{margin:0;max-width:100%;color:var(--oa-page-text-tertiary);font-size:12px;line-height:18px;overflow-wrap:anywhere}
 .oa-set-note[data-tone=success]{color:var(--oa-set-success)}

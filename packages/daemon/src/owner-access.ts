@@ -4,13 +4,14 @@
  * each editor and each frame their own browser origins. The port assignments survive restarts so browser storage
  * never moves from one artifact to another.
  */
-import { randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto';
+import { randomBytes, randomInt, timingSafeEqual, X509Certificate } from 'node:crypto';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer, type Server } from 'node:https';
 import { isIP } from 'node:net';
 import { isAbsolute } from 'node:path';
 import type { Duplex } from 'node:stream';
+import { createSecureContext } from 'node:tls';
 import { LIBRARY_ROUTES as R, OpenArtifactsError, OWNER_SIGN_OUT_PATH, SAMPLE_LIBRARY_ROUTES, SHARES_ROUTES, SITES_ROUTES, WEB_SHARE_ROUTES } from '@openartifactsai/protocol';
 import { artifactHostOf, typeHostOf } from '@openartifactsai/protocol/local-names';
 import { files, readJson, writeJson } from './paths.ts';
@@ -42,10 +43,25 @@ interface Handler {
 }
 
 const CODE_MS = 5 * 60_000;
+/** Wrong tries that cancel a sign-in code. With 60 random bits, guessing within them is out of reach. */
+const CODE_TRIES = 5;
+/** Crockford's base 32: no I, L, O or U, so a code read off a terminal is typed back without mix-ups. */
+const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const SESSION_MS = 12 * 60 * 60_000;
 const COOKIE = '__Host-oa-owner';
 const secret = () => randomBytes(24).toString('base64url');
 const invalid = (message: string) => new OpenArtifactsError('invalid_argument', message);
+
+/** A single-use sign-in code: twelve characters in groups of four (`7K2M-Q9XD-4HTR`), easy to type on a phone. */
+function signInCode(): string {
+  const chars = Array.from({ length: 12 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]);
+  return [0, 4, 8].map((at) => chars.slice(at, at + 4).join('')).join('-');
+}
+
+/** Case, spaces and dashes do not matter, and the letters people take for digits count as those digits. */
+function codeKey(value: string): string {
+  return value.toUpperCase().replace(/[\s-]+/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+}
 
 function optionsOf(input: Partial<OwnerOptions>): OwnerOptions {
   if (!input || typeof input !== 'object') throw invalid('Expected owner access settings.');
@@ -93,18 +109,54 @@ function ownerPath(path: string): boolean {
     path.startsWith('/_open-artifacts/home/') || path.startsWith('/_open-artifacts/shell/') || (path.startsWith(prefix) && browserRoutes.has(path.slice(prefix.length)));
 }
 
-/** No scripts, imported assets, credentials in URLs, or arbitrary redirect targets. */
+/** No scripts, imported assets, credentials in URLs, or arbitrary redirect targets. Colors follow the library page. */
 function loginPage(res: ServerResponse, chinese: boolean, retry = false): void {
-  const title = chinese ? '登录作品库' : 'Sign in to your library';
-  const help = chinese ? '在运行 Open Artifacts 的电脑上获取一次性登录码，5 分钟内有效。' : 'Get a single-use code on the computer running Open Artifacts. It expires in 5 minutes.';
-  const warning = chinese ? '登录码无效或已过期，请重新获取。' : 'Invalid or expired code. Get a new code and try again.';
-  const label = chinese ? '登录码' : 'Sign-in code';
+  const w = chinese
+    ? {
+        title: '登录作品库',
+        step: '在运行 Open Artifacts 的电脑上，打开终端运行：',
+        then: '把它显示的登录码填在下面。每个登录码只能用一次，5 分钟内有效，输错 5 次就会作废。',
+        warning: '登录码不对：可能输错了、已经用过或已过期。请重新获取一个再试。',
+        label: '登录码',
+        button: '登录',
+        foot: '只在你自己的设备上登录：登录后，这个浏览器可以管理整个作品库。',
+      }
+    : {
+        title: 'Sign in to your library',
+        step: 'On the computer running Open Artifacts, run this in a terminal:',
+        then: 'Enter the code it prints. Each code works once, for 5 minutes, and stops working after 5 wrong tries.',
+        warning: 'That code didn’t work. It may be mistyped, already used or expired. Get a new code and try again.',
+        label: 'Sign-in code',
+        button: 'Sign in',
+        foot: 'Sign in only on your own devices. A signed-in browser can manage the whole library.',
+      };
   res.writeHead(retry ? 401 : 200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" });
-  res.end(`<!doctype html><html lang="${chinese ? 'zh-CN' : 'en'}"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>${title} · Open Artifacts</title>
-<style>*{box-sizing:border-box}body{margin:0;display:grid;min-height:100vh;place-items:center;background:#f7f7f6;color:#20221f;font:15px/1.55 system-ui,sans-serif}main{width:min(420px,92vw);padding:32px;background:white;border:1px solid #dededb;border-radius:18px}h1{font-size:24px;margin:18px 0 6px}p{color:#62645f;margin:0 0 12px}code,input,button{display:block;width:100%;border-radius:8px;padding:11px 12px}code{background:#f3f4f1;margin-bottom:20px}input{margin:6px 0 16px;border:1px solid #caccc7;font-size:16px}button{font:inherit;font-weight:600;color:white;background:#212420;border:0;cursor:pointer}[role=alert]{color:#ad2b14}</style>
-<main><strong>Open Artifacts</strong><h1>${title}</h1><p>${help}</p><code>open-artifacts access code</code>
-${retry ? '<p role=alert>' + warning + '</p>' : ''}<form method=post><label>${label}<input type=password name=code autocomplete=one-time-code required autofocus maxlength=64></label>
-<button>${chinese ? '登录' : 'Sign in'}</button></form></main></html>`);
+  res.end(`<!doctype html><html lang="${chinese ? 'zh-CN' : 'en'}"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=color-scheme content="light dark"><title>${w.title} · Open Artifacts</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f0;--card:#fff;--fg:#1c1c1a;--muted:#5c5c57;--line:rgb(0 0 0/.1);--strong:rgb(0 0 0/.2);--hover:rgb(0 0 0/.05);--accent:#2563eb;--on-accent:#fff;--danger:#c2410c}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1a19;--card:#242423;--fg:#ededeb;--muted:#a8a8a3;--line:rgb(255 255 255/.1);--strong:rgb(255 255 255/.2);--hover:rgb(255 255 255/.07);--accent:#60a5fa;--on-accent:#0b1220;--danger:#fb923c}}
+*{box-sizing:border-box}
+body{margin:0;display:grid;min-height:100vh;place-items:center;padding:24px 16px;background:var(--bg);color:var(--fg);font:14px/20px Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{width:min(400px,100%);padding:28px 24px 24px;border:.5px solid var(--line);border-radius:12px;background:var(--card)}
+.brand{margin:0;color:var(--muted);font-size:13px;font-weight:500}
+h1{margin:6px 0 16px;font-size:20px;font-weight:600;line-height:28px}
+p{margin:0 0 8px;color:var(--muted);font-size:13px}
+code{display:block;margin:0 0 12px;padding:6px 10px;border-radius:8px;background:var(--hover);color:var(--fg);font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;user-select:all}
+form{margin:20px 0 0}
+label{display:block;margin:0 0 6px;font-size:13px;font-weight:500}
+input{display:block;width:100%;height:40px;margin:0 0 12px;padding:0 12px;border:.5px solid var(--strong);border-radius:8px;background:var(--card);color:var(--fg);font:500 16px/20px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;outline:none}
+input::placeholder{color:var(--muted);opacity:.6;letter-spacing:.08em}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 .5px var(--accent)}
+input[aria-invalid=true]{border-color:var(--danger);box-shadow:0 0 0 .5px var(--danger)}
+button{display:block;width:100%;height:36px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:500;cursor:pointer}
+button:hover{filter:brightness(1.08)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[role=alert]{margin:-4px 0 12px;color:var(--danger)}
+.foot{margin:16px 0 0;font-size:12px;line-height:18px}
+</style>
+<main><p class=brand>Open Artifacts</p><h1>${w.title}</h1><p>${w.step}</p><code>open-artifacts access code</code><p>${w.then}</p>
+<form method=post><label for=code>${w.label}</label><input id=code type=text name=code autocomplete=one-time-code autocapitalize=characters autocorrect=off spellcheck=false placeholder=XXXX-XXXX-XXXX required autofocus maxlength=64${retry ? ' aria-invalid=true aria-describedby=problem' : ''}>
+${retry ? '<p role=alert id=problem>' + w.warning + '</p>' : ''}<button>${w.button}</button></form><p class=foot>${w.foot}</p></main></html>`);
 }
 
 function reject(req: IncomingMessage, res: ServerResponse, status: number): void {
@@ -130,15 +182,29 @@ class Listener {
   private readonly assigned = new Map<number, string>();
   private readonly frames = new Set<string>();
   private readonly sessions = new Map<string, Session>();
-  private code: { value: string; until: number } | null = null;
+  /** The code as {@link codeKey} reads it, until when it works, and the wrong tries so far. */
+  private code: { key: string; until: number; tries: number } | null = null;
   private closed = false;
 
   constructor(input: Partial<OwnerOptions>, handler: Handler) {
     const o = this.options = optionsOf(input);
     this.handler = handler;
     this.app = address(o.name, o.port);
-    this.tls = { cert: readFileSync(o.cert), key: readFileSync(o.key) };
-    const leaf = new X509Certificate(this.tls.cert);
+    const read = (flag: string, path: string): Buffer => {
+      try {
+        return readFileSync(path);
+      } catch (error) {
+        throw invalid(`Cannot read ${flag} ${path} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}).`);
+      }
+    };
+    this.tls = { cert: read('--cert', o.cert), key: read('--key', o.key) };
+    let leaf: X509Certificate;
+    try {
+      leaf = new X509Certificate(this.tls.cert);
+      createSecureContext(this.tls);
+    } catch {
+      throw invalid('Give --cert a PEM certificate (chain) and --key the private key that belongs to it.');
+    }
     if (!(isIP(o.name) ? leaf.checkIP(o.name) : leaf.checkHost(o.name)) ||
         leaf.validFromDate.getTime() > Date.now() || leaf.validToDate.getTime() <= Date.now()) {
       throw invalid(`The HTTPS certificate must be valid now for ${o.name}.`);
@@ -171,8 +237,9 @@ class Listener {
   }
 
   issue(): OwnerStatus {
-    this.code = { value: secret(), until: Date.now() + CODE_MS };
-    return { ...this.status(), loginCode: this.code.value };
+    const code = signInCode();
+    this.code = { key: codeKey(code), until: Date.now() + CODE_MS, tries: 0 };
+    return { ...this.status(), loginCode: code };
   }
 
   close(): void {
@@ -298,9 +365,14 @@ class Listener {
       if ((size += chunk.length) > 512) return reject(req, res, 413);
       chunks.push(chunk);
     }
-    const value = Buffer.from(new URLSearchParams(Buffer.concat(chunks).toString()).get('code')?.trim() ?? '');
+    const typed = Buffer.from(codeKey(new URLSearchParams(Buffer.concat(chunks).toString()).get('code') ?? ''));
     const code = this.code;
-    if (!code || code.until <= Date.now() || value.length !== code.value.length || !timingSafeEqual(value, Buffer.from(code.value))) {
+    const live = !!code && code.until > Date.now();
+    if (!code || !live || typed.length !== code.key.length || !timingSafeEqual(typed, Buffer.from(code.key))) {
+      if (code && live && ++code.tries >= CODE_TRIES) {
+        this.code = null;
+        this.handler.log(`audit: an owner sign-in code was cancelled after ${CODE_TRIES} wrong tries`);
+      }
       return loginPage(res, chinese, true);
     }
     this.code = null;
@@ -395,7 +467,7 @@ export class OwnerAccess {
   private current?: Listener;
   private starting?: Listener;
   private readonly handler: Handler;
-  private problem?: string;
+  private failure?: string;
   private changing = false;
 
   constructor(handler: Handler) {
@@ -406,13 +478,18 @@ export class OwnerAccess {
     return this.current?.app.origin;
   }
 
+  /** Why the saved listener could not start again (a certificate gone or expired, a port taken), while it is off. */
+  get problem(): string | undefined {
+    return this.current ? undefined : this.failure;
+  }
+
   async restore(): Promise<void> {
     if (!existsSync(files.ownerAccess())) return;
     try {
       await this.enable(readJson(files.ownerAccess(), {}), false);
     } catch (error) {
-      this.problem = (error as Error).message;
-      this.handler.log(`owner access is off: ${this.problem}`);
+      this.failure = (error as Error).message;
+      this.handler.log(`owner access is off: ${this.failure}`);
     }
   }
 
@@ -423,7 +500,7 @@ export class OwnerAccess {
       if (this.starting !== listener) throw invalid('Remote access was disabled.');
       if (save) writeJson(files.ownerAccess(), listener.options, 0o600);
       this.current = listener;
-      this.problem = undefined;
+      this.failure = undefined;
       this.handler.log(`audit: owner access enabled at ${listener.app.origin}`);
     } catch (error) {
       listener.close();
@@ -437,11 +514,11 @@ export class OwnerAccess {
     if (this.changing) throw new OpenArtifactsError('conflict', 'An access change is in progress.');
     this.changing = true;
     try {
-      if (action === 'status') return this.current?.status() ?? { enabled: false, ...(this.problem ? { problem: this.problem } : {}) };
+      if (action === 'status') return this.current?.status() ?? { enabled: false, ...(this.failure ? { problem: this.failure } : {}) };
       if (action === 'disable') {
         this.close();
         if (existsSync(files.ownerAccess())) unlinkSync(files.ownerAccess());
-        this.problem = undefined;
+        this.failure = undefined;
         this.handler.log('audit: owner access disabled');
         return { enabled: false };
       }
