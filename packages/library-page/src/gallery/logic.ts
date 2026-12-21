@@ -746,9 +746,21 @@ export function templateFlow(card: Pick<GalleryCard, 'standing' | 'local' | 'sou
   return 'details';
 }
 
+/** How long the official marketplace's list stands before opening Templates reads it again. */
+export const MARKET_STALE_MS = 24 * 60 * 60_000;
+/** The same after a read that failed. */
+export const MARKET_RETRY_MS = 60 * 60_000;
+
+/** Whether opening Templates reads `view` again by itself: the official marketplace only, last read long enough ago. */
+export function marketStale(view: MarketplaceView, now = Date.now()): boolean {
+  if (!view.official || !view.readAt) return false;
+  return now - Date.parse(view.readAt) >= (view.error ? MARKET_RETRY_MS : MARKET_STALE_MS);
+}
+
 /**
- * The cards of the home page's "Start from an official template": the official marketplace's entries as read, in its
- * order; null when the section is not shown: no official marketplace here, its read failed, or it lists nothing.
+ * The cards of the home page's "Start from an official template": the official marketplace's entries as last read, in
+ * its order (a read that failed since keeps them); null when the section is not shown: no official marketplace here, or
+ * nothing listed.
  */
 export function officialCards(
   markets: readonly MarketplaceView[] | null,
@@ -758,7 +770,7 @@ export function officialCards(
   const official = markets?.find((m) => m.official);
   if (!official || !read) return null;
   const view = read.marketplace ?? official;
-  if (view.name !== official.name || !view.official || view.error) return null;
+  if (view.name !== official.name || !view.official) return null;
   const cards = read.entries.filter((e) => e.marketplace === official.name).map((e) => entryCard(e, view, lang));
   return cards.length ? cards : null;
 }

@@ -13,8 +13,8 @@
  * something on it; otherwise the new tiles keep their Browse templates… tile.
  *
  * It reads the marketplaces, then the official one's entries as last read (the daemon reads it from GitHub the first
- * time). A read that failed is not tried again until the page is shown again; one that worked is read again (no fetch)
- * when the library's types change or a template dialog installs something, so the cards say how they stand. The
+ * time). A read that listed nothing is not tried again until the page is shown again; one that worked is read again (no
+ * fetch) when the library's types change or a template dialog installs something, so the cards say how they stand. The
  * installed templates show at once, before that read.
  *
  * On a narrow page (a side panel) the same templates are a list of rows instead (`HomeTemplateRows`): a picture, the
@@ -56,8 +56,9 @@ export function useOfficialTemplates(api: SettingsApi | undefined, enabled: bool
         if (!official) return now === run.current && setRead({ markets, marketplace: null, entries: [] });
         const answer = entriesAnswerOf(await api.call<unknown>('marketplaces.entries', { query: { name: official.name } }));
         if (now !== run.current) return;
-        // A read that failed is not tried again while the page stays: each try would ask GitHub again.
-        if (answer.marketplace?.error) return fail();
+        // With nothing read before, a read that failed is not tried again while the page stays: each try would ask
+        // GitHub again. What was read before is shown, whatever the last read said.
+        if (answer.marketplace?.error && !answer.entries.length) return fail();
         setRead({ markets, marketplace: answer.marketplace, entries: answer.entries });
       } catch {
         fail();

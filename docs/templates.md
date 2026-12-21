@@ -134,7 +134,8 @@ reads it again. The repository must be public; for a private one, share the `.zi
 ### In a marketplace
 
 A marketplace is a repository that lists several templates. People add it once and install its templates from the
-home page's **Templates**. See [Make a marketplace](custom-types.md#make-a-marketplace).
+home page's **Templates**. See [Make a marketplace](custom-types.md#make-a-marketplace). A template you add later shows
+up for them once they press **Refresh** there; only the official marketplace is also read again by itself.
 
 ### On your site
 

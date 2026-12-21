@@ -16,8 +16,9 @@
  * Everything a marketplace sends is someone else's: fetched over `https://` only (plain `http://` only from this
  * computer), without cookies or credentials, with limits on size and time; its words are cut and kept as plain text.
  * What was read is kept under `<OPEN_ARTIFACTS_HOME>/marketplaces/<name>/` (its entries, its state, the pictures the
- * gallery asked for), so the gallery and quickstart read it without the network. Nothing here is read by itself:
- * only when the person adds, updates or opens a marketplace, searches it, or installs from it.
+ * gallery asked for), so the gallery and quickstart read it without the network. The daemon reads nothing on a timer:
+ * only when the person adds, updates or opens a marketplace, searches it, installs from it, or opens Templates while the
+ * official one's list is old (the page asks for it).
  *
  * Adding a marketplace does not trust it: an entry becomes a package (a zip of its files, the folder named by its slug)
  * and goes through the same preview, checks and confirm as any `types install`.

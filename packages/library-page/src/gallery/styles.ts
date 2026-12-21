@@ -11,8 +11,10 @@ export const GALLERY_CSS = `
 .oa-gallery-top{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .oa-search.oa-gallery-search{flex:1 1 320px;width:auto;max-width:460px;height:38px;gap:8px;padding:0 10px 0 12px;border-color:var(--oa-page-border-strong,var(--oa-page-border));border-radius:9px}
 .oa-search.oa-gallery-search input{font-size:14px}
-.oa-gallery-add{display:inline-flex;flex:none;align-items:center;gap:6px;height:36px;margin-left:auto;padding:0 14px;border:0;border-radius:9px;background:none;box-shadow:inset 0 0 0 .5px var(--oa-page-border-strong,var(--oa-page-border));color:var(--oa-page-text-primary);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
-.oa-gallery-add:hover{background:var(--oa-page-hover-bg)}
+.oa-gallery-add,.oa-gallery-refresh{display:inline-flex;flex:none;align-items:center;gap:6px;height:36px;padding:0 14px;border:0;border-radius:9px;background:none;box-shadow:inset 0 0 0 .5px var(--oa-page-border-strong,var(--oa-page-border));color:var(--oa-page-text-primary);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
+.oa-gallery-refresh{margin-left:auto}
+.oa-gallery-refresh:disabled{cursor:default;color:var(--oa-page-text-secondary,var(--oa-page-text-primary))}
+.oa-gallery-add:hover,.oa-gallery-refresh:not(:disabled):hover{background:var(--oa-page-hover-bg)}
 .oa-gallery-filters{display:flex;flex-direction:column;gap:12px;min-width:0}
 .oa-gallery-sources{display:flex;flex-wrap:wrap;gap:6px}
 .oa-gchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:30px;padding:0 12px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 .5px var(--oa-page-border-strong,var(--oa-page-border));color:var(--oa-page-text-primary);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}

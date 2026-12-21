@@ -514,9 +514,11 @@ A marketplace is a list of types (templates among them) that someone keeps: a `m
 repository, at an `https://` address or in a folder, usually with its lock, `marketplace.lock.json`, beside it. The
 official one, `open-artifacts` (`openartifactsai/open-artifacts-templates#main`), is there by default, and the home page
 reads it the first time it shows, for the official templates on its [Templates shelf](#templates-on-the-home-page). What was read is
-kept: a marketplace is read again only when you press **Refresh** (or run `marketplace update`), any other one only
-once you add it or open Templates, and nothing installed changes by itself. To keep a computer from reading even the
-official one, leave it out of `allowedMarketplaces` (below).
+kept. A marketplace is read again when you press **Refresh** (or run `marketplace update`). The official one is also
+read again when you open Templates and its list was read more than a day ago (an hour after a read that failed): the
+cards read before show at once and are replaced when the new list arrives. Any other marketplace is first read once you
+add it or open Templates, and nothing installed changes by itself. To keep a computer from reading even the official
+one, leave it out of `allowedMarketplaces` (below).
 
 ```bash
 open-artifacts marketplace add owner/repo                     # its marketplace.json at the top (or in .open-artifacts/)
@@ -570,7 +572,8 @@ The home page (the daemon's page in a browser, the home tab of Open Artifacts De
 Harness) has a **Templates** tab between **Artifacts** and **Settings** (`/#templates` in a browser). It shows what the
 marketplaces and the sites you are connected to offer, with the types you have installed:
 
-- **At the top**: a search (names, summaries, tags, ids) with **+ Add marketplace** at its right; a chip for each
+- **At the top**: a search (names, summaries, tags, ids) with **Refresh** and **+ Add marketplace** at its right
+  (**Refresh** reads every marketplace again now, and the connected sites' and this computer's types); a chip for each
   source with how many it shows: **All**, **Official** (the official marketplace, by that word, not its name),
   **Installed**, each other marketplace (by its title) and each connected site. A chip counts what matches the search
   in every category, and choosing one goes back to all its categories, so it shows what it counts. Under the chips, the

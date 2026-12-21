@@ -1,8 +1,8 @@
 /**
  * Templates (the gallery), the page's Templates tab (under its title and tabs, in place of the library, as the settings
- * are): a search with **+ Add marketplace** at its right; a chip for each source with how many cards it shows for the
- * search (All, Official for the official marketplace, Installed, each other marketplace by its title, each connected
- * site); the categories; and a card for each template and type (TemplateCard.tsx), which opens its details
+ * are): a search with **Refresh** (every source read again now) and **+ Add marketplace** at its right; a chip for each
+ * source with how many cards it shows for the search (All, Official for the official marketplace, Installed, each other
+ * marketplace by its title, each connected site); the categories; and a card for each template and type (TemplateCard.tsx), which opens its details
  * (GalleryDetail.tsx). Under the cards, **Marketplaces**: a row for each (its title, Official or Third-party, where it
  * is, how many templates it lists and when it was read, or why it could not be read), with Refresh and, but for the
  * official one, Remove; **Add a marketplace by its repository address** (AddMarketplace.tsx, in two steps);
@@ -261,7 +261,9 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const settled = data.markets !== null && Object.values(data.entries).every((m) => m.status !== 'loading') && data.sites.loading === null && !data.types.loading;
   const missing = !!at && !open && settled;
   const unread = markets.filter((m) => data.entries[m.name]?.status === 'error').length + sites.filter((s) => s.error).length;
-  const loadingNames = markets.filter((m) => data.entries[m.name]?.status === 'loading').map((m) => marketTitle(m.name) ?? m.name);
+  // Only those with nothing listed yet: one read again keeps its cards where they are, and Refresh shows the reading.
+  const loadingNames = markets.filter((m) => data.entries[m.name]?.status === 'loading' && !data.entries[m.name]!.entries.length).map((m) => marketTitle(m.name) ?? m.name);
+  const reading = !data.listError && !settled;
 
   const market = shownTab.startsWith('market:') ? markets.find((m) => m.name === shownTab.slice('market:'.length)) : undefined;
   const marketState: MarketState | undefined = market ? data.entries[market.name] : undefined;
@@ -300,6 +302,10 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
             </button>
           )}
         </label>
+        <button type="button" className="oa-gallery-refresh" data-testid="gallery-refresh" title={t('gallery.refresh')} disabled={reading} aria-busy={reading} onClick={data.refreshAll}>
+          {reading ? <span className="oa-spinner" aria-hidden="true" /> : <Icon d={ICON.refresh} size={14} />}
+          <span className="oa-gallery-refresh-label">{t('gallery.refresh')}</span>
+        </button>
         <button type="button" className="oa-gallery-add" data-testid="market-add-open" onClick={() => setAdding(true)}>
           <Icon d={ICON.plus} size={14} />
           {t('gallery.addMarket')}

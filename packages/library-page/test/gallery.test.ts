@@ -32,6 +32,9 @@ import {
   imageRoute,
   lastUsed,
   localCard,
+  MARKET_RETRY_MS,
+  MARKET_STALE_MS,
+  marketStale,
   marketplacesOf,
   officialCards,
   plainBlock,
@@ -662,7 +665,7 @@ describe('templates: the card, the home page’s shelf, Use', () => {
     );
   });
 
-  it('the home page shows the official marketplace’s entries only while it is here, read well and listing some', () => {
+  it('the home page shows the official marketplace’s entries only while it is here and listing some', () => {
     const official = view('open-artifacts', { official: true, title: 'Open Artifacts' });
     const entries = [entry('deck', {}, 'open-artifacts'), entry('brief', {}, 'open-artifacts'), entry('other', {}, 'team')];
     const cards = officialCards([view('team'), official], { marketplace: official, entries });
@@ -671,11 +674,23 @@ describe('templates: the card, the home page’s shelf, Use', () => {
     assert.equal(officialCards([view('team')], { marketplace: null, entries }), null, 'no official marketplace here');
     assert.equal(officialCards(null, { marketplace: official, entries }), null, 'not read yet');
     assert.equal(officialCards([official], null), null, 'its entries not read yet');
-    assert.equal(officialCards([official], { marketplace: { ...official, error: 'GitHub could not be reached.' }, entries }), null, 'its read failed');
+    assert.equal(officialCards([official], { marketplace: { ...official, error: 'GitHub could not be reached.' }, entries })?.length, 2, 'a read that failed keeps what was read before');
     assert.equal(officialCards([official], { marketplace: official, entries: [] }), null, 'it lists nothing');
     assert.equal(officialCards([official], { marketplace: { ...official, official: false }, entries }), null);
     // One row: as many cards as fit, at least one.
     assert.deepEqual([rowColumns(0), rowColumns(239), rowColumns(499), rowColumns(500), rowColumns(1019), rowColumns(1020), rowColumns(Number.NaN)], [1, 1, 1, 2, 3, 4, 1]);
+  });
+
+  it('opening Templates reads the official list again after a day, an hour after a read that failed; no other marketplace', () => {
+    const now = Date.parse('2026-12-21T12:00:00Z');
+    const ago = (ms: number) => new Date(now - ms).toISOString();
+    const official = (more: Partial<MarketplaceView>) => view('open-artifacts', { official: true, ...more });
+    assert.equal(marketStale(official({ readAt: ago(MARKET_STALE_MS) }), now), true);
+    assert.equal(marketStale(official({ readAt: ago(MARKET_STALE_MS - 1) }), now), false);
+    assert.equal(marketStale(official({ readAt: ago(MARKET_RETRY_MS), error: 'GitHub could not be reached.' }), now), true);
+    assert.equal(marketStale(official({ readAt: ago(MARKET_RETRY_MS - 1), error: 'GitHub could not be reached.' }), now), false);
+    assert.equal(marketStale(official({ readAt: null }), now), false, 'never read: asking for its entries reads it');
+    assert.equal(marketStale(view('team', { readAt: ago(30 * MARKET_STALE_MS) }), now), false, 'another marketplace is read only when asked');
   });
 
   it('the home page’s shelf: what is on this computer, used last first, then the official entries not installed, never twice', () => {

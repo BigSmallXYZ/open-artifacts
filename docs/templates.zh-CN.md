@@ -118,7 +118,8 @@ open-artifacts types install https://github.com/jim/templates/tree/main/podcast-
 ### 放进市场
 
 市场是一个列出多个模板的仓库。别人添加一次，就能在首页的**模板库**里安装其中的模板。见
-[做一个市场](custom-types.zh-CN.md#做一个市场)。
+[做一个市场](custom-types.zh-CN.md#做一个市场)。你之后往里加的模板，别人在模板库点 **刷新** 后才看得到；只有官方市场还会
+自动重读。
 
 ### 放到你的网站
 

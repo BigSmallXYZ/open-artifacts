@@ -1746,6 +1746,7 @@ suite becomes a source and the first dialog has none.
 - `jim/slow`: "Reading the template list of jim/slow from GitHub…" with Read off; after 8 s "GitHub is slow to answer. Still waiting." with Stop reading, which puts it away and turns Read on.
 - 600 px wide: nothing scrolls sideways; the chips, the rows' buttons and the add dialog's fields and buttons stay in sight.
 - A page in Chinese: chips 全部, 官方, 已安装; the search's 搜索模板：翻译、周报、幻灯片…; 第三方; 用仓库地址添加市场. `ann/posters` reads as 添加模板市场 with 发布者自称 Ann · ann/posters · 默认分支，提交 <7>, 海报 基于设计 · 不联网 and 安装时写 poster@posters。…; `acme/internal-kit` says 读不到 acme/internal-kit：…在「设置 → 类型」里安装。; `jim/awesome-templates` says 已经添加过这个市场，名字是 awesome，有 2 个模板。去看看.
+- A new template in the official repository: with its list read 23 hours ago (`state.json`, `read.json`), opening Templates shows the old list and asks GitHub nothing; read 25 hours ago, the new card appears by itself after one request. Another one then appears on the Refresh button by the search (`gallery-refresh`). With the repository's `marketplace.json` broken and the list old again, the official row says the read failed, the cards read before stay, and the home page's shelf still lists the official templates.
 - `OA_E2E_SHOTS=<folder>`: Templates with the official marketplace, the preview, the added marketplace, each failure, the slow read, the narrow page and dialog, and the Chinese page, preview and added note go there.
 
 **How an agent finds templates** (`template-discovery.test.mjs`, no browser)

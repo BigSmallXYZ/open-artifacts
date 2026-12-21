@@ -17,7 +17,8 @@
 // Types), not allowed by this computer's settings (`allowedMarketplaces`, in the daemon's words), added already (Show
 // it), a name taken (which source has it, a free name to use; also when the daemon refuses one the page did not know),
 // and that GitHub is slow (after 8 s, with Stop reading). Below 720 px wide nothing spills sideways. A page in Chinese
-// says it in Chinese.
+// says it in Chinese. Opening Templates fetches the official list again only when it was read more than a day ago;
+// the Refresh button by the search fetches it at once; a fetch that fails keeps the cards, on Templates and at home.
 //
 // - `OA_E2E_SHOTS=<folder>`: Templates with the official marketplace, the add dialog's preview, its failures and a page
 //   in Chinese go there.
@@ -609,5 +610,73 @@ describe('marketplaces on the home page', { skip: browserOff || !findChrome() ? 
     } finally {
       await zh.close();
     }
+  });
+
+  it('opening Templates reads a day-old official list again; Refresh reads it at once; a failed read keeps the cards', T, async () => {
+    const OFFICIAL = [{ slug: 'one-pager', base: 'docs', name: 'One-pager' }, { slug: 'talk', base: 'slides', name: 'Talk' }];
+    /** The official repository's next commit, listing `more` besides its first two templates. */
+    const publish = (...more) => {
+      const dir = path.join(ctx.c.root, 'repos', `official-${more.length}`);
+      writeMarket(dir, { name: 'open-artifacts', title: 'Open Artifacts', entries: [...OFFICIAL, ...more] });
+      ctx.gh.push(OFFICIAL_REPO, dir);
+    };
+    /** Says the official list was last read `hours` ago. */
+    const readAgo = hours => {
+      for (const name of ['state.json', 'read.json']) {
+        const file = path.join(ctx.c.home, 'marketplaces', 'open-artifacts', name);
+        fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), readAt: new Date(Date.now() - hours * 3600000).toISOString() }));
+      }
+    };
+    const asked = () => ctx.gh.requests.filter(r => r.path.startsWith(`/api/repos/${OFFICIAL_REPO}/commits/`)).length;
+    const settled = "document.querySelector('[data-testid=gallery-refresh]')?.disabled === false";
+    const has = key => `!!document.querySelector('${card(key)}')`;
+    const explainer = { slug: 'explainer', base: 'motion', name: 'Explainer' };
+
+    publish(explainer);
+    readAgo(23);
+    const before = asked();
+    let page = await open();
+    try {
+      assert.ok(await page.waitFor(settled, 20000));
+      assert.equal(await page.evaluate(has('explainer@open-artifacts')), false, 'read less than a day ago: not read again');
+      assert.equal(asked(), before);
+    } finally {
+      await page.close();
+    }
+
+    readAgo(25);
+    page = await open();
+    try {
+      assert.ok(await page.waitFor(has('explainer@open-artifacts'), 20000), 'a day-old list is read again by itself');
+      assert.ok(await page.waitFor(settled, 20000));
+      assert.equal(asked(), before + 1);
+
+      publish(explainer, { slug: 'recap', base: 'slides', name: 'Recap' });
+      assert.equal(await page.evaluate(has('recap@open-artifacts')), false);
+      await shots(page, 'marketplaces-refresh.png');
+      await clickOn(page, '[data-testid=gallery-refresh]');
+      assert.ok(await page.waitFor(has('recap@open-artifacts'), 20000), 'Refresh reads it at once');
+      assert.ok(await page.waitFor(settled, 20000));
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+
+    // What the repository holds now cannot be read.
+    const broken = path.join(ctx.c.root, 'repos', 'official-broken');
+    fs.mkdirSync(broken, { recursive: true });
+    fs.writeFileSync(path.join(broken, 'marketplace.json'), '{');
+    ctx.gh.push(OFFICIAL_REPO, broken);
+    readAgo(25);
+    page = await open();
+    try {
+      const line = '[data-gallery-market-row=open-artifacts] [data-testid=market-row-line]';
+      assert.ok(await page.waitFor(`document.querySelector('${line}')?.dataset.tone === 'danger'`, 20000), 'the failed read is said on its row');
+      assert.equal(await page.evaluate(has('recap@open-artifacts')), true, 'the cards read before stay');
+    } finally {
+      await page.close();
+    }
+    const home = await ctx.browser.load(`${ctx.c.state.url}/`, { ready: `!!document.querySelector('[data-testid=home-templates] ${card('one-pager@open-artifacts')}')`, ignore: IGNORE });
+    await home.close();
   });
 });
