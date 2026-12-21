@@ -154,7 +154,9 @@ If your app has its own tool for speech, transcript, music, sfx or video (built 
 工具放在前面，像上面的 image 行；用户也可以让某一种总是用自己的来源，那一行就写成 `always <来源> (the person wants every … from
 it, not from your own tool)`。还没有作品、只读类型时，标题是
 “What an artifact of this type can generate”，调用那一行以“Once one exists:”开头。某一行也可能写着来源现在用不了，或者这一小时的次数已经用完。这个类型最常用的种类排在前面；接着类型自己的说明会讲它把每一种用在哪里。同一个回答里还有 `media`，是这一节的结构化版本。
-页面在另一台电脑上运行的类型两样都没有：媒体只在这台电脑上生成。做配音、转写或图片之前：
+页面在另一台电脑上运行的类型两样都没有。媒体只在这台电脑上生成。
+
+只读会话可以调用不带 `kind` 的 `media` 查看来源。带 `kind` 的请求都需要 `modify` 权限，因为转写等调用也可能消耗用户额度。
 
 1. **先看。** 读那一节，或者回答里的 `media`。之后再调用 `Artifact {action: "call", url, name: "media", args: {}}`，回答的是
    同样的内容、当下的情况：`{media: {speech, transcript, image, music, sfx, video, setup}}`，每一种的来源（`source` 是它的名称；`name`；`remote`；
@@ -193,7 +195,7 @@ it, not from your own tool)`。还没有作品、只读类型时，标题是
   `media/` 下（`ref` 是 `media/<名字>`）。每个文件是怎么生成的（种类、来源、模型、请求里的提示词或文字、`by: "agent"`、`maker: "source"`）随作品
   记在 `_blobs/media-provenance.json` 里，从不含密钥。页面在另一台电脑上运行的类型收不了这些文件（`unsupported`）。
 - 超过 20 秒的调用返回 `{task, pending: true}`；结果稍后以 `[Artifact task finished]` 开头的消息送到。这期间不要再调用。
-  视频总是这样回答，3 秒之内，最长可以跑 30 分钟：一次一段，够用的最短长度，先用 `quality: "draft"`。来源不出声音时
+  视频即使很快完成，也会在 3 秒内返回任务，最长可以跑 30 分钟。一次生成一段，选够用的最短长度，先用 `quality: "draft"`。来源不出声音时
   `audio: true` 会失败，不能从图片开始时 `firstFrame` 会失败，不能循环时 `loop: true` 会失败，不能保证没有人声时
   `instrumental: true` 会失败；做不到的长度、宽高比或 `audio: false` 会尽量接近地做（回答里写着实际做出的）。
 - 失败时返回 `{error: {code, message, fix?}}`：`no_source`（这一种没有来源；`fix` 说明用户去哪里设置）、`unsupported`

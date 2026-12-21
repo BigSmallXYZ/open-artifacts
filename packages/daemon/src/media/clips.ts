@@ -6,6 +6,7 @@
 
 import {
   MEDIA_MAX_REFERENCE_BYTES,
+  mediaExtension,
   videoInfo,
   type MediaClip,
   type MediaCommandFile,
@@ -98,8 +99,6 @@ export interface ClipFinish {
   keep(ref: string): void;
 }
 
-const EXTENSIONS: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
-
 /** The answer to a music, sound-effect or video call: its files stored in the artifact and measured. */
 export async function finishClips(request: ClipRequest, result: MediaCommandResult, o: ClipFinish): Promise<ClipResult> {
   const files = Array.isArray(result.files) ? result.files : [];
@@ -107,7 +106,7 @@ export async function finishClips(request: ClipRequest, result: MediaCommandResu
     const videos: MediaVideo[] = [];
     for (const [i, file] of files.entries()) {
       const made = o.made(file, 'video');
-      const ref = await o.store({ path: made.path, mime: made.mime, name: `video-${i + 1}.${EXTENSIONS[made.mime] ?? 'mp4'}` });
+      const ref = await o.store({ path: made.path, mime: made.mime, name: `video-${i + 1}.${mediaExtension(made.mime, 'mp4')}` });
       const info = videoInfo(made.bytes);
       videos.push({ ref, mime: made.mime, w: made.w ?? 0, h: made.h ?? 0, dur: made.dur ?? 0, bytes: made.bytes.length, ...(info ? { audio: info.audio } : {}) });
       o.keep(ref);
@@ -121,7 +120,7 @@ export async function finishClips(request: ClipRequest, result: MediaCommandResu
   for (const file of files) {
     const made = o.made(file, 'audio');
     const n = typeof file.n === 'number' && Number.isInteger(file.n) && file.n >= 1 && file.n <= count && !clips.some((c) => c.n === file.n) ? file.n : clips.length + 1;
-    const ref = await o.store({ path: made.path, mime: made.mime, name: `${stem}-${n}.${EXTENSIONS[made.mime] ?? 'bin'}` });
+    const ref = await o.store({ path: made.path, mime: made.mime, name: `${stem}-${n}.${mediaExtension(made.mime)}` });
     clips.push({ n, ref, mime: made.mime, dur: made.dur ?? 0, bytes: made.bytes.length });
     o.keep(ref);
   }

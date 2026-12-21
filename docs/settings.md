@@ -250,8 +250,9 @@ open-artifacts config set agentAccess protected
 
 Only you can change these grants or manage HTTPS sign-ins. Project settings cannot grant access. This choice leaves
 your agent app's sandbox, site permissions and the prompts for model and connector access in place. At every level,
-`full` included, only you set up, change or test [media sources](#media-sound-pictures-and-video) and answer a page's
-media calls. Open Artifacts relies on apps identifying their sessions. Use operating system permissions to restrict access to files and processes.
+`full` included, only you can set up, change or test [model sources](#models-permissions-and-connectors) and
+[media sources](#media-sound-pictures-and-video), and approve or deny a page's requests to use them.
+Open Artifacts relies on apps identifying their sessions. Use operating system permissions to restrict access to files and processes.
 
 `config unset agentAccess` restores `protected`. This stops new delegated actions. Existing links, per-site grants,
 automatic updates and published content keep working until you turn them off separately. A plugin may have cached its
@@ -487,8 +488,8 @@ A source is one of these:
   MiniMax's video is asked after with `query_video_generation` until it is ready, within the 30 minutes a video may
   take), for media, without asking each time; a page still asks you first, as for any source. Several sound effects
   or pieces of music from a tool that makes one at a time are several calls, one clip failing without the others.
-  Each call is waited for at most 10 minutes (5 when a connector reached over HTTP sends nothing meanwhile), and 2 for
-  a server an agent app lends: Settings, `media add` and the doctor say so when a lent server would make music or a
+  Each call can take up to 10 minutes, even if the HTTP server sends nothing while it works. A server an agent app
+  lends has a 2-minute limit. Settings, `media add` and the doctor say so when a lent server would make music or a
   video in one call, and a call that runs out says which limit ended it and that the service may have charged for
   it anyway. The connector keeps its own key. When the connector is missing or turned off, or no app that lends it is connected, the
   source is greyed out with the reason and a call says it.
@@ -517,15 +518,17 @@ is not set; and "Used by …", the types whose `artifact-type.json` names the ki
   (**Use the environment variable**, which keeps only `${NAME}`, or **Paste a key**; your own program may have none),
   an optional **Address** for a proxy or a compatible server, the model for each kind and, for speech, the voice
   (**Load voices** lists the account's), and whether to make it the source of each kind now. Before saving, a source
-  that makes several kinds has a Test for each (**Test speech**, **Test images**). The first source of a kind becomes
-  its source anyway. When the providers are not on this computer yet, **Download providers** fetches
-  them;
+  that makes several kinds has a Test for each (**Test speech**, **Test images**). Changing a model or voice
+  clears that kind's preview. The first source of a kind becomes its default. If this computer lacks the providers
+  package, select **Download providers** to install it.
 - **A tool of a connector**, the third choice of the first step: pick the connector (`connectors.json`'s, or one an
   app lends now) and one of its tools; a tool with a shipped mapping takes it, and the kinds it makes (each mapping is
   listed with them, such as **ElevenLabs (MCP) · Sound effects**, and one that waits on a second tool says so); another
-  takes a mapping of your own, typed as JSON. The second step has no key or address (the connector has them): its name, the
-  model and the voice the mapping hands the tool, and **Load voices** when the mapping names a voices tool. Listing
-  the tools starts the connectors;
+  takes a mapping of your own, typed as JSON. For a tool without parameters, use `"args": {}` for that kind.
+  The wizard keeps only the checked kinds the mapping supports.
+  Switching back to a shipped mapping clears the custom arguments. The connector keeps the key and address.
+  In the second step, choose a name and the model and voice to pass to the tool. Use **Load voices** when the
+  mapping specifies a tool for listing voices. Listing the tools starts the connectors.
 - take a suggestion: when a kind has no source and a variable that usually holds a provider's key is set
   (`OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`, …), the row asks whether to use that provider. The key is
   not used until you click **Use it**.
@@ -682,6 +685,7 @@ To work on your own artifacts from another device on a private network, enable t
 daemon serves your original files. No site deployment or upload is needed. For someone else, use the
 [Share panel](sharing.md). **A signed-in browser can control the entire library**, including deleting artifacts,
 changing agent permissions, installing types and starting agent sessions.
+Editors use the library computer's model and media sources, with the same consent prompts and limits as on that computer.
 
 1. Choose a **dedicated** IP or DNS name. Other HTTPS services at that name, even on different ports, would receive
    the same sign-in cookie. Use a certificate trusted by the other device that covers the name or IP you will open.

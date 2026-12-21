@@ -294,8 +294,8 @@ open-artifacts unrestrict art_…
 
 You can also ask an agent with [full access](settings.md#agent-permissions) to run this command after you review the page.
 Requests from other web pages are refused. A bar above the page lists the sites it may reach. **Lift restriction…** there (or in its card's
-More actions menu on the home page) asks you first, then lifts it. The artifact's title menu and its card's More
-actions menu name the template it was made with.
+More actions menu on the home page) asks you first. After you confirm, every local tab showing that page reloads
+without the restriction. The artifact's title menu and its card's More actions menu name the template it was made with.
 
 ### Start one from the home page
 

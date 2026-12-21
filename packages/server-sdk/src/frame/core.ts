@@ -53,7 +53,7 @@ import { SAMPLE_BODY_MAX, SAMPLE_STREAM_HEADERS, checkSampleRequest, checkToolRe
 import { FrameMcp, MCP_BODY_MAX, MCP_UNSERVED, mcpErrorReply, mcpServed } from './mcp-relay.ts';
 import { MEDIA_BODY_MAX, MEDIA_STREAM_HEADERS, checkMediaBody, mediaErrorLine, mediaErrorReply, relayMedia } from './media-relay.ts';
 import { keepSiteMediaProvenance, mediaProvenanceAnswer } from './media-provenance.ts';
-import { BlobStore, FileStore, blobClaims, type BlobMeta, FrameError, cleanPath, contentTypeOf, reservedPath, typePath, type FileWrite, type PublishResult } from './files.ts';
+import { BlobStore, FileStore, blobClaims, type BlobMeta, FrameError, cleanPath, contentTypeOf, reservedPath, typePath, type FileManifest, type FileWrite, type PublishResult } from './files.ts';
 import {
   STALE_GEN_MESSAGE,
   UNDECLARED_MESSAGE,
@@ -225,7 +225,11 @@ export class FrameCore {
   readonly restricted: boolean;
   declaration: Declaration;
   title: string;
-  ver: string;
+  /** The version open pages have heard about. A listing can already see a later write on disk. */
+  private announced: FileManifest;
+  get ver(): string {
+    return this.announced.ver;
+  }
   /**
    * What the declaration grants, and `embed` on a page where the environment looks artifacts up (each viewer gets those
    * of these its level allows: {@link grantsFor}).
@@ -294,7 +298,7 @@ export class FrameCore {
     this.comments = new CommentStore(root, guard);
     this.files = new FileStore(root, { ownIndex: this.pageMode, ...guard });
     this.blobs = new BlobStore(root, guard);
-    this.ver = this.files.manifest().ver;
+    this.announced = this.files.manifest();
     // A type written before the rename keeps its hints under `openArtifact`.
     this.config = adoptLegacyManifest(env.type.manifest());
     this.typeVer = env.type.fingerprint();
@@ -547,13 +551,22 @@ export class FrameCore {
     if (this.pageMode && rels.includes('index.html')) this.pageTitle();
   }
 
+  /** A watcher can repeat an earlier write or miss part of a batch. A publish can overtake it too. */
+  private advanceFiles(next: FileManifest, reported: string[]): string[] {
+    const before = this.announced.files;
+    this.announced = next;
+    // Keep the reported order, then include any other additions, edits and deletions.
+    const candidates = new Set([...reported, ...Object.keys(before), ...Object.keys(next.files)]);
+    return [...candidates].filter((path) => before[path]?.sha256 !== next.files[path]?.sha256);
+  }
+
   /** Files changed on disk, not by this page's own publish: a new manifest rewires and reloads open pages. */
   filesChanged(paths: string[] = []): boolean {
     const m = this.files.manifest();
     if (m.ver === this.ver) return false;
-    this.ver = m.ver;
+    const changed = this.advanceFiles(m, paths);
     this.rewire('files');
-    this.broadcast({ t: 'files', ver: m.ver, paths });
+    this.broadcast({ t: 'files', ver: m.ver, paths: changed });
     return true;
   }
 
@@ -1254,9 +1267,11 @@ export class FrameCore {
           return this.publishPage(a.html, typeof a.ver === 'string' ? a.ver : undefined, viewer);
         }
         return this.publish(isObject(a.files) ? a.files : {}, client, viewer);
-      case 'artifact.sync':
+      case 'artifact.sync': {
         this.mustPublish(viewer);
-        return { version: this.ver, files: this.files.manifest().files };
+        const { ver, files } = this.files.manifest();
+        return { version: ver, files };
+      }
       case 'artifact.metadata': {
         const refs = Array.isArray(a.refs) ? a.refs : [];
         const out: Record<string, unknown> = {};
@@ -1480,14 +1495,15 @@ export class FrameCore {
       plan[p] = { data, ...(typeof spec.contentType === 'string' ? { contentType: spec.contentType } : {}), ...guard };
     }
     const out = this.files.publish(plan);
+    const written = out.changed.map((c) => c.path);
     if (out.version !== this.ver) {
       // The page's own write: no rewiring (its calls stay valid); other shells reload.
-      this.ver = out.version;
-      // `from` (the inner shell that published keeps its page): on a site, only a connection of this viewer's own.
-      const own = this.senderOf(viewer, client);
-      this.broadcast({ t: 'files', ver: out.version, paths: out.changed.map((c) => c.path), ...(own !== undefined ? { from: own } : {}) });
+      const paths = this.advanceFiles(this.files.current!, written);
+      // Only skip the publisher's own connection when it already knows every change.
+      const own = paths.every((p) => written.includes(p)) ? this.senderOf(viewer, client) : undefined;
+      this.broadcast({ t: 'files', ver: out.version, paths, ...(own !== undefined ? { from: own } : {}) });
     }
-    if (out.changed.length) this.touched(out.changed.map((c) => c.path), viewer);
+    if (written.length) this.touched(written, viewer);
     return out;
   }
 
@@ -1501,9 +1517,9 @@ export class FrameCore {
     }
     const out = this.files.publish({ 'index.html': { data: Buffer.from(withoutFrameRuntime(html), 'utf8'), contentType: 'text/html' } });
     if (out.version !== this.ver) {
-      this.ver = out.version;
+      const paths = this.advanceFiles(this.files.current!, ['index.html']);
       this.rewire('files');
-      this.broadcast({ t: 'files', ver: out.version, paths: ['index.html'] });
+      this.broadcast({ t: 'files', ver: out.version, paths });
     }
     if (out.changed.length) this.touched(['index.html'], viewer);
     this.pageTitle();

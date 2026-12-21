@@ -11,7 +11,7 @@
  * `media.describe` body, and none comes back.
  */
 import { MEDIA_KINDS, type MediaKind, type MediaListResponse, type MediaPrefer, type MediaProviderInfo, type MediaSourceView, type MediaSuggestion, type MediaTestResult, type MediaVoice } from '@openartifactsai/protocol';
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, ICON } from '../look.tsx';
 import {
@@ -441,6 +441,7 @@ export function MediaSourceForm({ kind, editing, media, reload, onDone }: MediaS
   const [testProblem, setTestProblem] = useState<SettingsKey | null>(null);
   // A test per kind: a source that makes speech and pictures is tried for each, and both outcomes stay shown.
   const [testing, setTesting] = useState<MediaKind | null>(null);
+  const revision = useRef(0);
   const [results, setResults] = useState<Partial<Record<MediaKind, MediaTestResult>>>({});
   const [testErrors, setTestErrors] = useState<Partial<Record<MediaKind, string>>>({});
   const [installNote, setInstallNote] = useState('');
@@ -478,10 +479,11 @@ export function MediaSourceForm({ kind, editing, media, reload, onDone }: MediaS
   // The kinds to test, the one the steps were opened for first.
   const testKinds: MediaKind[] = !draft.kinds.length ? [firstKind] : kind && draft.kinds.includes(kind) ? [kind, ...draft.kinds.filter((k) => k !== kind)] : draft.kinds;
 
-  /** Whatever the source is changed in, the last test (and what Save said) was of the one before. */
-  const forget = () => {
-    setResults({});
-    setTestErrors({});
+  /** Discard previews of changed settings, including answers still on their way. */
+  const forget = (kind?: MediaKind) => {
+    if (!kind || kind === testing || (kind === 'speech' && busy === 'voices')) revision.current++;
+    setResults((others) => kind ? without(others, kind) : {});
+    setTestErrors((others) => kind ? without(others, kind) : {});
     setTestProblem(null);
     setSaveError('');
   };
@@ -492,11 +494,15 @@ export function MediaSourceForm({ kind, editing, media, reload, onDone }: MediaS
     setVoiceNote(null);
     forget();
   };
-  const changed = (fields: Partial<MediaDraft>) => {
+  const changed = (fields: Partial<MediaDraft>, kind?: MediaKind) => {
     setDraft((current) => ({ ...current, ...fields }));
-    forget();
+    if (!kind || (kind === 'speech' && fields.models)) {
+      setVoices(null);
+      setVoiceNote(null);
+    }
+    forget(kind);
   };
-  const setModel = (k: MediaKind, model: string) => setDraft((current) => ({ ...current, models: { ...current.models, [k]: model } }));
+  const setModel = (k: MediaKind, model: string) => changed({ models: { ...draft.models, [k]: model } }, k);
 
   // The providers came (downloaded since the steps opened): choose the first that makes the kind.
   const firstOffered = offered[0];
@@ -537,13 +543,14 @@ export function MediaSourceForm({ kind, editing, media, reload, onDone }: MediaS
     if (blocked) return;
     setBusy('test');
     setTesting(k);
+    const tested = revision.current;
     setResults((others) => without(others, k));
     setTestErrors((others) => without(others, k));
     try {
       const answer = await calls.test(mediaTestRequestOf(draft, k, editing, media.providers));
-      setResults((others) => ({ ...others, [k]: answer }));
+      if (tested === revision.current) setResults((others) => ({ ...others, [k]: answer }));
     } catch (failure) {
-      setTestErrors((others) => ({ ...others, [k]: errorText(failure) }));
+      if (tested === revision.current) setTestErrors((others) => ({ ...others, [k]: errorText(failure) }));
     }
     setTesting(null);
     setBusy(null);
@@ -558,17 +565,20 @@ export function MediaSourceForm({ kind, editing, media, reload, onDone }: MediaS
     }
     setBusy('voices');
     setVoiceNote(null);
+    const described = revision.current;
     try {
       const answer = await calls.describe(mediaDescribeRequestOf(draft, editing, media.providers));
+      if (described !== revision.current) return;
       if (answer.ok) {
         const list = answer.description?.speech?.voices ?? [];
         setVoices(list);
         setVoiceNote({ ok: true, message: list.length ? t('mediaVoicesFound', { count: String(list.length) }) : t('mediaNoVoices') });
       } else setVoiceNote({ ok: false, message: answer.message || t('mediaNoVoices') });
     } catch (failure) {
-      setVoiceNote({ ok: false, message: errorText(failure) });
+      if (described === revision.current) setVoiceNote({ ok: false, message: errorText(failure) });
+    } finally {
+      setBusy(null);
     }
-    setBusy(null);
   };
 
   const install = async () => {
@@ -867,7 +877,7 @@ export function MediaSourceForm({ kind, editing, media, reload, onDone }: MediaS
                   placeholder={t('mediaModelDefault')}
                   spellCheck={false}
                   autoComplete="off"
-                  onChange={(event) => setDraft((currentDraft) => ({ ...currentDraft, voice: event.target.value }))}
+                  onChange={(event) => changed({ voice: event.target.value }, 'speech')}
                 />
                 {voiceList.length > 0 && (
                   <datalist id={ids.voiceList}>

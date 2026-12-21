@@ -177,7 +177,10 @@ a type before any artifact exists, the heading is "What an artifact of this type
 starts "Once one exists:". A line can also say that a source is not available now, or that none are left
 this hour. The kinds the type uses most come first; then the type's own instructions say what it uses each kind for. The same
 answer carries `media`, a structured copy. A type that runs on another computer gets neither: media is made on this
-computer only. Before you make a voice-over, a transcript or a picture:
+computer only.
+
+A read-only session can check sources with `media` without `kind`. Every request with `kind` needs `modify`,
+including transcription, because a call can spend the person's quota.
 
 1. **Look first.** Read that section, or the answer's `media`. Later, `Artifact {action: "call", url, name: "media",
    args: {}}` answers the same, as it is now: `{media: {speech, transcript, image, music, sfx, video, setup}}`, for each kind its source
@@ -226,7 +229,7 @@ computer only. Before you make a voice-over, a transcript or a picture:
   `_blobs/media-provenance.json`, never a key. A type whose pages run on another computer
   cannot take them (`unsupported`).
 - A call that takes more than 20 seconds answers `{task, pending: true}`; its result comes as a message that starts
-  with `[Artifact task finished]`. Do not call it again meanwhile. A video always answers so, within 3 seconds, and may
+  with `[Artifact task finished]`. Do not call it again meanwhile. Even a fast video returns a task within 3 seconds and may
   run up to 30 minutes: one clip at a time, the shortest that works, `quality: "draft"` first. `audio: true` fails on a
   source that makes no sound, `firstFrame` on one that cannot start on a picture, `loop: true` on one without loops and
   `instrumental: true` on one that cannot promise no singing; a length, an aspect or `audio: false` it cannot make is

@@ -46,12 +46,28 @@ export function mediaToolMapOf(text: string | undefined): { map?: MediaToolMap; 
   }
 }
 
-/** The kinds the draft's mapping makes: its shipped mapping's, with those its own adds; none known: every kind. */
-export function mediaToolKindsOf(draft: Pick<MediaDraft, 'preset' | 'mapText'>): MediaKind[] {
+function mappedKinds(draft: Pick<MediaDraft, 'preset' | 'mapText'>): MediaKind[] {
   const shipped = draft.preset ? (mediaToolPreset(draft.preset)?.kinds ?? []) : [];
   const own = Object.keys(mediaToolMapOf(draft.mapText).map ?? {});
-  const kinds = ordered([...shipped, ...own]);
+  return ordered([...shipped, ...own]);
+}
+
+/** Show all the checkboxes until the mapping names at least one kind. */
+export function mediaToolKindsOf(draft: Pick<MediaDraft, 'preset' | 'mapText'>): MediaKind[] {
+  const kinds = mappedKinds(draft);
   return kinds.length ? kinds : [...MEDIA_KINDS];
+}
+
+/** Keep only visible checks. Leave them alone while the person is still typing the JSON. */
+function matchKinds(draft: MediaDraft): MediaDraft {
+  const makes = mappedKinds(draft);
+  if (!makes.length) return draft;
+  const kept = draft.kinds.filter((kind) => makes.includes(kind));
+  return { ...draft, kinds: kept.length ? kept : makes };
+}
+
+export function withMediaToolMap(draft: MediaDraft, mapText: string): MediaDraft {
+  return matchKinds({ ...draft, mapText });
 }
 
 /** A shipped mapping as the steps list it: its label, then the kinds it makes in their words (`ElevenLabs (MCP) · Music`). */
@@ -72,20 +88,13 @@ export function withMediaTool(draft: MediaDraft): MediaDraft {
 export function withMediaToolChoice(draft: MediaDraft, server: string, tool: string): MediaDraft {
   const presets = tool ? mediaToolPresetsFor(tool) : [];
   const preset = presets.find((p) => p.kinds.some((k) => draft.kinds.includes(k as MediaKind))) ?? presets[0];
-  const next: MediaDraft = { ...draft, origin: 'tool', server, tool, preset: preset?.name ?? '', mapText: preset ? '' : (draft.mapText ?? ''), models: {}, voice: '' };
-  if (!preset) return next;
-  const makes = ordered(preset.kinds);
-  const kept = draft.kinds.filter((k) => makes.includes(k));
-  return { ...next, kinds: kept.length ? kept : makes };
+  return matchKinds({ ...draft, origin: 'tool', server, tool, preset: preset?.name ?? '', mapText: preset ? '' : (draft.mapText ?? ''), models: {}, voice: '' });
 }
 
 /** The draft with another mapping: a shipped one's name, or `''` (the person's own, typed as JSON). */
 export function withMediaToolPreset(draft: MediaDraft, preset: string): MediaDraft {
   const shipped = preset ? mediaToolPreset(preset) : undefined;
-  if (!shipped) return { ...draft, preset: '' };
-  const makes = ordered(shipped.kinds);
-  const kept = draft.kinds.filter((k) => makes.includes(k));
-  return { ...draft, preset: shipped.name, kinds: kept.length ? kept : makes };
+  return matchKinds(shipped ? { ...draft, preset: shipped.name, mapText: '' } : { ...draft, preset: '' });
 }
 
 /** A saved tool source as a draft, to change it: its own mapping shown as JSON. */

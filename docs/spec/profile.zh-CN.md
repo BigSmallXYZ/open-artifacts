@@ -44,7 +44,7 @@ harness profile 是 daemon 在适配器开口之前（以及之外）对一个 A
 | `sessionWorkspace` | `"codex-rollout"` | **否** | 没有人告知时怎么找到会话的目录 |
 | `sessionInfo` | `"antigravity"` \| `"codex"` \| `"claude-code"` | **否** | 怎么读出人认得这个会话的信息：它在应用里的标题、模型和推理强度，从这台电脑上那个应用自己的记录里读。会话处理这个作品时，Shell 顶栏、Ask 面板和页面的评论线程会显示它们，只给这台电脑上的所有者看 |
 | `caps` | `AdapterCaps` | 是 | harness 在每个维度上做到哪一步（[Harness API](harness-api.zh-CN.md#adaptercaps)） |
-| `agentMedia` | `("speech" \| "transcript" \| "image")[]` | 是 | 应用的 Agent 用应用自带的工具做的媒体种类（[下文](#agentmedia)）；只影响文字，不给任何权限 |
+| `agentMedia` | `("speech" \| "transcript" \| "image" \| "music" \| "sfx" \| "video")[]` | 是 | 应用的 Agent 用应用自带的工具做的媒体种类（[下文](#agentmedia)）；只影响文字，不给任何权限 |
 | `policy` | `{ offer?, reuse?, artifacts?, roles?, confirm? }` | 是 | 以数据表示的规则（[见下文](#policy)） |
 | `rules` | string，最多 4000 个字符 | 是 | 以文本表示的规则：会放在 MCP `initialize` 指令、`skill.get`、`quickstart`、`publish` 和 `adopt` 的最前面，优先于随后的指令；不改变任何权限 |
 | `commands` | string[] | 是 | harness 的命令名，例如 `["artifact"]` |

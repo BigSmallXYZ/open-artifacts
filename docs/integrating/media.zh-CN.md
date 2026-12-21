@@ -13,18 +13,19 @@
 ## 一次调用怎么走
 
 1. agent 调用 `Artifact {action: "call", url, name: "media", args: {kind: "speech", lines: [{text: "Hello"}]}}`。
+   不带 `kind` 时可以只查来源。实际调用六种能力中的任何一种都需要 `modify` 权限，转写也一样。
 2. daemon 先取给这个作品选的来源，再取创建作品的智能体应用（它能做这一种时，见[用你应用自己的模型生成媒体](media-adapter.zh-CN.md#谁来回答)），
    再取 `models.json` 为这一种指定的来源（`media.default.speech`）；`media.prefer.speech: "source"` 把这个来源排到应用前面。
    都没有的话返回 `no_source`，`fix` 里写着用户去哪里设置。
 3. 它问来源能做什么（`describe`，回答保留 10 分钟）。请求要求了来源做不到、又非要不可的东西，什么都不运行，直接以
    `unsupported` 拒绝；请求只是「最好有」的，就去掉再发。
-4. 它排队等轮次：每个作品每种每小时 30 次（配乐 10 次，视频 4 次；用户改过就按用户的），每个作品每种同时最多 2 个在跑、4 个在等。
+4. 它先检查输入文件，通过后才占用每小时的调用额度。每个作品每种媒体每小时默认 30 次，配乐 10 次，视频 4 次。每种最多同时运行 2 个请求，另有 4 个可以排队。
 5. 它运行 `<程序> [参数] run`，请求从标准输入给，另给一个空文件夹放文件。
 6. 它从那个文件夹读出文件，自己测量（音频的秒数、图片的像素），每个文件经类型自己的 `upload` 动作存为作品的一个上传
    （`/_blob/<id>`），调用里的 `upload` 对象并进那个动作的参数（设计系统要的 `{group: "<分组>"}`）。没有 `upload`
    动作的类型，文件放进作品文件夹的 `media/` 下；类型的上传拒收的文件也放在那里，回答的 `note` 说明原因。
-7. 它写一条用量记录，然后回答 agent。超过 20 秒的调用先返回 `{task, pending: true}`，结果稍后以 `[Artifact task finished]`
-   消息送到 agent。视频调用在 3 秒之内就这样返回。
+7. 每次调用写一条用量记录。视频请求一通过检查就向 agent 返回 `{task, pending: true}`，最迟等 3 秒。其他种类超过 20 秒还在运行时也会返回任务。
+   结果通过 `[Artifact task finished]` 消息送到 agent。
 
 配乐和音效按生成的秒数计，视频按秒数和画面的像素计。
 
@@ -40,6 +41,10 @@
 | `gemini` | 图片、配乐、视频 | Google Gemini；配乐用 Lyria，视频用 Gemini Omni Flash（可以参照一张参考图，总是带声音） |
 | `ark` | 视频 | 火山方舟上的 Seedance（`ARK_API_KEY`）：可以从你给的图片开始，可以带声音也可以不带 |
 | `speech-sdk` | 语音 | 经 Speech SDK 库接更多语音厂商（Cartesia、Deepgram、Hume、MiniMax 等）：模型写成 `<厂商>/<模型>`，比如 `cartesia/sonic-2`。第一次用时用 npm 把库装进 `~/.cache/open-artifacts/media/speech-sdk/<版本>`；Motion 以前的配音工具留在 `~/.cache/open-artifacts/tts/<版本>` 的那份原地使用 |
+
+生成 Gemini 视频时，服务商组件在创建、轮询和取消[任务](https://ai.google.dev/gemini-api/docs/background-execution)时
+发送 `Api-Revision: 2026-05-20`，从 [REST 响应的 `steps`](https://ai.google.dev/gemini-api/docs/omni#rest-response-schema)
+读取视频。下载文件时不带这个版本头。
 
 daemon 按下面的顺序找这个包，用找到的第一个：
 
@@ -96,15 +101,15 @@ Artifact {action: "call", url, name: "media", args} with args one of {kind: "ima
 ```
 
 第二行按这一节的顺序，给出每一种已设置且能用的调用写法。第三行（有的话）让 agent 先用它所在应用自带的工具；应用档案写明它的 agent
-自己做某一种（`agentMedia`）时，这一种的那行把你的来源写成后备，做应用自带工具做不到的，除非用户让这一种总是用你的来源。同一个回答里还有一个 `media` 字段，不带 `kind` 调用 `media` 也回答同样的内容：每一种的来源名、`label` 和它能做什么（你描述里的
-`speech`、`transcript` 或 `image` 那部分），没有来源时是 `null`，另有 `setup`。所以 `label` 要写得人和 agent 都看得懂，描述里
+自己做某一种（`agentMedia`）时，这一种的那行把你的来源写成后备，做应用自带工具做不到的，除非用户让这一种总是用你的来源。同一个回答里还有一个 `media` 字段，不带 `kind` 调用 `media` 也回答同样的内容：每一种的来源名、`label` 和它能做什么（描述里和该种类同名的部分），没有来源时是 `null`，另有 `setup`。所以 `label` 要写得人和 agent 都看得懂，描述里
 只写你的程序真能做到的：agent 照着它来安排。`config` 里的东西一样都不会给 agent：没有密钥，没有地址，也没有选项。
 
 - 那一行的文字来自你的描述：`defaultVoice` 和 `voices` 的个数（agent 不指定时用哪个声音），`timestamps`（词时间），
   `instructions`（能接受朗读风格）；转写看 `words`、`segments` 和 `languages`（`segments: false` 写成 "text only, no timings"）；图片看 `maxCount`、`aspects`、`references` 和 `transparent`；
   配乐和音效看 `maxCount`、`seconds`、`instrumental` 和 `loop`；视频看 `seconds`、`aspects`、`resolutions`、`firstFrame`、
   `references`、`audio` 和 `silent`，那一行还会写明要几分钟。
-- 带说明的回答最多等 `describe` 3 秒。慢了的话，这一次只写出来源名、不写它能做什么，描述到了之后留给下一次回答用。
+- 准备说明时，daemon 并行查询各个来源，每个来源只问一次，总共最多等 3 秒。响应慢的来源先列出名称，
+  描述到了留给下一次回答用。若来源返回的 `kinds` 不含某个已配置的种类，该种类会显示为不可用。
   `describe` 里不要生成任何东西。
 - 声音太多时，`media` 里只列一部分，并用 `note` 说明来源还有更多。
 
@@ -176,7 +181,7 @@ daemon 拿这份描述做两件事：
 
 - 每个文件 daemon 都自己测量：WAV、MP3 的秒数，PNG、JPEG、GIF、WebP 的像素，MP4、MOV 的尺寸、秒数和有没有音轨（读它的
   `moov` 盒子，不用解码器）。你给的 `dur`、`w`、`h` 只在它量不出时才用。
-  文件类型它也从字节里看；字节看不出时才用你给的 `mime`。
+  能识别文件头时，实际格式优先于扩展名和 `mime`。例如，工具把 PNG 存成 `.jpg`，作品收到的文件扩展名仍是 `.png`，类型为 `image/png`。
 - 以下情况调用以 `upstream_error` 失败：文件在 `outDir` 外面、没写出来、是空的，或者不是音频（语音、配乐、音效）、不是图片（图片）、不是视频（视频）；
   语音、配乐或音效结果一段音频都没有，图片结果一张图都没有，或视频结果一段视频都没有。
 - 视频要几分钟。隔一会儿输出一行进度（`{"progress": {"done": 0, "note": "queued"}}`）：等着这个调用的页面每收到一行就重新
@@ -339,7 +344,8 @@ open-artifacts media test mine --out ~/silent.wav
 
 现成的对应方式必须是给同名工具的，来源做的每一种都要有对应：否则保存时就被拒绝；`models.json` 里硬写了的话，这个来源显示为灰色并写明原因。
 
-**`args`**，按种类写：工具的参数，任意 JSON。正好是 `"{名字}"` 的字符串原样取请求里的值（数字还是数字）；`"… {名字} …"` 把它放进文字；
+**`args`** 是按种类填写的 JSON 对象。没有现成对应方式时必须写这个字段。工具没有参数时，写 `"args": {}`。
+正好是 `"{名字}"` 的字符串原样取请求里的值（数字还是数字）。`"… {名字} …"` 把它放进文字；
 请求里没有这个值时，这个参数就不传，用工具自己的默认值。`{"$from": "quality", "map": {"draft": "1K"}, "default": "2K"}` 查表取值；
 `{"$from": "seconds", "nearest": [6, 10]}` 取工具接受的数里最接近的那个（一样近取小的）。请求的 options 从不放进去。能用的名字：
 
@@ -403,11 +409,12 @@ open-artifacts media test mine --out ~/silent.wav
 10 秒），总时长不超过这一种的时限（视频 30 分钟），调用被取消或 daemon 停下时就停。第一个不再说"还在跑"的回答就是结果：按上面的
 规则读文件，一个文件都没有就失败，并带上它的原话。服务器没有列出这个工具时，来源显示为不可用并说明原因。视频无论如何都按任务回答。
 
-**多久。** 整个请求不超过这一种的时限（来源的 `timeoutMs`；视频 30 分钟），每次调用工具还要更短：`connectors.json` 里的连接器 10 分钟
-（它的客户端自己的上限；经 HTTP 连接的服务器 5 分钟什么都不发，Node 自己的 `fetch` 就在那时断开），智能体应用借出的服务器 2 分钟（应用
-那一侧的上限，来源改不了）。所以一次调用要几分钟才做好视频的工具，从 `connectors.json` 绑定能用，借来的不行；超过 10 分钟的就要写
-`wait`，它的每次调用都很短，总时长仍按这一种的时限。调用因为超时而放弃时，出错文字会写明是哪一个上限，并说明服务那边可能已经生成并
-计费。借来的服务器一次调用做配乐或视频时，设置页、`open-artifacts media add` 和 `open-artifacts doctor` 会提醒。
+**多久。** 整个请求受该种类的时限和来源的 `timeoutMs` 限制，视频最长 30 分钟。`connectors.json` 里的连接器每次调用
+最多等 10 分钟，包括等待 HTTP 响应头或下一条事件的时间。服务器一直没发数据时，客户端会继续等，不会重发请求。
+超时时间超过 5 分钟的调用只允许同源的 HTTP 307 和 308 重定向。智能体应用借出的服务器每次调用最多等 2 分钟。
+单次调用耗时 2 到 10 分钟时，在 `connectors.json` 中配置服务器。更长的任务用 `wait` 分多次轮询，总时长仍受这种媒体的时限约束。
+超时后，错误信息会写明触及哪个上限，以及服务可能已经生成文件并计费。用借出的服务器一次生成配乐或视频时，
+设置页、`open-artifacts media add` 和 `open-artifacts doctor` 会提醒你有 2 分钟的限制。
 
 **调用。** 语音每句调用一次；工具失败的句子写在回答的 `failed` 里，其余照样保留。结果带 `isError: true` 时，调用失败，用工具自己的话
 说明（截到 300 字）。daemon 只调用绑定的工具、对应方式里列声音的那个工具，以及 `wait` 指定的那个工具。绑定就是用户的同意：不逐次确认，agent 的调用不询问；页面

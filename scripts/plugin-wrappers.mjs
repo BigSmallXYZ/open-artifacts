@@ -110,7 +110,14 @@ function renderLightSkill(repo, harness) {
   const home = mkdtempSync(join(tmpdir(), 'open-artifacts-light-skill-'));
   try {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('OPEN_ARTIFACT')));
-    Object.assign(env, { OPEN_ARTIFACTS_HOME: home, OPEN_ARTIFACTS_HOME_WORKSPACE: join(home, 'OpenArtifacts'), OPEN_ARTIFACTS_APP_HOME: home });
+    // The default user type root (~/.agents/artifact-types) follows the OS home independently of the app home.
+    Object.assign(env, {
+      HOME: home,
+      USERPROFILE: home,
+      OPEN_ARTIFACTS_HOME: home,
+      OPEN_ARTIFACTS_HOME_WORKSPACE: join(home, 'OpenArtifacts'),
+      OPEN_ARTIFACTS_APP_HOME: home,
+    });
     const module = (path) => JSON.stringify(pathToFileURL(join(repo, path)).href);
     const script = [
       `import { renderSkillFor } from ${module('packages/daemon/src/cli-skill.ts')};`,

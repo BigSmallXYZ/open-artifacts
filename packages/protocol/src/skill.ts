@@ -251,8 +251,8 @@ const STEP_FILL = `**Fill it.** The result carries the artifact's \`url\`, its \
    screenshot's path. Never run the type's own \`scripts/cli.mjs open | serve | share | wait\`: the daemon
    serves the page. An artifact can use generated pictures, speech, transcripts, music, sound effects and video: the
    instructions start with what makes each now (your app's own tool first, else a source the person set up) and how
-   to call them; a video answers as a task. A file you made
-   with a tool of your own goes in with \`upload\`; add \`provenance: {kind, app: true, request?: {prompt?, text?}}\` for a
+   to call them. Calling \`media\` with \`kind\` needs \`modify\`, even for transcription. A video answers as a task.
+   A file you made with a tool of your own goes in with \`upload\`. Add \`provenance: {kind, app: true, request?: {prompt?, text?}}\` for a
    tool your app has built in, or \`{kind, source, model?, request?}\` for another, to keep how it was made (never a key).`;
 
 const SHOW_HEAD = `**Show it.** If the create result says \`open: "after_first_write"\` (the default when your app shows pages), the

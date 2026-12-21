@@ -16,6 +16,7 @@ the files (it measures them and stores them in the artifact), and the usage reco
 ## How a call goes
 
 1. An agent calls `Artifact {action: "call", url, name: "media", args: {kind: "speech", lines: [{text: "Hello"}]}}`.
+   A session can check sources without `kind`. All six kinds, including transcription, require `modify`.
 2. The daemon takes the source chosen for the artifact, else the agent app that owns it when that app makes the kind
    ([media from your app](media-adapter.md#who-answers)), else the source `models.json` names for the kind
    (`media.default.speech`); `media.prefer.speech: "source"` puts that source before the app. With none, the call
@@ -23,16 +24,16 @@ the files (it measures them and stores them in the artifact), and the usage reco
 3. It asks the source what it can do (`describe`; the answer is kept 10 minutes). A request that asks for something
    the source cannot do and must have is refused `unsupported` before anything runs; what the request only prefers is
    dropped.
-4. It waits for a turn: 30 calls per artifact per hour for each kind (music 10, video 4) unless the person changed
-   it, at most 2 running and 4 waiting per artifact and kind.
+4. It checks the input files before counting the call against the hourly limit. Each artifact gets 30 calls per
+   kind per hour by default (10 for music, 4 for video). Up to 2 can run and 4 can wait per artifact and kind.
 5. It runs `<program> [args] run` with the request on standard input and an empty folder for the files.
 6. It reads the files from that folder, measures them (seconds of audio, pixels of pictures) and stores each one as an
    upload of the artifact through the type's own `upload` action (`/_blob/<id>`), with the call's `upload` object added
    to that action's arguments (a design system's `{group: "<Group>"}`). A type without an `upload` action gets them in
    its folder, under `media/`; so does a file the type's upload refused, and the answer's `note` says why.
-7. It writes one usage record and answers the agent. A call that takes more than 20 seconds answers
-   `{task, pending: true}` at once, and its result reaches the agent later as `[Artifact task finished]`. A video call
-   answers so within 3 seconds.
+7. It writes one usage record per call. For video, the agent receives `{task, pending: true}` as soon as checks
+   pass or after 3 seconds, whichever comes first. Other kinds return a task after 20 seconds if still running.
+   The result arrives in an `[Artifact task finished]` message.
 
 Music and sound effects are counted in seconds made, a video in seconds and in its frame's pixels.
 
@@ -48,6 +49,11 @@ Music and sound effects are counted in seconds made, a video in seconds and in i
 | `gemini` | image, music, video | Google Gemini; music with Lyria, video with Gemini Omni Flash (follows one reference picture, always with sound) |
 | `ark` | video | Seedance on Volcengine Ark (`ARK_API_KEY`): starts on a picture you give, with or without sound |
 | `speech-sdk` | speech | many more speech vendors through the Speech SDK library (Cartesia, Deepgram, Hume, MiniMax and others): the model is `<vendor>/<model>`, such as `cartesia/sonic-2`. The library is installed with npm on first use into `~/.cache/open-artifacts/media/speech-sdk/<version>`; a copy Motion's former voice-over tool left in `~/.cache/open-artifacts/tts/<version>` is used as it is |
+
+For Gemini video, the provider sends `Api-Revision: 2026-05-20` when creating, polling or cancelling an
+[interaction](https://ai.google.dev/gemini-api/docs/background-execution). It reads the video from the
+[REST response's `steps`](https://ai.google.dev/gemini-api/docs/omni#rest-response-schema).
+The revision header stays off file downloads.
 
 The daemon looks for the package in this order and uses the first it finds:
 
@@ -110,7 +116,7 @@ there is one, tells the agent to use a tool its own app has built in first; for 
 makes a kind itself (`agentMedia`), that kind's line names your source as the fallback for what the app's tool cannot
 do, unless the person wants the kind always from your source. The same answer
 carries a `media` field, and `media` without `kind` answers the same: for each kind, the source's
-name, label and what it can do (your `speech`, `transcript` or `image` part), or `null`, and `setup`. So write a
+name, label and what it can do (the part of your description named for that kind), or `null`, and `setup`. So write a
 `label` a person and an agent understand, and describe only what your program really does: an agent plans by it.
 Nothing of `config` reaches the agent: no key, no address, no option.
 
@@ -119,9 +125,9 @@ Nothing of `config` reaches the agent: no key, no address, no option.
   and `languages` for transcripts (`segments: false` reads "text only, no timings"); `maxCount`, `aspects`, `references` and `transparent` for pictures;
   `maxCount`, `seconds`, `instrumental` and `loop` for music and sound effects; `seconds`, `aspects`, `resolutions`,
   `firstFrame`, `references`, `audio` and `silent` for video, whose line also says it takes minutes.
-- An answer that carries instructions waits only 3 seconds for `describe`. A slower one leaves the kind named without
-  what it can do that time, and its description is kept for the next answer. Answer `describe` without generating
-  anything.
+- When preparing instructions, the daemon asks each source once in parallel and waits up to 3 seconds in total.
+  It lists a slow source by name and saves its description for the next answer. A source that leaves a configured
+  kind out of `kinds` shows as unavailable for that kind. Answer `describe` without generating anything.
 - A long list of voices is cut in `media`; a `note` says the source has more.
 
 What the daemon does with the description:
@@ -195,8 +201,8 @@ The result:
 
 - The daemon measures every file itself: the seconds of a WAV or an MP3, the pixels of a PNG, JPEG, GIF or WebP, the
   size, seconds and sound track of an MP4 or a MOV (from its `moov` box, no decoder). The
-  `dur`, `w` and `h` you give are used only when it cannot. It also reads the file type from the bytes; your `mime` is
-  used only when the bytes do not say.
+  `dur`, `w` and `h` you give are used only when it cannot. Recognized file headers take priority over the extension
+  and `mime`. A PNG returned in a `.jpg` file reaches the artifact as a `.png` with `image/png`.
 - The call fails `upstream_error` when a file is outside `outDir`, was not written, is empty, or is not audio (speech,
   music, sfx), a picture (image) or a video (video); and when a speech, music or sound result has no clip, an image
   result no picture or a video result no video.
@@ -374,7 +380,8 @@ tool of the same name gets it when the command line or Settings adds the source.
 A shipped mapping must be for a tool of the bound name, and every kind the source makes must be mapped: otherwise the
 source is refused when saved, and greyed out with the reason if `models.json` says so anyway.
 
-**`args`**, by kind: the tool's arguments, any JSON. A string that is exactly `"{name}"` takes the request's value as it
+**`args`** is a JSON object for each kind. For a tool with no parameters, give `"args": {}`. Without a shipped
+mapping you must include this field. A string that is exactly `"{name}"` takes the request's value as it
 is (a number stays a number); `"… {name} …"` puts it in text; a value the request does not have leaves the argument out,
 so the tool's own default applies. `{"$from": "quality", "map": {"draft": "1K"}, "default": "2K"}` looks a value up;
 `{"$from": "seconds", "nearest": [6, 10]}` takes the closest of the numbers a tool accepts (a tie takes the smaller).
@@ -453,13 +460,14 @@ the job still runs ends it: its files are read as above, and none fails the call
 not list the tool makes the source unavailable, saying so. A video is answered as a task in any case.
 
 **How long.** The request keeps to its kind's limit (the source's `timeoutMs`; a video's 30 minutes), and each call
-of a tool to less: 10 minutes for a connector of `connectors.json` (its client's own limit; one reached over HTTP that
-sends nothing for 5 minutes is cut off then, by Node's own `fetch`), 2 minutes for a server an agent app lends (the
-app's limit, which a source does not change). A tool that makes a video in one call of a few minutes therefore works
-from `connectors.json` and not lent, and one that takes longer than 10 minutes needs `wait`, whose calls are each
-short while the whole keeps to the kind's limit. A call that runs out of time says which limit ended it, and that the
-service may already have made the file and charged for it. Settings, `open-artifacts media add` and
-`open-artifacts doctor` say so when a lent server makes music or a video in one call.
+of a tool also has its own limit. A connector of `connectors.json` has up to 10 minutes, including time waiting for
+HTTP headers or the next event. The client keeps waiting through a quiet spell without sending the request again.
+For calls with a timeout above 5 minutes, the client follows only same-origin HTTP 307 and 308 redirects.
+A server lent by an agent app has a 2-minute limit. For a single call that takes 2 to 10 minutes, configure the
+server in `connectors.json`. For longer jobs use `wait` to poll with short calls within the kind's overall limit.
+The error names the limit reached and warns that the service may already have made the file and charged for it.
+Settings, `open-artifacts media add` and `open-artifacts doctor` warn about the 2-minute limit when a lent server
+makes music or a video in one call.
 
 **Calls.** Speech is one call per line; a line the tool fails is named in the answer's `failed`, and the rest are
 kept. A result with `isError: true` fails the call with the tool's own words (cut to 300 characters). The daemon calls

@@ -1142,7 +1142,8 @@ artifacts an account not on the plan keeps, with `guard` on `artifact.create` an
 
 A plugin can be the site's own source of media ([Hosting](hosting.md#pages-and-editors-that-make-media)). The kinds it
 lists are made by it for the owner and the editors of an artifact, without a viewer's key, at the site's cost. For
-those kinds it comes first; the rest go to the viewer's own key where the site allows one (`OA_MEDIA`).
+those kinds it comes first. The rest use the viewer's own key where the site allows one (`OA_MEDIA`).
+The plugin and the media permission dialog still work when the site turns off text model calls (`OA_SAMPLE=off`).
 
 ```js
 media: {

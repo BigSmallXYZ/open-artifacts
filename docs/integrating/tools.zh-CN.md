@@ -130,7 +130,7 @@ await oa.attach({ session: 'sub-7', workspace, role: 'subagent', may: { create: 
 | 字段 | 拒绝的操作 |
 | --- | --- |
 | `create` | 带 `type_url` 的 `Artifact` `publish`；对一个目录的 `adopt`；`import` |
-| `modify` | 带 `url` 的 `Artifact` `publish`；效果为 `write` 的 `call`；对无主作品或自己作品的 `adopt`；`ArtifactData` 里类别为 `write` 的每个动作（`set`、`update`、`delete`、`str_replace`、`batch`） |
+| `modify` | 带 `url` 的 `Artifact` `publish`；效果为 `write` 的 `call` 或带 `kind` 的 `media` 调用（包括转写）；对无主作品或自己作品的 `adopt`；`ArtifactData` 里类别为 `write` 的每个动作（`set`、`update`、`delete`、`str_replace`、`batch`） |
 | `remove` | `Artifact` `delete`；对别的会话作品的 `adopt` |
 | `reply` | `ArtifactComments` 的 `reply`、`resolve`、`reopen` |
 

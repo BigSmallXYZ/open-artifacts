@@ -101,9 +101,9 @@ Throw an error whose `code` is one of `MEDIA_REFUSAL_CODES` to refuse for that r
 | `unsupported` | you cannot do something the request requires |
 | `invalid_request` | the request is not one you can read |
 
-Any other throw is a failed call. The daemon waits up to 10 minutes, 30 for a video; past 20 seconds an agent's
-call answers `{task, pending: true}` and the result follows as a task (a video's within 3 seconds). A video takes
-minutes: call `onProgress` now and then, so the page waiting on it knows the call is alive.
+Any other throw is a failed call. The daemon waits up to 10 minutes, or 30 for video. The agent receives
+`{task, pending: true}` for every accepted video request within 3 seconds, and for other kinds still running after
+20 seconds. The result follows in a task message. Call `onProgress` periodically so a waiting page can show progress.
 
 ## Files: same computer or not
 

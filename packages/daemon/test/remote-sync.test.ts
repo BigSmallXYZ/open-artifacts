@@ -431,6 +431,24 @@ test('a site edit downloaded before a history pull fails still reaches the agent
   assert.ok((read.changed_files as string[] | undefined)?.includes('a.txt'));
 });
 
+test('a local edit made while downloading a file is saved and reported as a conflict', async (t) => {
+  const id = await create('During download', { 'draft.txt': 'base' });
+  await publish(id);
+  await daemon.link.syncNow(id);
+  const client = daemon.link.client('dev');
+  const read = client.readFile.bind(client);
+  t.mock.method(client, 'readFile', async (artifact: string, path: string) => {
+    const result = await read(artifact, path);
+    if (artifact === id && path === 'draft.txt') writeFileSync(join(rootOf(id), path), 'local draft');
+    return result;
+  });
+  host.artifacts.get(id)!.files.set('draft.txt', Buffer.from('online draft'));
+  await daemon.link.syncNow(id);
+  assert.equal(local(id, 'draft.txt'), 'online draft');
+  assert.equal(local(id, '_agent/conflicts/draft.txt'), 'local draft');
+  assert.ok(daemon.inbox.peek(ownerKey).some((m) => m.artifactId === id && m.text.includes('draft.txt')));
+});
+
 test('when both changed a file, the host’s version wins the path, the agent’s is kept, and the owner is told', async () => {
   const id = await create('Both card', { 'index.html': '<h1>Base</h1>' });
   await publish(id);

@@ -67,9 +67,9 @@ Always granted (also as `use('self')`).
   reloads, this one too. A page may send itself back as `'<!doctype html>\n' + document.documentElement.outerHTML`:
   the runtime Open Artifacts puts in the served `<head>` is left out of the file.
 - `publish({ 'path': content, … }, { ifMatch })`: writes other files beside the page (text, a `Blob` or bytes;
-  `null` deletes). `ifMatch` maps a path to the sha256 it must still have (or `null`: must not exist). The view keeps
-  running; other views reload.
-- `sync()`: `{ version, files }`, the current file list with each file's sha256.
+  `null` deletes). `ifMatch` maps a path to the sha256 it must still have (or `null`: must not exist). The publishing
+  view skips its own changes. If the same version includes edits from elsewhere, this view also gets the update.
+- `sync()` returns `{ version, files }`. The version and the list of files with their sha256 come from the same read.
 - `metadata(['self'])`: this artifact's id, title and type.
 
 ### `assets`: files people add
@@ -396,10 +396,11 @@ recompute that state (for example, whether Save is enabled) without repeating wr
   `{ ver, handoff, note? }`, where `handoff` is `ok`, `empty` (no `snapshot`), `snapshot_error`, `snapshot_timeout`,
   `unclonable`, `oversize` or `unavailable` (no session storage). `gen`: how many handovers led here.
   `signal`: an `AbortSignal` aborted as the view is about to be replaced.
-- `accept(handle)`: the page decides what a change does. `handle(update)` gets `from.ver`, `to.ver` and `changed`
-  (paths, or null) and calls one of `update.adopt()` (stay; the address moves to the new version, so relative URLs
-  load the new files: fetch what changed and apply it), `update.defer()` (stay as it is until the page calls
-  `restart()`) or `update.restart({ note? })` (reload). Deciding nothing, deciding too late or throwing reloads.
+- `accept(handle)` lets the page decide how to respond to a change. `handle(update)` gets `from.ver`, `to.ver` and
+  `changed` (paths added, edited or deleted between those versions, or `null` when unknown). Call `update.adopt()`
+  to keep the view and move its address to the new version, then fetch the changed files with relative URLs.
+  Use `update.defer()` to keep the current version until the page calls `restart()`, or `update.restart({ note? })`
+  to reload. The page also reloads if the handler makes no decision, answers too late or throws.
 - `restart({ note?, required? })`: reload now, handing over the snapshot. `note` (lowercase letters, digits and
   `._:-`, at most 64) comes back in the next view's `from.note`; `required: "hard-reload"` hands nothing over.
 

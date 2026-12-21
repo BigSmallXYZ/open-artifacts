@@ -11,7 +11,10 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
 import { PendingCalls, readSse, type SseEvent } from '@openartifactsai/protocol';
 import type { JsonRecord, McpContent, McpErrorCode, McpToolInfo, McpToolResult } from '@openartifactsai/runtime/capabilities';
 import { hasExited, stopChild } from '../child.ts';
@@ -157,7 +160,7 @@ export abstract class McpClient {
    * Sends one message. Answers that come back with it (HTTP) go to
    * {@link deliver} before it resolves; `signal` ends a request it carries.
    */
-  protected abstract transmit(message: JsonRpcMessage, signal: AbortSignal): Promise<void>;
+  protected abstract transmit(message: JsonRpcMessage, signal: AbortSignal, timeoutMs?: number): Promise<void>;
 
   /** Whether {@link transmit} resolving means every answer to it was delivered (HTTP). */
   protected abstract readonly answersInline: boolean;
@@ -264,7 +267,7 @@ export abstract class McpClient {
       // However the request ends, what still carries it (an HTTP POST) stops.
       onSettled: () => transport.abort(),
     });
-    this.transmit({ jsonrpc: '2.0', id, method, params }, transport.signal).then(
+    this.transmit({ jsonrpc: '2.0', id, method, params }, transport.signal, timeoutMs).then(
       () => {
         if (this.answersInline) this.pending.reject(id, new McpError('upstream_error', `${this.name} sent no answer to ${method}.`));
       },
@@ -420,6 +423,48 @@ export interface HttpServerConfig {
   headers?: Record<string, string>;
 }
 
+/** Node's fetch can stop at five minutes waiting for headers or for the next event. */
+const FETCH_IDLE_MS = 300_000;
+
+/**
+ * For longer requests let the MCP deadline and cancellation signal govern the socket from the start.
+ * Retrying after a quiet spell could run a paid tool twice.
+ */
+async function longPost(target: string, headers: Record<string, string>, body: string, signal: AbortSignal): Promise<Response> {
+  const sent = new Headers(headers);
+  sent.set('accept-encoding', 'identity');
+  sent.set('content-length', String(Buffer.byteLength(body)));
+  let url = new URL(target);
+  for (let redirects = 0; ; redirects++) {
+    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const incoming = await new Promise<IncomingMessage>((resolve, reject) => {
+      const request = send(url, { method: 'POST', headers: Object.fromEntries(sent), signal }, resolve);
+      request.once('error', reject);
+      request.end(body);
+    });
+    const status = incoming.statusCode ?? 0;
+    if (status < 200 || status > 599) {
+      incoming.destroy();
+      throw new Error(`Unexpected HTTP status ${status}.`);
+    }
+    const location = incoming.headers.location;
+    if (location && (status === 307 || status === 308)) {
+      incoming.destroy();
+      const next = new URL(location, url);
+      if (redirects >= 19 || next.origin !== url.origin || next.username || next.password) throw new Error('The connector redirected the call away from its endpoint.');
+      url = next;
+      continue;
+    }
+    const received = new Headers();
+    for (const [name, value] of Object.entries(incoming.headers)) {
+      if (value !== undefined) received.set(name, String(value));
+    }
+    const empty = status === 204 || status === 205 || status === 304;
+    if (empty) incoming.resume();
+    return new Response(empty ? null : Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { status, headers: received });
+  }
+}
+
 /** A server reached over Streamable HTTP. */
 export class HttpMcpClient extends McpClient {
   protected readonly answersInline = true;
@@ -445,11 +490,15 @@ export class HttpMcpClient extends McpClient {
     };
   }
 
-  protected async transmit(message: JsonRpcMessage, signal: AbortSignal): Promise<void> {
+  protected async transmit(message: JsonRpcMessage, signal: AbortSignal, timeoutMs = 0): Promise<void> {
     const sentSession = this.sessionId;
     let response: Response;
     try {
-      response = await fetch(this.config.url, { method: 'POST', headers: this.headers(), body: JSON.stringify(message), signal });
+      const headers = this.headers();
+      const body = JSON.stringify(message);
+      response = timeoutMs > FETCH_IDLE_MS
+        ? await longPost(this.config.url, headers, body, signal)
+        : await fetch(this.config.url, { method: 'POST', headers, body, signal });
     } catch (error) {
       if (signal.aborted) throw signal.reason;
       const cause = error instanceof Error ? ((error.cause as Error | undefined)?.message ?? error.message) : String(error);

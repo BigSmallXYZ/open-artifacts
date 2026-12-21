@@ -9,7 +9,7 @@ import { OpenArtifactsError, type GrantAnsweredEvent, type GrantAskEvent } from 
 import type { SiteMediaRoutes } from '../home/site-library.ts';
 import { ApiError } from './api.ts';
 import type { BrowserMedia, MediaProvidersModule } from './browser-media.ts';
-import { reloadSiteUsage, setSiteMediaHere } from './models-backend.ts';
+import { reloadSiteUsage, setSiteMediaAnswer } from './models-backend.ts';
 import { forgetSiteMediaKeys, type SiteMedia } from './site-media.ts';
 import { browserStorage } from './site-models.ts';
 
@@ -32,7 +32,7 @@ export function loadMediaProviders(): Promise<MediaProvidersModule> {
 export function setSiteMedia(next: SiteMedia | null): void {
   site = next;
   loading = null;
-  setSiteMediaHere(!!next);
+  setSiteMediaAnswer(next ? (request) => inMedia((media) => media.grantsAnswer(request)) : null);
 }
 
 /** The site's media, or null. */

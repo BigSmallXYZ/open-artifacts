@@ -25,6 +25,7 @@ import { promisify } from 'node:util';
 import { after, before, describe, it } from 'node:test';
 import { api, readDaemon } from '@openartifactsai/harness-kit';
 import { until } from './lib/http.mjs';
+import { mediaTask } from './lib/media-task.mjs';
 import { repoRoot, target, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 120000 };
@@ -214,7 +215,8 @@ describe('an agent app\'s adapter as a media source', { skip }, () => {
     assert.equal(bed.model, 'e2e-music-1');
     assert.equal(ctx.asked.at(-1).request.instrumental, true);
 
-    const shot = await media(ctx.own, film.url, { kind: 'video', prompt: 'a kite climbing', seconds: 4, aspect: '21:9', quality: 'draft' });
+    const pending = await media(ctx.own, film.url, { kind: 'video', prompt: 'a kite climbing', seconds: 4, aspect: '21:9', quality: 'draft' });
+    const shot = await mediaTask(pending, () => tool(ctx.own, 'Artifact', { action: 'list' }));
     assert.equal(shot.error, undefined, JSON.stringify(shot));
     assert.equal(ctx.asked.at(-1).request.aspect, '16:9', 'the nearest aspect it makes');
     assert.equal(ctx.asked.at(-1).session, ctx.own.session);

@@ -152,8 +152,9 @@ servers.
 
 Every agent, whichever app it runs in, also gets the `media` action on each artifact of this computer
 (`Artifact {action: "call", url, name: "media"}`): speech, transcripts, pictures, music, sound effects and video made by the
-sources the person set up in Settings → Models (or with `open-artifacts media`), with their keys never in the agent's hands. A tool the
-agent's app has built in comes first (the apps whose agents make pictures themselves say so in their profiles,
+sources the person set up in Settings → Models (or with `open-artifacts media`), with their keys never in the agent's hands.
+A read-only session can list sources without `kind`. All calls with `kind` require `modify`, including transcription.
+A tool the agent's app has built in comes first (the apps whose agents make pictures themselves say so in their profiles,
 [`agentMedia`](../docs/spec/profile.md#agentmedia)), and the person's source does what that tool cannot, unless the
 person wants a kind always from their source. A source can also be one tool of a connector the person binds, for any
 kind (a long job such as a video asked after with the one tool its mapping names), a server an app lends

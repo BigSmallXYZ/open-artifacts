@@ -211,7 +211,8 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   plugin files, `kimi.plugin.json` among them, for the plugin): WorkBuddy loads every `SKILL.md` under a plugin's
   `skills/`, the type skills in `vendor/artifact-types/` too, and at the root only `SKILL.md`; Kimi Work takes the root
   `SKILL.md` as a plugin's only skill when its manifest names no `skills`. A `LIGHT_SKILL` plugin (`doubao`, `minimax`) is whole there: Doubao
-  Work's carries its own light skill instead of the skill, and MiniMax Code's the skill's `SKILL.md` and `reference/`
+  Work's carries its own light skill. `renderLightSkill` isolates both the OS home and the app home so the list includes
+  only built-in types, even if the builder has installed private types. MiniMax Code carries the skill's `SKILL.md` and `reference/`
   with the launcher as its `scripts/open-artifacts.mjs`. `minimax-package.ts` (`miniMaxPluginProblems`) holds the
   rules MiniMax Code loads a plugin by, which `build-plugins.mjs` and `build-skill.mjs` check both copies against.
 - **Programs** (`programs.ts`, `context.ts`): a command line is found through `OPEN_ARTIFACTS_<PROGRAM>_BIN`, this process's
@@ -712,12 +713,15 @@ when its controller is released, another replaces it or the page reloads.
 - **Media: sound, pictures and video** (the contract in `packages/protocol/src/media.ts`, measuring in
   `media-measure.ts`, the gateway in `packages/daemon/src/media/`, the vendors in `packages/media-providers/`): every
   local artifact has a `media` action the daemon answers (`Tools.mediaOp` in `tools.ts`; not in any type's action list). Without `kind` it answers
-  `MediaService.offers` (each kind's default source and its `describe`, or null and `MEDIA_SETUP`). Every answer that
+  `MediaService.offers` (each kind's default source and its `describe`, or null and `MEDIA_SETUP`). A call with `kind`
+  requires `modify` even for transcription, which leaves the artifact's files and ownership unchanged. Every answer that
   hands out a local type's instructions (`publish` creating one, `adopt`, `read {type_url}`) carries the same as
   `media` and starts its `instructions` with `mediaStatusText` (`media/status.ts`): after the host's note, the call
   shapes of the kinds set up (`howLine`; "Once one exists:" on a type read), a sentence on the agent's own built-in
-  tools for the kinds marked `either` (`ownLine`), then one line per kind from the offers (`offers(…, {waitMs: 3000, install: false, agent})`: a slow `describe` leaves the kind's
-  capabilities out that time, and nothing is downloaded), never a key, an address or a vendor's setting. `agent` is
+  tools for the kinds marked `either` (`ownLine`), then one line per kind from the offers. The call to
+  `offers(…, {waitMs: 3000, install: false, agent})` runs one `describe` per source in parallel with a shared deadline.
+  A slow source's capabilities are omitted that time. Nothing is downloaded and no key, address or vendor option is
+  shown. `agent` is
   `ownMediaApp(caller)` (`tools.ts`): the caller's profile's `agentMedia` (`agentMediaOf` in `harness-profiles.ts`;
   shipped, adapter-reported or the person's), which only words the lines: `offers.first[kind]` is `app` (the agent's
   own tool first, the source named as its fallback), `source` (`media.prefer.<kind>: "source"` and a source there:
@@ -727,21 +731,25 @@ when its controller is released, another replaces it or the page reloads.
   in Settings → Models; a remote type gets no section and no `media`. With `kind`,
   `MediaService.call` checks the request (`mediaRequestProblem`), takes `media.default.<kind>`, describes the source
   (kept 10 minutes, cleared on any write of `media`), refuses what it requires and the source lacks
-  (`mediaUnsupported`, `unsupported`) and drops what it only prefers, waits on a `SampleLimiter` per kind
+  (`mediaUnsupported`, `unsupported`) and drops what it only prefers. It validates input files before using an hourly
+  slot, checks them again after a queue wait, and uses a `SampleLimiter` per kind
   (`MEDIA_MAX_RUNNING` 2, `MEDIA_MAX_WAITING` 4, the hour counted from the usage log by kind), and runs the source
   (`media/command.ts`, on `models/cli/process.ts`'s `runCli`: no shell, a new empty folder as working folder and
   `outDir`, `MEDIA_CHILD_ENV` plus `NO_COLOR` and the key in `OPEN_ARTIFACTS_MEDIA_KEY`, its own process group ended
-  whole on cancel or `timeoutMs`, standard error to the daemon log with the key scrubbed). A `provider` source runs
+  whole on cancel or `timeoutMs`, streaming UTF-8 decoding, the key scrubbed from both output streams). A `provider` source runs
   the providers package (`media/package.ts`: `OPEN_ARTIFACTS_MEDIA_PROVIDERS`, beside the runtime, this checkout, or
   the cache `~/.cache/open-artifacts/media/<version>/`, downloaded from the npm registry with its sha512 checked); a
-  `command` source runs the person's program. The daemon reads only files inside the run folder, measures them itself
-  (`mediaMetadata`), and stores each through the type's `upload` action, the call's `upload` object added to its
+  `command` source runs the person's program. The daemon resolves links before reading files inside the run folder.
+  `media-measure.ts` supplies the providers, daemon and site with file signatures and extensions. The daemon reads
+  the format (`mediaContentType`), measures the file (`mediaMetadata`) and corrects a mismatched extension in a
+  temporary copy. It stores each file through the type's `upload` action, the call's `upload` object added to its
   arguments (a design system's `group`); a type without one, or a file its upload refused, goes in the folder's `media/`
   and a refusal is said in the answer's `note`.
   A call longer than `MEDIA_ANSWER_WAIT_MS` (20 s) answers `{task, pending: true}` and ends as a task of the type
-  (`taskEnded`). Music, sound effects and video (`media-kinds.ts` in protocol: their requests, results, caps,
+  (`taskEnded`). The `onSuccess` callback records ownership for generated files and supplies the same notes on both
+  immediate and background results. Music, sound effects and video (`media-kinds.ts` in protocol: their requests, results, caps,
   checks, `MEDIA_KIND_DEFAULT_LIMITS` and `mediaRunLimitOf`; `media/clips.ts` and `media/status-clips.ts` in the
-  daemon) go the same way: a video (`MEDIA_BACKGROUND_KINDS`) answers as a task after at most 3 s and runs up to
+  daemon) go the same way: a video (`MEDIA_BACKGROUND_KINDS`) always answers as a task once accepted or after 3 s and runs up to
   `MEDIA_VIDEO_RUN_TIMEOUT_MS` (30 min; the broker's media wait and the page's per-progress wait follow it), and is
   measured by `videoInfo` (`media-measure.ts`: the `moov` box, no decoder). Their default hourly limits are lower
   (music 10, video 4); the Settings test of a video source only describes it. One record per call goes into the usage log shared with `sample` (`usage/models.jsonl`), with `kind`
@@ -781,7 +789,8 @@ when its controller is released, another replaces it or the page reloads.
 - **A tool of a connector as a media source**: `media.sources.<name>.tool: {server, name}` (instead of `provider` or
   `command`) with `preset` and/or `map` (`packages/protocol/src/media-tools.ts`: `MEDIA_TOOL_PRESETS`, the mapping's
   checks `mediaToolMapProblem`/`mediaToolEntryProblem`, `mediaToolResolve`, the argument templates `mediaToolArgs`,
-  the result locators `mediaToolAt`/`mediaToolPick`). The daemon's side is `media/tool-source.ts`
+  the result locators `mediaToolAt`/`mediaToolPick`). A tool without parameters takes an explicit `args: {}`.
+  The daemon's side is `media/tool-source.ts`
   (`describeToolSource`, `runToolSource`, `toolSourceProblem`, `toolSourceDoctor`), over a `MediaToolHost` that
   `daemon.ts` builds from `PageMcpService`'s `boundProblem`, `boundTools`, `boundCall` and `boundServers`: the same
   `ConnectorsHost` and `host:<name>` adapters, without a page's declaration, grant or per-call confirmation (binding
@@ -791,7 +800,10 @@ when its controller is released, another replaces it or the page reloads.
   inside it) or from `https` addresses (`media/tool-fetch.ts`, `fetchToolFile`: no credentials, a pinned lookup that
   refuses any non-public address, `isPublicAddress`, at most 3 redirects re-checked, 64 MB, 60 s), then `#finish` as
   for a command. A connector missing, off or not lent makes `media.list`, the offers and `media` answer
-  `available: false` with the reason (`#withToolState`). The person-only route `media.tools` (`MediaToolsRequest`,
+  `available: false` with the reason (`#withToolState`). For `host:` sources, Settings uses the connected apps'
+  last known general listings. An active request rechecks the tool and any polling tool against the one-minute
+  listing cache, even while the source description and voices are cached for ten minutes.
+  The person-only route `media.tools` (`MediaToolsRequest`,
   `toolList`) lists the connectors, their tools and the presets for Settings' **A tool of a connector**
   (`library-page/src/settings/MediaToolPicker.tsx`, `logic/media-tool-sources.ts`) and `open-artifacts media tools`;
   `media add --server --tool` writes a binding. The tool's arguments and answers never reach the log or the usage
@@ -806,8 +818,9 @@ when its controller is released, another replaces it or the page reloads.
   stopping on the call's signal or `MediaService.close()` (the daemon's `close`); `describeToolSource` refuses a
   server that does not list it. Each call is given the least of what is left of the run and its server's limit
   (`MEDIA_TOOL_CALL_MAX_MS`, the connector client's 10 minutes; `MEDIA_TOOL_LENT_CALL_MAX_MS`, a lent server's 2,
-  which the app keeps and `runToolSource` enforces with its own timer); a call that runs out (or that Node's `fetch`
-  ends after 5 quiet minutes on HTTP) fails naming that limit and that the service may have charged.
+  which the app keeps and `runToolSource` enforces with its own timer). For requests longer than `fetch`'s five-minute
+  idle timeout, `HttpMcpClient` starts the POST with Node's HTTP client. The MCP deadline and abort signal cover
+  both headers and events without replaying a quiet request. A timeout warns that the service may have charged.
   `toolSourceLentLimit` (`mediaToolLentSlowKinds`: music or video made in one call of a `host:` server) is the
   warning `media add`, the doctor and the add-a-source steps give.
 - **Making it again from the editors**: `packages/runtime/src/media.ts` has `remakeRoute(provenance, offers, canAsk)`
@@ -839,7 +852,9 @@ when its controller is released, another replaces it or the page reloads.
   `cloud.media` (`SiteMediaConfig`, `packages/protocol/src/media-site.ts`: `viewerKey`, `endpoints?`, `site?` the
   plugin's description) on the Shell and the home page; `siteMakesMedia` decides frame-host's `mediaBy: 'shell'` and the
   type server's `hosting.media`. The Shell's `browserMedia()` (`packages/shell/src/lib/browser-media.ts`, a lazy chunk
-  behind `lib/media-backend.ts`) keeps the viewer's media sources in `localStorage` with the model sources
+  behind `lib/media-backend.ts`) loads independently of the text gateway. Both use `lib/browser-storage.ts` for
+  versioned storage and merging usage across tabs. Media registers its own consent handler with `models-backend.ts`
+  even when `OA_SAMPLE=off`. It keeps the viewer's media sources in `localStorage` with the model sources
   (`oa.models.v1:` + account, a tab-only key in memory; usage in `oa.usage.v1:`), asks with
   `lib/browser-media-consent.ts`, and runs the media providers' browser build (`packages/media-providers/src/browser.ts`,
   bundled by `browser-build.mjs` with its `node:*` imports pointed at `src/browser/`, emitted by the Shell's Vite build
@@ -1813,6 +1828,9 @@ when its controller is released, another replaces it or the page reloads.
   connection) and takes everything about where it runs from a `FrameEnv` (`env.ts`): the viewer of each request, the
   shell and page origins, admission, the type's files, the client files, the change watcher (null: every write goes
   through the core, a host's own writes come in by `noteChanges`), restricted or not, and the stores' `PathGuard`.
+  For `hot.accept`, `FrameCore` compares the last announced file manifest with the next one. This keeps late watcher
+  events from reporting an unchanged `index.html` and includes external edits that arrive during a publish. A call to
+  `artifact.sync()` reads the current version and file list together without advancing the announced version.
   A restricted page whose origin is one the inner shell uses is refused at mount (`same_origin`). `local.ts` is
   frame-host's environment (`localFrameEnv`: loopback admission, the owner as every viewer, the type folder,
   `CLIENT_DIR`, `fs.watch`) and its Node HTTP adapter (`FrameSite`, `mountFrameSite`); `core.ts` imports no Node-only

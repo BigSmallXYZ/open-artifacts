@@ -1,6 +1,6 @@
 // End-to-end test of host plugins on the product Worker under `wrangler dev`. The plugins are bundled at build time
 // from a module of their own (`OA_PLUGINS_MODULE=e2e/fixtures/host-plugins/cloudflare-plugins.mjs`, the five examples
-// and the ten-line guard), built into a folder of their own (`OA_BUILD_DIST=deploy/cloudflare/dist-e2e-plugins`) so
+// and the guard and media source), built into a folder of their own (`OA_BUILD_DIST=deploy/cloudflare/dist-e2e-plugins`) so
 // the other Cloudflare suites' `deploy/cloudflare/dist` is untouched, and chosen at run time by `OA_PLUGINS`.
 //
 // The Worker sits behind a stand-in sign-in proxy (`e2e/lib/proxy.mjs`), as a company runs it: the proxy adds the
@@ -20,6 +20,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { createHmac, randomBytes } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
+import { SITE_MEDIA_ROUTE } from '@openartifactsai/protocol';
+import { wavOf } from './fixtures/host-plugins/media-house.mjs';
 import { findChrome, launch } from './lib/browser.mjs';
 import { buildSeparateWorkers, DEPLOY, freePort, startWrangler, wranglerMissing, zipFolder } from './lib/cloudflare.mjs';
 import { abilities } from './lib/host-page.mjs';
@@ -89,6 +91,7 @@ describe('cloudflare: host plugins bundled into the Worker, under wrangler dev',
       { use: 'static-groups', config: { groups: { design: BOB }, roles: { design: `editor:${ANN}` } } },
       { use: 'no-export' },
       { use: 'http-authz', config: { url: `http://127.0.0.1:${ctx.service.address().port}/`, secret: { env: 'AUTHZ_SECRET' } } },
+      { use: 'media-house' },
     ];
     ctx.proxy = await startSignInProxy(ctx.port, ctx.workerPort, SECRET);
     ctx.server = await startWrangler({
@@ -148,7 +151,7 @@ describe('cloudflare: host plugins bundled into the Worker, under wrangler dev',
     assert.equal(plugins.status, 200);
     const text = await plugins.text();
     assert.ok(!text.includes(SECRET));
-    assert.deepEqual(JSON.parse(text).plugins.map(p => p.id), ['header-auth', 'static-groups', 'no-export', 'http-authz']);
+    assert.deepEqual(JSON.parse(text).plugins.map(p => p.id), ['header-auth', 'static-groups', 'no-export', 'http-authz', 'media-house']);
     assert.equal((await as(BOB, '/api/open-artifacts.admin.plugins')).status, 403);
   });
 
@@ -159,6 +162,25 @@ describe('cloudflare: host plugins bundled into the Worker, under wrangler dev',
     const archive = await as(ANN, `/api/open-artifacts.artifact.archive?id=${ctx.artifact.id}`);
     assert.equal(archive.status, 403);
     assert.deepEqual(await archive.json(), { code: 'not_granted', message: REFUSAL });
+  });
+
+  it("the site's media plugin makes an editor a sound effect and counts it toward the artifact's limit", T, async () => {
+    const artifact = ctx.artifact.id;
+    const make = (email) => as(email, SITE_MEDIA_ROUTE, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ artifact, request: { kind: 'sfx', prompt: 'A chime', seconds: 1 } }),
+    });
+    const response = await make(BOB);
+    assert.equal(response.status, 200, await response.clone().text());
+    const { made } = await response.json();
+    assert.equal(made.model, 'house-chime');
+    assert.equal(made.files[0].mime, 'audio/wav');
+    assert.deepEqual(Buffer.from(made.files[0].data, 'base64'), wavOf(1));
+    const { hour } = await (await as(ANN, `${SITE_MEDIA_ROUTE}?artifact=${artifact}`)).json();
+    assert.deepEqual(hour.sfx, { calls: 1, limit: 1 });
+    const over = await make(ANN);
+    assert.equal(over.status, 429);
+    assert.equal((await over.json()).code, 'rate_limited');
   });
 
   it('a role the permission service takes back while the site hub is asleep closes the open page', T, async t => {

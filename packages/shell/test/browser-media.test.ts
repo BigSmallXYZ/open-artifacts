@@ -163,6 +163,22 @@ describe('a site’s media in the viewer’s browser: the sources', () => {
 });
 
 describe('a site’s media in the viewer’s browser: a call', () => {
+  it('the editor reads the requested uploads in order and identifies a missing recording', async () => {
+    const { media } = setup({ viewerKey: true });
+    const references = ['1', '2'].map((id) => `/_blob/${id.repeat(32)}`);
+    const seen: string[] = [];
+    const files = await media.readInputs({ kind: 'image', prompt: 'Together', references }, async (ref) => {
+      seen.push(ref);
+      return { mime: 'image/png', bytes: PNG };
+    });
+    assert.deepEqual(seen, references);
+    assert.deepEqual(files.map((file) => file.name), ['reference-1', 'reference-2']);
+    await assert.rejects(
+      media.readInputs({ kind: 'transcript', audio: references[0]! }, async () => { throw new Error('HTTP 404'); }),
+      { code: 'invalid_request', message: /audio: .* could not be read \(HTTP 404\)/ },
+    );
+  });
+
   it('the person allows it first; the key goes to the providers’ build only; a usage record without the prompt', async () => {
     const t = setup({ viewerKey: true });
     await t.media.mediaSet({ name: 'openai', source: { provider: 'openai', kinds: ['image'], apiKey: KEY } });

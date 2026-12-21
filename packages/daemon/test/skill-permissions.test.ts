@@ -147,6 +147,23 @@ test('permissions: modify covers publish {url}, write actions and ArtifactData w
   assert.equal((await tool(owner, 'Artifact', { action: 'call', url, name: 'poke' })).done, 'poke');
 });
 
+test('permissions: a read-only session can check media sources but cannot run any kind', async () => {
+  const owner: Who = { harness: 'perm-app', session: 'media-owner', workspace };
+  const url = await make(owner, 'page', 'Media target');
+  const ro: Who = { ...owner, session: 'media-reviewer' };
+  attach(ro, { may: { modify: false } });
+  const media = (args = {}) => tool(ro, 'Artifact', { action: 'call', url, name: 'media', args });
+  assert.ok((await media()).media);
+  for (const args of [
+    { kind: 'music', prompt: 'A piano solo' },
+    { kind: 'sfx', prompt: 'A bell' },
+    { kind: 'video', prompt: 'A lighthouse at dusk' },
+    { kind: 'image', prompt: 'A lighthouse' },
+    { kind: 'speech', lines: [{ text: 'Hello' }] },
+    { kind: 'transcript', audio: '/_blob/0123456789abcdef0123456789abcdef' },
+  ]) refused(await media(args), /Artifact call media/);
+});
+
 test('permissions: remove covers delete and adopting another session\'s artifact; create covers adopting a folder', async () => {
   const owner: Who = { harness: 'perm-app', session: 'owner-r', workspace };
   attach(owner);

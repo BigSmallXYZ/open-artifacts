@@ -549,7 +549,8 @@ export function mediaToolResolve(entry: { tool?: MediaToolBinding; preset?: stri
       ...(wait ? { wait } : {}),
     };
   }
-  const missing = entry.kinds.find((kind) => !map[kind] || !Object.keys(map[kind]!.args ?? {}).length);
+  // Check the original mappings because the merge fills in missing args. An explicit `args: {}` takes no parameters.
+  const missing = entry.kinds.find((kind) => !entry.map?.[kind]?.args && !preset?.map[kind]?.args);
   if (missing) return { problem: `Its mapping says nothing of ${missing}: give map.${missing}.args, or a shipped mapping that makes it.` };
   return { map, ...(preset ? { label: preset.label, preset } : {}), remote: preset?.remote ?? true };
 }

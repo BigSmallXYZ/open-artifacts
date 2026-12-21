@@ -48,7 +48,7 @@ profiles that ship. The type is `HarnessProfile` in `packages/protocol/src/harne
 | `sessionWorkspace` | `"codex-rollout"` | **no** | how to find a session's folder when nothing said it |
 | `sessionInfo` | `"antigravity"` \| `"codex"` \| `"claude-code"` | **no** | how to read what the person knows a session by: its title in its app, its model and reasoning effort, from that app's own records on this computer. The Shell's bar, its Ask pane and a page's comment threads show them while the session works on the artifact, to the owner on this computer only |
 | `caps` | `AdapterCaps` | yes | how far the harness goes in each dimension ([Harness API](harness-api.md#adaptercaps)) |
-| `agentMedia` | `("speech" \| "transcript" \| "image")[]` | yes | the media kinds the app's agent makes with tools of its own, built into the app ([below](#agentmedia)); text only, no permission |
+| `agentMedia` | `("speech" \| "transcript" \| "image" \| "music" \| "sfx" \| "video")[]` | yes | the media kinds the app's agent makes with tools of its own, built into the app ([below](#agentmedia)); text only, no permission |
 | `policy` | `{ offer?, reuse?, artifacts?, roles?, confirm? }` | yes | rules that are data ([below](#policy)) |
 | `rules` | string, at most 4000 characters | yes | rules that are text: delivered first in MCP `initialize` instructions, `skill.get`, `quickstart`, `publish` and `adopt`, where they win over the instructions that follow; they change no permission |
 | `commands` | string[] | yes | the harness's command names, e.g. `["artifact"]` |

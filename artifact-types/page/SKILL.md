@@ -206,10 +206,9 @@ filled halfway, a chosen tab) is lost unless the page hands it over itself throu
   given to the next view as `hot.data`. `ready(start)` runs `start(hot.data)` once; when `start` returns a promise,
   the view is shown when it settles (at most 5 seconds later). `hot.from` says how the handover went (`handoff`: `ok`, `empty`,
   `snapshot_timeout`, `oversize`, …), `hot.gen` counts the reloads, `hot.signal` aborts as the view is replaced.
-- A page that can take a change without reloading registers `hot.accept((update) => …)`: `update.changed` lists the
-  files, `update.adopt()` keeps this view (its relative URLs now load the new files), `update.defer()` waits until the
-  page calls `hot.restart()`, and `update.restart()`, or deciding nothing, reloads. `hot.restart({ required:
-  "hard-reload" })` starts fresh with nothing handed over.
+- In `hot.accept(update => …)`, `update.changed` lists paths added, edited or deleted (`null` if unknown).
+  Use `update.adopt()` to keep the view and fetch new files by relative URL, or `update.defer()` to wait for
+  `hot.restart()`. `update.restart()` or no decision reloads. `hot.restart({ required: "hard-reload" })` skips handover.
 - `hot` is missing outside an Open Artifacts view (a file opened by hand): write it with `?.`, as above.
 
 **Fields people fill in.** A reload puts back only the active text field. A page with fields to fill in (a form, a

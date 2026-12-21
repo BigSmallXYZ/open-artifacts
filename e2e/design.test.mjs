@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { captureRecipe, areaScript } from '../packages/library-page/src/library/capture.ts';
 import { createTypeServer } from '../packages/type-server/src/server.ts';
-import { buttonNamed, checkCanvasPinch, checkFoldCard, clickOn, editorSuite, middleOf, pinchOver, publish, safariPinch, startWait, textIn, typeInto } from './lib/editor.mjs';
+import { buttonNamed, checkCanvasPinch, checkFoldCard, clickOn, editorSuite, middleOf, pinchOver, publish, safariPinch, settledMiddleOf, startWait, textIn, typeInto } from './lib/editor.mjs';
 import { blockFont } from './lib/font.mjs';
 import { screenshots } from './lib/browser.mjs';
 import { readZip } from '../packages/server-sdk/src/zip.ts';
@@ -3265,6 +3265,9 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
 
         await playFromTitle(page, 'Flow.dc.html', 'Play full screen');
         assert.ok(await page.waitFor(at('#play-flow', `!!document.querySelector('[data-play-control="picker"]')`)), `Prototype view names its screen: ${await page.evaluate('location.hash')}`);
+        // The mode can change while the canvas is still loading this artboard's document.
+        const flow = `document.querySelector('iframe[data-board="Flow.dc.html"]')?.contentDocument`;
+        assert.ok(await page.waitFor(`${flow}?.querySelector('h1') && !${flow}.documentElement.hasAttribute('data-dc-canvas')`), 'Flow starts in play mode with scrolling enabled');
         await clickOn(page, buttonNamed('Back to canvas'));
         assert.ok(await page.waitFor(at('#page=review', titleAction('Main.dc.html', 'expand'))), 'leaving Prototype view names the page again');
 
@@ -6295,7 +6298,7 @@ class Component extends DCLogic { ${logic} }
         await openElementTweaks(page);
         const marker = `document.querySelector('[data-tweak-offer="Marker"]')`;
         assert.ok(await page.waitFor(marker, 5000), 'the Tweaks tab offers Marker for text');
-        const at = await middleOf(page, marker);
+        const at = await settledMiddleOf(page, marker);
         // The mouse comes onto the suggestion and rests there.
         await page.hover(at.x, at.y - 30);
         await page.hover(at.x, at.y);

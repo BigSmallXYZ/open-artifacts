@@ -20,6 +20,7 @@
 //  (f) Video's Add: the person's own program for music, sound effects and video. In the steps, Test music and Test
 //      sound effects each play a clip, Test video only says what the source answers (no clip is made); Save makes it
 //      the source of the three; the sound-effect row's own Test plays a clip.
+//  (g) A connected app lends a tool. Choose a mapping, test it, save it, make speech into an artifact and close the app.
 //
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -27,7 +28,8 @@ import fs from 'node:fs';
 import { createServer as createNetServer } from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { api, readDaemon } from '@openartifactsai/harness-kit';
+import { api, createHarness, readDaemon } from '@openartifactsai/harness-kit';
+import { silentWav } from '../packages/daemon/src/media/service.ts';
 import { findChrome, launch } from './lib/browser.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, removeTmp, repoRoot, target, tmpDir } from './lib/target.mjs';
@@ -139,7 +141,7 @@ describe("Settings → Models' media part on the home page", { skip: skip() }, (
       // Settings reads the official site: here a port nobody listens on, so nothing leaves this computer.
       OPEN_ARTIFACTS_OFFICIAL_SITE_URL: 'http://127.0.0.1:9',
     };
-    for (const name of ['OPEN_ARTIFACTS_USER_TYPES', 'OPEN_ARTIFACTS_EXTRA_TYPES', 'OPEN_ARTIFACTS_SHELL_DIR', 'OPEN_ARTIFACTS_HOME_DIR', 'OPEN_ARTIFACTS_REMOTE', 'OPEN_ARTIFACTS_REMOTE_TOKEN', 'OPEN_ARTIFACTS_HARNESS', 'OPEN_ARTIFACTS_SESSION', 'OPEN_ARTIFACTS_WORKSPACE_FOLDERS_ONLY', 'OPEN_ARTIFACTS_MODELS', 'OPEN_ARTIFACTS_MEDIA_PROVIDERS']) delete ctx.env[name];
+    for (const name of ['OPEN_ARTIFACTS_USER_TYPES', 'OPEN_ARTIFACTS_EXTRA_TYPES', 'OPEN_ARTIFACTS_SHELL_DIR', 'OPEN_ARTIFACTS_HOME_DIR', 'OPEN_ARTIFACTS_REMOTE', 'OPEN_ARTIFACTS_REMOTE_TOKEN', 'OPEN_ARTIFACTS_HARNESS', 'OPEN_ARTIFACTS_SESSION', 'OPEN_ARTIFACTS_WORKSPACE_FOLDERS_ONLY', 'OPEN_ARTIFACTS_MODELS', 'OPEN_ARTIFACTS_MEDIA_PROVIDERS', 'OPEN_ARTIFACTS_CONNECTORS']) delete ctx.env[name];
     // Keys a person may have in their shell: offered by the page when set, so none here.
     for (const name of Object.keys(ctx.env)) if (/_API_KEY$|^OPENAI_|^ELEVENLABS_|^GEMINI_|^GOOGLE_/.test(name)) delete ctx.env[name];
     fs.mkdirSync(ctx.env.HOME);
@@ -222,6 +224,10 @@ describe("Settings → Models' media part on the home page", { skip: skip() }, (
     assert.ok(await ctx.page.waitFor(`document.querySelector(${JSON.stringify(`${form} img.oa-set-media-thumb`)}).naturalWidth > 0`, 5000), 'the picture is drawn');
     assert.equal(await ctx.page.evaluate(`!!document.querySelector(${JSON.stringify(`${form} audio.oa-set-media-audio`)})`), true, 'the clip is still there');
     assert.equal((await api(ctx.state, 'media.list')).sources.length, 0, 'a test saves nothing');
+    // A sample belongs to the model and voice actually tested. The other kind's preview still applies.
+    await typeInto(`${form} .oa-set-field:has([data-media-load-voices]) input`, 'v2');
+    assert.equal(await ctx.page.evaluate("!!document.querySelector('[data-media-source-form] audio')"), false);
+    assert.equal(await ctx.page.evaluate("!!document.querySelector('[data-media-source-form] img')"), true);
 
     await clickOn(`${form} [data-media-save]`);
     assert.ok(await ctx.page.waitFor(`!document.querySelector('[data-media-source-form]') && !!document.querySelector('[data-testid=media-sources] [data-media-source=my-speech]')`, 10000), 'the steps close and the source is listed');
@@ -335,6 +341,78 @@ describe("Settings → Models' media part on the home page", { skip: skip() }, (
     assert.deepEqual(listed.kinds.filter((k) => ['music', 'sfx', 'video'].includes(k.kind)).map((k) => [k.kind, k.limit]), [['music', 10], ['sfx', 30], ['video', 4]]);
     await clickOn('[data-media-test=sfx]');
     assert.ok(await ctx.page.waitFor(`document.querySelector(${JSON.stringify(`${row('sfx')} audio.oa-set-media-audio`)})?.src.startsWith('data:audio/')`, 20000), "the sound-effect row's Test plays a clip");
+    assert.deepEqual(ctx.page.problems, []);
+  });
+
+  it('(g) a tool lent by an app: choose a mapping, test and save it, then make speech into an artifact', T, async (t) => {
+    const calls = [];
+    const lender = await createHarness({
+      harness: 'e2e-studio', home: ctx.home, autoStart: false,
+      mcp: {
+        listTools: () => ({ servers: [{ server: 'studio', tools: [{ name: 'text_to_speech' }, { name: 'say_block' }] }] }),
+        callTool: async ({ server, tool, artifactId, arguments: args }) => {
+          calls.push({ server, tool, artifactId, args });
+          return { content: [{ type: 'audio', data: silentWav().toString('base64'), mimeType: 'audio/wav' }] };
+        },
+      },
+    });
+    t.after(() => lender.close());
+    // Another app that lends a different server stays connected when the studio closes.
+    const other = await createHarness({
+      harness: 'e2e-other', home: ctx.home, autoStart: false,
+      mcp: {
+        listTools: () => ({ servers: [{ server: 'other', tools: [{ name: 'say_block' }] }] }),
+        callTool: () => assert.fail('a different server must not take over the binding'),
+      },
+    });
+    t.after(() => other.close());
+    assert.ok(await until(() => lender.connected && other.connected, 10000));
+    const choose = async (field, value) => {
+      const selector = `[data-media-tool-${field}]`;
+      assert.ok(await ctx.page.waitFor(`!!document.querySelector('${selector} option[value="${value}"]')`, 10000), value);
+      await ctx.page.evaluate(`(() => {
+        const select = document.querySelector('${selector}');
+        select.value = ${JSON.stringify(value)};
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+    };
+    await clickOn('[data-media-add=speech]');
+    await clickOn('[data-media-origin] [role=radio][data-value=tool]');
+    await choose('server', 'host:studio');
+    assert.ok(await ctx.page.evaluate("!!document.querySelector('[data-media-tool-server] option[value=\"host:other\"]')"));
+    await choose('name', 'text_to_speech');
+    assert.equal(await ctx.page.evaluate("document.querySelector('[data-media-tool-preset]').value"), 'elevenlabs-speech');
+    await choose('name', 'say_block');
+    // A person may have ticked more kinds before typing a mapping that only makes speech.
+    await clickOn('[data-media-kind-check=image]');
+    const map = { speech: { args: { text: '{text}' } } };
+    await typeInto('[data-media-tool-map]', JSON.stringify(map));
+    await clickOn('[data-media-next]');
+    assert.ok(await ctx.page.waitFor("!!document.querySelector('[data-media-form-test=speech]')", 3000),
+      await ctx.page.evaluate("document.querySelector('[data-media-source-form]').innerText"));
+    assert.equal(await ctx.page.evaluate("!!document.querySelector('[data-media-key-mode]')"), false);
+    await clickOn('[data-media-form-test=speech]');
+    assert.ok(await ctx.page.waitFor("document.querySelector('[data-media-source-form] audio')?.src.startsWith('data:audio/')", 10000));
+    await clickOn('[data-media-make-default]');
+    await clickOn('[data-media-save]');
+    assert.ok(await ctx.page.waitFor("document.querySelector('[data-media-kind=speech]')?.dataset.source === 'say_block'", 10000));
+    const saved = JSON.parse(fs.readFileSync(path.join(ctx.home, 'models.json'), 'utf8')).media.sources.say_block;
+    assert.deepEqual(saved, { kinds: ['speech'], tool: { server: 'host:studio', name: 'say_block' }, map });
+    const caller = { harness: 'e2e', session: 'media-ui', workspace: ctx.workspace };
+    const artifact = args => api(ctx.state, 'tools.call', { name: 'Artifact', arguments: args, caller });
+    const page = await artifact({ action: 'publish', type_url: 'open-artifacts://type/page', title: 'Studio', open: 'never' });
+    const result = await artifact({ action: 'call', url: page.url, name: 'media', args: { kind: 'speech', lines: [{ text: 'Hello' }] } });
+    assert.equal(result.error, undefined, JSON.stringify(result));
+    assert.equal(result.clips[0].dur, 1);
+    assert.match(result.clips[0].ref, /^\/_blob\/[0-9a-f]{32}$/);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1], { server: 'studio', tool: 'say_block', artifactId: page.url.split('/').at(-1), args: { text: 'Hello' } });
+    lender.close();
+    assert.ok(await until(async () => (await api(ctx.state, 'media.list')).kinds.find((k) => k.kind === 'speech')?.available === false, 10000));
+    assert.equal(other.connected, true);
+    const offers = await artifact({ action: 'call', url: page.url, name: 'media', args: {} });
+    assert.equal(offers.media.speech.available, false);
+    assert.match(offers.media.speech.reason, /host:studio/);
     assert.deepEqual(ctx.page.problems, []);
   });
 });

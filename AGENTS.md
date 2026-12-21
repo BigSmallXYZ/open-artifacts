@@ -48,6 +48,8 @@ Node.js **22.18+** is required.
 
 Use major version tags for GitHub Actions across CI and release workflows.
 
+Render Doubao Work's packaged skill with temporary OS and Open Artifacts home directories so its catalog lists only built-in types.
+
 Check (`.github/workflows/ci.yml`) and Check (Windows) (`ci-windows.yml`) run `npm ci`, `npm run build` and
 `npm run check` on Node 24 for every pull request and push to `main`. Ubuntu also runs `node scripts/build-skill.mjs`
 and `node scripts/build-npm.mjs` to catch package and declaration errors before release. Windows reuses the build

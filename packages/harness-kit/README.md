@@ -125,6 +125,9 @@ the methods are `method_not_found`. Walk-through: [docs/integrating/connectors.m
 
 ### Making media for artifacts
 
+An agent session needs `modify` to call `media` with a `kind`, including `transcript`. A read-only session can
+list sources by omitting `kind`. Accepted video calls always return a task to the agent.
+
 `media: { speech?, transcript?, image?, music?, sfx?, video?, remote? }` makes the app a source of speech,
 transcripts, pictures, music, sound effects and video for artifacts (a video call waits up to 30 minutes: report
 progress): `hello` declares `caps.media` (daemon feature `media.create`), one entry per kind, each `{ caps, run }`.

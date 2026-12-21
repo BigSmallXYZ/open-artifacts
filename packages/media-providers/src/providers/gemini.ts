@@ -246,7 +246,8 @@ async function video(request: VideoRequest, ctx: RunContext): Promise<MediaComma
       ]
     : request.prompt;
   const body = { ...vendorOptions(ctx.options), model, input, response_format: format };
-  const headers = headersOf(ctx.key);
+  // Pin the Interactions response shape read by videoOf across creation, polling and cancellation.
+  const headers = { ...headersOf(ctx.key), 'Api-Revision': '2026-05-20' };
   const base = `${ctx.baseUrl}/v1beta/interactions`;
   const note = (): string => `waiting for ${ctx.label} (${model})`;
   return withHeartbeat(
@@ -280,7 +281,7 @@ async function video(request: VideoRequest, ctx: RunContext): Promise<MediaComma
         // A file the vendor keeps: asked for with the key only at the vendor's own address.
         const uri = absoluteUrl(item.uri!, ctx.baseUrl);
         const own = sameOrigin(uri, ctx.baseUrl);
-        const got = own ? await getBytes(uri, headers, ctx.label, ctx.signal) : await download(uri, ctx.label, ctx.signal);
+        const got = own ? await getBytes(uri, headersOf(ctx.key), ctx.label, ctx.signal) : await download(uri, ctx.label, ctx.signal);
         bytes = got.bytes;
         said ??= got.type;
       }

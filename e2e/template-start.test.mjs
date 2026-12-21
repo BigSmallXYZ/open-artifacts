@@ -323,8 +323,13 @@ describe('starting from a template on the home page', { skip: skip() }, () => {
     });
     assert.equal(refused.status, 403);
     assert.ok(ctx.daemon.store.require(ctx.id).restricted, 'still restricted');
-    const page = await ctx.browser.load(`${ctx.daemon.origin}/a/${ctx.id}`, { ready: "!!document.querySelector('[data-testid=restricted-lift]')", ignore: IGNORE });
+    const open = () => ctx.browser.load(`${ctx.daemon.origin}/a/${ctx.id}`, { ready: "!!document.querySelector('[data-testid=restricted-lift]')", ignore: IGNORE });
+    const other = await open();
+    const page = await open();
     try {
+      const frame = `document.querySelector('iframe[name="open-artifacts-shell"]')`;
+      const views = [page, other];
+      const addresses = await Promise.all(views.map((view) => view.evaluate(`${frame}.src`)));
       await clickOn(page, '[data-testid=restricted-lift]');
       const dialog = "document.querySelector('[role=dialog], [role=alertdialog]')";
       assert.ok(await page.waitFor(`!!${dialog} && ${dialog}.textContent.includes('Lift it only if you trust the template Talk brief')`, 5000), 'it did not ask first');
@@ -340,10 +345,15 @@ describe('starting from a template on the home page', { skip: skip() }, () => {
       const confirm = await page.evaluate(`(() => { const b = ${buttonNamed('Lift restriction')}; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       await page.click(...confirm);
       assert.ok(await until(() => ctx.daemon.store.require(ctx.id).restricted == null, 10000), 'the restriction was not lifted');
-      assert.ok(await page.waitFor("!document.querySelector('[data-testid=restricted-notice]')", 15000), 'the page still says it runs restricted');
-      assert.deepEqual(page.problems.filter((p) => !IGNORE.some((re) => re.test(p))), []);
+      // The other tab learns of the change only from the library event. Both must load the new mount.
+      for (const [i, view] of views.entries()) {
+        assert.ok(await view.waitFor(`window === top && !document.querySelector('[data-testid=restricted-notice]') && ${frame}?.src && ${frame}.src !== ${JSON.stringify(addresses[i])}`, 15000), 'the page did not reopen at its new address');
+        assert.ok(await view.waitFor("document.querySelector('#brief h1')?.textContent === 'Talk brief'", 10000), 'the brief did not reopen');
+        assert.deepEqual(view.problems.filter((p) => !IGNORE.some((re) => re.test(p))), []);
+      }
     } finally {
       await page.close();
+      await other.close();
     }
   });
 

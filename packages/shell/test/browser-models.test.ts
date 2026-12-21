@@ -11,7 +11,8 @@ import { after, before, describe, it, test } from 'node:test';
 import { startFakeModel, type FakeModelServer } from '@openartifactsai/model-gateway/testing';
 import type { GrantAskEvent, SampleLibraryEvent, SampleUsageRecord } from '@openartifactsai/protocol';
 import type { SampleProgressEvent } from '@openartifactsai/runtime';
-import { BrowserModels, JsonStore, USAGE_KEPT, USAGE_REFUSALS_KEPT, mergeUsage, type BrowserProviderView, type StorageEvents } from '../src/lib/browser-models.ts';
+import { BrowserModels, type BrowserProviderView } from '../src/lib/browser-models.ts';
+import { JsonStore, USAGE_KEPT, USAGE_REFUSALS_KEPT, mergeUsage, type StorageEvents } from '../src/lib/browser-storage.ts';
 import {
   ANON_ACCOUNT,
   SITE_KEYS,

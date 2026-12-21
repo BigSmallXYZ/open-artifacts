@@ -15,6 +15,65 @@ const ascii = (bytes: Uint8Array, at: number, length: number): string => {
   return out;
 };
 
+const MEDIA_EXTENSIONS: Readonly<Record<string, string>> = {
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/flac': 'flac',
+  'audio/x-flac': 'flac',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+/** The file extension for an input or output of a media call. */
+export function mediaExtension(mime: string, fallback = 'bin'): string {
+  const type = mime.split(';')[0]!.trim().toLowerCase();
+  return Object.hasOwn(MEDIA_EXTENSIONS, type) ? MEDIA_EXTENSIONS[type]! : fallback;
+}
+
+/** The type of a picture from its first bytes (PNG, JPEG, WebP, GIF), or null. */
+export function sniffImage(bytes: Uint8Array): string | null {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP') return 'image/webp';
+  if (bytes.length >= 6 && ascii(bytes, 0, 3) === 'GIF') return 'image/gif';
+  return null;
+}
+
+/** The type of a sound from its first bytes (MP3 with an ID3 tag or a frame sync, WAV), or null. */
+export function sniffAudio(bytes: Uint8Array): string | null {
+  if (bytes.length >= 3 && ascii(bytes, 0, 3) === 'ID3') return 'audio/mpeg';
+  // A frame sync (11 bits set) with a layer (AAC's ADTS has none).
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0 && (bytes[1]! & 0x06) !== 0) return 'audio/mpeg';
+  if (bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WAVE') return 'audio/wav';
+  return null;
+}
+
+/** The type of a video from its first bytes (MP4, QuickTime, WebM), or null. */
+export function sniffVideo(bytes: Uint8Array): string | null {
+  if (bytes.length >= 12 && ascii(bytes, 4, 4) === 'ftyp') return ascii(bytes, 8, 4) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'video/webm';
+  return null;
+}
+
+/** Prefer a recognizable file header. MP4 and WebM can also contain audio alone, so keep the declared family. */
+export function mediaContentType(bytes: Uint8Array, fallback: string): string {
+  const type = fallback.split(';')[0]!.trim().toLowerCase();
+  return sniffImage(bytes) ?? sniffAudio(bytes) ?? (type.startsWith('video/') ? sniffVideo(bytes) : null) ?? type;
+}
+
 /** A WAV's seconds: its `data` chunk over its byte rate. Null when it is not a WAV or says no rate. */
 export function wavSeconds(bytes: Uint8Array): number | null {
   if (bytes.length < 12 || ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'WAVE') return null;

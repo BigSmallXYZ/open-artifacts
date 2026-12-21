@@ -3586,17 +3586,18 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
         const row = `[...(document.querySelector('[data-comments-panel-layer]')?.shadowRoot?.querySelectorAll('article') ?? [])].find(el => el.textContent.includes('Round the chart'))`;
         assert.ok(await p.waitFor(row, 6000), 'the thread is not in the list');
       }
-      assert.ok(await p.waitFor(`${deep('[data-annotation-picture] img')}.length >= 1`, 6000), 'no picture for the thread whose chart is gone');
-      assert.match(await p.evaluate(`${deep('[data-annotation-picture] figcaption')}[0]?.textContent ?? ''`), /changed/);
+      // The picture may be visible before the page has finished locating the missing chart.
+      const figures = deep(`[data-annotation-picture][data-message-id="${boxThread.messages[0].id}"]`);
+      assert.ok(await p.waitFor(`${figures}.some(f => f.querySelector('img') && /changed/.test(f.querySelector('figcaption')?.textContent))`, 6000),
+        'the missing chart should have a picture and a caption saying the page changed');
       await shot('fallback-picture-light');
-      await key('Escape');
     } finally {
+      await key('Escape');
       const original = JSON.parse(fs.readFileSync(path.resolve(fixtures, '../../test-artifacts/data/crossings/db/files/index.html.json'), 'utf8')).text;
       await writePage(() => original);
+      assert.ok(await p.waitFor(`!document.getElementById('added') && !!document.querySelector('#traffic [data-source="bikes"] svg rect')`, 10000), 'the page did not come back');
+      await closeCard();
     }
-    assert.ok(await p.waitFor(`!document.getElementById('added') && !!document.querySelector('#traffic [data-source="bikes"] svg rect')`, 10000), 'the page did not come back');
-    await setComments(true);
-    await closeCard();
   });
 
   it('adds marks to a comment on the total and keeps the table as its place', T, async () => {

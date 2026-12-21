@@ -332,7 +332,7 @@ made with it is still needed.
 | `OA_PAGE_NETWORK` | `self` | What a `page` artifact may fetch: `self` (its own origin only) or `https` (any https origin too). |
 | `OA_PAGE_CDN_ORIGINS` | none | https origins, comma-separated, a `page` artifact may load scripts, stylesheets and fonts from (a CDN), without being able to fetch from them. |
 | `OA_TYPES_PUBLISH` | `admins` | Who may publish a type to the site: `admins`, `members` or `off`. Always `off` with `OA_CONTENT_SAME_SITE=true`. Published types live in `<OA_DATA_DIR>/types/<uid>/<version>/`; their pages fetch only what their manifest's `openArtifacts.network` lists. |
-| `OA_SAMPLE` | `viewer-key` | Whether a page's `sample` and an editor's model features work on the site: `viewer-key` (each viewer adds their own key, kept in their browser; the browser calls the endpoint, never this server) or `off` (no Models section in the home page's Settings, no dialog; a page's call rejects `tools_unavailable`). The start-up line `models:` says which. |
+| `OA_SAMPLE` | `viewer-key` | Controls a page's `sample` calls and the editor features that use them. With `viewer-key`, each viewer keeps their key in the browser and calls the endpoint directly. With `off`, calls return `tools_unavailable` without a prompt. Media sources and their consent prompts work independently. The start-up line `models:` shows the setting. |
 | `OA_SAMPLE_ENDPOINTS` | any https | Comma-separated origins a viewer may use as a model endpoint (`https://api.openai.com,https://gateway.example.com`); the app origin's `connect-src` allows exactly these. Unset: any https endpoint (`connect-src https:`). |
 | `OA_MEDIA` | `viewer-key` | Whether a page's `media` and an editor's media features may use a viewer's own key on the site: `viewer-key` (each viewer adds their own key in Settings → Models, kept in their browser; the browser calls the provider, never this server) or `off` (no media rows in Settings; a page has no `media`, except the kinds a host plugin's `media` makes). Only the owner and editors of an artifact make media for it. The start-up line `media:` says which, and names the plugin's kinds. |
 | `OA_MEDIA_ENDPOINTS` | any https | Comma-separated origins a viewer's media source may be at; the app origin's `connect-src` allows these (with `OA_SAMPLE_ENDPOINTS`'s). Unset: any https origin. |
@@ -606,7 +606,8 @@ After `publish`:
 - The local folder becomes a working copy of the hosted artifact, and the host becomes the authority for it.
 - Your local edits are pushed to the host, and changes made on the host come back down to the folder.
 - If your change and the host's change collide, the host's version wins. Your version is kept under
-  `_agent/conflicts/` in the folder.
+  `_agent/conflicts/` in the folder. The daemon rechecks the local file after downloading the host's version
+  and discards replies from a sync that stopped while the request was in flight.
 - The `doc/` and `sheet/` folders become a read-only mirror of the host.
 - If a local file cannot be replaced, the daemon backs off for that artifact. The next attempt checks both the
   working copy and the latest host manifest. See [how to check sync status](../../docs/connecting-agents.md#check-that-a-change-on-your-computer-reached-the-site).

@@ -423,6 +423,30 @@ describe('PageMcpService', () => {
     assert.equal(listed, 2, 'listed again after it went away');
   });
 
+  it('a media binding checks the general listing of each connected app without starting a lookup', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'] });
+    let listed = 0;
+    const hosts: McpHostAdapter[] = [{
+      harness: 'app-b',
+      key: 'conn-1',
+      listTools: async ({ artifactId }) => {
+        listed++;
+        return { servers: [{ server: artifactId ? 'lent' : 'other', tools: [{ name: 'peek' }] }] };
+      },
+      callTool: async () => ({ content: [] }),
+    }];
+    const { service } = setup(hosts);
+    await service.boundTools('host:lent', artifact());
+    assert.equal(service.boundProblem('host:lent'), null);
+    await service.boundTools('host:other');
+    assert.match(service.boundProblem('host:lent') ?? '', /host:lent/);
+    assert.equal(service.boundProblem('host:other'), null);
+    t.mock.timers.tick(60_001);
+    assert.match(service.boundProblem('host:lent', 'status') ?? '', /host:lent/, 'expiry alone does not make a missing server appear in Settings');
+    assert.equal(service.boundProblem('host:lent'), null);
+    assert.equal(listed, 2);
+  });
+
   it('forget drops an artifact’s questions and counts', async () => {
     const { service, call, nextAsk } = setup();
     const go = call('notes', 'list_notes');

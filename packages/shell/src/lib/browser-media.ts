@@ -87,7 +87,7 @@ import {
 } from '@openartifactsai/protocol';
 import { SampleLimiter, UsageBook } from '@openartifactsai/model-gateway';
 import { BrowserMediaConsent, MediaConsentFailure } from './browser-media-consent.ts';
-import { JsonStore, mergeUsage, type StorageEvents } from './browser-models.ts';
+import { JsonStore, mergeUsage, type StorageEvents } from './browser-storage.ts';
 import { SITE_MEDIA_KEY } from './site-media.ts';
 import { SITE_KEYS, siteEndpointProblem, type KeyValueStorage } from './site-models.ts';
 
@@ -850,18 +850,18 @@ export class BrowserMedia {
       release?.();
     }
   }
-}
 
-/** Reads `MediaRequest`s' uploads from where the caller keeps them: `/_blob/<id>` → bytes and type. */
-export async function readMediaInputs(request: MediaRequest, read: (ref: string) => Promise<{ bytes: Uint8Array; mime: string }>): Promise<SiteMediaInput[]> {
-  const out: SiteMediaInput[] = [];
-  for (const { name, ref } of mediaInputRefs(request)) {
-    try {
-      const file = await read(ref);
-      out.push({ name, mime: file.mime, bytes: file.bytes });
-    } catch (error) {
-      throw new BrowserMediaFailure('invalid_request', `${name === 'audio' ? 'audio' : 'references'}: ${ref} could not be read (${error instanceof Error ? error.message : String(error)}).`);
+  /** Reads `MediaRequest`s' uploads from where the caller keeps them: `/_blob/<id>` → bytes and type. */
+  async readInputs(request: MediaRequest, read: (ref: string) => Promise<{ bytes: Uint8Array; mime: string }>): Promise<SiteMediaInput[]> {
+    const out: SiteMediaInput[] = [];
+    for (const { name, ref } of mediaInputRefs(request)) {
+      try {
+        const file = await read(ref);
+        out.push({ name, mime: file.mime, bytes: file.bytes });
+      } catch (error) {
+        throw new BrowserMediaFailure('invalid_request', `${name === 'audio' ? 'audio' : 'references'}: ${ref} could not be read (${error instanceof Error ? error.message : String(error)}).`);
+      }
     }
+    return out;
   }
-  return out;
 }

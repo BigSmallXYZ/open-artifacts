@@ -97,6 +97,16 @@ test('the mapping a source uses: shipped with its own laid over, refused for ano
   assert.ok(!('problem' in mine) && mine.remote === true, "a mapping of the person's own is taken to send");
 });
 
+test('a tool with no parameters takes an explicit empty argument object', () => {
+  const source = { kinds: ['image'], tool: { server: 'studio', name: 'get-tiny-image' } };
+  const fixed = mediaToolResolve({ ...source, map: { image: { args: {} } } });
+  assert.ok(!('problem' in fixed));
+  assert.deepEqual(fixed.map.image?.args, {});
+  const incomplete = mediaToolResolve({ ...source, map: { image: { result: { from: ['content'] } } } });
+  assert.ok('problem' in incomplete);
+  assert.match(incomplete.problem, /map\.image\.args/);
+});
+
 test('the shipped mappings: checked where they say, kinds not limited to this version', () => {
   assert.ok(MEDIA_TOOL_PRESETS.length >= 3);
   for (const preset of MEDIA_TOOL_PRESETS) {

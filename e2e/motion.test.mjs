@@ -613,12 +613,14 @@ describe(TYPE, { skip: skip() }, () => {
   });
 
   it('closes Export with Escape and blocks stray external file drops', { ...T, skip: browserSkip }, async () => {
-    // 2026-12-02: waitFor holds when any frame says yes, and the stage's frame never has a dialog: the checks name the
-    // page's own frame (it has the toolbar), and Escape waits for the dialog to hold the focus. About one full run in
-    // three a text field in the side panel takes the focus back after the dialog has it, and Escape then misses it.
+    // The stage frame has no dialog. Check the editor itself after the Properties panel has had a chance to
+    // render its heading, which used to take focus back from Export.
     const topFrame = `document.querySelector('[data-video-transport]')`;
     await page.evaluate(`document.querySelector('button[aria-label="Export"]').click()`);
-    assert.ok(await page.waitFor(`document.querySelector('[role="dialog"]')?.contains(document.activeElement)`, 10_000));
+    const hasFocus = `document.querySelector('[role="dialog"]')?.contains(document.activeElement)`;
+    assert.ok(await page.waitFor(`${topFrame} && ${hasFocus}`, 10_000), 'Export takes focus');
+    await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    assert.ok(await page.evaluate(hasFocus), 'Export keeps focus while Properties opens');
     await page.press('Escape');
     assert.ok(await page.waitFor(`${topFrame} && !document.querySelector('[role="dialog"]') && !document.querySelector('[data-base-ui-portal] > [role="presentation"][data-open]')`, 10_000));
 

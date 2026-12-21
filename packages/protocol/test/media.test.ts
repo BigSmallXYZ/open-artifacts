@@ -16,6 +16,8 @@ import {
   MEDIA_MAX_LINES,
   MEDIA_MAX_SPEECH_CHARS,
   mediaConfigOf,
+  mediaContentType,
+  mediaExtension,
   mediaLimitsOf,
   mediaMetadata,
   mediaRequestProblem,
@@ -119,6 +121,18 @@ function mp3(frames: number): Uint8Array {
   frame[3] = 0x64;
   return Buffer.concat(Array.from({ length: frames }, () => frame));
 }
+
+test('media calls identify mislabeled files and preserve the family of ambiguous containers', () => {
+  assert.equal(mediaContentType(wav(1), 'audio/mpeg'), 'audio/wav');
+  assert.equal(mediaContentType(mp3(2), 'image/png'), 'audio/mpeg');
+  const container = Buffer.from('0000ftypisom');
+  assert.equal(mediaContentType(container, 'audio/mp4'), 'audio/mp4');
+  assert.equal(mediaContentType(container, 'video/quicktime'), 'video/mp4');
+  assert.equal(mediaContentType(Buffer.from('0000ftypavif'), 'image/avif'), 'image/avif');
+  assert.equal(mediaExtension('Audio/MP4; codecs=mp4a'), 'm4a');
+  assert.equal(mediaExtension('video/quicktime'), 'mov');
+  assert.equal(mediaExtension('unknown/format'), 'bin');
+});
 
 test('seconds of audio: WAV from its header, MP3 by its frames; rounded up to hundredths', () => {
   assert.equal(wavSeconds(wav(2.5)), 2.5);

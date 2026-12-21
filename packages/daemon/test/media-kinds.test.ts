@@ -57,7 +57,14 @@ function setup(config: MediaConfig, options: { answerWaitMs?: number } = {}) {
     usage.settle(true);
     return readFileSync(usage.file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
   };
-  return { media, usage, ended, context, stored, records, dir };
+  const videoResult = async (task: string) => {
+    for (let i = 0; i < 400 && !ended.length; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(ended.length, 1);
+    assert.equal(ended[0]!.typeId, 'motion');
+    assert.equal(ended[0]!.body.task, task);
+    return ended[0]!.body.result as VideoResult;
+  };
+  return { media, usage, videoResult, context, stored, records, dir };
 }
 
 test('music and sound effects: clips numbered and measured, stored under their names, counted in seconds', async () => {
@@ -83,7 +90,9 @@ test('video: the picture it starts on handed by name, the clip measured here, co
   const picture = (await t.media.call(t.context(), { kind: 'image', prompt: 'A grey frame' })) as { images: Array<{ ref: string }> };
   const frame = join(t.dir, 'frame.png');
   copyFileSync(join(t.stored, readdirSync(t.stored).find((name) => name.endsWith('image-1.png'))!), frame);
-  const clip = (await t.media.call(t.context(), { kind: 'video', prompt: 'A train at night', seconds: 3, aspect: '9:16', firstFrame: frame, audio: false })) as VideoResult;
+  const pending = await t.media.call(t.context(), { kind: 'video', prompt: 'A train at night', seconds: 3, aspect: '9:16', firstFrame: frame, audio: false });
+  assert.ok('task' in pending && pending.pending, 'even a fast video is delivered as a task');
+  const clip = await t.videoResult(pending.task);
   assert.ok(picture.images.length);
   const run = JSON.parse(readFileSync(dump, 'utf8')).message;
   assert.equal(run.request.firstFrame, 'first-frame');
@@ -101,12 +110,13 @@ test('video: the picture it starts on handed by name, the clip measured here, co
   const sound = join(t.dir, 'sound.wav');
   writeFileSync(sound, silentWav(1));
   await assert.rejects(t.media.call(t.context(), { kind: 'video', prompt: 'x', firstFrame: sound }), (error: MediaFailure) => error.code === 'invalid_request' && /not a picture/.test(error.message));
+  assert.equal((await t.media.offers('art_kinds')).video?.hour.calls, 1, 'the invalid frame costs no video call');
 });
 
 test('what a video source only wishes for is dropped: silence from one that always makes sound, the nearest aspect', async () => {
   const dump = join(tempDir(), 'run.json');
   const s = setup({ sources: { loud: fixture({ options: { silent: false, dump } }) }, default: { video: 'loud' } });
-  const clip = (await s.media.call(s.context(), { kind: 'video', prompt: 'Waves', aspect: '21:9', audio: false })) as VideoResult;
+  const clip = (await s.media.run(s.context(), { kind: 'video', prompt: 'Waves', aspect: '21:9', audio: false })) as VideoResult;
   const run = JSON.parse(readFileSync(dump, 'utf8')).message;
   assert.equal(run.request.audio, undefined, 'a silent clip is a wish it cannot meet: dropped');
   assert.equal(run.request.aspect, '16:9', 'the nearest aspect it makes');
@@ -124,10 +134,7 @@ test('a video answers as a task after a moment, whatever the usual wait; its end
   assert.ok(Date.now() - started < 5500, 'answered before the clip is made');
   assert.equal(answer.pending, true);
   assert.match(answer.note, /takes minutes/);
-  for (let i = 0; i < 400 && !s.ended.length; i++) await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(s.ended.length, 1);
-  assert.equal(s.ended[0]!.body.task, answer.task);
-  assert.equal((s.ended[0]!.body.result as VideoResult).videos.length, 1);
+  assert.equal((await s.videoResult(answer.task)).videos.length, 1);
 });
 
 test('each kind\'s default hourly limit: video fewest; the limit names the kind', async () => {

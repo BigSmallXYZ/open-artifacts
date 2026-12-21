@@ -6,7 +6,7 @@
 import { MEDIA_KINDS, type MediaToolServerView, type MediaToolsResponse } from '@openartifactsai/protocol';
 import { useEffect, useId, useState } from 'react';
 import { MEDIA_KIND_WORDS, type MediaDraft } from './logic/media-sources.ts';
-import { mediaToolLentSlowKindsOf, mediaToolMappingText, mediaToolPresetLabel, mediaToolsCall, withMediaToolChoice, withMediaToolPreset } from './logic/media-tool-sources.ts';
+import { mediaToolLentSlowKindsOf, mediaToolMappingText, mediaToolPresetLabel, mediaToolsCall, withMediaToolChoice, withMediaToolMap, withMediaToolPreset } from './logic/media-tool-sources.ts';
 import { SettingsButton, SettingsNote, SettingsSelect, type SettingsChoice } from './primitives.tsx';
 import { errorText, useSettings } from './shared.tsx';
 import { Field } from './SourceForm.tsx';
@@ -90,7 +90,7 @@ export function MediaToolPicker({ draft, onChange }: MediaToolPickerProps) {
         </Field>
       )}
       {shipped?.waits?.length ? <SettingsNote data-media-tool-waits="">{t('mediaToolWaits', { tool: shipped.waits.join(', ') })}</SettingsNote> : null}
-      {draft.tool && !draft.preset && (
+      {draft.tool && (!draft.preset || draft.mapText) && (
         <Field id={ids.map} label={t('mediaToolMapJson')}>
           <textarea
             id={ids.map}
@@ -100,7 +100,7 @@ export function MediaToolPicker({ draft, onChange }: MediaToolPickerProps) {
             spellCheck={false}
             value={draft.mapText ?? ''}
             placeholder={`{ "${MEDIA_KINDS[0]}": { "args": { "text": "{text}", "output_directory": "{outDir}" } } }`}
-            onChange={(event) => onChange({ ...draft, mapText: event.target.value })}
+            onChange={(event) => onChange(withMediaToolMap(draft, event.target.value))}
           />
         </Field>
       )}
@@ -110,7 +110,7 @@ export function MediaToolPicker({ draft, onChange }: MediaToolPickerProps) {
           {t('mediaToolLentLimit', { kinds: slow.map((kind) => t(MEDIA_KIND_WORDS[kind].label)).join(', ') })}
         </SettingsNote>
       ) : null}
-      {answer && (
+      {(answer || error) && (
         <div>
           <SettingsButton variant="quiet" data-media-tools-reload="" disabled={loading} onClick={load}>
             {loading && <span className="oa-spinner" aria-hidden="true" />}

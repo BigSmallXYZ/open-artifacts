@@ -4,6 +4,7 @@ import { announce } from '@openartifactsai/editor-kit';
 import { ToolButton } from '@openartifactsai/editor-kit/react';
 import { Tabs, cn } from '@openartifactsai/ui';
 import { useComments } from '../comments/comments.ts';
+import { MODAL_DIALOG } from '../layers/press-away.ts';
 import { useFilm } from '../stores/film.ts';
 import { panelYields, pressedJustNow, timePresses } from './comments-yield.ts';
 import { useUi } from '../stores/ui.ts';
@@ -76,8 +77,6 @@ function SheetGrab({ height, onHeight }: { height: number; onHeight: (height: nu
   );
 }
 
-const IN_OVERLAY = '[role="dialog"][aria-modal="true"], [role="alertdialog"]';
-
 /**
  * Whether the focus is in `box` while an on-screen keyboard is up (a dialog over it leaves the answer as it was). On a
  * narrow window the focused control is kept in sight as the sheet gets shorter.
@@ -91,7 +90,7 @@ function useClearsKeyboard(box: { current: HTMLElement | null }, keyboard: boole
     }
     const hear = (): void => {
       const active = document.activeElement;
-      if (box.current === null || active === null || active === document.body || active.closest(IN_OVERLAY) !== null) return;
+      if (box.current === null || active === null || active === document.body || active.closest(MODAL_DIALOG) !== null) return;
       const inside = box.current.contains(active);
       setFocusIn(inside);
       if (inside && narrow) requestAnimationFrame(() => active.scrollIntoView({ block: 'nearest' }));

@@ -233,20 +233,32 @@ describe('a page that embeds other artifacts', { skip: skip() }, () => {
   it('opens the artifact in a new tab from the embed\'s footer', T, async () => {
     // The Open button is in the element's closed shadow root: the real mouse clicks it, at the right of the footer
     // (the element's bottom 44 px), through the Shell's frame and the inner shell's.
-    await inReport("(document.getElementById('whole').scrollIntoView({ block: 'end' }), true)");
-    await sleep(200);
-    const rects = await ctx.page.evaluateAll(`(() => {
-      if (${IN_REPORT}) { const r = document.getElementById('whole').getBoundingClientRect(); return { at: [r.right - 38, r.bottom - 22] }; }
-      const shell = window === window.top || (location.pathname.startsWith('/f/') && new URLSearchParams(location.search).get('open_artifacts_id') === ${JSON.stringify(ctx.report.id)});
-      const f = shell && document.querySelector('iframe');
-      if (!f) return undefined;
-      const r = f.getBoundingClientRect();
-      return { frame: [r.x + f.clientLeft, r.y + f.clientTop] };
-    })()`);
-    const at = rects.find(r => r?.at)?.at;
-    const frames = rects.filter(r => r?.frame);
-    assert.ok(at && frames.length === 2, `the report sits in two frames: ${JSON.stringify(rects)}`);
-    await ctx.page.click(...frames.reduce(([x, y], f) => [x + f.frame[0], y + f.frame[1]], at));
+    // Scrolling and a late height change can move the footer while the mouse crosses the two frames.
+    let previous;
+    const target = await until(async () => {
+      const rects = await ctx.page.evaluateAll(`(() => {
+        if (${IN_REPORT}) {
+          const whole = document.getElementById('whole');
+          whole.scrollIntoView({ block: 'end', behavior: 'instant' });
+          const r = whole.getBoundingClientRect();
+          const at = [r.right - 38, r.bottom - 22];
+          return document.elementFromPoint(...at) === whole ? { at } : undefined;
+        }
+        const shell = window === window.top || (location.pathname.startsWith('/f/') && new URLSearchParams(location.search).get('open_artifacts_id') === ${JSON.stringify(ctx.report.id)});
+        const f = shell && document.querySelector('iframe');
+        if (!f) return undefined;
+        const r = f.getBoundingClientRect();
+        return { frame: [r.x + f.clientLeft, r.y + f.clientTop] };
+      })()`);
+      const at = rects.find(r => r?.at)?.at;
+      const frames = rects.filter(r => r?.frame);
+      const point = at && frames.length === 2 ? frames.reduce(([x, y], f) => [x + f.frame[0], y + f.frame[1]], at) : null;
+      const stable = point && previous && point.every((value, i) => value === previous[i]);
+      previous = point;
+      return stable ? point : null;
+    }, 10000);
+    assert.ok(target, 'the Open button is visible and stable inside the report’s two frames');
+    await ctx.page.click(...target);
     const opened = await until(async () => {
       const { targetInfos } = await ctx.page.cdp('Target.getTargets').catch(() => ({ targetInfos: [] }));
       return targetInfos.find(t => t.type === 'page' && t.url.startsWith(`${ctx.daemon.origin}/a/${ctx.totals.id}`) && !t.url.includes('open_artifacts_embed'));

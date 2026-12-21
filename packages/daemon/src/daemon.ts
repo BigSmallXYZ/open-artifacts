@@ -907,7 +907,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       typesUsing: () => this.types.list().filter((t) => t.enabled && t.media?.length).map((t) => ({ id: t.id, name: t.name, media: t.media ?? [] })),
       // A source that binds a tool of a connector calls it through the one place connectors run (made below).
       tools: {
-        problem: (server) => this.pageMcp.boundProblem(server),
+        problem: (server, mode) => this.pageMcp.boundProblem(server, mode),
         tools: (server, artifact) => this.pageMcp.boundTools(server, artifact),
         call: (server, tool, args, options) => this.pageMcp.boundCall(server, tool, args, options),
         servers: (only) => this.pageMcp.boundServers(only),

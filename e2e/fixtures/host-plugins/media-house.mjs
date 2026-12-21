@@ -1,7 +1,8 @@
-// The site's own source for e2e/host-media.test.mjs: every picture it makes is a 3×2 PNG (the fake vendor's are 4×4,
+// The site's own source for the Node and Worker tests: every picture it makes is a 3×2 PNG (the fake vendor's are 4×4,
 // so a page can tell who made its picture), every sound effect a silent WAV of the length asked (half a second when
-// none is), and each call it is handed is appended, as JSON, to the file `out` names, for the test to read what the
+// none is), and when `out` is set, each call is appended as JSON to that file, for the test to read what the
 // site gave it. It also lists video, which a site never makes: the host warns at its start and refuses each call.
+import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
@@ -51,15 +52,15 @@ export default {
   apiVersion: 1,
   name: 'House pictures',
   version: '1.0.0',
-  config: { out: { type: 'string', required: true } },
+  config: { out: { type: 'string' } },
   media: {
     label: 'House pictures',
     kinds: ['image', 'sfx', 'video'],
     image: { references: false, maxCount: 1 },
     sfx: { loop: false, seconds: { min: 0.5, max: 5 }, maxCount: 1 },
-    perHour: { image: 5 },
+    perHour: { image: 5, sfx: 1 },
     create(input, ctx) {
-      fs.appendFileSync(ctx.config.out, `${JSON.stringify(input)}\n`);
+      if (ctx.config.out) fs.appendFileSync(ctx.config.out, `${JSON.stringify(input)}\n`);
       if (input.request.kind === 'sfx') return { files: [{ mime: 'audio/wav', bytes: new Uint8Array(wavOf(input.request.seconds ?? 0.5)), n: 1 }], model: 'house-chime' };
       return { files: [{ mime: 'image/png', bytes: new Uint8Array(pngOf(3, 2)) }], model: 'house-1' };
     },

@@ -297,6 +297,22 @@ test('through the gateway: stored as an upload, counted without the text or the 
   }
 });
 
+test('a cached description cannot make an app tool available after the app stops lending it', async () => {
+  const studio = fakeHost(() => ({ content: [] }));
+  const source = { ...toolSource(speechMap()), tool: { server: 'host:studio', name: 'say' } };
+  let lending = true;
+  studio.host.tools = async () => ({ tools: lending ? [{ name: 'say' }] : [] });
+  const g = gateway({ sources: { studio: source }, default: { speech: 'studio' } }, studio.host);
+  assert.equal((await g.media.offers('art_tool_test')).speech?.available, true);
+  lending = false;
+  const gone = (await g.media.offers('art_tool_test')).speech;
+  assert.equal(gone?.available, false);
+  assert.match(gone?.reason ?? '', /host:studio.*say/);
+  lending = true;
+  assert.equal((await g.media.offers('art_tool_test')).speech?.available, true);
+  assert.equal(studio.calls.length, 0);
+});
+
 test('a connector that is missing, turned off or not lent: unavailable with the reason, and a call says it', async () => {
   const source = toolSource(speechMap());
   const gone = fakeHost(() => ({ content: [] }), { problem: 'No connected agent app lends the MCP server eleven (host:eleven).' });
@@ -680,7 +696,8 @@ test("one call's time: the kind's, at most a connector's 10 minutes or a lent se
     return true;
   });
   // A lent server's app does not hear the limit: the call is given up here, a moment after it.
-  const lent = slowHost();
+  // Keep the simulated app connected past the local deadline. Node 22 can exit with only an unref'ed timer.
+  const lent = slowHost(() => 10_000);
   const started = Date.now();
   await assert.rejects(run('host:studio', 'video', 10_000, lent.host, { lent: 300 }), (error: MediaFailure) => {
     assert.equal(error.message, 'Studio did not answer within 0.3 seconds, the most an agent app waits for one call of a server it lends. The service may already have made it, and charged for it.');
@@ -693,10 +710,10 @@ test("one call's time: the kind's, at most a connector's 10 minutes or a lent se
     assert.equal(error.message, 'Studio took longer than 0.3 seconds, the time this picture may take; it was stopped. The service may already have made it, and charged for it.');
     return true;
   });
-  // A connector reached over HTTP that sends nothing for 5 minutes: Node's fetch ends it, and the call says so.
+  // An earlier HTTP timeout: the service may have charged, even if the call's deadline has not passed.
   const quiet: MediaToolHost = { ...slowHost().host, call: async () => Promise.reject(new Error('Could not reach studio (https://studio.test/mcp): Headers Timeout Error')) };
   await assert.rejects(run('studio', 'video', 1_800_000, quiet), (error: MediaFailure) => {
-    assert.equal(error.message, 'Studio sent nothing for 5 minutes, the most a connector reached over HTTP is waited for in silence. The service may already have made it, and charged for it.');
+    assert.equal(error.message, 'The HTTP connection to Studio timed out. The service may already have made it, and charged for it.');
     return true;
   });
   // A failure before the limit is the tool's own, not a time.

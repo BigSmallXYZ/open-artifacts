@@ -17,9 +17,10 @@
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import {
   adapterMediaKinds,
+  hostServerName,
   isMediaErrorCode,
   mediaHarnessOf,
   mediaHarnessRef,
@@ -40,6 +41,8 @@ import {
   MEDIA_RUN_TIMEOUT_MS,
   mediaRunLimitOf,
   MEDIA_SETUP,
+  mediaContentType,
+  mediaExtension,
   mediaFirstOf,
   mediaLimitsOf,
   mediaPrefersOf,
@@ -153,6 +156,8 @@ export interface MediaCallContext {
   by?: MediaProvenance['by'];
   /** Keeps how a stored file was made (its reference, and the record: never a key). */
   provenance?(ref: string, record: MediaProvenance): void;
+  /** Finish the agent's action and supply any note that must travel with its result, including a task result. */
+  onSuccess?(): string | undefined;
 }
 
 /** A connected agent app whose adapter answers `media.create` (`caps.media`). */
@@ -463,11 +468,16 @@ export class MediaService {
   async describe(name: string, config: MediaSourceConfig, options: { fresh?: boolean; signal?: AbortSignal; install?: boolean } = {}): Promise<MediaSourceDescription> {
     const cacheKey = `${name}\n${JSON.stringify(config)}`;
     const kept = this.#described.get(cacheKey);
-    if (!options.fresh && kept && this.#now() - kept.at < DESCRIBE_KEEP_MS) return kept.description;
+    const cached = !options.fresh && kept && this.#now() - kept.at < DESCRIBE_KEEP_MS ? kept.description : undefined;
+    if (cached && !(config.tool && hostServerName(config.tool.server))) return cached;
     // A tool of a connector: what its mapping says, the tool checked to be there (nothing runs a command).
     if (config.tool) {
-      const described = await describeToolSource(name, config, this.#o.tools, { ...(options.signal ? { signal: options.signal } : {}), log: (line) => this.#o.log(line) });
-      this.#described.set(cacheKey, { at: this.#now(), description: described });
+      const described = await describeToolSource(name, config, this.#o.tools, {
+        ...(options.signal ? { signal: options.signal } : {}),
+        ...(cached ? { cached } : {}),
+        log: (line) => this.#o.log(line),
+      });
+      if (!cached) this.#described.set(cacheKey, { at: this.#now(), description: described });
       return described;
     }
     const key = mediaKeyOf(config, this.#env);
@@ -524,7 +534,7 @@ export class MediaService {
         return { kind, source: null, available: false, reason: `No source is set up for ${kind}. ${MEDIA_SETUP}${also}`, limit: limits[kind] };
       }
       if (source.tool) {
-        const problem = toolSourceProblem(source, this.#o.tools);
+        const problem = toolSourceProblem(source, this.#o.tools, 'status');
         return problem ? { kind, source: name, available: false, reason: problem, limit: limits[kind] } : { kind, source: name, available: true, limit: limits[kind] };
       }
       if (source.apiKey && !mediaKeyOf(source, this.#env)) {
@@ -540,7 +550,7 @@ export class MediaService {
   /**
    * `Artifact call media` without `kind`, and the `media` of every answer that hands out a type's instructions: each
    * kind's source and what it can do, or null and where to set one up. `artifactId` null: a type read before any
-   * artifact. `waitMs`: how long a source's description is waited for (an answer carrying instructions must not hang on
+   * artifact. `waitMs`: how long to wait across all sources (an answer carrying instructions must not hang on
    * a slow source); past it the kind is named without what it can do, and the description, still coming, is kept for
    * the next answer. `install: false` never downloads the providers package (the first call does). `agent`: the answer
    * is an agent's, and this is the app it runs in with the kinds its agent makes with tools of its own (null: an app
@@ -557,49 +567,45 @@ export class MediaService {
       // Filled in below, once each kind's source is known.
       out.first = Object.fromEntries(MEDIA_KINDS.map((kind) => [kind, mediaFirstOf(kind, prefer[kind], own, false)])) as MediaOffers['first'] & object;
     }
-    for (const kind of MEDIA_KINDS) {
+    // A single command can answer several kinds. Start distinct sources together and let slow descriptions
+    // finish in the cache after the shared deadline.
+    const descriptions = new Map<string, Promise<MediaSourceDescription | null>>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = options.waitMs === undefined ? null : new Promise<null>((done) => {
+      timer = setTimeout(done, options.waitMs, null).unref();
+    });
+    const offerFor = async (kind: MediaKind): Promise<MediaKindOffer | null> => {
       const choice = this.choose(kind, artifactId, config);
-      if (!choice) {
-        out[kind] = null;
-        continue;
-      }
+      if (!choice) return null;
       const name = choice.name;
       const hour = { calls: artifactId ? this.#limiter(kind, limits[kind]).hourCalls(artifactId) : 0, limit: limits[kind] };
       const remote = choice.config ? remoteOf(choice.config) : choice.adapter ? choice.adapter.caps.remote !== false : true;
       const named = { source: this.#labelOf(choice), name, remote, hour, ...(choice.via !== 'default' ? { via: choice.via } : {}) };
-      if (choice.missing) {
-        out[kind] = { ...named, available: false, reason: choice.missing };
-        continue;
-      }
+      if (choice.missing) return { ...named, available: false, reason: choice.missing };
       if (choice.adapter) {
         const caps = adapterDescription(choice.adapter)[kind];
-        out[kind] = { ...named, available: true, ...(caps ? { [kind]: caps } : {}) } as MediaKindOffer;
-        continue;
+        return { ...named, available: true, ...(caps ? { [kind]: caps } : {}) } as MediaKindOffer;
       }
       const source = choice.config!;
       // A tool whose connector is missing or turned off, or that no connected app lends: said without starting anything.
       const toolProblem = source.tool ? toolSourceProblem(source, this.#o.tools) : null;
-      if (toolProblem) {
-        out[kind] = { ...named, available: false, reason: toolProblem };
-        continue;
-      }
+      if (toolProblem) return { ...named, available: false, reason: toolProblem };
       if (source.apiKey && !mediaKeyOf(source, this.#env)) {
-        out[kind] = { ...named, available: false, reason: `${named.source}'s key comes from a variable that is not set where Open Artifacts runs.` };
-        continue;
+        return { ...named, available: false, reason: `${named.source}'s key comes from a variable that is not set where Open Artifacts runs.` };
       }
       if (source.provider && options.install === false && !findProviders(this.#env)) {
-        out[kind] = { ...named, available: true, reason: 'The providers package is downloaded at the first call.' };
-        continue;
+        return { ...named, available: true, reason: 'The providers package is downloaded at the first call.' };
       }
       try {
-        const asked = this.describe(name, source, options.install === false ? { install: false } : {});
-        // Still coming after waitMs: kept by describe for the next answer; its failure, if any, is that answer's.
-        asked.catch(() => undefined);
-        const description = options.waitMs === undefined ? await asked : await Promise.race([asked, new Promise<null>((done) => setTimeout(done, options.waitMs, null).unref())]);
-        if (!description) {
-          out[kind] = { ...named, available: true };
-          continue;
+        let pending = descriptions.get(name);
+        if (!pending) {
+          const asked = this.describe(name, source, options.install === false ? { install: false } : {});
+          pending = deadline ? Promise.race([asked, deadline]) : asked;
+          descriptions.set(name, pending);
         }
+        const description = await pending;
+        if (!description) return { ...named, available: true };
+        if (!description.kinds.includes(kind)) return { ...named, available: false, reason: `${description.label} does not answer ${kind}.` };
         const caps = description[kind];
         const offer: MediaKindOffer = { ...named, source: description.label, remote: description.remote ?? remote, available: true };
         if (caps) {
@@ -614,12 +620,18 @@ export class MediaService {
           else if (kind === 'image') offer.image = caps as MediaKindOffer['image'];
           else Object.assign(offer, { [kind]: caps });
         }
-        out[kind] = offer;
+        return offer;
       } catch (error) {
         const failure = error instanceof MediaFailure ? error : new MediaFailure('upstream_error', String((error as Error)?.message ?? error));
         // An agent reads this: no address of the service (a key never reaches a message: runMediaCommand takes it out).
-        out[kind] = { ...named, available: false, reason: failure.message.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, 'the service') };
+        return { ...named, available: false, reason: failure.message.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, 'the service') };
       }
+    };
+    try {
+      const answers = await Promise.all(MEDIA_KINDS.map(offerFor));
+      for (const [index, kind] of MEDIA_KINDS.entries()) out[kind] = answers[index]!;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     if (out.first) for (const kind of MEDIA_KINDS) out.first[kind] = mediaFirstOf(kind, prefer[kind], options.agent?.kinds ?? [], !!out[kind]);
     return out;
@@ -633,15 +645,22 @@ export class MediaService {
     const problem = mediaRequestProblem(value);
     if (problem) throw new MediaFailure('invalid_request', problem);
     const request = value as MediaRequest;
-    const running = this.#run(context, request);
-    // A video is slow and dear: its answer is a task, once what refuses it at once (no source, the limit) has had a moment to.
-    const wait = MEDIA_BACKGROUND_KINDS.includes(request.kind) ? Math.min(BACKGROUND_ANSWER_WAIT_MS, this.#o.answerWaitMs ?? MEDIA_ANSWER_WAIT_MS) : (this.#o.answerWaitMs ?? MEDIA_ANSWER_WAIT_MS);
+    const background = MEDIA_BACKGROUND_KINDS.includes(request.kind);
+    const wait = this.#o.answerWaitMs ?? MEDIA_ANSWER_WAIT_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let accepted: (() => void) | undefined;
+    // A video becomes a task as soon as the checks pass, even if the source can produce it immediately.
+    const defer = new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, background ? Math.min(BACKGROUND_ANSWER_WAIT_MS, wait) : wait, null);
+      if (background) accepted = () => resolve(null);
+    });
+    const running = this.#run(context, request, accepted).then((result) => {
+      const note = context.onSuccess?.();
+      return note ? { ...result, note } : result;
+    });
     const early = await Promise.race([
       running.then((result) => ({ result }), (error: unknown) => ({ error })),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), wait);
-      }),
+      defer,
     ]);
     if (timer) clearTimeout(timer);
     if (early) {
@@ -670,7 +689,7 @@ export class MediaService {
     return this.#run(context, value as MediaRequest);
   }
 
-  async #run(context: MediaCallContext, request: MediaRequest): Promise<MediaResult> {
+  async #run(context: MediaCallContext, request: MediaRequest, accepted?: () => void): Promise<MediaResult> {
     const started = this.#now();
     const config = this.#config();
     const kind = request.kind;
@@ -734,9 +753,15 @@ export class MediaService {
     }
     // What the source can only prefer is dropped, not refused.
     const asked = this.#degrade(request, description);
+    // A started slot counts against the hourly limit. Reject unusable files before reserving one.
+    let inputs = await this.#inputs(context, asked);
+    let waited = false;
     let release: () => void;
     try {
-      release = await this.#limiter(kind, limits[kind]).acquire(context.artifactId, context.signal ? { signal: context.signal } : {});
+      release = await this.#limiter(kind, limits[kind]).acquire(context.artifactId, {
+        ...(context.signal ? { signal: context.signal } : {}),
+        onWait: () => { waited = true; },
+      });
     } catch (error) {
       const failure = error as SampleFailure;
       const code = failure.code === 'cancelled' ? 'cancelled' : 'rate_limited';
@@ -753,7 +778,9 @@ export class MediaService {
       context.onProgress({ done, ...(Number.isFinite(total) && total >= 0 ? { total } : {}), ...(typeof raw.note === 'string' && raw.note ? { note: scrubKey(raw.note, key).slice(0, 200) } : {}) });
     };
     try {
-      const inputs = await this.#inputs(context, asked);
+      // A file may have changed while this request was queued.
+      if (waited && inputs.list.length) inputs = await this.#inputs(context, asked);
+      accepted?.();
       let result: MediaResult;
       if (choice.adapter) {
         result = await this.#runAdapter(context, choice.adapter, asked, inputs, description, progress, name);
@@ -901,7 +928,7 @@ export class MediaService {
     if (request.kind === 'transcript') {
       const file = await context.input(request.audio);
       if (!file.mime.startsWith('audio/') && !file.mime.startsWith('video/')) throw new MediaFailure('invalid_request', `audio: ${request.audio} is ${file.mime}, not a recording.`);
-      if (file.bytes > MEDIA_MAX_TRANSCRIPT_BYTES) throw new MediaFailure('invalid_request', `audio: the recording is ${Math.round(file.bytes / 1e6)} MB, more than ${MEDIA_MAX_TRANSCRIPT_BYTES / 1e6} MB.`, { fix: 'Cut it into parts and transcribe each.' });
+      if (file.bytes > MEDIA_MAX_TRANSCRIPT_BYTES) throw new MediaFailure('invalid_request', `audio: the recording is ${file.bytes} bytes, more than ${MEDIA_MAX_TRANSCRIPT_BYTES >> 20} MiB (${MEDIA_MAX_TRANSCRIPT_BYTES} bytes).`, { fix: 'Cut it into parts and transcribe each.' });
       return { list: [{ name: 'audio', path: file.path, mime: file.mime }], audio: file };
     }
     if (request.kind === 'image' && request.references?.length) {
@@ -929,21 +956,35 @@ export class MediaService {
   /** A file the command made, read and measured (inside its run folder only). */
   #made(file: MediaCommandFile, dir: string, want: 'audio' | 'image' | 'video'): { path: string; mime: string; bytes: Buffer; dur?: number; w?: number; h?: number } {
     if (!isRecord(file) || typeof file.path !== 'string' || !file.path) throw new MediaFailure('upstream_error', 'The source answered a file without a path.');
-    const path = resolve(dir, file.path);
-    const rel = relative(dir, path);
-    if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new MediaFailure('upstream_error', 'The source answered a file outside its folder; it is not used.');
+    const named = resolve(dir, file.path);
+    const rel = relative(dir, named);
+    const check = (path: string) => {
+      if (!path.startsWith(dir + sep)) throw new MediaFailure('upstream_error', 'The source answered a file outside its folder; it is not used.');
+    };
+    check(named);
+    let path: string;
     let bytes: Buffer;
     try {
+      path = realpathSync(named);
+      check(path);
       if (!statSync(path).isFile()) throw new Error('not a file');
       bytes = readFileSync(path);
-    } catch {
+    } catch (error) {
+      if (error instanceof MediaFailure) throw error;
       throw new MediaFailure('upstream_error', `The source answered a file it did not write (${rel}).`);
     }
     if (!bytes.length) throw new MediaFailure('upstream_error', `The source wrote an empty file (${rel}).`);
-    const sniffed = mediaTypeOf(path, bytes);
-    const mime = sniffed.startsWith(`${want}/`) ? sniffed : typeof file.mime === 'string' && file.mime.startsWith(`${want}/`) ? file.mime : sniffed;
+    const fromPath = mediaTypeOf(path, bytes);
+    const declared = typeof file.mime === 'string' && file.mime.startsWith(`${want}/`) ? file.mime : fromPath;
+    const mime = mediaContentType(bytes, fromPath.startsWith(`${want}/`) ? fromPath : declared);
     if (!mime.startsWith(`${want}/`)) throw new MediaFailure('upstream_error', `The source wrote ${mime} where ${want === 'audio' ? 'audio' : want === 'video' ? 'a video' : 'a picture'} was asked for.`);
-    const measured = mediaMetadata(bytes, mime) as { dur?: number; w?: number; h?: number };
+    const suffix = mediaExtension(mime);
+    if (mime !== fromPath && suffix !== 'bin' && !path.toLowerCase().endsWith(`.${suffix}`)) {
+      // Upload actions may infer the type from the path alone. Keep the original for any other result using it.
+      path = join(dir, `${want}-${randomBytes(6).toString('hex')}.${suffix}`);
+      writeFileSync(path, bytes, { flag: 'wx' });
+    }
+    const measured = mediaMetadata(bytes, mime);
     return {
       path,
       mime,
@@ -977,13 +1018,12 @@ export class MediaService {
         this.#o.log(`media ${source.name}: the provenance of ${ref} could not be kept: ${(error as Error)?.message ?? error}`);
       }
     };
-    const extension = (mime: string): string => ({ 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' })[mime] ?? 'bin';
     if (request.kind === 'speech') {
       const clips: SpeechClip[] = [];
       for (const file of Array.isArray(result.files) ? result.files : []) {
         const made = this.#made(file, dir, 'audio');
         const n = typeof file.n === 'number' && Number.isInteger(file.n) && file.n >= 1 && file.n <= request.lines.length ? file.n : clips.length + 1;
-        const ref = await context.store({ path: made.path, mime: made.mime, name: `line-${String(n).padStart(3, '0')}.${extension(made.mime)}` });
+        const ref = await context.store({ path: made.path, mime: made.mime, name: `line-${String(n).padStart(3, '0')}.${mediaExtension(made.mime)}` });
         const words = Array.isArray(file.words) && request.timestamps !== 'none' ? file.words.filter((w) => isRecord(w) && typeof w.text === 'string' && typeof w.start === 'number' && typeof w.end === 'number') : undefined;
         clips.push({ n, ref, mime: made.mime, dur: made.dur ?? 0, bytes: made.bytes.length, ...(words?.length ? { words } : {}) });
         keep(ref, { line: n, ...(typeof result.voice === 'string' && result.voice ? { voice: result.voice } : {}) });
@@ -1014,7 +1054,7 @@ export class MediaService {
     const images: MediaImage[] = [];
     for (const [i, file] of (Array.isArray(result.files) ? result.files : []).entries()) {
       const made = this.#made(file, dir, 'image');
-      const ref = await context.store({ path: made.path, mime: made.mime, name: `image-${i + 1}.${extension(made.mime)}` });
+      const ref = await context.store({ path: made.path, mime: made.mime, name: `image-${i + 1}.${mediaExtension(made.mime)}` });
       images.push({ ref, mime: made.mime, w: made.w ?? 0, h: made.h ?? 0, bytes: made.bytes.length });
       keep(ref, {});
     }
@@ -1087,7 +1127,7 @@ export class MediaService {
   /** A tool source's view with whether it answers now, as far as can be told without starting its connector. */
   #withToolState(view: MediaSourceView, source: MediaSourceConfig): MediaSourceView {
     if (!source.tool) return view;
-    const problem = toolSourceProblem(source, this.#o.tools);
+    const problem = toolSourceProblem(source, this.#o.tools, 'status');
     return { ...view, available: !problem, ...(problem ? { reason: problem } : {}) };
   }
 

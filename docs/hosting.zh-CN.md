@@ -48,7 +48,7 @@ Open Artifacts 在你自己的电脑上生成作品：幻灯片、文档、表�
 
 - Agent 在你的电脑上创建和修改作品，和没有站点时一样。
 - **发布**把作品复制到站点。从此你电脑上的文件夹就是**工作副本**：你的改动推送到站点，别人在站点上的改动回到文件夹。
-  两边冲突时以站点为准，你的版本保存在文件夹的 `_agent/conflicts/` 里。
+  两边冲突时以站点为准，你的版本保存在文件夹的 `_agent/conflicts/` 里，包括下载期间你保存的本地修改。
 - 别人在站点上发给 Agent 的评论和请求，会送到你电脑上的 Open Artifacts，再交给你的 Agent。你的电脑关机时，它们在站点
   上等着。[站点插件](plugins.zh-CN.md#钩子)可以在请求到达你的电脑前接手投递。暂存的请求和单独带有评论线程列表的消息
   会跳过插件的投递钩子。插件可以订阅 [`agent.comments_queued`](plugins.zh-CN.md#事件)，评论进入所有者的发件箱时
@@ -334,8 +334,9 @@ addEventListener('message', (event) => {
   连接”会说明浏览器连不上。https 站点上，endpoint 要是 https（或 `localhost`）；公网站点调用看的人自己网络里的地址，浏览器
   也可能拦下，除非 endpoint 允许。
 - 允许、限额、AI 标记和它的用量面板和电脑上一样，按浏览器和账号分别记。
-- **`OA_SAMPLE`**：`viewer-key`（默认）或 `off`。`off` 时首页的设置里没有模型，也不弹对话框；页面的调用以 `tools_unavailable`
-  拒绝，编辑器也不提供用模型的功能。启动输出里的 `models:` 一行会写明。
+- **`OA_SAMPLE`** 默认为 `viewer-key`。设为 `off` 后，页面的 `sample` 调用直接返回 `tools_unavailable`，不弹授权对话框，
+  编辑器也会隐藏依赖 `sample` 的功能。启动输出的 `models:` 一行会写明当前设置。媒体有独立开关。只要站点提供媒体，
+  **设置 → 模型**里仍会列出媒体来源，页面使用前仍会请求授权。浏览器按需加载这两项服务。
 - **`OA_SAMPLE_ENDPOINTS`**：看的人只能用这些 endpoint，用逗号分隔的源（`https://api.openai.com,https://gateway.example.com`）。
   不设就是任意 https endpoint。应用源的 `connect-src` 放行这个列表（或 `https:`）；页面自己的源从不放宽。
 - 站点的服务器从不调用模型：类型在服务端的 `sample` 在站点上会被拒绝。

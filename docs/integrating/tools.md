@@ -159,7 +159,7 @@ await oa.attach({ session: 'sub-7', workspace, role: 'subagent', may: { create: 
 | Field | Refuses |
 | --- | --- |
 | `create` | `Artifact` `publish` with `type_url`; `adopt` of a folder; `import` |
-| `modify` | `Artifact` `publish` with `url`; `call` of an action whose effect is `write`; `adopt` of an artifact without an owner or of its own; every `ArtifactData` action of kind `write` (`set`, `update`, `delete`, `str_replace`, `batch`) |
+| `modify` | `Artifact` `publish` with `url`; `call` of an action whose effect is `write` or a `media` call with `kind` (including transcription); `adopt` of an artifact without an owner or of its own; every `ArtifactData` action of kind `write` (`set`, `update`, `delete`, `str_replace`, `batch`) |
 | `remove` | `Artifact` `delete`; `adopt` of another session's artifact |
 | `reply` | `ArtifactComments` `reply`, `resolve`, `reopen` |
 

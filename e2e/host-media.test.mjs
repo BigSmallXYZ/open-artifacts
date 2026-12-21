@@ -288,6 +288,9 @@ describe('media on the site', { skip: skip() }, () => {
     return page;
   }
   const stored = (page, prefix) => page.evaluate(`Object.keys(localStorage).filter(k => k.startsWith(${JSON.stringify(prefix)}))`);
+  const gateways = (page) => page.evaluate(`performance.getEntriesByType('resource')
+    .map(entry => new URL(entry.name).pathname.match(/\\/assets\\/browser-(media|models)-[^/]+\\.js$/)?.[1])
+    .filter(Boolean).sort()`);
 
   /** Settings → Models on the site: a picture source of OpenAI's provider at the fake's address, with the key pasted. */
   async function addPictureSource(browser, host) {
@@ -530,6 +533,7 @@ describe('media on the site', { skip: skip() }, () => {
     const page = await openPage(ctx.other, ctx.off, ctx.off.ids.page);
     assert.equal(await inPage(page, 'window.limits'), null, 'use("media") answers nothing');
     assert.equal(await inPage(page, "document.getElementById('status').textContent"), 'No media here');
+    assert.deepEqual(await gateways(page), [], 'a page using neither gateway loads neither');
     const csp = await page.evaluate("fetch(location.href).then(r => r.headers.get('content-security-policy'))");
     assert.match(csp, /connect-src [^;]*https:/, 'sample still reaches models (OA_SAMPLE is on)');
     await page.close();
@@ -537,7 +541,7 @@ describe('media on the site', { skip: skip() }, () => {
 
   it('the site’s own source (a plugin) comes first for its kinds: it makes the picture, without any key', T, async () => {
     const out = path.join(tmpDir('host-media-house'), 'calls.jsonl');
-    ctx.house = await startHost('house', { OA_PLUGINS: JSON.stringify([{ use: PLUGIN, config: { out } }]) }, [['page', pageFolder('Lighthouse')]]);
+    ctx.house = await startHost('house', { OA_SAMPLE: 'off', OA_PLUGINS: JSON.stringify([{ use: PLUGIN, config: { out } }]) }, [['page', pageFolder('Lighthouse')]]);
     assert.match(ctx.house.log, /media: viewer key \(any https endpoint\); image, sfx by House pictures \(the site's own source\)/);
     assert.match(ctx.house.log, /media\.kinds lists video, which a site does not make \(Video is not made on a site: /, 'the plugin’s video is warned about');
     await signIn(ctx.owner, ctx.house);
@@ -550,6 +554,7 @@ describe('media on the site', { skip: skip() }, () => {
 
     const page = await openPage(ctx.owner, ctx.house, ctx.house.ids.page);
     assert.equal(JSON.stringify(await inPage(page, 'window.limitsError ?? null')), 'null', 'limits() answered at the start');
+    assert.deepEqual(await gateways(page), ['media'], 'media loads on demand without the text gateway');
     const limits = await inPage(page, 'window.limits');
     assert.deepEqual([limits?.image?.name, limits?.image?.source, limits?.image?.available], ['site', 'House pictures', true], JSON.stringify(limits));
     const before = ctx.fake.requests.length;

@@ -181,7 +181,9 @@ prompt (`About 120 seconds long.`, within the model's range; none for the fixed 
 `Instrumental only, no vocals.` The audio comes as inline data, its type read from its bytes (MP3 or WAV); lyrics that
 come with it are left out. A clip may take minutes (the request waits up to 5 minutes).
 
-Video (Gemini Omni Flash, the Interactions API): `POST {base}/v1beta/interactions`, `{model, input, response_format:
+Video (Gemini Omni Flash, the Interactions API) uses `Api-Revision: 2026-05-20` on [interaction requests](https://ai.google.dev/gemini-api/docs/background-execution)
+to read the [REST `steps` schema](https://ai.google.dev/gemini-api/docs/omni#rest-response-schema). File downloads omit the revision.
+`POST {base}/v1beta/interactions` takes `{model, input, response_format:
 {type: "video", duration: "<N>s", aspect_ratio, resolution}}`. `video.model` (default `gemini-omni-1.2-flash`;
 `gemini-omni-1.1-flash` is deprecated and left out). 3 to 15 s (default 10), 16:9 or 9:16, 360p, 720p, 1080p or 4k.
 One reference picture goes inline with the prompt (the model decides how to use it); it cannot start on a given first

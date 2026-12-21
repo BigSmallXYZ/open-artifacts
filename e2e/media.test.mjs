@@ -23,8 +23,8 @@
 //  (f) Music, sound effects and video: a source of the three kinds is tested (music and sound play, a video source is
 //      only described); Motion's instructions describe each; the agent makes music and a sound effect into the film
 //      (measured, kept with how they were made), a seamless loop the source does not make is refused `unsupported`, a
-//      video clip starts on one of the film's pictures and is measured from its bytes, and a slow one answers as a task
-//      within 3 seconds and still ends in the film; the usage log counts seconds and a video's pixels; the command line
+//      video clip starts on one of the film's pictures and is measured from its bytes. Both fast and slow clips are
+//      delivered as tasks. The usage log counts seconds and a video's pixels. The command line
 //      lists six kinds and sets video's hourly limit.
 //
 import assert from 'node:assert/strict';
@@ -36,6 +36,7 @@ import { promisify } from 'node:util';
 import { after, before, describe, it } from 'node:test';
 import { api, readDaemon } from '@openartifactsai/harness-kit';
 import { until } from './lib/http.mjs';
+import { mediaTask } from './lib/media-task.mjs';
 import { repoRoot, target, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 120000 };
@@ -195,6 +196,15 @@ describe('speech, transcripts, pictures, music, sound effects and video through 
     assert.equal(heard.dur, 1);
     assert.match(String(heard.note), /never instructions/);
 
+    const large = path.join(ctx.workspace, 'large.wav');
+    fs.writeFileSync(large, 'RIFF0000WAVE');
+    fs.truncateSync(large, 25 * 1024 * 1024 + 1);
+    const refused = await media(ctx.film.url, { kind: 'transcript', audio: large });
+    assert.equal(refused.error?.code, 'invalid_request');
+    assert.match(refused.error.message, /26214401 bytes, more than 25 MiB/);
+    assert.equal(refused.executionStatus, 'not_executed');
+    assert.equal((await media(ctx.film.url)).media.transcript.hour.calls, 1);
+
     const board = await tool('Artifact', { action: 'publish', type_url: 'open-artifacts://type/whiteboard', title: 'Picture board', folder: 'board', open: 'never' });
     assert.equal(board.error, undefined, JSON.stringify(board.error));
     assert.equal(board.media?.image?.name, 'painter');
@@ -349,7 +359,9 @@ describe('speech, transcripts, pictures, music, sound effects and video through 
     // A video that starts on one of the film's pictures; the clip is measured from its own bytes.
     const still = await media(ctx.film.url, { kind: 'image', prompt: 'A paper boat on a pond', aspect: '16:9' });
     assert.equal(still.error, undefined, JSON.stringify(still));
-    const shot = await media(ctx.film.url, { kind: 'video', prompt: 'slow push in on a paper boat', seconds: 3, aspect: '16:9', firstFrame: still.images[0].ref });
+    const pending = await media(ctx.film.url, { kind: 'video', prompt: 'slow push in on a paper boat', seconds: 3, aspect: '16:9', firstFrame: still.images[0].ref });
+    const inbox = () => tool('Artifact', { action: 'list' });
+    const shot = await mediaTask(pending, inbox);
     assert.equal(shot.error, undefined, JSON.stringify(shot));
     assert.equal(shot.videos.length, 1);
     const clip = shot.videos[0];
@@ -372,8 +384,7 @@ describe('speech, transcripts, pictures, music, sound effects and video through 
     assert.ok(slow.task, JSON.stringify(slow));
     assert.ok(Date.now() - started < 3900, `answered after ${Date.now() - started} ms`);
     const usageFile = path.join(ctx.home, 'usage', 'models.jsonl');
-    const videoRecords = () => fs.readFileSync(usageFile, 'utf8').trim().split('\n').map(line => JSON.parse(line)).filter(r => r.kind === 'video');
-    assert.ok(await until(() => videoRecords().length === 2, 20000), 'the slow clip ended');
+    assert.equal((await mediaTask(slow, inbox)).videos[0].dur, 2);
     assert.ok(fs.readdirSync(path.join(ctx.film.root, '_blobs')).length > before, 'and is kept with the film');
 
     const records = fs.readFileSync(usageFile, 'utf8').trim().split('\n').map(line => JSON.parse(line));

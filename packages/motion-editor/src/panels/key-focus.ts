@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { MODAL_DIALOG } from '../layers/press-away.ts';
 import { useUi } from '../stores/ui.ts';
 
 export const HEAD_WAIT_MS = 1500;
@@ -46,7 +47,7 @@ function watchMovingOn(seq: number): void {
 
 /** Whether the focus may be handed to `target` now. */
 function mayHand(target: HTMLElement): boolean {
-  if (!document.hasFocus() || document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]') !== null) return false;
+  if (!document.hasFocus() || document.querySelector(MODAL_DIALOG) !== null) return false;
   const active = document.activeElement;
   const panel = target.closest('[data-video-panel]');
   return active === null || panel === null || !panel.contains(active);

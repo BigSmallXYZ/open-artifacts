@@ -26,6 +26,7 @@ import {
   newMediaDraft,
   withMediaTool,
   withMediaToolChoice,
+  withMediaToolMap,
   withMediaToolPreset,
   type MediaDraft,
 } from '../src/settings/logic/index.ts';
@@ -135,6 +136,21 @@ describe('a tool of a connector, as a draft', () => {
     assert.equal(mediaStepOneProblem({ ...blank(), server: 'studio' }), 'mediaToolMissing');
     // Choosing the own mapping for a tool that has a shipped one.
     assert.equal(withMediaToolPreset(withMediaToolChoice(blank(), 'eleven', 'text_to_speech'), '').preset, '');
+  });
+
+  it('drops hidden checks when the mapping is ready and drops custom arguments when switching back to a shipped mapping', () => {
+    const tool = withMediaToolChoice(blank(), 'studio', 'text_to_speech');
+    const own = withMediaToolPreset(tool, '');
+    const partial = withMediaToolMap({ ...own, kinds: ['speech', 'image'] }, '{"image":');
+    assert.deepEqual(partial.kinds, ['speech', 'image']);
+    const mapped = withMediaToolMap(partial, '{"image":{"args":{"prompt":"{prompt}"}}}');
+    assert.deepEqual(mapped.kinds, ['image']);
+    assert.equal(mediaStepOneProblem(mapped), null);
+    const speech = withMediaToolMap(mapped, '{"speech":{"args":{"line":"{text}"}}}');
+    assert.deepEqual(speech.kinds, ['speech']);
+    assert.deepEqual(withMediaToolPreset(speech, 'elevenlabs-speech'), tool);
+    const saved = { ...ELEVEN, map: { speech: { args: { override: true } } } };
+    assert.deepEqual(mediaSaveRequest(mediaDraftOfView(saved, []), { ...context, editing: saved }).source?.map, saved.map);
   });
 
   it('changes a saved one: its binding and mapping shown, its settings kept, never a key or an address sent', () => {

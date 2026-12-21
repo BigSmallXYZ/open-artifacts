@@ -270,7 +270,7 @@
   "agentFull": "Acesso total",
   "agentProtectedHint": "Agentes criam e editam artefatos e abrem o painel Compartilhar para você. Compartilhar, publicar e alterar este computador ficam com você.",
   "agentSharingHint": "Além do Protegido, agentes podem compartilhar artefatos e pastas, convidar pessoas nesta rede, atualizar ou desativar links e publicar em sites conectados. Quem tiver um link pode abrir o que ele compartilha.",
-  "agentFullHint": "Além de Permitir compartilhamento, agentes podem usar a linha de comando para alterar configurações, gerenciar sites, publicar dados ao vivo, confiar em projetos e instalar código executável. Escolha isto só se confiar em todos os agentes conectados. Agentes nunca podem alterar estas permissões.",
+  "agentFullHint": "Além de Permitir compartilhamento, agentes podem usar a linha de comando para alterar configurações, gerenciar sites, publicar dados ao vivo, confiar em projetos e instalar código executável. Só você pode alterar essas permissões, gerenciar acessos remotos, configurar ou testar fontes de modelos e mídia e aprovar solicitações das páginas. Escolha esta opção apenas se confiar em todos os agentes conectados.",
   "agentSitesAllowed": "Agentes ainda podem publicar nos sites que você permitiu um a um: {sites}.",
   "agentApply": "Salvar permissões",
   "agentApplied": "Salvo. Se uma conversa ainda mostrar as instruções antigas, reconecte o plugin ou inicie outra conversa.",

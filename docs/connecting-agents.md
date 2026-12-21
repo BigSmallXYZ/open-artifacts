@@ -304,6 +304,7 @@ for the live share. Check `open-artifacts remote status` for `in sync`.
   files while it retries the others. The agent still sees changes that reached your computer in `changed_files`
   on its next read.
 - If both change the same thing, the site's version wins and yours is kept in `_agent/conflicts/` in the folder.
+  This includes edits you save while the file is downloading. The agent gets a message naming the affected files.
 - Opening the artifact on your computer (`/a/<id>` on the local port) sends you to the web address while the site can
   be reached; when it cannot, the local page shows the working copy and changes wait.
 - Snapshots and exports by the agent still run on your computer, from the working copy.
@@ -715,7 +716,7 @@ A page published to a site keeps its declaration, but what it reaches there diff
 - **`media`** is made for the artifact's owner and editors only, with **their own key** (added in the home page's
   Settings → Models and kept in their browser) or with the site's own source, a host plugin, for the kinds it makes.
   Anyone else's call rejects `not_granted`. What is made is stored as the artifact's uploads, as a person's upload
-  there is. The site's operator may turn viewers' keys off (`OA_MEDIA=off`). See
+  there is. The site's operator may turn viewers' media keys off (`OA_MEDIA=off`) independently of `OA_SAMPLE`. See
   [Pages and editors that make media](hosting.md#pages-and-editors-that-make-media).
 - **Your agent makes media on your computer.** `Artifact {action: "call", name: "media"}` on an artifact you
   published with Link runs there, with your sources; the files and their provenance reach the site with the next sync.

@@ -159,6 +159,7 @@ ticketed `embed_url`; any other gets `embed_url` without a ticket. The daemon sh
 
 `session` and `workspace` name a session of the calling harness. A session with no id is keyed by its workspace.
 `may` is `{ create?, modify?, remove?, reply? }` ([tools](../integrating/tools.md#session-permissions)).
+A session with `modify: false` can list media sources. It cannot call `media` with a `kind`, including `transcript`.
 
 ## Daemon → adapter
 

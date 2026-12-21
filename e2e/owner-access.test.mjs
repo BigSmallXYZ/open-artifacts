@@ -223,6 +223,17 @@ describe('HTTPS owner library', { skip }, () => {
       const open = artifact => chrome.load(origin + '/a/' + daemon.store.require(artifact.url).id, { ignore: [/favicon\.ico/, /open-artifacts\.artifact\.share/] });
       const slides = await open(deck);
       assert.ok(await slides.waitFor("!!document.querySelector('[data-open-artifacts-thumbs] [data-slide-index]')", 15000), await report(slides));
+      // The editor asks the Shell for both capabilities. Each request crosses from the library to the editor's port.
+      const [limits] = (await slides.evaluateAll(`(async () => {
+        if (!document.querySelector('[data-open-artifacts-thumbs] [data-slide-index]')) return null;
+        const read = async name => {
+          try { return await (await window.openartifacts.use(name)).limits(); }
+          catch (e) { return { code: e.code, message: e.message }; }
+        };
+        return { media: await read('media'), sample: await read('sample') };
+      })()`)).filter(Boolean);
+      assert.equal(limits?.media.image, null, JSON.stringify(limits));
+      assert.ok(limits.sample.maxPromptBytes > 0, JSON.stringify(limits));
       // Exercise the Shell broker's cross-port JSON write (including a real credential-free CORS preflight).
       const edit = await slides.evaluate(`(async () => {
         const editor = document.querySelector('iframe[name="open-artifacts-shell"]').src;

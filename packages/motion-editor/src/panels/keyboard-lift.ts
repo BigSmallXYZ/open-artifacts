@@ -3,10 +3,11 @@
  * and is made no taller than the room left, so the field stays in sight. Dialogs keep themselves in view already.
  */
 
+import { MODAL_DIALOG } from '../layers/press-away.ts';
 import { keyboardCover } from './sheet.ts';
 
 /** A popup (a popover or a menu) whose box moves up. */
-export const LIFTED_POPUP = '[role="dialog"]:not([aria-modal="true"]), [role="menu"]';
+export const LIFTED_POPUP = `[role="dialog"]:not(${MODAL_DIALOG}), [role="menu"]`;
 /** The side panel beside the film (as a sheet it rides on the keyboard already). */
 export const LIFTED_PANEL = '[data-video-panel]:not([data-video-panel-sheet])';
 /** Left between the lifted box and the keyboard, and the least height it is made, in px. */

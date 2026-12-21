@@ -1852,6 +1852,8 @@ export class LinkHub {
   private async reconcile(id: string, state: SyncState): Promise<void> {
     const record = this.o.store.get(id);
     if (!record?.remote) return;
+    // Closing or unpublishing can retire this pass while the host is answering.
+    const current = () => this.syncs.get(id) === state;
     const remote = record.remote;
     const root = record.root;
     const client = this.client(remote.name);
@@ -1860,8 +1862,10 @@ export class LinkHub {
     const pushable = (path: string): boolean => !serverWrittenPath(path);
     state.pending = [...new Set([...local.keys(), ...Object.keys(base)])].filter((p) => pushable(p) && (local.get(p) ?? null) !== (base[p] ?? null)).sort();
 
-    await this.pushCapabilities(record, client);
+    await this.pushCapabilities(record, client, state);
+    if (!current()) return;
     const manifest = await client.manifest(id);
+    if (!current()) return;
     const host = new Map<string, string>();
     for (const [path, file] of Object.entries(manifest.files ?? {})) {
       if (linkSynced(path) && file && typeof file.etag === 'string') host.set(path, file.etag);
@@ -1869,7 +1873,7 @@ export class LinkHub {
 
     const pushes: LinkWrite[] = [];
     const pulls: string[] = [];
-    const conflicts: string[] = [];
+    const conflicts = new Set<string>();
     let baseChanged = false;
     const setBase = (path: string, etag: string | null): void => {
       if ((base[path] ?? null) === etag) return;
@@ -1894,7 +1898,7 @@ export class LinkHub {
       const hostChanged = h !== b;
       if (localChanged && !hostChanged) pushes.push({ path, content: null, if_match: b });
       else if (!localChanged && hostChanged) pulls.push(path);
-      else conflicts.push(path);
+      else conflicts.add(path);
     }
 
     // Pushes, read now (what is sent is what base records), in batches.
@@ -1910,28 +1914,13 @@ export class LinkHub {
       const answer = await client.writeFiles(id, sent);
       if (typeof answer.title === 'string' && answer.title) pushedTitle = answer.title;
       for (const result of answer.results ?? []) {
-        if ('conflict' in result && result.conflict) conflicts.push(result.path);
+        if ('conflict' in result && result.conflict) conflicts.add(result.path);
         else setBase(result.path, result.etag);
       }
     };
 
     const edited = new Set<string>();
     const kept: string[] = [];
-    /** Puts the host's version of `path` in the working copy (or removes it). */
-    const pull = async (path: string): Promise<void> => {
-      const file = inside(root, path);
-      const got = host.has(path) || conflicts.includes(path) ? await client.readFile(id, path) : null;
-      if (got) {
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileAtomic(file, got.bytes);
-        setBase(path, sha256(got.bytes));
-      } else {
-        rmSync(file, { force: true });
-        setBase(path, null);
-      }
-      state.hashes.delete(path);
-      edited.add(path);
-    };
     /** Keeps the working copy's version under `_agent/conflicts/`, when it has one. */
     const keep = (path: string): void => {
       const file = inside(root, path);
@@ -1945,7 +1934,7 @@ export class LinkHub {
     // Record each completed transfer even when a later file fails. Otherwise the next local edit can
     // conflict with our own upload and the agent misses edits already downloaded from the site.
     const recordProgress = (complete: boolean): void => {
-      if (this.syncs.get(id) !== state) return;
+      if (!current()) return;
       state.pending = state.pending.filter((p) => (base[p] ?? null) !== (local.get(p) ?? null) && !edited.has(p));
       const fresh = this.o.store.get(id);
       if (!fresh?.remote || fresh.remote.name !== remote.name) return; // unpublished meanwhile
@@ -1970,7 +1959,7 @@ export class LinkHub {
       }
       if (Object.keys(patch).length > 1) this.o.store.update(id, patch);
       if (edited.size) this.o.log(`link: ${id}: pulled ${edited.size} file(s) from ${remote.name}`);
-      const paths = [...new Set(conflicts)].filter((path) => edited.has(path));
+      const paths = [...conflicts].filter((path) => edited.has(path));
       if (paths.length) {
         const hasCopies = kept.some((path) => edited.has(path));
         this.tell(
@@ -1993,21 +1982,33 @@ export class LinkHub {
           content = null;
         }
         batch.push({ path: write.path, content, if_match: write.if_match ?? null });
-        if (batchBytes >= PUSH_BATCH_BYTES) await flush();
+        if (batchBytes >= PUSH_BATCH_BYTES) {
+          await flush();
+          if (!current()) return;
+        }
       }
       await flush();
+      if (!current()) return;
 
-      for (const path of pulls) {
-        // Written since the scan: that is a conflict now, not a pull.
-        if (pushable(path) && this.hashNow(root, path) !== (local.get(path) ?? null)) {
-          conflicts.push(path);
-          continue;
+      for (const path of [...pulls, ...conflicts]) {
+        const got = host.has(path) || conflicts.has(path) ? await client.readFile(id, path) : null;
+        if (!current()) return;
+        // Check after the download so an edit made during the request is also kept.
+        if (conflicts.has(path) || (pushable(path) && this.hashNow(root, path) !== (local.get(path) ?? null))) {
+          conflicts.add(path);
+          keep(path);
         }
-        await pull(path);
-      }
-      for (const path of [...new Set(conflicts)]) {
-        keep(path);
-        await pull(path);
+        const file = inside(root, path);
+        if (got) {
+          mkdirSync(dirname(file), { recursive: true });
+          writeFileAtomic(file, got.bytes);
+          setBase(path, sha256(got.bytes));
+        } else {
+          rmSync(file, { force: true });
+          setBase(path, null);
+        }
+        state.hashes.delete(path);
+        edited.add(path);
       }
       complete = true;
     } finally {
@@ -2019,11 +2020,12 @@ export class LinkHub {
    * Sends a page's declared capabilities to its host when they differ from the last agreed ones
    * (`ArtifactRemote.capabilities`): an agent changed them here. The host does not echo a Link write back.
    */
-  private async pushCapabilities(record: ArtifactRecord, client: LinkClient): Promise<void> {
+  private async pushCapabilities(record: ArtifactRecord, client: LinkClient, state: SyncState): Promise<void> {
     if (!record.remote || this.o.needsPages?.(record) !== true) return;
     const mine = capabilitiesOfRecord(record);
     if (record.remote.capabilities && sameJson(mine, record.remote.capabilities)) return;
     await client.setCapabilities(record.id, mine);
+    if (this.syncs.get(record.id) !== state) return;
     const fresh = this.o.store.get(record.id);
     if (fresh?.remote && fresh.remote.name === record.remote.name) {
       this.o.store.update(record.id, { remote: { ...fresh.remote, capabilities: mine }, updatedAt: fresh.updatedAt });

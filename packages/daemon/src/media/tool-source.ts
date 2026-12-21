@@ -22,6 +22,7 @@ import {
   MEDIA_TOOL_CALL_MAX_MS,
   MEDIA_TOOL_FETCH_MAX_BYTES,
   MEDIA_TOOL_LENT_CALL_MAX_MS,
+  mediaExtension,
   mediaToolArgs,
   mediaToolLentSlowKinds,
   mediaToolPick,
@@ -62,8 +63,8 @@ export interface MediaToolArtifact {
 
 /** The connectors, as a tool source reaches them (the daemon's `PageMcpService`). */
 export interface MediaToolHost {
-  /** Why a server cannot answer now, told without starting anything; null: it may. */
-  problem(server: string): string | null;
+  /** A known problem without starting anything. Settings can display the last known status until a fresh lookup. */
+  problem(server: string, mode?: 'status'): string | null;
   /** A server's tools (a lent server's from the app that lends it). Throws when it has none to give. */
   tools(server: string, artifact?: MediaToolArtifact): Promise<{ tools: Array<{ name: string; description?: string }>; lender?: string }>;
   /** One call of a bound tool: no question, no confirmation; counted for the artifact as a connector's calls are. */
@@ -86,12 +87,6 @@ export function durationWords(ms: number): string {
 
 /** What one request of a kind is, in a sentence ("the time this … may take"). */
 const KIND_WORDS: Record<string, string> = { speech: 'line of speech', transcript: 'transcript', image: 'picture', music: 'music', sfx: 'sound effect', video: 'video' };
-
-/**
- * How long a connector reached over HTTP may send nothing before Node's own `fetch` ends the call, ms (no answer's
- * headers, or a quiet event stream): sooner than {@link CALL_MAX_MS} for a tool that says nothing while it works.
- */
-const HTTP_QUIET_MS = 300_000;
 
 /** Said whenever a call is given up for its time: the service may have gone on with it. */
 const MAY_HAVE_MADE = 'The service may already have made it, and charged for it.';
@@ -120,11 +115,11 @@ export function toolMapOf(config: MediaSourceConfig): MediaToolResolved {
 }
 
 /** Why a tool source cannot answer now, from its entry and the connectors' configuration alone (nothing started); null: it may. */
-export function toolSourceProblem(config: MediaSourceConfig, host: MediaToolHost | undefined): string | null {
+export function toolSourceProblem(config: MediaSourceConfig, host: MediaToolHost | undefined, mode?: 'status'): string | null {
   const resolved = mediaToolResolve({ ...config, kinds: config.kinds });
   if ('problem' in resolved) return resolved.problem;
   if (!host) return 'Connectors are not reached from here.';
-  return host.problem(config.tool!.server);
+  return host.problem(config.tool!.server, mode);
 }
 
 /** What a tool source is, in words (lists, the doctor, the audit line); with a kind, the tool it waits on for it too. */
@@ -284,7 +279,7 @@ export async function describeToolSource(
   name: string,
   config: MediaSourceConfig,
   host: MediaToolHost | undefined,
-  options: { signal?: AbortSignal; log?: (line: string) => void } = {},
+  options: { signal?: AbortSignal; log?: (line: string) => void; cached?: MediaSourceDescription } = {},
 ): Promise<MediaSourceDescription> {
   const resolved = toolMapOf(config);
   const tool = config.tool!;
@@ -304,6 +299,8 @@ export async function describeToolSource(
     const asked = resolved.map[kind]?.wait?.tool;
     if (asked && !names.has(asked)) throw new MediaFailure('upstream_error', `${tool.server} has no tool named ${asked}, which its mapping asks how a ${kind} job is going.`, { fix: 'Ask the person to update the connector, or to bind another tool in Settings → Models.' });
   }
+  // App listings have a shorter lifetime than descriptions. Avoid calling a voices tool again on a cache hit.
+  if (options.cached) return options.cached;
   const description: MediaSourceDescription = { kinds: MEDIA_KINDS.filter((k) => config.kinds.includes(k)), label, remote: resolved.remote };
   for (const kind of description.kinds) {
     const entry = resolved.map[kind]!;
@@ -333,10 +330,6 @@ export async function describeToolSource(
 
 /** The kind of file a kind's call makes, by MIME family. */
 const familyOf = (kind: string): 'audio' | 'image' | 'video' | null => (kind === 'speech' || kind === 'music' || kind === 'sfx' ? 'audio' : kind === 'image' ? 'image' : kind === 'video' ? 'video' : null);
-
-/** A file name's extension for a MIME type. */
-const extensionOf = (mime: string): string =>
-  ({ 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'audio/mp4': 'm4a', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm' })[mime.split(';')[0]!.trim().toLowerCase()] ?? 'bin';
 
 /** Whether a path is inside a folder (both as they are on disk, links followed). */
 function inside(folder: string, path: string): boolean {
@@ -397,7 +390,7 @@ function fromContent(result: MediaToolResultLike, c: Collect, family: string): s
     if (data.length > (MEDIA_TOOL_FETCH_MAX_BYTES / 3) * 4 + 4) throw new MediaFailure('upstream_error', `${c.label} answered a file of more than ${MEDIA_TOOL_FETCH_MAX_BYTES >> 20} MB.`);
     const bytes = Buffer.from(data, 'base64');
     if (!bytes.length) continue;
-    const path = join(c.dir, 'files', `${c.prefix}-${out.length + 1}.${extensionOf(typeof mime === 'string' ? mime : '')}`);
+    const path = join(c.dir, 'files', `${c.prefix}-${out.length + 1}.${mediaExtension(typeof mime === 'string' ? mime : '')}`);
     writeFileSync(path, bytes);
     out.push(path);
   }
@@ -452,7 +445,7 @@ async function fromUrls(result: MediaToolResultLike, c: Collect): Promise<string
       throw new MediaFetchRefusal(`${c.label} answered an address that was not fetched: ${why}`);
     }
     const ext = extname(new URL(got.url).pathname).slice(1).toLowerCase();
-    const path = join(c.dir, 'files', `${c.prefix}-${out.length + 1}.${/^[a-z0-9]{1,5}$/.test(ext) ? ext : extensionOf(got.type ?? '')}`);
+    const path = join(c.dir, 'files', `${c.prefix}-${out.length + 1}.${/^[a-z0-9]{1,5}$/.test(ext) ? ext : mediaExtension(got.type ?? '')}`);
     writeFileSync(path, got.bytes);
     out.push(path);
   }
@@ -533,7 +526,7 @@ export async function runToolSource(p: ToolRunParams): Promise<MediaCommandResul
     mkdirSync(join(p.dir, 'in'), { recursive: true });
     const references: string[] = [];
     for (const input of p.inputs) {
-      const path = join(p.dir, 'in', `${input.name}.${extensionOf(input.mime) === 'bin' ? (extname(input.path).slice(1) || 'bin') : extensionOf(input.mime)}`);
+      const path = join(p.dir, 'in', `${input.name}.${mediaExtension(input.mime) === 'bin' ? (extname(input.path).slice(1) || 'bin') : mediaExtension(input.mime)}`);
       copyFileSync(input.path, path);
       if (input.name === 'audio') {
         inputs.audio = path;
@@ -592,9 +585,9 @@ export async function runToolSource(p: ToolRunParams): Promise<MediaCommandResul
     } catch (error) {
       if (p.signal.aborted) throw new MediaFailure('cancelled', 'The call was cancelled.');
       if (timer.signal.aborted || Date.now() - started >= limit - Math.min(1000, limit / 10)) throw timedOut(limit, ms < cap);
-      // Node's fetch ended a quiet HTTP connector (its own limit, not the call's).
+      // A server or proxy may time out before the call's own deadline.
       if (/\b(?:Headers|Body) Timeout Error\b|UND_ERR_(?:HEADERS|BODY)_TIMEOUT/.test(String((error as Error)?.message ?? error))) {
-        throw new MediaFailure('upstream_error', `${p.label} sent nothing for ${durationWords(HTTP_QUIET_MS)}, the most a connector reached over HTTP is waited for in silence. ${MAY_HAVE_MADE}`, {
+        throw new MediaFailure('upstream_error', `The HTTP connection to ${p.label} timed out. ${MAY_HAVE_MADE}`, {
           fix: 'Tell the person: a tool that takes longer needs a mapping that starts the job and asks after it (wait).',
         });
       }

@@ -53,18 +53,23 @@ const hittableMiddleOf = (page, element) =>
   })()`);
 
 /**
- * Click `element` (an expression) with the real mouse, once it has a box that holds still and nothing covers it. A
- * menu that is still opening moves its rows between reading a row's box and the click, which then lands on another
- * row (more so on a busy machine, with another suite running).
+ * Wait for the pointer target to hold still and be uncovered. Menus and panels can move their controls
+ * between the first layout and the next click or hover.
  */
-export async function clickOn(page, element, what = element) {
+export async function settledMiddleOf(page, element, what = element) {
   let at = null;
   const settled = async () => {
     const was = at;
     at = await hittableMiddleOf(page, element);
     return at && was && at.x === was.x && at.y === was.y;
   };
-  assert.ok(await until(settled, 10000), `nothing to click: ${what}`);
+  assert.ok(await until(settled, 10000), `no stable pointer target: ${what}`);
+  return at;
+}
+
+/** Click `element` (an expression) with the real mouse. */
+export async function clickOn(page, element, what = element) {
+  const at = await settledMiddleOf(page, element, what);
   await page.click(at.x, at.y);
 }
 

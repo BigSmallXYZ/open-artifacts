@@ -12,6 +12,7 @@
 import { mkdtempSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { isMediaErrorCode, MEDIA_COMMAND, MEDIA_KEY_ENV, type MediaErrorCode } from '@openartifactsai/protocol';
 import { scrubKey } from '@openartifactsai/model-gateway';
 import { removeRunFolder, runCli } from '../models/cli/process.ts';
@@ -108,6 +109,7 @@ export async function runMediaCommand<T>(run: MediaCommandRun<T>): Promise<T> {
   const dir = realpathSync(mkdtempSync(join(run.tmpRoot ?? tmpdir(), 'open-artifacts-media-')));
   const scrub = (text: string): string => scrubKey(text, run.key);
   try {
+    const decoder = new StringDecoder('utf8');
     let buffered = '';
     let answer: { result?: unknown; error?: unknown } | null = null;
     const take = (line: string): void => {
@@ -115,7 +117,8 @@ export async function runMediaCommand<T>(run: MediaCommandRun<T>): Promise<T> {
       if (!text || answer) return;
       let value: unknown;
       try {
-        value = JSON.parse(text);
+        // A program can echo its key even on success, for example in a model label or a failed line.
+        value = JSON.parse(text, run.key ? (_, field: unknown) => typeof field === 'string' ? scrub(field) : field : undefined);
       } catch {
         return;
       }
@@ -146,7 +149,7 @@ export async function runMediaCommand<T>(run: MediaCommandRun<T>): Promise<T> {
       maxStderrBytes: MAX_STDERR,
       killGraceMs: KILL_GRACE_MS,
       onStdout: (chunk) => {
-        buffered += Buffer.from(chunk).toString('utf8');
+        buffered += decoder.write(chunk);
         let at: number;
         while ((at = buffered.indexOf('\n')) >= 0) {
           take(buffered.slice(0, at));
@@ -154,7 +157,7 @@ export async function runMediaCommand<T>(run: MediaCommandRun<T>): Promise<T> {
         }
       },
     });
-    take(buffered);
+    take(buffered + decoder.end());
     const stderr = scrub(outcome.stderr.trim());
     if (stderr) run.stderr?.(stderr);
     if (outcome.reason === 'aborted') throw new MediaFailure('cancelled', 'The call was cancelled.');

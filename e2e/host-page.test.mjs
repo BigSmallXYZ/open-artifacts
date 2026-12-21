@@ -20,6 +20,7 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
+import { filesIn, nextDownload, noDownload } from './lib/downloads.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
@@ -253,6 +254,7 @@ describe('a page artifact on the site in Chrome', { skip: skip() }, () => {
 
     // The same page and SDK object must respect a change to export access without reloading.
     const folder = tmpDir('viewer-downloads');
+    const seen = filesIn(folder);
     await guest.downloadsTo(folder);
     await inPage(join, "window.openArtifacts.use('downloads').then(d => { window.downloads = d; return !!d; })");
     const save = () => inPage(join, "window.downloads.save({ filename: 'poll.txt', data: 'Lunch' }).then(r => r.status, e => e.code)");
@@ -260,10 +262,13 @@ describe('a page artifact on the site in Chrome', { skip: skip() }, () => {
     assert.equal(await save(), 'not_writer');
     await share({ settings: { viewersCanExport: true } });
     assert.equal(await save(), 'saved');
-    assert.ok(await until(() => fs.existsSync(path.join(folder, 'poll.txt')), 10000), 'no download');
+    const download = await nextDownload(folder, seen, 10000);
+    assert.equal(download?.name, 'poll.txt');
+    assert.equal(download.bytes.toString('utf8'), 'Lunch');
     await share({ settings: { viewersCanExport: false } });
     assert.equal(await save(), 'not_writer');
-    assert.deepEqual(fs.readdirSync(folder), ['poll.txt']);
+    assert.equal(await noDownload(folder, seen), true, 'no new download after revoking export access');
+    assert.deepEqual([...filesIn(folder).keys()], ['poll.txt']);
 
     // 9. The owner makes them a commenter, then an editor; each time their page opens again with the new level.
     const guestId = async () => (await share({})).guests?.find(g => g.name === 'Vic')?.id;

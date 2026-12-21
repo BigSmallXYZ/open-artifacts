@@ -326,17 +326,21 @@ export class PageMcpService {
     return [...all.filter((h) => h.harness === owner), ...all.filter((h) => h.harness !== owner)];
   }
 
+  #cachedHostList(host: McpHostAdapter, artifactId: string, mode?: 'status'): HarnessMcpListToolsResult | undefined {
+    const have = this.#hostLists.get(`${host.key}\n${artifactId}`);
+    return have && (mode === 'status' || Date.now() - have.at < TOOLS_TTL_MS) ? have.list : undefined;
+  }
+
   /** An adapter lists its servers for one artifact: its listing is kept for that artifact only. */
   async #hostList(host: McpHostAdapter, artifactId: string): Promise<HarnessMcpListToolsResult> {
-    const cacheKey = `${host.key}\n${artifactId}`;
-    const have = this.#hostLists.get(cacheKey);
-    if (have && Date.now() - have.at < TOOLS_TTL_MS) return have.list;
+    const cached = this.#cachedHostList(host, artifactId);
+    if (cached) return cached;
     const list = await Promise.race([
       host.listTools({ artifactId }),
       new Promise<never>((_, reject) => setTimeout(() => reject(fail('upstream_error', `${host.harness} did not list its MCP servers in time.`, { retryable: true })), HOST_LIST_TIMEOUT_MS).unref?.()),
     ]);
     const clean: HarnessMcpListToolsResult = { servers: Array.isArray(list?.servers) ? list.servers.filter((s) => s && typeof s.server === 'string' && Array.isArray(s.tools)) : [] };
-    this.#hostLists.set(cacheKey, { at: Date.now(), list: clean });
+    this.#hostLists.set(`${host.key}\n${artifactId}`, { at: Date.now(), list: clean });
     return clean;
   }
 
@@ -951,12 +955,19 @@ export class PageMcpService {
 
   /**
    * Why a server a media source binds cannot answer now, told without starting anything: a connector `connectors.json`
-   * does not set up, cannot read or turns off, or a `host:` server while no connected agent app lends MCP servers.
+   * does not set up, cannot read or turns off, or a `host:` server that no connected agent app lends.
    * Null: it may answer (whether it does is known when it is called).
    */
-  boundProblem(server: string): string | null {
+  boundProblem(server: string, mode?: 'status'): string | null {
     const lent = hostServerName(server);
-    if (lent) return this.#o.hosts().length ? null : `No connected agent app lends the MCP server ${lent} (${server}). Open the app that has it, with Open Artifacts' plugin.`;
+    if (lent) {
+      // Settings keeps the last known status. The next request can refresh an expired general listing.
+      const possible = this.#o.hosts().some((host) => {
+        const list = this.#cachedHostList(host, '', mode);
+        return !list || list.servers.some((entry) => entry.server === lent);
+      });
+      return possible ? null : `No connected agent app lends the MCP server ${lent} (${server}). Open the app that has it, with Open Artifacts' plugin.`;
+    }
     let text: string;
     try {
       text = readFileSync(this.connectors.file, 'utf8');

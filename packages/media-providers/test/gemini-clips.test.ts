@@ -103,6 +103,7 @@ test('video: answered at once; the length, aspect and resolution are the nearest
   assert.equal(seen.method, 'POST');
   assert.equal(seen.url, '/v1beta/interactions');
   assert.equal(seen.headers['x-goog-api-key'], KEY);
+  assert.equal(seen.headers['api-revision'], '2026-05-20');
   // A silent clip is only a wish: it always makes a sound track.
   assert.deepEqual(jsonOf(seen), {
     model: 'gemini-omni-9-flash',
@@ -154,6 +155,7 @@ test('video: an answer still in progress is asked after until it is done; a file
     ['POST /v1beta/interactions', 'GET /v1beta/interactions/int%2F7', 'GET /v1beta/interactions/int%2F7', 'GET /v1beta/interactions/int%2F7', 'GET /v1beta/files/clip-7:download'],
   );
   assert.equal(vendor.seen[4]!.headers['x-goog-api-key'], KEY);
+  assert.deepEqual(vendor.seen.map((s) => s.headers['api-revision']), ['2026-05-20', '2026-05-20', '2026-05-20', '2026-05-20', undefined]);
   assert.equal((jsonOf(vendor.seen[0]!).response_format as { aspect_ratio: string }).aspect_ratio, '16:9');
   const notes = ran.lines.filter((line) => 'progress' in line).map((line) => (line.progress as { note?: string }).note);
   assert.ok(notes.includes('in_progress'), JSON.stringify(notes));
@@ -166,6 +168,7 @@ test('video: a link to another host is downloaded without the key', async () => 
   assert.equal(ran.code, 0, ran.stderr);
   assert.equal(elsewhere.seen.length, 1);
   assert.equal(elsewhere.seen[0]!.headers['x-goog-api-key'], undefined);
+  assert.equal(elsewhere.seen[0]!.headers['api-revision'], undefined);
   assert.ok(!holdsKey(JSON.stringify(elsewhere.seen[0]!.headers)));
 });
 
@@ -210,5 +213,7 @@ test('video: a stopped run cancels the interaction it waits for and answers canc
   assert.ok(Date.now() - at < 1900, 'it ends before the daemon would kill it');
   assert.equal(ran.code, 1);
   assert.equal(errorOf(ran).code, 'cancelled');
-  assert.ok(vendor.seen.some((s) => s.method === 'POST' && s.url === '/v1beta/interactions/int-9/cancel' && s.headers['x-goog-api-key'] === KEY));
+  const cancel = vendor.seen.find((s) => s.method === 'POST' && s.url === '/v1beta/interactions/int-9/cancel');
+  assert.equal(cancel?.headers['x-goog-api-key'], KEY);
+  assert.equal(cancel?.headers['api-revision'], '2026-05-20');
 });

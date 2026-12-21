@@ -60,9 +60,9 @@ export function RestrictedNotice() {
           setError('');
           api.unrestrict(boot.id).then(
             async () => {
-              // The page opens again, now without the restriction (its frame's sandbox and policy come with the boot).
+              // The library event may already have reopened the page. Retry here if the detail read failed.
               await refreshArtifact();
-              await retryBoot();
+              if (useShell.getState().boot === boot) await retryBoot();
             },
             (failure: unknown) => setError(t('restrictedFailed', { error: errorText(failure) })),
           );

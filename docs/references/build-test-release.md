@@ -29,9 +29,10 @@ Keep its `PLUGIN_REPOS.copilot` entry in sync with `plugins/copilot/`.
 
 A plugin in `LIGHT_SKILL` (`plugins/doubao`, for Doubao Work, whose personal plugins hold only skills and at most 16 MB)
 gets no copy of the skill: `writeWrapper` writes a light skill into it instead, `skills/open-artifacts/SKILL.md`
-rendered for its harness in a process of its own with an empty temporary home (so nothing of this computer's settings
-or types gets in; `doubaoSkillFile` gives it the front matter Doubao Work takes and fails on a `description` over 300
-characters), the skill's `reference/`, and `scripts/open-artifacts.mjs`, the launcher bundled with esbuild from
+rendered for its harness in a separate process. The build points both the OS home (`HOME`, `USERPROFILE`) and
+Open Artifacts homes at a temporary folder so private types in `~/.agents/artifact-types` stay out of the bundle.
+`doubaoSkillFile` gives it the front matter Doubao Work takes and fails on a `description` over 300
+characters. The plugin also includes the skill's `reference/` and `scripts/open-artifacts.mjs`, the launcher bundled with esbuild from
 `plugins/doubao/src/launcher.ts` (Node 22, no dependencies, about 90 KB). `LEFT_OUT` keeps its `src/` and `README.md`
 out. Its copy in `vendor/agent-plugins/doubao/` is the whole plugin. `build-plugins.mjs` also writes
 `dist/plugins/open-artifacts-doubao.zip` (`writeDoubaoZip` in `packages/daemon/src/doubao-package.ts`, the same bytes for

@@ -348,6 +348,21 @@ test('a published doc exports here, on the working copy brought up to date first
 test('with the daemon off, the cloud page answers, reads its agent offline, and what was sent meanwhile arrives once', async () => {
   await messages();
   const url = `open-artifacts://artifact/${board}`;
+  // A sync that scanned the folder before shutdown can get its answer after both sides have changed.
+  const client = daemon.link.client('cloud');
+  const manifest = client.manifest.bind(client);
+  let resume!: () => void;
+  const blocked = new Promise<void>((resolve) => { resume = resolve; });
+  let requested = false;
+  client.manifest = async (id) => {
+    if (id === board) {
+      requested = true;
+      await blocked;
+    }
+    return manifest(id);
+  };
+  const lastSync = daemon.link.syncNow(board);
+  await waitFor(() => requested);
   daemon.close();
   await waitFor(() => !host.link.presence.online(ada.id));
 
@@ -355,6 +370,9 @@ test('with the daemon off, the cloud page answers, reads its agent offline, and 
   writeFileSync(join(rootOf(board), 'db', 'elements', 'laptop.json'), JSON.stringify({ type: 'note', x: 10, y: 20, text: 'Agent version', color: 'yellow' }));
   const bobEdit = await page(bobPage, 'db/write', { client: 'bob-tab', writes: [{ op: 'set', path: 'elements/laptop', data: { type: 'note', x: 10, y: 20, text: 'Bob version', color: 'yellow' } }] });
   assert.equal(bobEdit.status, 200, JSON.stringify(bobEdit.body));
+  resume();
+  await lastSync;
+  assert.match(local(board, 'db/elements/laptop.json') ?? '', /Agent version/, 'the stopped daemon leaves the conflict for the next connection');
 
   // The page still answers; its agent reads offline (a wake is kept, not delivered). Only the owner sees the agent
   // as available (`agentFor` in the type server), so this is Ada's page.

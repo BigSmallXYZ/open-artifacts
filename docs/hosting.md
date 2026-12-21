@@ -53,7 +53,7 @@ The product and the code use different words for the same things. The guides use
 - The agent makes and edits the artifact on your computer, as without a site.
 - **Publish** copies the artifact to the site. From then on, the folder on your computer is a **working copy**: your
   changes are pushed to the site, and changes people make on the site come back to the folder. If the two collide,
-  the site's version wins and yours is kept under `_agent/conflicts/` in the folder.
+  the site's version wins and yours is kept under `_agent/conflicts/` in the folder, even if you save it during the download.
 - Comments and requests people send to "the agent" on the site reach your computer's Open Artifacts, which hands them
   to your agent. If your computer is off, they wait on the site. A [site plugin](plugins.md#hooks) can take a sent
   request before it reaches your computer. Staged requests and messages with a separate list of comment threads
@@ -400,9 +400,10 @@ agent apps.
   a browser may also refuse a public site's call to an address on the viewer's own network unless the endpoint allows
   it.
 - Permissions, limits, the AI mark and its usage panel work as on a computer, and are kept per browser and account.
-- **`OA_SAMPLE`**: `viewer-key` (default) or `off`. With `off` the home page's Settings has no Models section and
-  there is no dialog; a page's call
-  rejects `tools_unavailable`, and editors do not offer their model features. The start-up line `models:` says which.
+- **`OA_SAMPLE`** defaults to `viewer-key`. With `off`, a page's `sample` call returns `tools_unavailable` without
+  a prompt, and editors hide features that use `sample`. The start-up line `models:` shows the setting.
+  Media has its own switch. If the site offers media, Settings → Models still shows the media sources and
+  pages still ask for permission to use them. The browser loads each service on demand.
 - **`OA_SAMPLE_ENDPOINTS`**: the only endpoints a viewer may use, as comma-separated origins
   (`https://api.openai.com,https://gateway.example.com`). Unset, any https endpoint. The app origin's `connect-src`
   allows this list (or `https:`); a page's own origin is never widened.

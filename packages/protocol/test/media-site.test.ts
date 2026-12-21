@@ -101,6 +101,12 @@ test('what a source can only prefer is left to it, as on a computer', () => {
   assert.deepEqual(siteMediaDegrade({ kind: 'transcript', audio: 'a', granularity: 'word' }, { kinds: ['transcript'], label: 'X' }), { kind: 'transcript', audio: 'a', granularity: 'segment' });
 });
 
+test('a recognized picture keeps its actual type even when the source mislabels it', async () => {
+  const input = shape({ kind: 'image', prompt: 'A dot' }, { files: [{ mime: 'image/jpeg', bytes: PNG }] });
+  await siteMediaResult(input);
+  assert.deepEqual(input.stored, [{ name: 'image-1.png', mime: 'image/png', bytes: PNG.length }]);
+});
+
 test('a picture: stored, measured, and its provenance names the source and the page', async () => {
   const input = shape({ kind: 'image', prompt: 'A lighthouse at dusk' }, { files: [{ mime: 'image/png', bytes: PNG }], model: 'gpt-image-1', revisedPrompt: 'A lighthouse' });
   const { result, provenance } = await siteMediaResult(input);

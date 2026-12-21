@@ -5,6 +5,7 @@
  */
 import { tempDir } from './helpers.ts';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -138,6 +139,21 @@ test('doubao skill: SKILL.md rendered for the harness, under the front matter Do
   assert.ok(text.indexOf(`${DOUBAO_CLI} runtime-path`) > 0);
   assert.ok(text.indexOf('## When the command line does not start') < text.indexOf('## Installed types'));
   assert.ok(text.includes('- `slides`: Slides'), 'the built-in types are listed');
+});
+
+test('doubao packaging: the computer’s private types stay out of the shipped skill', () => {
+  const home = tempDir();
+  const target = join(home, 'plugin');
+  const privateType = join(home, '.agents', 'artifact-types', 'personal-report');
+  mkdirSync(privateType, { recursive: true });
+  writeFileSync(join(privateType, 'index.html'), '<!doctype html><title>Personal report</title>');
+  writeFileSync(join(privateType, 'artifact-type.json'), JSON.stringify({ name: 'Personal report', description: 'Private project notes' }));
+  const build = `import { writeWrapper } from './scripts/plugin-wrappers.mjs';
+    writeWrapper({ repo: process.cwd(), name: 'doubao', target: process.argv[1] });`;
+  execFileSync(process.execPath, ['--input-type=module', '-e', build, target], { cwd: REPO, env: { ...process.env, HOME: home, USERPROFILE: home } });
+  const text = readFileSync(join(target, 'skills', 'open-artifacts', 'SKILL.md'), 'utf8');
+  assert.ok(text.includes('- `slides`: Slides'));
+  assert.ok(!text.includes('personal-report') && !text.includes('Private project notes'));
 });
 
 test('doubao skill: without a list of types, the launcher section ends the file; the name is the folder asked for', () => {

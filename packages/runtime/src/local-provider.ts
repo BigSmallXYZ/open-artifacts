@@ -579,7 +579,7 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
       const { stores } = await getSession();
       // An older type server does not say it serves `sample`: the capability is not there.
       if (!stores?.sample) return null;
-      const transport = createHttpSampleTransport({ url, client, routes: API });
+      const transport = createHttpSampleTransport({ url, client, routes: API, fetch: request });
       return withTransport(createSampleFunction(transport), transport);
     },
 

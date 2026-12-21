@@ -84,7 +84,7 @@ export function BoardFrame({ path, mode, width, height, interactive, onNavigate,
       switch (event.type) {
         case 'booted': {
           boardApi(path)?.setMode(liveMode.current);
-          iframe.contentDocument?.documentElement.toggleAttribute('data-dc-canvas', liveMode.current === 'edit');
+          iframe.contentDocument?.documentElement?.toggleAttribute('data-dc-canvas', liveMode.current === 'edit');
           v.frame(path, { booted: true, size: event.size, errors: boardApi(path)?.errors() ?? [] });
           const doc = iframe.contentDocument;
           if (swipes && doc && !stopSwipes) {
@@ -188,8 +188,8 @@ export function BoardFrame({ path, mode, width, height, interactive, onNavigate,
     api?.setMode(mode);
     if (mode === 'play' && lastMode.current !== 'play') api?.restart();
     lastMode.current = mode;
-    // Canvas frames clip instead of scrolling (see frameDocument).
-    ref.current?.contentDocument?.documentElement.toggleAttribute('data-dc-canvas', mode === 'edit');
+    // During a srcdoc load the document can exist before its root. The boot handler applies the latest mode then.
+    ref.current?.contentDocument?.documentElement?.toggleAttribute('data-dc-canvas', mode === 'edit');
   }, [path, mode]);
 
   useEffect(() => {

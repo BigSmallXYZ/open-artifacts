@@ -13,7 +13,7 @@
  * the meantime loses a result that was paid for, and a site's server keeps no task running that long.
  */
 
-import { mediaMetadata, audioSeconds } from './media-measure.ts';
+import { audioSeconds, mediaContentType, mediaExtension, mediaMetadata } from './media-measure.ts';
 import type { MediaClip, MusicRequest, MusicResult, SfxRequest, SfxResult } from './media-kinds.ts';
 import {
   MEDIA_KINDS,
@@ -137,7 +137,7 @@ export function siteMediaInputProblem(request: MediaRequest, inputs: readonly Si
   for (const input of inputs) {
     if (input.name === 'audio') {
       if (!input.mime.startsWith('audio/') && !input.mime.startsWith('video/')) return `audio: the upload is ${input.mime || 'of no type'}, not a recording.`;
-      if (input.bytes.length > MEDIA_MAX_TRANSCRIPT_BYTES) return `audio: the recording is ${Math.round(input.bytes.length / 1e6)} MB, more than ${MEDIA_MAX_TRANSCRIPT_BYTES / 1e6} MB.`;
+      if (input.bytes.length > MEDIA_MAX_TRANSCRIPT_BYTES) return `audio: the recording is ${input.bytes.length} bytes, more than ${MEDIA_MAX_TRANSCRIPT_BYTES >> 20} MiB (${MEDIA_MAX_TRANSCRIPT_BYTES} bytes).`;
     } else if (input.name.startsWith('reference-')) {
       if (!input.mime.startsWith('image/')) return `references: ${input.name} is ${input.mime || 'of no type'}, not a picture.`;
       if (input.bytes.length > MEDIA_MAX_REFERENCE_BYTES) return `references: ${input.name} is more than ${MEDIA_MAX_REFERENCE_BYTES / 1e6} MB.`;
@@ -215,15 +215,12 @@ export class SiteMediaFailure extends Error {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
-const EXTENSIONS: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
-const extension = (mime: string): string => EXTENSIONS[mime] ?? 'bin';
-
 /** A file made, checked to be of the family asked for, and measured (what the source says is used only when it cannot be). */
 function measured(file: MediaMadeFile, want: 'audio' | 'image', label: string): { mime: string; bytes: Uint8Array; dur?: number; w?: number; h?: number } {
   if (!isRecord(file) || !(file.bytes instanceof Uint8Array) || !file.bytes.length) throw new SiteMediaFailure('upstream_error', `${label} answered an empty file.`);
-  const mime = typeof file.mime === 'string' ? file.mime.split(';')[0]!.trim().toLowerCase() : '';
+  const mime = mediaContentType(file.bytes, typeof file.mime === 'string' ? file.mime : '');
   if (!mime.startsWith(`${want}/`)) throw new SiteMediaFailure('upstream_error', `${label} made ${mime || 'a file of no type'} where ${want === 'audio' ? 'audio' : 'a picture'} was asked for.`);
-  const size = mediaMetadata(file.bytes, mime) as { dur?: number; w?: number; h?: number };
+  const size = mediaMetadata(file.bytes, mime);
   return {
     mime,
     bytes: file.bytes,
@@ -241,7 +238,7 @@ async function speech({ request, made, by, store }: SiteMediaShape, model: strin
   for (const file of made.files) {
     const out = measured(file, 'audio', by.label);
     const n = typeof file.n === 'number' && Number.isInteger(file.n) && file.n >= 1 && file.n <= asked.lines.length ? file.n : clips.length + 1;
-    const ref = await store({ bytes: out.bytes, mime: out.mime, name: `line-${String(n).padStart(3, '0')}.${extension(out.mime)}` });
+    const ref = await store({ bytes: out.bytes, mime: out.mime, name: `line-${String(n).padStart(3, '0')}.${mediaExtension(out.mime)}` });
     const words = Array.isArray(file.words) && asked.timestamps !== 'none' ? file.words.filter((w: MediaWord) => isRecord(w) && typeof w.text === 'string' && typeof w.start === 'number' && typeof w.end === 'number') : undefined;
     clips.push({ n, ref, mime: out.mime, dur: out.dur ?? 0, bytes: out.bytes.length, ...(words?.length ? { words } : {}) });
     keep(ref, { line: n, ...(typeof made.voice === 'string' && made.voice ? { voice: made.voice } : {}) });
@@ -270,7 +267,7 @@ async function image({ made, by, store }: SiteMediaShape, model: string, keep: (
   const images: MediaImage[] = [];
   for (const [i, file] of made.files.entries()) {
     const out = measured(file, 'image', by.label);
-    const ref = await store({ bytes: out.bytes, mime: out.mime, name: `image-${i + 1}.${extension(out.mime)}` });
+    const ref = await store({ bytes: out.bytes, mime: out.mime, name: `image-${i + 1}.${mediaExtension(out.mime)}` });
     images.push({ ref, mime: out.mime, w: out.w ?? 0, h: out.h ?? 0, bytes: out.bytes.length });
     keep(ref, {});
   }
@@ -297,7 +294,7 @@ async function clips({ request, made, by, store }: SiteMediaShape, model: string
   for (const file of made.files) {
     const measuredFile = measured(file, 'audio', by.label);
     const n = typeof file.n === 'number' && Number.isInteger(file.n) && file.n >= 1 && file.n <= count && !taken(file.n) ? file.n : free();
-    const ref = await store({ bytes: measuredFile.bytes, mime: measuredFile.mime, name: `${stem}-${n}.${extension(measuredFile.mime)}` });
+    const ref = await store({ bytes: measuredFile.bytes, mime: measuredFile.mime, name: `${stem}-${n}.${mediaExtension(measuredFile.mime)}` });
     out.push({ n, ref, mime: measuredFile.mime, dur: measuredFile.dur ?? 0, bytes: measuredFile.bytes.length });
     keep(ref, {});
   }

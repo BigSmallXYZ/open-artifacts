@@ -187,6 +187,21 @@ test('what the source cannot do: a requirement is refused before it runs, a pref
   await assert.rejects(s.media.call(s.context(), { kind: 'speech', lines: [] }), (error: MediaFailure) => error.code === 'invalid_request');
 });
 
+test('a PNG saved as a JPEG is handed to the upload action as a PNG', async () => {
+  const s = setup({ sources: { f: fixture({ options: { fixture: 'misnamed-png' } }) }, default: { image: 'f' } });
+  const store = s.context().store;
+  const context = s.context({
+    store: async (made) => {
+      assert.match(made.path, /\.png$/);
+      assert.equal(made.name, 'image-1.png');
+      assert.equal(made.mime, 'image/png');
+      return store(made);
+    },
+  });
+  const result = await s.media.run(context, { kind: 'image', prompt: 'A grey square' }) as ImageResult;
+  assert.equal(result.images[0]!.mime, 'image/png');
+});
+
 test('pictures and transcripts: inputs by name, sizes and seconds measured here', async () => {
   const dir = tempDir();
   const dump = join(dir, 'd.json');
@@ -240,16 +255,50 @@ test('a source over its time limit is stopped; a cancel stops it too', async () 
   await assert.rejects(s.media.call(s.context({ signal: controller.signal }), { kind: 'speech', lines: [{ text: 'Never.' }] }), (error: MediaFailure) => error.code === 'cancelled');
 });
 
+test('all kinds share one description budget, asking each source once and retaining quicker answers', async (t) => {
+  const s = setup({ sources: { slow: fixture(), quick: fixture() }, default: { speech: 'slow', transcript: 'slow', image: 'quick' } });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const starts: string[] = [];
+  t.mock.method(s.media, 'describe', async (name: string) => {
+    starts.push(name);
+    if (name === 'slow') return new Promise<never>(() => {});
+    return { label: 'Painter', kinds: ['image'], image: { maxCount: 2 } };
+  });
+  const pending = s.media.offers(null, { waitMs: 3000, install: false });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(starts, ['slow', 'quick']);
+  t.mock.timers.tick(3000);
+  await new Promise((resolve) => setImmediate(resolve));
+  const offers = await Promise.race([pending, Promise.resolve(null)]);
+  assert.ok(offers, 'one deadline for the entire answer');
+  assert.equal(offers.speech?.available, true);
+  assert.equal(offers.transcript?.available, true);
+  assert.equal(offers.image?.image?.maxCount, 2);
+  assert.deepEqual(starts, ['slow', 'quick']);
+});
+
+test('a source that describes only some of its configured kinds is unavailable for the others', async (t) => {
+  const s = setup({ sources: { p: fixture() }, default: { image: 'p', speech: 'p' } });
+  const describe = t.mock.method(s.media, 'describe', async () => ({ label: 'Painter', kinds: ['image'] }));
+  const offers = await s.media.offers(null);
+  assert.equal(offers.image?.available, true);
+  assert.equal(offers.speech?.available, false);
+  assert.match(offers.speech?.reason ?? '', /Painter does not answer speech/);
+  assert.equal(describe.mock.callCount(), 1);
+});
+
 test('a slow call answers {task, pending} and ends as a task of the artifact\'s type', async () => {
   const s = setup({ sources: { p: fixture({ options: { fixture: 'pause' } }) }, default: { speech: 'p' } }, { answerWaitMs: 50 });
-  const answer = (await s.media.call(s.context(), { kind: 'speech', lines: [{ text: 'Later.' }] })) as { task: string; pending: boolean };
+  const answer = (await s.media.call(s.context({ onSuccess: () => 'Kept in the folder.' }), { kind: 'speech', lines: [{ text: 'Later.' }] })) as { task: string; pending: boolean };
   assert.equal(answer.pending, true);
   assert.match(answer.task, /^media-/);
   for (let i = 0; i < 100 && !s.ended.length; i++) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(s.ended.length, 1);
   assert.equal(s.ended[0]!.typeId, 'motion');
   assert.equal(s.ended[0]!.body.task, answer.task);
-  assert.equal((s.ended[0]!.body.result as SpeechResult).clips.length, 1);
+  const result = s.ended[0]!.body.result as SpeechResult & { note: string };
+  assert.equal(result.note, 'Kept in the folder.');
+  assert.equal(result.clips.length, 1);
 });
 
 test('the key goes in its variable only, never to the agent, the log or the usage records; the environment is a short list', async () => {
@@ -280,6 +329,33 @@ test('a file outside the source\'s folder, or no answer at all, is a failure', a
   const s = setup({ sources: { o: fixture({ options: { fixture: 'outside' } }), n: fixture({ options: { fixture: 'nothing' } }) }, default: { speech: 'o', image: 'n' } });
   await assert.rejects(s.media.call(s.context(), { kind: 'speech', lines: [{ text: 'Out.' }] }), (error: MediaFailure) => error.code === 'upstream_error' && /outside its folder/.test(error.message));
   await assert.rejects(s.media.call(s.context(), { kind: 'image', prompt: 'Nothing' }), (error: MediaFailure) => error.code === 'upstream_error' && /without an answer/.test(error.message));
+});
+
+test('a command cannot return a file through a link outside its run folder', async () => {
+  const folder = tempDir();
+  writeFileSync(join(folder, 'talk.wav'), silentWav(1));
+  const s = setup({ sources: { p: fixture({ options: { fixture: 'link', folder } }) }, default: { speech: 'p' } });
+  await assert.rejects(s.media.call(s.context(), { kind: 'speech', lines: [{ text: 'Hello.' }] }), /outside its folder/);
+  assert.equal(existsSync(s.stored), false);
+});
+
+test('a transcript preserves UTF-8 across writes to standard output, even without a final newline', async () => {
+  const audio = join(tempDir(), 'talk.wav');
+  writeFileSync(audio, silentWav(1));
+  const s = setup({ sources: { p: fixture({ options: { fixture: 'split-text', segments: false } }) }, default: { transcript: 'p' } });
+  const heard = await s.media.run(s.context(), { kind: 'transcript', audio }) as TranscriptResult;
+  assert.equal(heard.text, '你好，世界！');
+  assert.deepEqual(heard.segments, [{ start: 0, end: 1, text: heard.text }]);
+});
+
+test('a key echoed in a description or successful command result stays out of offers, answers and usage', async () => {
+  const s = setup({ sources: { p: fixture({ apiKey: KEY, options: { fixture: 'echo-result' } }) }, default: { speech: 'p' } });
+  const offers = await s.media.offers(null);
+  const result = await s.media.run(s.context(), { kind: 'speech', lines: [{ text: 'Hello.' }] });
+  s.usage.settle(true);
+  assert.equal(offers.speech?.source, 'Fixture [key]');
+  assert.equal(result.model, 'TTS [key]');
+  assert.ok(!readFileSync(s.usage.file, 'utf8').includes(KEY));
 });
 
 test('Settings routes: list, set, test and describe a source; nothing in them carries the key', async () => {

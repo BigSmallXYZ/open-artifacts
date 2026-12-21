@@ -26,7 +26,7 @@ import type { MediaRequest, MediaResult, ShellToPage, SiteMediaEvent, SiteMediaI
 import { MEDIA_BLOB_REF, siteMediaResult } from '@openartifactsai/protocol';
 import { mayEdit, roleOf } from '../lib/cloud.ts';
 import { browserMedia, siteMedia } from '../lib/media-backend.ts';
-import { readMediaInputs, type BrowserMediaFailure, type MediaArtifact } from '../lib/browser-media.ts';
+import type { BrowserMediaFailure, MediaArtifact } from '../lib/browser-media.ts';
 import { useShell } from './store.ts';
 
 type MediaCallMessage = { id: unknown; method: unknown; args?: unknown };
@@ -172,7 +172,7 @@ export function editorMedia(base: string): MediaCapability | null {
             request,
             signal: abort.signal,
             inputs: () =>
-              readMediaInputs(request, async (ref) => {
+              media.readInputs(request, async (ref) => {
                 const id = MEDIA_BLOB_REF.exec(ref)?.[1];
                 if (!id) throw new Error('not an upload of this artifact');
                 const response = await fetch(at(API.mediaInput, { ref }));

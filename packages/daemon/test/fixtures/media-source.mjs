@@ -12,6 +12,9 @@
  *   fixture: "slow"        waits 30 s before answering (time limits, cancelling)
  *            "pause"       waits 600 ms, or `pauseMs` (a call that answers later, as a task)
  *            "echo-key"    fails with the key in its message and on standard error (the daemon must take it out)
+ *            "echo-result" includes the key in its description and a successful result
+ *            "split-text"  writes a transcript in chunks split inside a multibyte character
+ *            "link"        answers a file through a link to a folder outside this call
  *            "refuse-key"  fails `session_expired`
  *            "outside"     answers a file outside its folder
  *            "nothing"     exits 3 without an answer
@@ -24,7 +27,7 @@
  *                          working folder) to that file, for the test to read
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
@@ -44,7 +47,7 @@ if (settings.dump) {
 if (verb === 'describe') {
   say({
     kinds: ['speech', 'transcript', 'image', 'music', 'sfx', 'video'],
-    label: settings.label ?? 'Fixture',
+    label: settings.fixture === 'echo-result' ? `Fixture ${process.env.OPEN_ARTIFACTS_MEDIA_KEY}` : settings.label ?? 'Fixture',
     remote: false,
     speech: { voices: [{ id: 'v1', name: 'Fixture voice' }, { id: 'v2', name: 'Other voice' }], defaultVoice: 'v1', timestamps: settings.words !== false, formats: ['wav'], instructions: true },
     transcript: settings.segments === false ? { words: false, segments: false, languages: ['en'] } : { words: true, languages: ['en'] },
@@ -159,6 +162,19 @@ if (mode === 'outside') {
   say({ result: { files: [{ path: '../escaped.wav', n: 1 }], model: 'fixture' } });
   process.exit(0);
 }
+if (mode === 'link') {
+  symlinkSync(settings.folder, join(out, 'link'), 'junction');
+  say({ result: { files: [{ path: 'link/talk.wav', n: 1 }], model: 'fixture' } });
+  process.exit(0);
+}
+if (mode === 'split-text') {
+  const bytes = Buffer.from(JSON.stringify({ result: { text: '你好，世界！' } }));
+  const split = bytes.indexOf('世') + 1;
+  process.stdout.write(bytes.subarray(0, split));
+  await sleep(50);
+  process.stdout.write(bytes.subarray(split));
+  process.exit(0);
+}
 
 if (request.kind === 'speech') {
   const files = [];
@@ -171,7 +187,8 @@ if (request.kind === 'speech') {
     files.push({ path: name, mime: 'audio/wav', n: i + 1, ...(words ? { words } : {}) });
     say({ progress: { done: i + 1, total: lines.length } });
   }
-  say({ result: { files, model: 'fixture-tts', voice: request.voice ?? 'v1' } });
+  const model = mode === 'echo-result' ? `TTS ${process.env.OPEN_ARTIFACTS_MEDIA_KEY}` : 'fixture-tts';
+  say({ result: { files, model, voice: request.voice ?? 'v1' } });
 } else if (request.kind === 'transcript') {
   const audio = (message.inputs ?? []).find((i) => i.name === request.audio);
   const bytes = audio ? readFileSync(audio.path).length : 0;
@@ -190,9 +207,10 @@ if (request.kind === 'speech') {
   const shade = 0x40 + ([...String(request.prompt ?? '')].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 0x80);
   const files = [];
   for (let i = 0; i < count; i++) {
-    const name = `image-${i + 1}.png`;
+    const wrongExtension = settings.fixture === 'misnamed-png';
+    const name = `image-${i + 1}.${wrongExtension ? 'jpg' : 'png'}`;
     writeFileSync(join(out, name), png(w, h, shade));
-    files.push({ path: name, mime: 'image/png' });
+    files.push({ path: name, mime: wrongExtension ? 'image/jpeg' : 'image/png' });
   }
   say({ result: { files, model: 'fixture-image', revisedPrompt: `${request.prompt} (as drawn)`, references: (request.references ?? []).length } });
 } else if (request.kind === 'music' || request.kind === 'sfx') {

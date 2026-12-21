@@ -211,6 +211,11 @@ async function readDetail(): Promise<ArtifactDetail | null> {
   const detail = await latestDetail(api.artifact(boot.id), (artifact) => {
     const current = useShell.getState();
     if (bootGen !== current.bootGen || artifact.id !== boot.id) return;
+    // Lifting a template restriction retires the frame's address. Drop it before removing the notice remounts
+    // the frame, including in tabs that only heard about the change through the library event.
+    if (!boot.pending && !boot.cloud && !boot.typeServer && current.artifact?.id === artifact.id && current.artifact.restricted && !artifact.restricted) {
+      void retryBoot();
+    }
     current.setArtifact(artifact);
     followSent(artifact.requests);
   });
