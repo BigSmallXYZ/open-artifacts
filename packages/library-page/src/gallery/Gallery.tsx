@@ -5,8 +5,9 @@
  * site); the categories; and a card for each template and type (TemplateCard.tsx), which opens its details
  * (GalleryDetail.tsx). Under the cards, **Marketplaces**: a row for each (its title, Official or Third-party, where it
  * is, how many templates it lists and when it was read, or why it could not be read), with Refresh and, but for the
- * official one, Remove; **Add a marketplace by its repository address** (AddMarketplace.tsx, in two steps); and
- * **Make your own template** (New type, on a built-in type).
+ * official one, Remove; **Add a marketplace by its repository address** (AddMarketplace.tsx, in two steps);
+ * **Install from a file or GitHub** (Install type: a `.zip`, or a template's folder in a GitHub repository); and
+ * **Make your own template** (MakeTemplate.tsx: a sentence for the person's agent, or the New type form).
  *
  * Each source is read on its own (useGallery.ts): one that cannot be read, or is slow, says so where its cards would be,
  * with Retry, and the others show at once. What a publisher wrote is text; pictures come only through the daemon.
@@ -16,12 +17,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import type { Translate } from '../i18n.ts';
 import { Icon, ICON } from '../look.tsx';
-import { NewTypeDialog } from '../settings/TypeDialogs.tsx';
+import { InstallTypeDialog, NewTypeDialog } from '../settings/TypeDialogs.tsx';
 import { SettingsButton, SettingsNote } from '../settings/primitives.tsx';
 import { errorText, useSettings, whenText } from '../settings/shared.tsx';
 import { usePage } from '../store.ts';
 import { AddMarketplaceDialog } from './AddMarketplace.tsx';
 import { GalleryDetail } from './GalleryDetail.tsx';
+import { MakeTemplateDialog } from './MakeTemplate.tsx';
 import { categoriesOf, categoryName, filterCards, galleryCards, removeAnswerOf, sourceChips, templateCardView, type GalleryTab, type SourceChip } from './logic.ts';
 import { OfficialMark, TemplateCard, templatesText } from './TemplateCard.tsx';
 import { useGalleryData, useSlow, type MarketState } from './useGallery.ts';
@@ -224,7 +226,9 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const [category, setCategory] = useState('');
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<MarketplaceView | null>(null);
-  const [making, setMaking] = useState(false);
+  // Make your own template: the sentence for an agent, or the New type form.
+  const [making, setMaking] = useState<'describe' | 'form' | null>(null);
+  const [installing, setInstalling] = useState(false);
 
   const markets = data.markets ?? [];
   const sites: TypesSite[] = data.sites.sites?.sites ?? [];
@@ -398,9 +402,14 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
       <section className="oa-gallery-foot" aria-labelledby="oa-gallery-markets" data-testid="gallery-markets">
         <div className="oa-gallery-foot-head">
           <h2 id="oa-gallery-markets">{t('gallery.markets')}</h2>
-          <button type="button" className="oa-glink" data-testid="gallery-make-own" onClick={() => setMaking(true)}>
-            {t('gallery.makeOwn')}
-          </button>
+          <span className="oa-gallery-foot-links">
+            <button type="button" className="oa-glink" data-testid="gallery-install-file" onClick={() => setInstalling(true)}>
+              {t('gallery.installFile')}
+            </button>
+            <button type="button" className="oa-glink" data-testid="gallery-make-own" onClick={() => setMaking('describe')}>
+              {t('gallery.makeOwn')}
+            </button>
+          </span>
         </div>
         {data.markets !== null && !markets.length && <p className="oa-set-hint">{t('gallery.noMarkets')}</p>}
         {markets.length > 0 && (
@@ -481,7 +490,19 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
           }}
         />
       )}
-      {making && <NewTypeDialog template onClose={() => setMaking(false)} onMade={data.types.again} />}
+      {making === 'describe' && <MakeTemplateDialog onClose={() => setMaking(null)} onForm={() => setMaking('form')} />}
+      {making === 'form' && <NewTypeDialog template onClose={() => setMaking(null)} onMade={data.types.again} onDescribe={() => setMaking('describe')} />}
+      {installing && (
+        <InstallTypeDialog
+          opened={{}}
+          onClose={() => setInstalling(false)}
+          onDone={(text) => {
+            setInstalling(false);
+            showToast(text);
+            data.types.again();
+          }}
+        />
+      )}
     </div>
   );
 }

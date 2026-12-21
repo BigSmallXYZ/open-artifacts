@@ -177,6 +177,24 @@ describe('Export (types.pack)', () => {
     assert.deepEqual(names, ['weekly-note/SKILL.md', 'weekly-note/artifact-type.json', 'weekly-note/starter/doc.md']);
   });
 
+  test('as JSON for the home page: the name and the zip in base64; a project\'s type by its folder', async () => {
+    const json = await post(R.typesPack, { id: 'weekly-note', as: 'json' });
+    assert.equal(json.status, 200, JSON.stringify(json.body));
+    assert.equal(json.body.name, 'weekly-note-0.1.0.zip');
+    const bytes = Buffer.from(String(json.body.data), 'base64');
+    assert.equal(json.body.sha256, sha(bytes));
+    assert.equal(json.body.bytes, bytes.length);
+    assert.ok(zipEntries(bytes).entries.some((e) => e.name === 'weekly-note/artifact-type.json'));
+
+    const project = tempDir('open-artifacts-share-project-');
+    writeTemplate(join(project, '.agents', 'artifact-types', 'site-brief'), 'site-brief');
+    const missing = await post(R.typesPack, { id: 'site-brief', as: 'json' });
+    assert.equal(missing.body.code, 'not_found');
+    const found = await post(R.typesPack, { id: 'site-brief', as: 'json', scope: 'project', project });
+    assert.equal(found.status, 200, JSON.stringify(found.body));
+    assert.equal(found.body.name, 'site-brief-0.1.0.zip');
+  });
+
   test('a built-in type is not exported', async () => {
     const r = await postRaw(R.typesPack, { id: 'slides' });
     const body = JSON.parse(r.body.toString('utf8')) as { code: string; message: string };

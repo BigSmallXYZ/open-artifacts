@@ -55,6 +55,7 @@ describe('settings routes', () => {
       'types.from',
       'types.install',
       'types.new',
+      'types.pack',
       'types.preview',
       'types.sites',
       'types.trust',

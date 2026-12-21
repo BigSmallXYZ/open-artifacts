@@ -1,5 +1,6 @@
 /**
- * The Types section's dialogs. "Install type": a package (a `.oatype` file, or its https address) read and checked by
+ * The Types section's dialogs. "Install type": a package (a `.zip` file, or a `.oatype` one, its https address, or a
+ * folder of a GitHub repository: `owner/repo[/path]` or its github.com address) read and checked by
  * the daemon first (`types.preview`), then everything the person decides on (name, version, source, what the page may
  * use, which hosts it may reach, its SKILL.md in full), and only then Install. "Update" of an installed type reads its
  * recorded source again and shows the same, with what changes from the copy installed now. "New type": an id, a name,
@@ -13,7 +14,7 @@ import { isKey, type Key, type Translate } from '../i18n.ts';
 import { Icon, ICON, inTypeOrder } from '../look.tsx';
 import type { InstallingRequest } from './logic/connected-site-types.ts';
 import { SettingsButton, SettingsNote, SettingsSegmented } from './primitives.tsx';
-import { CopyBlock, errorText, useSettings } from './shared.tsx';
+import { CopyBlock, errorFix, errorText, useSettings } from './shared.tsx';
 
 /** What the Install dialog opens with: nothing (the form), an installed type to update, or a site type's page. */
 export type InstallOpen = Record<string, never> | InstallingRequest;
@@ -195,7 +196,9 @@ export function InstallTypeDialog({ opened, onClose, onDone }: { opened: Install
       } else body = { name: from.file.name, data: await base64Of(from.file), ...extra };
       setPreview(await api.call<TypePackagePreview>('update' in from ? 'types.update' : 'types.preview', { body }));
     } catch (failure) {
-      setError(t('couldNotReadPackage', { error: errorText(failure) }));
+      // A repository that is a marketplace, a repository not found: what to do is in its `fix`.
+      const fix = errorFix(failure);
+      setError(t('couldNotReadPackage', { error: errorText(failure) }) + (fix ? ` ${fix}` : ''));
     }
     setBusy(false);
   };
@@ -265,7 +268,7 @@ export function InstallTypeDialog({ opened, onClose, onDone }: { opened: Install
             <input
               ref={input}
               type="file"
-              accept=".oatype,application/zip"
+              accept=".zip,.oatype,application/zip"
               hidden
               data-testid="install-type-file-input"
               onChange={(event) => {
@@ -282,7 +285,7 @@ export function InstallTypeDialog({ opened, onClose, onDone }: { opened: Install
                 className="oa-set-input"
                 name="url"
                 value={url}
-                placeholder="https://…/my-type-1.0.0.oatype"
+                placeholder={t('typePackageUrlHint')}
                 spellCheck={false}
                 onChange={(event) => setUrl(event.target.value)}
               />
@@ -347,9 +350,20 @@ const BASES = inTypeOrder(BUILTIN_TYPE_IDS);
 
 /**
  * "New type". `onMade` runs once the type is written (the list reads again). `template`: open on "On a built-in
- * type" (the gallery's "Make your own template"), which makes a template (`types.new {base}`).
+ * type", which makes a template (`types.new {base}`). `onDescribe`: the line at its head that offers to make a
+ * template from a sentence instead (gallery/MakeTemplate.tsx).
  */
-export function NewTypeDialog({ onClose, onMade, template: asTemplate = false }: { onClose(): void; onMade(): void; template?: boolean }) {
+export function NewTypeDialog({
+  onClose,
+  onMade,
+  onDescribe,
+  template: asTemplate = false,
+}: {
+  onClose(): void;
+  onMade(): void;
+  onDescribe?(): void;
+  template?: boolean;
+}) {
   const { api, t } = useSettings();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -393,6 +407,14 @@ export function NewTypeDialog({ onClose, onMade, template: asTemplate = false }:
       ) : (
         <form onSubmit={(event) => void submit(event)} data-testid="new-type-form" className="oa-set-dialog-form">
           <p>{t('newTypeDescription')}</p>
+          {onDescribe && (
+            <p className="oa-set-hint" data-testid="new-type-describe">
+              {t('makeTemplate.instead')}{' '}
+              <button type="button" className="oa-glink" onClick={onDescribe}>
+                {t('makeTemplate.insteadLink')}
+              </button>
+            </p>
+          )}
           <label className="oa-set-field">
             <span className="oa-set-field-label">{t('typeId')}</span>
             <input

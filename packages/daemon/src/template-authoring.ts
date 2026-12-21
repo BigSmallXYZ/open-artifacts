@@ -10,6 +10,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  AUTHORING_GUIDE_URL,
   BUILTIN_TYPE_IDS,
   OpenArtifactsError,
   PROGRAM_EXTENSIONS,
@@ -87,11 +88,7 @@ its choices. Do not repeat the ${base} format.${t.from ? `\n\nMade from ${t.from
 ${starter ? `\n## Starting content\n\nEach new artifact starts with a copy of \`starter/\`${t.bases.length > 1 ? ' (`starter/<base>/` for each base)' : ''}: read it first, then change it to fit the person's material.\n` : ''}`;
 }
 
-/** The published copy of the guides to making templates and types, for an agent that has no skill folder. */
-export const AUTHORING_GUIDE_URL = {
-  'new-template': 'https://open-artifacts.ai/llms/skills/open-artifacts/reference/new-template.md',
-  'new-type': 'https://open-artifacts.ai/llms/skills/open-artifacts/reference/new-type.md',
-} as const;
+export { AUTHORING_GUIDE_URL };
 
 /**
  * The guide to making a template (`new-template`) or a type (`new-type`) on this computer: `reference/<name>.md` of

@@ -2745,7 +2745,10 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       case R.typesPack: {
         // One of the person's own types zipped for them to share (the home page's Export): by id only, as a check.
         const id = String(body.id ?? '');
-        const type = this.types.list(o.workspace ?? undefined).find((t) => t.id === id);
+        // A project's type: `project`, its folder (the home page lists each known project's types), and `scope`.
+        const workspace = typeof body.project === 'string' && body.project.trim() ? body.project.trim() : (o.workspace ?? undefined);
+        const scope = body.scope === 'user' || body.scope === 'project' ? body.scope : null;
+        const type = this.types.list(workspace, { includeShadowed: scope !== null }).find((t) => t.id === id && (!scope || t.scope === scope));
         if (!type) throw new OpenArtifactsError('not_found', `No type ${id}.`, { fix: 'open-artifacts types list shows them.' });
         if (type.scope !== 'user' && type.scope !== 'project') {
           const from = type.scope === 'installed' ? typeSourceOf(type).installedFrom : undefined;
@@ -2765,10 +2768,13 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const packed = await packTypeBytes(type.dir, o);
         this.log(`audit: exported the type ${packed.id} ${packed.version} (${type.scope}, sha256 ${packed.sha256}) from ${type.dir}, asked by ${this.askedBy(req, name)}`);
         const bytes = Buffer.from(packed.bytes);
+        const fileName = packageFileName(packed.id, packed.version);
+        // `as: "json"`: for a page, whose host passes JSON answers only: the zip in base64, with its name.
+        if (body.as === 'json') return sendJson(res, 200, { name: fileName, sha256: packed.sha256, bytes: bytes.length, files: packed.files, data: bytes.toString('base64') });
         res.writeHead(200, {
           'Content-Type': 'application/zip',
           'Content-Length': bytes.length,
-          'Content-Disposition': `attachment; filename="${packageFileName(packed.id, packed.version)}"`,
+          'Content-Disposition': `attachment; filename="${fileName}"`,
           'X-Open-Artifacts-Sha256': packed.sha256,
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',

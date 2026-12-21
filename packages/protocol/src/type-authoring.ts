@@ -23,6 +23,12 @@ export type AuthoringScope = Extract<TypeScope, 'user' | 'project'>;
  */
 export const RESERVED_TYPE_IDS: readonly string[] = Object.freeze(['new-type', 'new-template']);
 
+/** The published copy of those guides, for an agent that has no skill folder (and for the home page's prompts). */
+export const AUTHORING_GUIDE_URL = Object.freeze({
+  'new-template': 'https://open-artifacts.ai/llms/skills/open-artifacts/reference/new-template.md',
+  'new-type': 'https://open-artifacts.ai/llms/skills/open-artifacts/reference/new-type.md',
+} as const);
+
 /** Type ids the built-in root may provide in this release: no installed, project or site-published type takes one. */
 export const BUILTIN_TYPE_IDS: readonly string[] = Object.freeze(['design', 'design-system', 'whiteboard', 'slides', 'data', 'sheets', 'docs', 'motion', 'page']);
 
@@ -123,6 +129,17 @@ export interface TypesFromCapabilities {
   unknown: string[];
   /** The page declared its capabilities itself: they are kept, and nothing was inferred. */
   declared?: string[];
+}
+
+/** `types.pack { id, as: "json" }`: one of the person's own types zipped for sharing, the zip in base64. */
+export interface TypesPackJson {
+  /** `<id>-<version>.zip`. */
+  name: string;
+  sha256: string;
+  bytes: number;
+  files: number;
+  /** The zip, base64. */
+  data: string;
 }
 
 export interface TypesFromResponse extends TypesNewResponse {

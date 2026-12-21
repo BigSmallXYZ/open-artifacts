@@ -8,7 +8,8 @@
  * and how big it is.
  *
  * Beside its name, at the top right, where they stay as the details scroll: Use this template (as the card's Use),
- * Install (under another id, for one whose id another type has here), Update to <version>, and Uninstall. Install,
+ * Install (under another id, for one whose id another type has here), Update to <version>, Export (one of the
+ * person's own types folder: settings/TypeExport.tsx), and Uninstall. Install,
  * Update and Uninstall act at once, on the person's click: the button says it is installing, updating or
  * uninstalling, and one that failed says why under the name and turns to Retry, which reads the package again. What
  * installs is the package these details were read from: what it brings is all on screen by then, so nothing asks
@@ -31,6 +32,7 @@ import { Icon, ICON } from '../look.tsx';
 import { SettingsButton, SettingsNote } from '../settings/primitives.tsx';
 import { errorText, useSettings } from '../settings/shared.tsx';
 import { Changes } from '../settings/TypeDialogs.tsx';
+import { useTypeExport } from '../settings/TypeExport.tsx';
 import { fileSizeText } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { GalleryImage } from './GalleryImage.tsx';
@@ -183,6 +185,9 @@ export function GalleryDetail({
   const offer = cardOffer(now);
   const flow = templateFlow(now);
   const removal = removalOf(now);
+  // Export: a template of the person's own types folder (this computer's, or one they published from here).
+  const exportable = now.local?.scope === 'user' && (card.source.kind === 'local' || now.standing === 'published-here');
+  const exporter = useTypeExport((said) => showToast(said.text));
   const official = card.source.kind === 'marketplace' && card.source.official;
   const [asId, setAsId] = useState(() => (offer === 'install-as' ? otherId(card) : ''));
   const [skill, setSkill] = useState<SkillRead>({ status: 'loading' });
@@ -341,6 +346,8 @@ export function GalleryDetail({
     // Read once per card: the id to install as is read again with its own button.
   }, [card.key]);
 
+  // Export found it not ready to share: what it lacks, in place of the details (as Uninstall's question is).
+  if (exporter.dialog) return <>{exporter.dialog}</>;
   if (asking) {
     return (
       <Dialog label={t('uninstallType')} onClose={() => setAsking(false)} testId="gallery-uninstall-dialog">
@@ -430,6 +437,18 @@ export function GalleryDetail({
           // One whose read failed can be pressed: it reads the package again, then updates.
           disabled={busy || skill.status === 'loading'}
           onClick={() => void updateNow()}
+          t={t}
+        />
+      )}
+      {exportable && (
+        <ActButton
+          testId="gallery-export"
+          icon={ICON.share}
+          label={t('exportType')}
+          working={exporter.exporting ? t('exporting') : ''}
+          failed={false}
+          disabled={busy || exporter.exporting !== null}
+          onClick={() => void exporter.run({ id: now.local!.id, title: card.name, scope: 'user' })}
           t={t}
         />
       )}

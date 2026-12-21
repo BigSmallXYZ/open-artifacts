@@ -601,6 +601,8 @@ ${START_FORM_CSS}
 .oa-set-picker-none{padding:10px;color:var(--oa-page-text-tertiary);font-size:13px;text-align:center}
 .oa-set-copy{display:flex;align-items:flex-start;gap:8px;padding:4px 4px 4px 12px;border-radius:8px;background:var(--oa-page-hover-bg)}
 .oa-set-copy code{flex:1;min-width:0;padding:5px 0;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.oa-set-copy[data-ready="false"] code{color:var(--oa-page-text-tertiary)}
+textarea.oa-set-input.oa-set-textarea{height:auto;min-height:72px;padding:8px 10px;line-height:20px;resize:vertical;font:inherit;font-size:13px}
 .oa-set-card>.oa-set-table-wrap{border-radius:12px}
 .oa-set-table-wrap{overflow-x:auto}
 .oa-set-table{width:100%;border-collapse:collapse;font-size:13px;line-height:18px}

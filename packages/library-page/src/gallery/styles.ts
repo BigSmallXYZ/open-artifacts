@@ -78,6 +78,7 @@ export const GALLERY_CSS = `
 .oa-gallery-foot-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
 .oa-gallery-foot-head h2{margin:0;font-size:15px;font-weight:600;line-height:22px}
 .oa-gallery-foot-head .oa-glink,.oa-gallery-foot-add .oa-glink{font-size:13px}
+.oa-gallery-foot-links{display:inline-flex;flex-wrap:wrap;gap:4px 16px}
 .oa-gallery-foot-add .oa-glink{display:inline-flex;align-items:center;gap:6px}
 .oa-gmarkets{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border-radius:10px;box-shadow:inset 0 0 0 .5px var(--oa-page-border)}
 .oa-gmarket{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px;border-top:.5px solid var(--oa-page-border)}

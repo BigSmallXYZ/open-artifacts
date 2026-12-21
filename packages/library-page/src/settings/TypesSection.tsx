@@ -1,8 +1,10 @@
 /**
  * Settings → Types: where types are looked for, "Install type" and "New type", the installed types (each with a switch,
  * where it comes from, its version, what its page may use and, for an installed one, which hosts it may reach, Update
- * and Uninstall; "New <type>" on the ones a session can make here), each known project's types with "Trust this
- * project", and the types on the connected sites (with the gallery, a link to it instead: each site is a tab there).
+ * and Uninstall; Export on the person's own (TypeExport.tsx); "New <type>" on the ones a session can make here), each
+ * known project's types with "Trust this project", and the types on the connected sites (with the gallery, a link to
+ * it instead: each site is a tab there). "New type" opens its form, which offers "Make a template" (describe it in a
+ * sentence, for an agent: gallery/MakeTemplate.tsx) for a template.
  */
 import type { TypesProject, TypesResponse, TypeView } from '@openartifactsai/protocol';
 import { useState } from 'react';
@@ -12,6 +14,8 @@ import { usePage } from '../store.ts';
 import { SettingsButton, SettingsGroup, SettingsNote, SettingsRow, SettingsSwitch } from './primitives.tsx';
 import { ConnectedSiteTypes, useSites } from './SiteTypes.tsx';
 import { errorText, Loading, Tag, useRead, useSettings } from './shared.tsx';
+import { MakeTemplateDialog } from '../gallery/MakeTemplate.tsx';
+import { canExport, useTypeExport } from './TypeExport.tsx';
 import { InstallTypeDialog, NewTypeDialog, type InstallOpen } from './TypeDialogs.tsx';
 
 /** What happened last, said at the head of the section. */
@@ -26,24 +30,30 @@ export function SettingsTypeIcon({ id, builtin }: { id: string; builtin: boolean
   );
 }
 
-/** One type: its switch, where it comes from, what it may use; New, Update, Uninstall. */
+/** One type: its switch, where it comes from, what it may use; New, Export, Update, Uninstall. */
 function TypeRow({
   type,
   creatable,
+  exporting,
   onToggle,
   onCreate,
+  onExport,
   onUpdate,
   onUninstall,
 }: {
   type: TypeView;
   creatable: boolean;
+  /** Export is zipping this one. */
+  exporting: boolean;
   onToggle(next: boolean): void;
   onCreate(): void;
+  onExport(): void;
   onUpdate(): void;
   onUninstall(): void;
 }) {
   const { t } = useSettings();
   const source = type.source === 'installed' ? 'sourceInstalled' : type.source === 'builtin' ? 'sourceBuiltin' : 'sourceLocal';
+  const exportable = canExport(type);
   return (
     <SettingsRow
       data-type-id={type.id}
@@ -83,12 +93,18 @@ function TypeRow({
             </>
           )}
           {type.problems.length > 0 && <SettingsNote tone="warning">{type.problems.join(' ')}</SettingsNote>}
-          {(creatable || type.source === 'installed') && (
+          {(creatable || exportable || type.source === 'installed') && (
             <span className="oa-set-actions">
               {creatable && (
                 <SettingsButton onClick={onCreate}>
                   <Icon d={ICON.plus} size={12} />
                   {t('newOf', { type: type.title })}
+                </SettingsButton>
+              )}
+              {exportable && (
+                <SettingsButton data-testid="type-export" disabled={exporting} onClick={onExport}>
+                  <Icon d={ICON.share} size={12} />
+                  {exporting ? t('exporting') : t('exportType')}
                 </SettingsButton>
               )}
               {type.source === 'installed' && (
@@ -125,9 +141,11 @@ export function TypesSection({ canCreate, gallery = false }: { canCreate: boolea
   const tiles = usePage((s) => s.types);
   const create = usePage((s) => s.create);
   const [installing, setInstalling] = useState<InstallOpen | null>(null);
-  const [making, setMaking] = useState(false);
+  // New type: its form, or "Make a template" (a sentence for an agent), which the form offers.
+  const [making, setMaking] = useState<'form' | 'describe' | null>(null);
   const [uninstalling, setUninstalling] = useState<TypeView | null>(null);
   const [said, setSaid] = useState<Said>(null);
+  const exporter = useTypeExport(setSaid);
 
   /** Runs a write, reads the list again, and says how it went (only a failure, unless `done` words it). */
   const act = async (route: Parameters<typeof api.call>[0], body: unknown, failed: 'couldNotToggleType' | 'couldNotTrust' | 'couldNotUninstall', done?: string) => {
@@ -140,13 +158,19 @@ export function TypesSection({ canCreate, gallery = false }: { canCreate: boolea
       setSaid({ tone: 'danger', text: t(failed, { error: errorText(failure) }) });
     }
   };
-  const row = (type: TypeView) => (
+  // `project`: the folder of the project whose type it is (Export finds it there).
+  const row = (type: TypeView, project?: string) => (
     <TypeRow
       key={`${type.root}:${type.id}`}
       type={type}
       creatable={canCreate && type.enabled && tiles.some((tile) => tile.id === type.id)}
+      exporting={exporter.exporting === type.id}
       onToggle={(next) => void act(next ? 'types.enable' : 'types.disable', { id: type.id }, 'couldNotToggleType')}
       onCreate={() => create(type.id)}
+      onExport={() => {
+        setSaid(null);
+        void exporter.run({ id: type.id, title: type.title, scope: type.scope, ...(project ? { project } : {}) });
+      }}
       onUpdate={() => setInstalling({ update: type.id })}
       onUninstall={() => setUninstalling(type)}
     />
@@ -176,7 +200,7 @@ export function TypesSection({ canCreate, gallery = false }: { canCreate: boolea
               <Icon d={ICON.download} size={12} />
               {t('installType')}
             </SettingsButton>
-            <SettingsButton data-testid="new-type" onClick={() => setMaking(true)}>
+            <SettingsButton data-testid="new-type" onClick={() => setMaking('form')}>
               <Icon d={ICON.plus} size={12} />
               {t('newType')}
             </SettingsButton>
@@ -187,7 +211,7 @@ export function TypesSection({ canCreate, gallery = false }: { canCreate: boolea
           hint={user ? t('typesExplain', { user }) : t('typesExplainNoUser')}
           detail={roots && <span className="oa-set-hint oa-set-faint oa-set-wrap">{t('typeRoots', { roots })}</span>}
         />
-        {list.types.length ? list.types.map(row) : <SettingsRow hint={t('noTypes')} />}
+        {list.types.length ? list.types.map((type) => row(type)) : <SettingsRow hint={t('noTypes')} />}
       </SettingsGroup>
       {(list.projects ?? []).map((project: TypesProject) => (
         <SettingsGroup
@@ -205,7 +229,7 @@ export function TypesSection({ canCreate, gallery = false }: { canCreate: boolea
           }
         >
           {!project.trusted && <SettingsRow detail={<SettingsNote tone="warning">{t('projectUntrusted')}</SettingsNote>} />}
-          {project.types.map(row)}
+          {project.types.map((type) => row(type, project.dir))}
         </SettingsGroup>
       ))}
       {gallery ? (
@@ -229,7 +253,9 @@ export function TypesSection({ canCreate, gallery = false }: { canCreate: boolea
           }}
         />
       )}
-      {making && <NewTypeDialog onClose={() => setMaking(false)} onMade={types.again} />}
+      {making === 'form' && <NewTypeDialog onClose={() => setMaking(null)} onMade={types.again} onDescribe={() => setMaking('describe')} />}
+      {making === 'describe' && <MakeTemplateDialog onClose={() => setMaking(null)} onForm={() => setMaking('form')} />}
+      {exporter.dialog}
       {uninstalling && (
         <Dialog label={t('uninstallType')} onClose={() => setUninstalling(null)}>
           <h2>{t('uninstallType')}</h2>
