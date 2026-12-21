@@ -42,14 +42,19 @@ export interface MarkdownContext {
   mediaType?: (ref: string) => string | null | undefined;
   /** Footnote keys the tab already uses: a `[^1]` in the source gets a key of its own beside them. */
   footnoteKeys?: ReadonlySet<number>;
+  /** Shared footnote label ledger across ops of one `applyOps` write, pairing split `[^1]` / `[^1]:` ops. */
+  footnoteBatch?: FootnoteBatch;
 }
 
 /** A source's footnote labels (`[^1]`, `[^note]`) and the keys they get. */
 class FootnoteLabels {
   private keys = new Map<string, number>();
   private taken: Set<number>;
-  constructor(taken?: ReadonlySet<number>) {
+  private onAssign?: (label: string, key: number) => void;
+  constructor(taken?: ReadonlySet<number>, preassigned?: ReadonlyMap<string, number>, onAssign?: (label: string, key: number) => void) {
     this.taken = new Set(taken ?? []);
+    if (preassigned) for (const [label, key] of preassigned) this.keys.set(label, key);
+    this.onAssign = onAssign;
   }
   key(label: string): number {
     let key = this.keys.get(label);
@@ -58,9 +63,99 @@ class FootnoteLabels {
       key = asNumber !== null && !this.taken.has(asNumber) ? asNumber : footnoteKeyFrom(label, this.taken);
       this.keys.set(label, key);
       this.taken.add(key);
+      this.onAssign?.(label, key);
     }
     return key;
   }
+}
+
+/**
+ * Shared footnote label ledger for one multi-op `applyOps` call. When one op writes `[^1]` without a note and another
+ * op in the same write supplies `[^1]: …` (or vice versa), both resolve to the same key. Self-contained ops that carry
+ * both `[^1]` and `[^1]: …` still get fresh keys of their own so independent sections can reuse `[^1]` without colliding.
+ */
+export class FootnoteBatch {
+  private taken: Set<number>;
+  private unpairedRefs = new Map<string, number>();
+  private unpairedNotes = new Map<string, number>();
+  constructor(taken?: ReadonlySet<number>) {
+    this.taken = new Set(taken ?? []);
+  }
+  syncTaken(keys?: ReadonlySet<number>): void {
+    if (!keys) return;
+    for (const key of keys) this.taken.add(key);
+  }
+  labelsFor(refs: ReadonlySet<string>, notes: ReadonlySet<string>): FootnoteLabels {
+    const preassigned = new Map<string, number>();
+    for (const label of notes) {
+      if (!refs.has(label) && this.unpairedRefs.has(label)) {
+        preassigned.set(label, this.unpairedRefs.get(label)!);
+        this.unpairedRefs.delete(label);
+      }
+    }
+    for (const label of refs) {
+      if (!notes.has(label) && this.unpairedNotes.has(label)) {
+        preassigned.set(label, this.unpairedNotes.get(label)!);
+        this.unpairedNotes.delete(label);
+      }
+    }
+    return new FootnoteLabels(this.taken, preassigned, (label, key) => {
+      this.taken.add(key);
+      if (refs.has(label) && !notes.has(label)) this.unpairedRefs.set(label, key);
+      else if (notes.has(label) && !refs.has(label)) this.unpairedNotes.set(label, key);
+    });
+  }
+}
+
+/** Scans non-code markdown lines for footnote reference labels (`[^id]`) and note definition labels (`[^id]:`). */
+function scanFootnoteLabels(lines: Line[], inlineOnly = false): { refs: Set<string>; notes: Set<string> } {
+  const refs = new Set<string>();
+  const notes = new Set<string>();
+  let fence: { ch: string; len: number } | null = null;
+  for (const line of lines) {
+    const text = line.text;
+    if (!inlineOnly) {
+      if (fence) {
+        if (new RegExp(`^ *${fence.ch}{${fence.len},}\\s*$`).test(text)) fence = null;
+        continue;
+      }
+      const open = FENCE.exec(text);
+      if (open) {
+        fence = { ch: open[1]![0]!, len: open[1]!.length };
+        continue;
+      }
+      const note = NOTE.exec(text);
+      if (note) {
+        notes.add(note[1]!);
+        continue;
+      }
+    }
+    // Skip inline code spans and escaped brackets when finding `[^label]` references.
+    let index = 0;
+    while (index < text.length) {
+      const ch = text[index]!;
+      if (ch === '\\') {
+        index += 2;
+        continue;
+      }
+      if (ch === '`') {
+        const ticks = /^`+/.exec(text.slice(index))![0];
+        const close = text.indexOf(ticks, index + ticks.length);
+        index = close > 0 ? close + ticks.length : index + ticks.length;
+        continue;
+      }
+      if (ch === '[') {
+        const ref = FOOTNOTE_REF.exec(text.slice(index));
+        if (ref) {
+          refs.add(ref[1]!);
+          index += ref[0].length;
+          continue;
+        }
+      }
+      index++;
+    }
+  }
+  return { refs, notes };
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', copy: '©', reg: '®', trade: '™', laquo: '«', raquo: '»', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', middot: '·', times: '×' };
@@ -93,13 +188,26 @@ const TABLE_SEP = /^ *\|? *:?-{1,}:? *(\| *:?-{1,}:? *)*\|? *$/;
 const DETAILS_OPEN = /^ {0,3}<details(?:\s[^>]*)?>\s*(.*)$/i;
 const DETAILS_CLOSE = /^\s*<\/details>\s*$/i;
 const SUMMARY = /^\s*<summary(?:\s[^>]*)?>(.*?)<\/summary>\s*(.*)$/i;
+/** `<figure>...</figure>`: a picture (or embed) with its caption paragraphs in one captioned block. */
+const FIGURE_OPEN = /^ {0,3}<figure(?:\s[^>]*)?>\s*(.*)$/i;
+const FIGURE_CLOSE = /^\s*<\/figure>\s*$/i;
+const FIGCAPTION_OPEN = /^ {0,3}<figcaption(?:\s[^>]*)?>\s*(.*)$/i;
+const FIGCAPTION_CLOSE = /<\/figcaption>\s*$/i;
 /** `[^label]: the note`: a footnote's note, its later lines and paragraphs indented four spaces. */
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]?(.*)$/;
 const FOOTNOTE_REF = /^\[\^([^\]\s]+)\]/;
 
 export function parseMarkdown(markdown: string, ids: IdSource, chips: Chips = {}, context: MarkdownContext = {}): Block[] {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n').map(expandTabs);
-  return new BlockParser(ids, chips, context, new FootnoteLabels(context.footnoteKeys)).blocks(lines.map(text => ({ text, indent: indentOf(text) })));
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n').map(expandTabs).map(text => ({ text, indent: indentOf(text) }));
+  let labels: FootnoteLabels;
+  if (context.footnoteBatch) {
+    context.footnoteBatch.syncTaken(context.footnoteKeys);
+    const { refs, notes } = scanFootnoteLabels(lines, false);
+    labels = context.footnoteBatch.labelsFor(refs, notes);
+  } else {
+    labels = new FootnoteLabels(context.footnoteKeys);
+  }
+  return new BlockParser(ids, chips, context, labels).blocks(lines);
 }
 
 /** Markdown that must stay inline (a replace of chars, an insert inside a line): one paragraph's content. */
@@ -107,7 +215,15 @@ export function parseMarkdownInline(markdown: string, ids: IdSource, chips: Chip
   const text = markdown.replace(/\r\n?/g, '\n').trim();
   if (/\n\s*\n/.test(text) || /^(#{1,6} |[-*+] |\d+[.)] |> |```|~~~|\|)/m.test(text))
     throw new MarkdownError('markdown_blocks', 'this place takes inline text; to write blocks, target a block (side before/after) or the root');
-  return new InlineParser(ids, chips, context, new FootnoteLabels(context.footnoteKeys)).parse(text);
+  let labels: FootnoteLabels;
+  if (context.footnoteBatch) {
+    context.footnoteBatch.syncTaken(context.footnoteKeys);
+    const { refs, notes } = scanFootnoteLabels([{ text, indent: 0 }], true);
+    labels = context.footnoteBatch.labelsFor(refs, notes);
+  } else {
+    labels = new FootnoteLabels(context.footnoteKeys);
+  }
+  return new InlineParser(ids, chips, context, labels).parse(text);
 }
 
 class BlockParser {
@@ -143,7 +259,7 @@ class BlockParser {
         paragraphs.push([]);
         continue;
       }
-      if (line.indent < 4 && (NOTE.test(line.text) || FENCE.test(line.text) || HR.test(line.text) || HEADING.test(line.text) || QUOTE.test(line.text) || LIST_ITEM.test(line.text)))
+      if (line.indent < 4 && (NOTE.test(line.text) || FENCE.test(line.text) || HR.test(line.text) || HEADING.test(line.text) || QUOTE.test(line.text) || LIST_ITEM.test(line.text) || FIGURE_OPEN.test(line.text)))
         break;
       paragraphs.at(-1)!.push(line.text.trim());
       index++;
@@ -181,6 +297,10 @@ class BlockParser {
       }
       if (DETAILS_OPEN.test(text)) {
         index = this.toggle(lines, index, out);
+        continue;
+      }
+      if (FIGURE_OPEN.test(text)) {
+        index = this.figure(lines, index, out);
         continue;
       }
       if (NOTE.test(text)) {
@@ -260,6 +380,7 @@ class BlockParser {
           LIST_ITEM.test(next.text) ||
           CHIP_LINE.test(next.text) ||
           DETAILS_OPEN.test(next.text) ||
+          FIGURE_OPEN.test(next.text) ||
           NOTE.test(next.text)
         )
           break;
@@ -333,6 +454,66 @@ class BlockParser {
     return index;
   }
 
+  /** A `<figure>` up to its `</figure>`: a media paragraph or embed followed by caption paragraphs (`<figcaption>` optional). */
+  private figure(lines: Line[], start: number, out: Block[]): number {
+    let rest = FIGURE_OPEN.exec(lines[start]!.text)![1] ?? '';
+    let index = start + 1;
+    const raw: Line[] = [];
+    const closes = (text: string) => FIGURE_CLOSE.test(text) || /<\/figure>\s*$/i.test(text);
+    let closed = false;
+    if (rest && closes(rest)) {
+      rest = rest.replace(/<\/figure>\s*$/i, '');
+      closed = true;
+    }
+    if (rest.trim()) raw.push({ text: rest, indent: indentOf(rest) });
+    while (!closed && index < lines.length) {
+      const line = lines[index]!;
+      index++;
+      if (closes(line.text)) {
+        const before = line.text.replace(/<\/figure>\s*$/i, '');
+        if (before.trim()) raw.push({ text: before, indent: indentOf(before) });
+        closed = true;
+        break;
+      }
+      raw.push(line);
+    }
+    // Unwrap `<figcaption>...</figcaption>` into separated caption paragraphs so `![img](...)` + `<figcaption>` never merge into one paragraph.
+    const body: Line[] = [];
+    const pushBlank = () => {
+      if (body.length && body.at(-1)!.text !== '') body.push({ text: '', indent: 0 });
+    };
+    for (const line of dedent(raw)) {
+      const open = FIGCAPTION_OPEN.exec(line.text);
+      if (open) {
+        pushBlank();
+        let inner = open[1] ?? '';
+        const ends = FIGCAPTION_CLOSE.test(inner);
+        if (ends) inner = inner.replace(FIGCAPTION_CLOSE, '');
+        if (inner.trim()) body.push({ text: inner.trim(), indent: 0 });
+        if (ends) pushBlank();
+        continue;
+      }
+      if (FIGCAPTION_CLOSE.test(line.text)) {
+        const before = line.text.replace(FIGCAPTION_CLOSE, '');
+        if (before.trim()) body.push({ text: before.trim(), indent: 0 });
+        pushBlank();
+        continue;
+      }
+      body.push(line);
+    }
+    const inner = this.blocks(body);
+    const [picture, ...captions] = inner;
+    const pictured = picture && (picture.type === 'embed' || (picture.type === 'paragraph' && (picture.inline ?? []).some(item => isAtom(item) && item.atom === 'media')));
+    if (pictured && captions.every(caption => caption.type === 'paragraph')) {
+      const block = newBlock('figure', this.ids.take());
+      block.children = inner;
+      out.push(block);
+    } else {
+      out.push(...inner);
+    }
+    return index;
+  }
+
   private list(lines: Line[], start: number, out: Block[]): number {
     const first = LIST_ITEM.exec(lines[start]!.text)!;
     const baseIndent = first[1]!.length;
@@ -383,7 +564,8 @@ class BlockParser {
           !QUOTE.test(next.text) &&
           !HR.test(next.text) &&
           !CHIP_LINE.test(next.text) &&
-          !DETAILS_OPEN.test(next.text)
+          !DETAILS_OPEN.test(next.text) &&
+          !FIGURE_OPEN.test(next.text)
         ) {
           itemLines.push({ text: next.text.trim(), indent: 0 });
           index++;

@@ -95,6 +95,6 @@
 1. **先骨架后填充**：先用标题与各章节 `pending` 块建好文档并立刻展示页面，再逐章 `update` 替换占位块，让用户实时看到内容生成。
 2. **严禁直接写 `<root>/doc/`**（也不要用 `Artifact publish` 传 `files`）：全部通过 `create`、`read`、`update`、`batch`、`delete`、`import`、`export` 完成。在 daemon 下用 `Artifact call` 调用，不要直接跑类型脚本：调用会经过打开着的页面的服务器。脚本连不上服务器时会自己写文件夹，写时持有文档的写锁（`doc/.write.lock`），服务器一秒内重新读入，所以打开着的页面能看到，后面的写入也不会把它覆盖。
 3. 更新时传入 `ifRev` 防止覆盖用户正在打字的内容；修改用户已有文稿时，除非明确要求直接改写，否则优先用 `"suggest": true` 提出建议。
-4. 在 Markdown 中使用 `<?oa block KEY?>` 放置芯片，并在 `blocks` 中定义对应条目（`pending`、`date`、`mention`、`dropdown`、`paragraph`）。
+4. 在 Markdown 中使用 `<?oa block KEY?>` 放置芯片，并在 `blocks` 中定义对应条目（`pending`、`date`、`mention`、`dropdown`、`paragraph`）。带图注的图片或图表嵌入可用 `<figure>…</figure>`（配可选 `<figcaption>`）一步写入；脚注（`[^1]` 与 `[^1]: …`）在同一 op 或同一次 `update` 的多个 op 之间按标签自动配对，`check` 会在存在空脚注或孤立脚注段落时给出警告。
 
 完整 ops 语法、芯片规范、标签页与修订建议工作流见 [artifact-types/docs/SKILL.md](../../artifact-types/docs/SKILL.md) 及 `artifact-types/docs/reference/`。

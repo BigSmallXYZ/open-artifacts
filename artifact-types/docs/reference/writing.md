@@ -31,7 +31,7 @@ What goes in: `{"markdown": "…"}`, `{"text": "…"}`, or the long form `{"as":
 "inline", "content": "…"}}`, with `blocks` for its chips (`<?oa block KEY?>`, see Chips in SKILL.md).
 
 Markdown takes ATX headings, paragraphs, bullet, ordered and task lists (nested by indentation), toggles
-(`<details>`, Toggles below), footnotes (`[^1]`, Footnotes below), quotes, fenced code, rules, pipe tables, pictures (`![description](blob/<id>)`), and `**bold**`, `*italic*`, `~~strike~~`,
+(`<details>`, Toggles below), captioned pictures or embeds (`<figure>` with optional `<figcaption>`), footnotes (`[^1]`, Footnotes below), quotes, fenced code, rules, pipe tables, pictures (`![description](blob/<id>)`), and `**bold**`, `*italic*`, `~~strike~~`,
 `` `code` ``, `[link](url)`, `<u>underline</u>`, `==highlight==`, a line break as a backslash at the end of the
 line, and a text colour as `<span data-text-color="red">…</span>` (`red`, `yellow`, `green`, `teal` or `purple`,
 the colours of the page's menu). An empty fenced `toc` block is a table of contents, which lists the tab's headings
@@ -68,8 +68,10 @@ the sentence is `<footnote … footnote='7'/>`, and the note it points to sits a
 `<paragraph … footnote='7'>`; markdown spells them `[^1]` and a line `[^1]: The note.`
 
 - With new words: markdown in one `insert` (or `replace`), `[^1]` right after the words it is about and a line
-  `[^1]: The note.` in the same source. The note lands at the tab's end however the source orders it; a number
-  written without its line gets an empty note there.
+  `[^1]: The note.` in the same source—or split across ops of the same `update` call using the same label
+  (`[^1]` in an earlier op, `[^1]: The note.` in a later op). The note lands at the tab's end however the source
+  orders it; a mark written without its note gets an empty note there, and `open-artifacts check` warns on empty
+  or orphaned footnotes.
 - After words already there: two ops in one write. An `insert` after the last character of those words with
   `{"as": "inline", "from": {"kind": "inline", "content": [{"type": "footnote", "footnote": N}]}}`, and an `insert`
   at `{"kind": "root"}` with `{"as": "blocks", "from": {"kind": "blocks", "content": [{"type": "paragraph",
@@ -102,7 +104,7 @@ anything the file doesn't hold keeps its words.
 | `format` | `add` and/or `remove` marks on characters (a `find` or `chars` target, or one paragraph or heading by id, which means all of its words; several blocks take an op each): `[{"type": "bold"}]`; `italic`, `strike`, `code`, `underline`, `{"type": "highlight", "color": ""}` (`""`: the default yellow; also `green`, `blue`, `pink`, `purple`, `grey`), `{"type": "link", "href": "…"}`, `{"type": "textColor", "color": "red"}` (`red`, `yellow`, `green`, `teal`, `purple`; any other is refused with `bad_op`; `remove` `[{"type": "textColor"}]` takes it off; any other highlight colour is `bad_op` too). Links are always drawn in the link colour; adding a link or a colour where one exists overwrites it. |
 | `set` | `attrs` on blocks: `{"heading": 2}` (`0` or `null` turns a heading back into a paragraph), `{"type": "codeBlock", "language": "ts"}` (and `{"type": "paragraph"}` back), `{"kind": "check"}` (on any block of a list), `{"toggle": true}` (on a bulleted list item, Toggles above), `{"checked": true}` (on a list item; a ticked item's first paragraph is drawn struck through and greyed, so put text that should stay readable in a paragraph under it, or leave the item unticked), and for a cell, the attributes under Tables (a `blocks` target with the cell's id). On a chip (a `chars` target from its id to its id): `{"value": "2026-11-02"}` on a date, `{"index": 2}` on a dropdown. |
 | `move` | Moves the target blocks to `{"to": {"target": …, "side": "before" \| "after" \| "start" \| "end"}}`. |
-| `wrap` | Wraps sibling blocks (a `blocks` target with their ids, or the first one and `"thru": "<last id>"` on the op) `in` `{"type": "blockquote"}` or a list (`{"type": "list", "kind": "bullet" \| "ordered" \| "check"}`). List items wrapped in a list indent under the item before them. `{"type": "figure"}` keeps a picture and the paragraphs under it together as one captioned block. |
+| `wrap` | Wraps sibling blocks (a `blocks` target with their ids, or the first one and `"thru": "<last id>"` on the op) `in` `{"type": "blockquote"}` or a list (`{"type": "list", "kind": "bullet" \| "ordered" \| "check"}`). List items wrapped in a list indent under the item before them. `{"type": "figure"}` keeps an existing picture and the paragraphs under it together as one captioned block (for new markdown, `<figure>` with `<figcaption>` writes one in a single op). |
 | `unwrap` | On a list item (or the paragraph in it): lifts that item out of its list, its blocks taking its place. On a quote or a list (its id): undoes it, its blocks taking its place. A paragraph in no list, as one in a quote, is `bad_target`. |
 | `split` / `join` | Splits a text block at a char (a `chars` target on it, `side` `before` or `after` it) / joins two text blocks (a `blocks` target with both ids) into the first. |
 | `restore` | `{"op": "restore", "rev": N}`: the whole tab back to a kept version (`versions.md`). Alone in its call. |

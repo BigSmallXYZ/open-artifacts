@@ -13,7 +13,7 @@
  */
 import { applyMark, atomTypeOf, blocksFromJson, inlineFromJson, type IdSource, textToInline, colorAskedOf, unknownTextColor } from './content.ts';
 import { footnoteAtomKey, footnoteKeysIn, footnoteNumberCounts, settleFootnotes, settleProposedNotes } from './footnotes.ts';
-import { MarkdownError, type MarkdownContext, parseMarkdown, parseMarkdownInline, type Chips } from './markdown.ts';
+import { FootnoteBatch, MarkdownError, type MarkdownContext, parseMarkdown, parseMarkdownInline, type Chips } from './markdown.ts';
 import { blockStyleValue, isParagraphStyle, isTableStyle, PARAGRAPH_STYLES, StyleError } from './styles.ts';
 import { keepToggles } from './toggle-rewrite.ts';
 import { breaksKeptApart, leadsHeld } from './decide-rules.ts';
@@ -287,8 +287,10 @@ export function applyOps(source: DocState, ops: unknown[], session: Session, opt
   // Suggestions the page started or added to in this write (`suggest` on an op).
   const proposed = new Set<string>();
   // A `blob/<id>` in markdown is a video when the tab already shows that file as one, or the host reads it as one.
+  // Share a FootnoteBatch across ops of this call so `[^1]` in one op pairs with `[^1]: ...` in a later op.
   const host = options.mediaType;
-  options = { ...options, markdown: { mediaType: ref => mediaTypesIn(doc.blocks).get(ref) ?? host?.(ref), ...options.markdown } };
+  const footnoteBatch = new FootnoteBatch(footnoteKeysIn(doc.blocks));
+  options = { ...options, markdown: { footnoteBatch, mediaType: ref => mediaTypesIn(doc.blocks).get(ref) ?? host?.(ref), ...options.markdown } };
   try {
     ops.forEach((raw, index) => {
       if (!isRecord(raw)) throw new Refusal('bad_op', `op ${index} is not an object`);

@@ -5,7 +5,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { type DiskDoc, docFromDisk, renderVisual, shapeProblems } from '@openartifactsai/docs-core';
+import { type DiskDoc, docFromDisk, footnoteNumbers, isAtom, noteKeyOf, renderVisual, shapeProblems } from '@openartifactsai/docs-core';
 import { drawingIds } from './visuals.ts';
 import type { CheckFinding } from '../types.ts';
 import { DOC_DIR, DOC_FORMAT, MANIFEST_FILE, type Manifest, TABS_DIR, isDocFormat, scaffoldDoc } from './store.ts';
@@ -93,6 +93,28 @@ export function checkDoc(files: ReadonlyMap<string, string>): CheckFinding[] {
     }
     if (blocks.length === 0) findings.push({ file, level: 'error', message: `Tab "${tab.name}" holds no block; the editor needs at least one.` });
     for (const problem of shapeProblems(blocks)) findings.push({ file, level: 'error', message: problem.message });
+    // Warn on empty or orphaned footnotes (a mark with an empty note, or a note paragraph with no mark in the text).
+    const numbers = footnoteNumbers(blocks);
+    const notesByKey = new Map<number, typeof blocks>();
+    for (const block of blocks) {
+      const key = noteKeyOf(block);
+      if (key === null) continue;
+      const list = notesByKey.get(key) ?? [];
+      list.push(block);
+      notesByKey.set(key, list);
+    }
+    for (const [key, num] of numbers) {
+      const notes = notesByKey.get(key) ?? [];
+      const hasText = notes.some((note) => (note.inline ?? []).some((item) => isAtom(item) || item.ch.trim() !== ''));
+      if (!hasText) {
+        findings.push({ file, level: 'warning', message: `Tab "${tab.name}" has an empty footnote (#${num}). Add its note text or remove the mark.` });
+      }
+    }
+    for (const [key, notes] of notesByKey) {
+      if (!numbers.has(key) && notes.some((note) => note.suggest?.op !== 'del')) {
+        findings.push({ file, level: 'warning', message: `Tab "${tab.name}" has a footnote note with no mark in the text (footnote ${key}).` });
+      }
+    }
     for (const key of drawingIds(blocks)) {
       if (checked.has(key)) continue;
       checked.add(key);

@@ -132,3 +132,90 @@ test('a printed file shows raised numbers and notes that open with theirs; a not
   assert.deepEqual(printed.map(shown), ['A.^1 B.^2', '^2 Why.', '^1 Ex.']);
   assert.ok(printed.every(block => block.attrs?.footnote === undefined));
 });
+
+test('split footnotes across ops of one update pair by label without empty or orphan notes', () => {
+  const session: Session = { sess: 'f10', next: 1 };
+  const doc: DocState = {
+    rev: 1,
+    blocks: parseMarkdown('<?oa block s1?>\n\n<?oa block s2?>\n\n<?oa block end?>', idsFor(session), {
+      s1: { type: 'pending', intent: 'Section 1' },
+      s2: { type: 'pending', intent: 'Section 2' },
+      end: { type: 'pending', intent: 'Closing' },
+    }),
+  };
+  const [p1, p2, pEnd] = doc.blocks;
+  const { doc: after } = applyOps(
+    doc,
+    [
+      { op: 'replace', target: { kind: 'blocks', ids: [p1!.id] }, source: { markdown: 'First claim.[^1]' } },
+      { op: 'replace', target: { kind: 'blocks', ids: [p2!.id] }, source: { markdown: 'Second claim.[^2] And `[^1]` in code.' } },
+      {
+        op: 'replace',
+        target: { kind: 'blocks', ids: [pEnd!.id] },
+        source: { markdown: 'Closing remark.[^3]\n\n[^1]: Note one.\n[^2]: Note two.\n[^3]: Note three.' },
+      },
+    ],
+    session,
+    { guards: true },
+  );
+  const notes = after.blocks.filter(block => noteKeyOf(block) !== null);
+  assert.deepEqual(
+    notes.map(block => [text(block), noteKeyOf(block)]),
+    [
+      ['Note one.', 1],
+      ['Note two.', 2],
+      ['Note three.', 3],
+    ],
+  );
+  assert.deepEqual(
+    after.blocks.slice(0, 3).map(text),
+    ['First claim.[1]', 'Second claim.[2] And [^1] in code.', 'Closing remark.[3]'],
+  );
+});
+
+test('two self-contained ops in one update can both reuse [^1] without colliding', () => {
+  const session: Session = { sess: 'f11', next: 1 };
+  const doc: DocState = {
+    rev: 1,
+    blocks: parseMarkdown('<?oa block s1?>\n\n<?oa block s2?>', idsFor(session), {
+      s1: { type: 'pending', intent: 'One' },
+      s2: { type: 'pending', intent: 'Two' },
+    }),
+  };
+  const [p1, p2] = doc.blocks;
+  const { doc: after } = applyOps(
+    doc,
+    [
+      { op: 'replace', target: { kind: 'blocks', ids: [p1!.id] }, source: { markdown: 'Alpha.[^1]\n\n[^1]: Alpha note.' } },
+      { op: 'replace', target: { kind: 'blocks', ids: [p2!.id] }, source: { markdown: 'Beta.[^1]\n\n[^1]: Beta note.' } },
+    ],
+    session,
+    { guards: true },
+  );
+  const notes = after.blocks.filter(block => noteKeyOf(block) !== null);
+  assert.equal(notes.length, 2);
+  assert.deepEqual(notes.map(text), ['Alpha note.', 'Beta note.']);
+  assert.notEqual(noteKeyOf(notes[0]!), noteKeyOf(notes[1]!));
+});
+
+test('a <figure> with an image or embed and <figcaption> parses into a figure block in one step', () => {
+  const session: Session = { sess: 'fig1', next: 1 };
+  const blocks = parseMarkdown(
+    '<figure>\n![Platform architecture](blob/abc123)\n<figcaption>Figure 1: Platform stack at [04:21](https://example.com).</figcaption>\n</figure>\n\n<figure>\n<?oa block chart?>\n\nPlain caption line.\n</figure>\n\n<figure>\nNot a picture.\n</figure>',
+    idsFor(session),
+    { chart: { type: 'embed', ref: 'node/chart-1' } },
+  );
+  assert.equal(blocks.length, 3);
+  const [imgFig, embedFig, fallback] = blocks;
+  assert.equal(imgFig!.type, 'figure');
+  assert.equal(imgFig!.children!.length, 2);
+  assert.equal(imgFig!.children![0]!.type, 'paragraph');
+  assert.ok(imgFig!.children![0]!.inline!.some(item => isAtom(item) && item.atom === 'media' && item.attrs?.blob === 'blob/abc123'));
+  assert.equal(text(imgFig!.children![1]!), 'Figure 1: Platform stack at 04:21.');
+  assert.equal(embedFig!.type, 'figure');
+  assert.equal(embedFig!.children![0]!.type, 'embed');
+  assert.equal(text(embedFig!.children![1]!), 'Plain caption line.');
+  // A <figure> without a media/embed first child falls back cleanly instead of producing an invalid figure.
+  assert.equal(fallback!.type, 'paragraph');
+  assert.equal(text(fallback!), 'Not a picture.');
+});
