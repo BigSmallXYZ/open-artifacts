@@ -115,7 +115,7 @@ function ShareTab() {
     // A guest passes on the invitation of their own role; the address stays in ⋯ for people who already have access.
     const plan = copyPlan({ access: 'link', address: shellLink(), choices: [{ role, usable: true, on: true, url: invite, manage: false }], picked: role });
     return (
-      <LinkCopy plan={plan} which={role} copy={(which, url) => void copyShareLink(which, url)} address={{ label: t('copyArtifactAddress'), url: shellLink(), which: 'page' }} />
+      <LinkCopy plan={plan} which={role} copy={(which, url, place) => void copyShareLink(which, url, false, place)} places address={{ label: t('copyArtifactAddress'), url: shellLink(), which: 'page' }} />
     );
   }
   // A type server's own Shell: this network only, through its own share route.

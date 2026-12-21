@@ -229,7 +229,8 @@ function SharingBlocks({ card, sync }: { card: ShareSiteView; sync: SyncMode | n
         <LinkCopy
           plan={plan}
           which={plan.role ?? 'page'}
-          copy={(which, url) => void copyNetworkLink(which, url, !editable.lan)}
+          copy={(which, url, place) => void copyNetworkLink(which, url, !editable.lan, place)}
+          places
           send={change}
           network={editable}
           label={editable.lan ? undefined : t('openNetworkCopy')}

@@ -111,7 +111,7 @@ export function startShellBridge(): void {
   // The sync service merges remote changes live.
   shell.onFilesChanged(() => true);
   if (part) {
-    // Framed at one artboard: the place is that artboard, and a host's `goto` moves to another.
+    // Framed at one artboard, or a preview: the place is that artboard, and a host's `goto` moves to another.
     const hash = partPlace();
     if (hash) shell.currentDesignPage(useView.getState().page, hash);
     onPartPlace((place) => shell.currentDesignPage(useView.getState().page, place));

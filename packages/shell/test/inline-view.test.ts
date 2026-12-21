@@ -65,8 +65,25 @@ it('shows a design canvas framed at one artboard as that artboard alone', () => 
     assert.equal(top.searchParams.has('design_view'), false);
   }
   // A page, or no place, keeps the whole canvas.
-  for (const hash of ['', '#page-review', '#page=review', '#artboard-', '#artboard-a=b']) {
+  for (const hash of ['', '#page-review', '#page=review', '#artboard-', '#artboard-a=b', '#preview-', '#preview-a=b']) {
     assert.equal(inlineView(boot, shell + hash, true), false, hash);
+    assert.equal(inlineView(boot, shell + hash, false), false, hash);
     assert.equal(new URL(pageAddress(boot, shell + hash, true)!).searchParams.has('design_view'), false, hash);
+    assert.equal(new URL(pageAddress(boot, shell + hash)!).searchParams.has('design_view'), false, hash);
+  }
+});
+
+// #201: a preview shows the artboard alone without the bar at the top level too (a link or QR code opened on a phone).
+it('shows a design canvas opened at a preview as that artboard alone, framed or not', () => {
+  const boot = { type: 'design', id: 'canvas', page: 'http://localhost:8100/canvas' };
+  const shell = 'https://host.test/a/canvas';
+  for (const hash of ['#preview-phone', '#preview-screens%2FSign%20in.dc.html']) {
+    for (const embedded of [false, true]) {
+      assert.equal(inlineView(boot, shell + hash, embedded), true, hash);
+      const page = new URL(pageAddress(boot, shell + hash, embedded)!);
+      assert.equal(page.hash, hash);
+      assert.equal(page.searchParams.get('design_view'), 'part', hash);
+    }
+    assert.equal(inlineView({ type: 'slides' }, shell + hash, false), false, 'only a design canvas');
   }
 });

@@ -40,7 +40,7 @@ import { expectRemoval } from './broker.ts';
 import { filesChanged, openExternal, renameInPage, toHost } from './bridge.ts';
 import { hostPickThumbnail, hostRename } from './details-host.ts';
 import { useShell, type WebShareState } from './store.ts';
-import { sharedPlace } from './place.ts';
+import { previewPlace, sharedPlace } from './place.ts';
 import { onSampleUsed } from './usage-actions.ts';
 import { refreshShares, showSnapshotProgress } from './share-actions.ts';
 import { models as modelRoutes, modelsServed, onSiteModelEvent, siteModels, siteModelsLoaded } from '../lib/models-backend.ts';
@@ -468,18 +468,26 @@ async function readShare(change?: Omit<ShareRequest, 'id'>): Promise<boolean> {
 
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** The address a copied invitation carries: the link and, but for the artifact's own address (`page`), the place in view. */
-export function invitationAddress(which: string, url: string): string {
-  return which === 'page' ? url : url + sharedPlace(useShell.getState().boot?.type, location.hash);
+/**
+ * The address a copied invitation carries: the link and, but for the artifact's own address (`page`), the place in
+ * view, or `place` (a preview of it).
+ */
+export function invitationAddress(which: string, url: string, place?: string): string {
+  return which === 'page' ? url : url + (place ?? sharedPlace(useShell.getState().boot?.type, location.hash));
+}
+
+/** The preview of the artboard shown on its own (`place.ts`'s `previewPlace`), or `null`. */
+export function shownPreview(): string | null {
+  return previewPlace(useShell.getState().boot?.type, location.hash);
 }
 
 /**
- * Copy the address or invitation the person picked. Only a button explicitly offering to start LAN
- * sharing may do that, after the clipboard succeeds.
+ * Copy the address or invitation the person picked, with `place` instead of the place in view when given. Only a
+ * button explicitly offering to start LAN sharing may do that, after the clipboard succeeds.
  */
-export async function copyShareLink(which: string, url: string, openNetwork = false): Promise<void> {
+export async function copyShareLink(which: string, url: string, openNetwork = false, place?: string): Promise<void> {
   const store = useShell.getState();
-  if (!(await copyText(invitationAddress(which, url)))) {
+  if (!(await copyText(invitationAddress(which, url, place)))) {
     errorToast(t('linkNotCopied'));
     return;
   }

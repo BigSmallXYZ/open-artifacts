@@ -259,6 +259,10 @@ describe('preboot helpers', () => {
     assert.equal(barHeight({ type: 'data' }, `${at}#settings`, true), 48);
     assert.equal(barHeight({ type: 'slides' }, `${at}#view-inline`, false), 48, 'inline only when framed');
     assert.equal(barHeight({ type: 'design' }, `${at}#view-inline`, true), 48);
+    // #201: a design preview has no bar, framed or not.
+    assert.equal(barHeight({ type: 'design' }, `${at}#preview-phone`, false), 0);
+    assert.equal(barHeight({ type: 'design' }, `${at}#preview-phone`, true), 0);
+    assert.equal(barHeight({ type: 'slides' }, `${at}#preview-phone`, false), 48);
   });
 
   it('keeps the boot placeholder in index.html exactly once, and out of the inlined script', () => {

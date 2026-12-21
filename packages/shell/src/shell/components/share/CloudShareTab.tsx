@@ -98,7 +98,7 @@ export function CloudShareTab({ view, cloud }: { view: ShareView; cloud: ShareCl
     choices: viewChoices(view, cloud.canManage),
     picked,
   });
-  const copy = (which: string, url: string): void => void copyShareLink(which, url);
+  const copy = (which: string, url: string, place?: string): void => void copyShareLink(which, url, false, place);
   return (
     <>
       <PeopleBlock view={view} change={change} kinds={peopleKindsOf(kinds)} />
@@ -122,6 +122,7 @@ export function CloudShareTab({ view, cloud }: { view: ShareView; cloud: ShareCl
         plan={plan}
         which={plan.role ?? 'cloud'}
         copy={copy}
+        places
         send={cloud.canManage ? (request) => refreshShare(request) : undefined}
         address={{ label: t('copyArtifactAddress'), url: cloud.url, which: 'cloud' }}
       />

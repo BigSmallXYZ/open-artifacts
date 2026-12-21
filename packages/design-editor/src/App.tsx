@@ -88,7 +88,7 @@ async function boot(): Promise<void> {
     useDocument.getState().fail(error instanceof Error ? error.message : String(error));
     return;
   }
-  // Framed at one artboard: that artboard alone, read-only, and none of the canvas's own services.
+  // Framed at one artboard, or a preview: that artboard alone, read-only, and none of the canvas's own services.
   let part = false;
   await loadProject(() => {
     part = startPartView();

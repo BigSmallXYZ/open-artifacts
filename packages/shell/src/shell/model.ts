@@ -3,7 +3,7 @@
  * store, so it runs under `node --test`.
  */
 
-import { ASK_ATTACHMENT_MAX, BOARD_PAGE_FRAGMENT, DASHBOARD_PIECES, isDashboardAnchor, DESIGN_PART_FRAGMENT, DESIGN_PLACE_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, INLINE_VIEW_FRAGMENT, LEGACY_SHELL_PARAMS, PAGE_FRAGMENT, SLIDE_FRAGMENT, TAKE_OVER_OTHER_HOME, VIEW_TICKET_PARAM, adoptLegacyEnvelope, hostToShellOf, type ArtifactRequest, type RequestState, type SessionModelChoice, type SessionModelsResult } from '@openartifactsai/protocol';
+import { ASK_ATTACHMENT_MAX, BOARD_PAGE_FRAGMENT, DASHBOARD_PIECES, isDashboardAnchor, DESIGN_PART_FRAGMENT, DESIGN_PLACE_FRAGMENT, DESIGN_PREVIEW_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, INLINE_VIEW_FRAGMENT, LEGACY_SHELL_PARAMS, PAGE_FRAGMENT, SLIDE_FRAGMENT, TAKE_OVER_OTHER_HOME, VIEW_TICKET_PARAM, adoptLegacyEnvelope, hostToShellOf, type ArtifactRequest, type RequestState, type SessionModelChoice, type SessionModelsResult } from '@openartifactsai/protocol';
 import {
   CHROME_PEER_KEY,
   FRAME_DENIED_REASONS,
@@ -500,15 +500,21 @@ export function sheetPageFragment(fragment: string): string {
   return designPageFragment(fragment);
 }
 
+/** Whether a design canvas at `hash` shows one artboard alone: at a preview, or framed at an artboard. */
+function designPart(hash: string, embedded: boolean): boolean {
+  return DESIGN_PREVIEW_FRAGMENT.test(hash) || (embedded && DESIGN_PART_FRAGMENT.test(hash));
+}
+
 /** The types with a read-only view for another page to frame at {@link INLINE_VIEW_FRAGMENT}. */
 const INLINE_VIEW_TYPES: ReadonlySet<string> = new Set(['slides', 'data']);
 
 /**
- * A deck or a dashboard framed by another page at {@link INLINE_VIEW_FRAGMENT}, or a design canvas framed at one
- * artboard ({@link DESIGN_PART_FRAGMENT}): no bar, and the page shows the read-only view.
+ * A deck or a dashboard framed by another page at {@link INLINE_VIEW_FRAGMENT}, a design canvas framed at one artboard
+ * ({@link DESIGN_PART_FRAGMENT}), or a design canvas opened at a preview ({@link DESIGN_PREVIEW_FRAGMENT}), framed or
+ * not: no bar, and the page shows the read-only view.
  */
 export function inlineView(boot: Pick<ShellBoot, 'type'>, shellHref: string, embedded: boolean): boolean {
-  if (embedded && boot.type === 'design') return DESIGN_PART_FRAGMENT.test(new URL(shellHref).hash);
+  if (boot.type === 'design') return designPart(new URL(shellHref).hash, embedded);
   if (!embedded || !INLINE_VIEW_TYPES.has(boot.type)) return false;
   const url = new URL(shellHref);
   if (boot.type === 'data' && (url.hash === DASHBOARD_PIECES || isDashboardAnchor(url.hash))) return true;
@@ -576,7 +582,7 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
       if (language !== null) at.searchParams.set('lang', language);
       const hash = designPlaceFragment(shell.hash);
       if (hash) at.hash = hash;
-      if (embedded && DESIGN_PART_FRAGMENT.test(hash)) at.searchParams.set('design_view', 'part');
+      if (designPart(hash, embedded)) at.searchParams.set('design_view', 'part');
     }
     if (boot.type === 'design' || boot.type === 'slides') {
       if (shell.searchParams.get('open_artifacts_engine') === 'off') at.searchParams.set('open_artifacts_engine', 'off');

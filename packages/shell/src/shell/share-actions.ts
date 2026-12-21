@@ -335,9 +335,9 @@ export async function changeSharing(site: string, change: Omit<ShareRequest, 'id
   }
 }
 
-// The network action is explicit in the role row's button label.
-export async function copyNetworkLink(role: string, url: string, openNetwork: boolean): Promise<void> {
-  await copyShareLink(role, url, openNetwork);
+// The network action is explicit in the role row's button label. `place` replaces the place in view (a preview).
+export async function copyNetworkLink(role: string, url: string, openNetwork: boolean, place?: string): Promise<void> {
+  await copyShareLink(role, url, openNetwork, place);
   void refreshShares();
 }
 

@@ -3,7 +3,9 @@
  * the role picked beside general access (lib/share-link.ts), or the address while nobody can join by link. Its ⋯ menu
  * holds what used to be a row per role: the address for people who already have access, opening it on the site,
  * turning the link off, resetting it, and on this network the Tailscale link and a QR code for a phone to scan. While
- * the picked role's link is off, the button turns it on.
+ * a design canvas shows one artboard on its own, a viewer's QR code opens its preview (that artboard alone, as a phone
+ * should show it) and ⋯ copies one; Copy link keeps the place as it is. While the picked role's link is off, the button
+ * turns it on.
  */
 
 import type { ShareView } from '@openartifactsai/protocol';
@@ -11,17 +13,19 @@ import { useContext, useState } from 'react';
 import { CopyFooter, linkItems, TurnOnButton } from '../../../../components/CloudShare.tsx';
 import { t } from '../../../../lib/i18n.ts';
 import type { CopyPlan } from '../../../../lib/share-link.ts';
-import { copyShareLink, invitationAddress } from '../../../actions.ts';
+import { copyShareLink, invitationAddress, shownPreview } from '../../../actions.ts';
 import { CopyButton, LayersContext, LINK_TITLE, openTab, type PanelMenuItem } from '../parts.tsx';
 import type { ShareChange } from './People.tsx';
 import { QrCode } from './QrCode.tsx';
 
-export function LinkCopy({ plan, which, copy, send, address, open, network, label, note }: {
+export function LinkCopy({ plan, which, copy, places, send, address, open, network, label, note }: {
   plan: CopyPlan;
   /** The copy button's name, for Copied (what `copy` marks). */
   which: string;
-  /** Copies a link, marking `which` as copied. */
-  copy: (which: string, url: string) => void;
+  /** Copies a link, marking `which` as copied; with the place in view, or `place` when given. */
+  copy: (which: string, url: string, place?: string) => void;
+  /** Whether `copy` carries the place in view (this computer's links do; a site's is copied as it is). */
+  places?: boolean | undefined;
   /** Turns the picked role's link on or off, or resets it; absent where this panel does not change the links. */
   send?: ShareChange | undefined;
   /** The address, offered in ⋯ while Copy link gives something else (an invitation). */
@@ -46,6 +50,9 @@ export function LinkCopy({ plan, which, copy, send, address, open, network, labe
     address: address && address.url !== plan.url ? { label: address.label, run: () => copy(address.which, address.url) } : undefined,
   });
   if (open) items.splice(items[0]?.key === 'address' ? 1 : 0, 0, { key: 'open', label: t('pubOpen'), run: () => openTab(open) });
+  // A screen shown on its own, for someone who views: its preview (just that screen, no bar or editor controls).
+  const preview = places && role === 'viewer' && on && plan.url ? shownPreview() : null;
+  if (preview) items.unshift({ key: 'preview', label: t('copyPreviewLink'), sub: t('copyPreviewNote'), run: () => copy(`${which}:preview`, plan.url!, preview) });
   const tailnet = role && on && network?.lan && network.tailnet ? network.tailnet.links[role] : undefined;
   if (tailnet) items.unshift({ key: 'tailnet', label: t('copyTailnet'), sub: t('copyTailnetNote', { address: network!.tailnet!.address }), run: () => void copyShareLink(role!, tailnet) });
   // Only an address another device can reach: none until the network is open and has one.
@@ -61,8 +68,9 @@ export function LinkCopy({ plan, which, copy, send, address, open, network, labe
     <CopyFooter plan={plan} button={button} menu={items} note={note}>
       {scannable && showQr ? (
         <div data-share-qr={role} className="mt-2 flex flex-col items-start gap-1.5">
-          <QrCode text={invitationAddress(role!, plan.url!)} label={t('qrFor', { role: t(LINK_TITLE[role!]) })} />
+          <QrCode text={invitationAddress(role!, plan.url!, preview ?? undefined)} label={t('qrFor', { role: t(LINK_TITLE[role!]) })} />
           <div className="text-xs text-fg-muted">{t('scanOnNetwork')}</div>
+          {preview ? <div data-share-qr-preview="" className="text-xs text-fg-muted">{t('qrPreview')}</div> : null}
         </div>
       ) : null}
     </CopyFooter>

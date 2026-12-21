@@ -1454,7 +1454,11 @@ when its controller is released, another replaces it or the page reloads.
   The Shell tells a host that place (`placeOf`) and turns a host's `goto`, or a change to its own address, into
   `goto_design`, which the editor opens (`gotoAddress`) before writing its address again. Framed at an artboard
   (`DESIGN_PART_FRAGMENT`), the Shell hides its bar and adds `design_view=part`: the editor shows that artboard alone
-  (`components/PartView.tsx`, `services/part-view.ts`), read-only, and reports it as `design_page`'s `hash`.
+  (`components/PartView.tsx`, `services/part-view.ts`), read-only, and reports it as `design_page`'s `hash`. A preview
+  (`DESIGN_PREVIEW_FRAGMENT`, `#preview-<name>`) asks for the same view at any level (`inlineView`, `pageAddress`,
+  `barHeight`), and the part view keeps reporting `#preview-<name>` wherever its links go. The Share panel's cards
+  whose links carry the place (`LinkCopy`'s `places`) give a viewer's QR code and **Copy preview link** the preview of
+  the screen shown on its own (`previewPlace` in `place.ts`); Copy link keeps the place as it is.
 - **Embeds in a page** (`use('embed')`, on this computer and on a site): the runtime (`frame/client/runtime.ts`) asks `embed.resolve`
   through the inner shell, which answers `snapshot`, `nested` (its own address has `open_artifacts_embed=1`) and
   `unsupported` (no outer Shell it speaks to) itself and hands the rest to the frame core: `FrameEnv.embeds` (on this

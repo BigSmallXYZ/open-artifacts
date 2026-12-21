@@ -41,7 +41,7 @@ export async function startSession(): Promise<Session> {
   if (!artifact) throw new Error(uiText('This page could not reach its artifact. Open it again from your agent.'));
   // Videos up to what the host stores go in as they are; larger ones are shrunk to fit first.
   setVideoLimit(assets?.maxBytes);
-  // A canvas framed at one artboard only shows it: nothing to edit, ask or meet others in.
+  // A canvas framed at one artboard, or a preview, only shows it: nothing to edit, ask or meet others in.
   if (isPartView()) {
     return slot.set({ artifact, assets, agent: null, sample: null, room: null, downloads, viewer, canEdit: false, canRemoveComments: false, shell });
   }

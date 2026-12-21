@@ -40,7 +40,11 @@ export function openPlaceInAddress(): boolean {
   return openPlace(location.hash);
 }
 
-/** Opens a readable place link (`#page-…`, `#artboard-…`, `#play-…`) as {@link openPlaceInAddress} does. */
+/**
+ * Opens a readable place link (`#page-…`, `#artboard-…`, `#play-…`, `#preview-…`) as {@link openPlaceInAddress} does. A
+ * preview opens as the canvas opens a playing screen: the preview itself is the part view, which only a canvas opened at
+ * one shows (services/part-view.ts).
+ */
 export function openPlace(hash: string): boolean {
   const { canvas } = useDocument.getState();
   const place = placeFromHash(hash, canvas);
@@ -50,7 +54,8 @@ export function openPlace(hash: string): boolean {
   }
   const view = useView.getState();
   const page = place.kind === 'page' ? place.page : pageOf(canvas, canvas.boards[place.path]!);
-  if (place.kind === 'play' && playsInPrototype(canvas.boards[place.path]!, !useDocument.getState().readOnly)) {
+  const plays = place.kind === 'play' || place.kind === 'preview';
+  if (plays && playsInPrototype(canvas.boards[place.path]!, !useDocument.getState().readOnly)) {
     openScreen(place.path);
     return true;
   }
@@ -61,7 +66,7 @@ export function openPlace(hash: string): boolean {
   // The canvas frames the artboard, also behind the full window it plays in.
   if (pendingFit.current) pendingFit.boards = [place.path];
   else zoomToBoards([place.path]);
-  if (place.kind === 'play') useView.getState().focus(place.path);
+  if (plays) useView.getState().focus(place.path);
   return true;
 }
 

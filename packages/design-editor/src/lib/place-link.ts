@@ -1,8 +1,9 @@
 /**
  * Readable links to a place on the canvas, for agents and people to write by
- * hand: `#page-<id>`, `#artboard-<name>` and `#play-<name>`. An artboard's
- * name is its path in lower case without `.dc.html`, each run of other
- * characters one `-`. A name that fits more than one artboard opens nothing.
+ * hand: `#page-<id>`, `#artboard-<name>`, `#play-<name>` and
+ * `#preview-<name>`. An artboard's name is its path in lower case without
+ * `.dc.html`, each run of other characters one `-`. A name that fits more than
+ * one artboard opens nothing.
  */
 
 import type { CanvasPage } from '@openartifactsai/design-core';
@@ -12,7 +13,11 @@ import { hashForPage } from '@openartifactsai/editor-kit';
 export type Place =
   | { kind: 'page'; page: string }
   | { kind: 'artboard'; path: string }
-  | { kind: 'play'; path: string };
+  | { kind: 'play'; path: string }
+  | { kind: 'preview'; path: string };
+
+/** The kinds of link to one artboard. */
+export type ArtboardKind = 'artboard' | 'play' | 'preview';
 
 /** What a link is matched against. */
 export interface PlaceIndex {
@@ -54,7 +59,7 @@ function boardBySlug(index: PlaceIndex, slugs: readonly string[]): string | null
 
 /** The place a location hash names, or `null` (not such a link, nothing there, or more than one). */
 export function placeFromHash(hash: string, index: PlaceIndex): Place | null {
-  const match = /^#(page|artboard|play)-(.+)$/.exec(hash);
+  const match = /^#(page|artboard|play|preview)-(.+)$/.exec(hash);
   if (!match) return null;
   let written: string;
   try {
@@ -76,14 +81,14 @@ export function placeFromHash(hash: string, index: PlaceIndex): Place | null {
   // A link the canvas copied may carry the whole path, when the readable name fits more than one artboard.
   const path = Object.hasOwn(index.boards, written) ? written : boardBySlug(index, slugs);
   if (!path) return null;
-  return match[1] === 'play' ? { kind: 'play', path } : { kind: 'artboard', path };
+  return { kind: match[1] as ArtboardKind, path };
 }
 
 /**
- * The link to an artboard (`#artboard-<name>`, or `#play-<name>` while it plays): its readable name when that opens
- * this artboard, else its whole path.
+ * The link to an artboard (`#artboard-<name>`, `#play-<name>` while it plays, `#preview-<name>` in a preview): its
+ * readable name when that opens this artboard, else its whole path.
  */
-export function artboardFragment(path: string, index: PlaceIndex, kind: 'artboard' | 'play' = 'artboard'): string {
+export function artboardFragment(path: string, index: PlaceIndex, kind: ArtboardKind = 'artboard'): string {
   const readable = `#${kind}-${placeSlug(path)}`;
   const opens = placeFromHash(readable, index);
   return opens && opens.kind !== 'page' && opens.path === path ? readable : `#${kind}-${encodeURIComponent(path)}`;
@@ -96,12 +101,12 @@ export function artboardFragment(path: string, index: PlaceIndex, kind: 'artboar
  */
 export function shownAddress(hash: string, page: string | null, played: string | null, index: PlaceIndex): string {
   if (played !== null && Object.hasOwn(index.boards, played)) return artboardFragment(played, index, 'play');
-  return hashForPage(/^#(?:page|artboard|play)-/.test(hash) ? '' : hash, page);
+  return hashForPage(/^#(?:page|artboard|play|preview)-/.test(hash) ? '' : hash, page);
 }
 
-/** Whether the hash is an artboard or play link that names no artboard on the canvas (deleted or misspelled). */
+/** Whether the hash is an artboard, play or preview link that names no artboard on the canvas (deleted or misspelled). */
 export function namesMissingArtboard(hash: string, index: PlaceIndex): boolean {
-  const match = /^#(?:artboard|play)-(.+)$/.exec(hash);
+  const match = /^#(?:artboard|play|preview)-(.+)$/.exec(hash);
   if (!match) return false;
   let written: string;
   try {

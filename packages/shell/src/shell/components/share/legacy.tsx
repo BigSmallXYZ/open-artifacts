@@ -870,7 +870,8 @@ export function LanSharing({ view, unsupported }: { view: ShareView | null; unsu
       <LinkCopy
         plan={plan}
         which={plan.role ?? 'page'}
-        copy={(which, url) => void copyShareLink(which, url, !view.lan)}
+        copy={(which, url, place) => void copyShareLink(which, url, !view.lan, place)}
+        places
         send={change}
         network={view}
         label={view.lan ? undefined : t('openNetworkCopy')}

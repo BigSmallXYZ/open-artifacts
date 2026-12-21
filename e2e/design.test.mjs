@@ -1237,9 +1237,10 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
     });
 
     // #196: a screen playing in Prototype view is the place: the address keeps it, and an invitation (copied, or as the QR
-    // code in this network's card's ⋯) carries it, for the role picked beside general access. Stopping goes back to the
-    // page. The share answer says the computer is on a network (192.0.2.10, an address for examples) without anything
-    // listening there.
+    // code in this network's card's ⋯) carries it, for the role picked beside general access. #201: a viewer's QR code
+    // opens the screen's preview instead (just that screen, as a phone should show it), and ⋯ copies one; Copy link keeps
+    // the screen as it plays. Stopping goes back to the page. The share answer says the computer is on a network
+    // (192.0.2.10, an address for examples) without anything listening there.
     it('a playing screen stays in the address, and the invitation and its QR code carry it', T, async () => {
       const { root } = await ctx.openNew('design-play-invite', (_ctx, root) => phoneCanvas(root));
       const onNetwork = `(() => {
@@ -1281,11 +1282,21 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         await page.evaluate(`navigator.clipboard.writeText = async value => { window.copiedAddress = value }`);
         await clickOn(page, `${card}.querySelector('[data-share-copy-button] button')`, 'Copy link');
         assert.ok(await page.waitFor(`window.copiedAddress === ${JSON.stringify(invitation)}`, 5000), 'the invitation opens the screen');
-        // On this network, Copy link's ⋯ shows a QR code of the same invitation.
+        // On this network, Copy link's ⋯ offers a QR code and the preview link: both open the screen's preview.
+        const preview = links.viewer + '#preview-phone';
         await clickOn(page, `${card}.querySelector('[data-share-copy-more]')`, 'More');
-        assert.ok(await page.waitFor(`${items}.includes('qr')`), 'a QR code is offered on this network');
+        assert.ok(await page.waitFor(`${items}.includes('qr') && ${items}.includes('preview')`), 'a QR code and a preview link on this network');
+        await pick('preview');
+        assert.ok(await page.waitFor(`window.copiedAddress === ${JSON.stringify(preview)}`, 5000), 'Copy preview link copies the preview');
+        await clickOn(page, `${card}.querySelector('[data-share-copy-more]')`, 'More');
         await pick('qr');
-        assert.ok(await page.waitFor(`document.querySelector('[data-share-qr=viewer] svg')?.dataset.shareQrCode === ${JSON.stringify(invitation)}`), 'the QR code is the same invitation');
+        assert.ok(await page.waitFor(`document.querySelector('[data-share-qr=viewer] svg')?.dataset.shareQrCode === ${JSON.stringify(preview)}`), 'the QR code opens the preview');
+        assert.ok(await page.evaluate("Boolean(document.querySelector('[data-share-qr=viewer] [data-share-qr-preview]'))"), 'and says so');
+        if (shots.dir) {
+          await page.evaluate("document.querySelector('[data-share-qr=viewer]').scrollIntoView({ block: 'end' })");
+          await new Promise(resolve => setTimeout(resolve, 300));
+          await shots(page, 'design-preview-qr.png');
+        }
         // Can comment picked: Copy link and the QR code both give the commenter invitation, with the screen.
         await clickOn(page, `${card}.querySelector('[data-share-role]')`, 'the role picker');
         assert.ok(await page.waitFor(`${items}.join() === 'viewer,commenter,editor'`), 'the role picker lists the roles');
@@ -1293,6 +1304,11 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         const commenter = links.commenter + '#play-phone';
         assert.notEqual(links.commenter, links.viewer);
         assert.ok(await page.waitFor(`document.querySelector('[data-share-qr=commenter] svg')?.dataset.shareQrCode === ${JSON.stringify(commenter)} && !document.querySelector('[data-share-qr=viewer]')`), 'the QR code follows the role');
+        assert.equal(await page.evaluate("Boolean(document.querySelector('[data-share-qr-preview]'))"), false, 'a commenter is not sent to the preview');
+        await clickOn(page, `${card}.querySelector('[data-share-copy-more]')`, 'More');
+        assert.ok(await page.waitFor(`${items}.includes('qr')`));
+        assert.equal(await page.evaluate(`${items}.includes('preview')`), false, 'no preview link for a commenter');
+        await pick('qr');
         await clickOn(page, `${card}.querySelector('[data-share-copy-button] button')`, 'Copy link');
         assert.ok(await page.waitFor(`window.copiedAddress === ${JSON.stringify(commenter)}`, 5000), 'the commenter invitation opens the screen');
         await page.press('Escape');
@@ -1300,6 +1316,58 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.ok(await page.waitFor("location.hash === '#page=flows'"), 'stopping goes back to the page');
         assert.deepEqual(page.problems, []);
       }, { beforeLoad: onNetwork });
+    });
+
+    // #201: a viewer invitation at a screen's preview, opened on a phone (390 × 844), shows just that screen at its own
+    // size: no Shell bar, no editor controls. It plays, the address follows its links, and a reload stays in the preview.
+    it('a preview invitation opens just that screen on a phone, following its links', T, async () => {
+      const root = tmpDir('design-preview');
+      phoneCanvas(root);
+      const server = createTypeServer({ assetsDir: path.join(ctx.typeDir, 'scripts'), idleMs: 0, secret: 'test-owner',
+        lanAddresses: () => [], isLocal: req => req.headers['x-test-owner'] === 'yes' });
+      await server.listen();
+      let page;
+      try {
+        const opened = await server.open({ root, type: 'design' });
+        const response = await fetch(new URL('/__open-artifacts/share', opened.url), { method: 'POST',
+          headers: { authorization: 'Bearer test-owner', 'content-type': 'application/json', 'x-test-owner': 'yes' },
+          body: JSON.stringify({ id: opened.id, lan: true }) });
+        assert.equal(response.status, 200);
+        const { links } = await response.json();
+        page = await (await ctx.browser()).load('about:blank');
+        await page.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+        await page.cdp('Page.navigate', { url: links.viewer.url + '#preview-phone' });
+        assert.ok(await page.waitFor("document.querySelector('input[name=name]')", 10000), 'the join form');
+        await typeInto(page, "document.querySelector('input[name=name]')", 'Phone');
+        await page.press('Enter');
+        const part = (file) => `document.querySelector('[data-design-part="${file}"][data-design-part-play="true"]')`;
+        // The screen, at its own size, from the top of the window: the editor's frame fills it.
+        const fills = (file) => `(() => {
+          const shown = ${part(file)}?.firstElementChild?.getBoundingClientRect();
+          return shown ? [Math.round(shown.left), Math.round(shown.top), Math.round(shown.width), Math.round(shown.height)].join() : undefined;
+        })()`;
+        const frame = `(() => { const r = document.querySelector('iframe[name="open-artifacts-shell"]')?.getBoundingClientRect(); return r ? [r.top, r.width, r.height].join() : '' })()`;
+        const checkPreview = async (file, hash, when) => {
+          assert.ok(await page.waitFor(`location.hash === ${JSON.stringify(hash)}`, 15000), `${when}: the address is the preview`);
+          assert.ok(await until(async () => (await page.evaluateAll(fills(file))).includes('0,0,390,844'), 15000), `${when}: ${file} fills the phone`);
+          assert.equal(await page.evaluate(frame), '0,390,844', `${when}: the editor's frame takes the window`);
+          assert.equal(await page.evaluate("Boolean(document.querySelector('header'))"), false, `${when}: no Shell bar`);
+          assert.deepEqual((await page.evaluateAll(`${part(file)} ? [document.querySelectorAll('[data-board]').length, !!document.querySelector('[role=toolbar]')] : undefined`)).filter(Boolean), [[1, false]], `${when}: one artboard, no editor controls`);
+        };
+        await checkPreview('Phone.dc.html', '#preview-phone', 'joined');
+        await shots(page, 'design-preview-phone.png');
+        // Its prototype link shows the screen it reaches, still a preview.
+        await page.evaluateAll(`document.querySelector('a[href="Main.dc.html"]')?.click()`);
+        assert.ok(await page.waitFor(part('Main.dc.html')), 'a link shows the screen it reaches');
+        assert.ok(await page.waitFor("location.hash === '#preview-main'"), 'and the address follows as a preview');
+        await shots(page, 'design-preview-main.png');
+        // Reloaded, Main shows as its link shows it: still (it is not interactive), in the preview.
+        await page.evaluate('location.reload()');
+        assert.ok(await page.waitFor(`document.querySelector('[data-design-part="Main.dc.html"]')`, 15000), 'a reload stays in the preview');
+        assert.ok(await page.waitFor("location.hash === '#preview-main'"));
+        assert.equal(await page.evaluate("Boolean(document.querySelector('header'))"), false, 'reloaded: no Shell bar');
+        assert.deepEqual(page.problems, []);
+      } finally { await page?.close(); await server.stop(); }
     });
 
     it('guest links open the global comment controls with the guest role', T, async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { gotoCommand, placeOf, sharedPlace } from '../src/shell/place.ts';
+import { gotoCommand, placeOf, previewPlace, sharedPlace } from '../src/shell/place.ts';
 
 describe('the place the host is told about', () => {
   it('takes the place a page reports for its own type', () => {
@@ -66,7 +66,7 @@ describe('the place the host is told about', () => {
   it('takes a design canvas\'s page, playing screen or framed artboard, and sends one back', () => {
     assert.equal(placeOf('design', { openArtifacts: 'design_page', page: 'review' }), '#page=review');
     assert.equal(placeOf('design', { openArtifacts: 'design_page', page: null }), '');
-    for (const hash of ['#play-phone', '#artboard-screens-sign-in', '#page-review']) {
+    for (const hash of ['#play-phone', '#artboard-screens-sign-in', '#page-review', '#preview-phone']) {
       assert.equal(placeOf('design', { openArtifacts: 'design_page', page: 'review', hash }), hash);
       assert.deepEqual(gotoCommand('design', hash), { cmd: 'goto_design', hash });
       assert.equal(sharedPlace('design', hash), hash);
@@ -104,6 +104,16 @@ describe('the place a copied link carries', () => {
     assert.equal(sharedPlace('page', '#pricing'), '#pricing');
     assert.equal(sharedPlace('design', '#artboard-Main'), '#artboard-Main');
     assert.equal(sharedPlace('sheets', '#page=Budget+2'), '#page=Budget+2');
+  });
+
+  // #201: a screen shown on its own has a preview, for a viewer's QR code and Copy preview link.
+  it('gives the preview of a design screen shown on its own', () => {
+    assert.equal(previewPlace('design', '#play-phone'), '#preview-phone');
+    assert.equal(previewPlace('design', '#play-screens%2FSign%20In'), '#preview-screens%2FSign%20In');
+    assert.equal(previewPlace('design', '#preview-phone'), '#preview-phone');
+    for (const hash of ['#artboard-phone', '#page-flows', '#page=flows', '', '#play-', '#play-a=b']) assert.equal(previewPlace('design', hash), null, hash);
+    assert.equal(previewPlace('slides', '#play-phone'), null);
+    assert.equal(previewPlace(undefined, '#play-phone'), null);
   });
 
   it('drops what is no place of the type', () => {

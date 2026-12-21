@@ -68,3 +68,13 @@ export function sharedPlace(type: ShellBoot['type'] | undefined, fragment: strin
   if (type === 'design') return designPlaceFragment(fragment);
   return type !== undefined && gotoCommand(type, fragment) !== null ? fragment : '';
 }
+
+/**
+ * The preview of the artboard a design canvas shows on its own (`#play-<name>`), as `#preview-<name>`: that artboard
+ * alone, with no bar or editor controls, for someone to view on a phone. `null` when no one artboard is shown on its own.
+ */
+export function previewPlace(type: ShellBoot['type'] | undefined, fragment: string): string | null {
+  if (type !== 'design') return null;
+  const shown = /^#(?:play|preview)-([^=&#\s]{1,400})$/.exec(fragment);
+  return shown ? `#preview-${shown[1]}` : null;
+}

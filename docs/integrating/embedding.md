@@ -218,7 +218,10 @@ plays; `goto` takes any of them. To embed one artboard, create the outer iframe 
 `#play-<name>` already on its URL: the canvas shows that artboard alone, view-only, without the Shell bar. An
 interactive artboard plays and `onPlace` follows the screens its links reach (`#play-<name>`); any other reports
 `#artboard-<name>`. There, `goto` to another artboard moves it; a page, or an artboard that is not on the canvas,
-leaves it where it is and you hear that place again. See [places and commands](../spec/embed.md).
+leaves it where it is and you hear that place again. `#preview-<name>` is the same view, also when the Shell is not
+framed (a link opened on a phone), and stays one: `onPlace` reports `#preview-<name>` for each screen it reaches. `goto`
+with `#preview-<name>` on a canvas that is not one plays that artboard, as `#play-<name>` does. See
+[places and commands](../spec/embed.md).
 
 ## Page context
 

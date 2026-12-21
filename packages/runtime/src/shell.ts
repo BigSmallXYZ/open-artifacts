@@ -83,8 +83,8 @@ export interface ShellConnection {
   currentSheetPage(page: string | null): void;
   copySheetLink(page: string): void;
   /**
-   * The page a design canvas shows; with `hash` (`#play-<name>`, or a framed part view's `#artboard-<name>`), the
-   * artboard shown on its own, for the Shell's address.
+   * The page a design canvas shows; with `hash` (`#play-<name>`, a framed part view's `#artboard-<name>`, or a
+   * preview's `#preview-<name>`), the artboard shown on its own, for the Shell's address.
    */
   currentDesignPage(page: string | null, hash?: string): void;
   currentDocPlace(hash: string): void;
@@ -98,7 +98,7 @@ export interface ShellConnection {
   copyGroupLink(group: string): void;
   /** Has the Shell copy the link to a page of a whiteboard or a design canvas (its address at `#page-<id>`). */
   copyBoardPageLink(page: string): void;
-  /** Has the Shell copy the link to a place on a design canvas: `#page-<id>`, `#artboard-<name>` or `#play-<name>`. */
+  /** Has the Shell copy the link to a place on a design canvas: `#page-<id>`, `#artboard-<name>`, `#play-<name>` or `#preview-<name>`. */
   copyDesignPlaceLink(hash: string): void;
   /** Copy a link to a film page, version or moment. */
   copyMomentLink(hash: string): void;

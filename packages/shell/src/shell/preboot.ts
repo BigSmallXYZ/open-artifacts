@@ -69,8 +69,8 @@ export function bootAddress(id: string, fresh = false): string {
 }
 
 /**
- * The skeleton's bar height for a boot, as the Shell draws its bar: none with `?toolbar=0` or in a deck's,
- * dashboard's or design artboard's inline view (`inlineView` in `model.ts`), 40 px for Docs, else 48 px.
+ * The skeleton's bar height for a boot, as the Shell draws its bar: none with `?toolbar=0`, in a deck's, dashboard's
+ * or design artboard's inline view, or at a design preview (`inlineView` in `model.ts`), 40 px for Docs, else 48 px.
  */
 export function barHeight(boot: Pick<ShellBoot, 'type'> | null | undefined, href: string, embedded: boolean): number {
   try {
@@ -79,6 +79,7 @@ export function barHeight(boot: Pick<ShellBoot, 'type'> | null | undefined, href
     if (embedded && (boot?.type === 'slides' || boot?.type === 'data') && url.hash === '#view-inline') return 0;
     if (embedded && boot?.type === 'data' && /^#(?!comment-|(?:downloads|settings|sidebar|upgrade|customize)$)[\w.~-]{1,128}$/.test(url.hash)) return 0;
     if (embedded && boot?.type === 'design' && /^#(?:artboard|play)-[^=&#\s]{1,400}$/.test(url.hash)) return 0;
+    if (boot?.type === 'design' && /^#preview-[^=&#\s]{1,400}$/.test(url.hash)) return 0;
   } catch {
     /* an address we cannot read: the usual bar */
   }

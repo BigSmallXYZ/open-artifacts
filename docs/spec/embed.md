@@ -65,7 +65,7 @@ or holds (so an artifact kept in the person's Open Artifacts folder is still lis
 
 `place` comes after `shell_ready`, whenever the place changes, and in answer to `goto`. A place is the type's own
 fragment: a slide (`#slide-…`), a doc heading, a sheet (`#page=…`), a whiteboard element (`#element=…`), a design's
-page or playing screen (`#page=…`, `#play-…`), or for a page
+page, playing screen or preview (`#page=…`, `#play-…`, `#preview-…`), or for a page
 the `#name` of the view it shows (letters, digits and `._~-`; not `#comment-…` nor the Shell's own `#sidebar`,
 `#settings`, `#customize`, `#upgrade`, `#downloads`). `saved` comes after
 `host_hello` and whenever the page's save state or `leaveLosesWork` changes; `state` is `null` before the page reports
@@ -83,7 +83,10 @@ screen plays in Prototype view. Opened at `#artboard-<name>` or `#play-<name>` i
 bar and adds `design_view=part` to the editor URL: the editor shows that artboard alone, view-only. An interactive one
 plays and reports `#play-<name>`, following the screens its links reach; any other reports `#artboard-<name>`. There,
 `goto` to another artboard moves it, and a page or an artboard not on the canvas leaves it and sends the place again.
-In a normal browser tab or an already open full editor, the fragments navigate within the canvas.
+`#preview-<name>` asks for the same view in an outer iframe or not (the Shell hides its bar and adds
+`design_view=part` at any level), and reports `#preview-<name>` for every artboard it shows. In a normal browser tab
+or an already open full editor, the fragments navigate within the canvas; there `#preview-<name>` plays the artboard
+as `#play-<name>` does.
 
 Motion accepts `#page-<id>`, `#version-<id>`, `#watch` and moments such as `#t2.5`. A page or version
 can include a moment or watch mode, as in `#version-vnight1-watch-t3`. A page link opens a cut from

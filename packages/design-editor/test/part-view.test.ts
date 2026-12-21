@@ -26,15 +26,25 @@ describe('the part view', () => {
     const top = { location: { search: '?design_view=part', hash: '#artboard-poster' } } as { parent?: unknown; location: { search: string; hash: string } };
     top.parent = top;
     assert.equal(readPartView(top as { parent: unknown; location: { search: string; hash: string } }), false);
+    // #201: a preview is the same view, asked for the same way (the Shell adds design_view=part at any level).
+    assert.equal(readPartView(framed('?design_view=part', '#preview-phone')), true);
+    assert.equal(readPartView(framed('', '#preview-phone')), false);
   });
 
   it('plays an interactive artboard with a frame, and shows any other still, whichever link named it', () => {
-    assert.deepEqual(partOf('#artboard-phone', index), { path: 'Phone.dc.html', play: true });
-    assert.deepEqual(partOf('#play-phone', index), { path: 'Phone.dc.html', play: true });
-    assert.deepEqual(partOf('#play-poster', index), { path: 'Poster.dc.html', play: false });
-    assert.deepEqual(partOf('#artboard-sticker', index), { path: 'Sticker.dc.html', play: false });
-    assert.deepEqual(partOf('#artboard-sign-in', index), { path: 'screens/Sign In.dc.html', play: true });
+    assert.deepEqual(partOf('#artboard-phone', index), { path: 'Phone.dc.html', play: true, preview: false });
+    assert.deepEqual(partOf('#play-phone', index), { path: 'Phone.dc.html', play: true, preview: false });
+    assert.deepEqual(partOf('#play-poster', index), { path: 'Poster.dc.html', play: false, preview: false });
+    assert.deepEqual(partOf('#artboard-sticker', index), { path: 'Sticker.dc.html', play: false, preview: false });
+    assert.deepEqual(partOf('#artboard-sign-in', index), { path: 'screens/Sign In.dc.html', play: true, preview: false });
     assert.equal(partPlays({}), false);
+  });
+
+  // #201: a preview link shows the same, and says so.
+  it('shows a preview link\'s artboard the same way, as a preview', () => {
+    assert.deepEqual(partOf('#preview-phone', index), { path: 'Phone.dc.html', play: true, preview: true });
+    assert.deepEqual(partOf('#preview-poster', index), { path: 'Poster.dc.html', play: false, preview: true });
+    assert.equal(partOf('#preview-nowhere', index), null);
   });
 
   it('leaves the canvas as it is for a page or an artboard that is not there', () => {
@@ -44,10 +54,17 @@ describe('the part view', () => {
   });
 
   it('tells where it is with the link that opens the same view again', () => {
-    assert.equal(partFragment({ path: 'Phone.dc.html', play: true }, index), '#play-phone');
-    assert.equal(partFragment({ path: 'Poster.dc.html', play: false }, index), '#artboard-poster');
-    assert.equal(partFragment({ path: 'screens/Sign In.dc.html', play: true }, index), '#play-screens-sign-in');
-    for (const shown of [{ path: 'Phone.dc.html', play: true }, { path: 'Poster.dc.html', play: false }]) {
+    assert.equal(partFragment({ path: 'Phone.dc.html', play: true, preview: false }, index), '#play-phone');
+    assert.equal(partFragment({ path: 'Poster.dc.html', play: false, preview: false }, index), '#artboard-poster');
+    assert.equal(partFragment({ path: 'screens/Sign In.dc.html', play: true, preview: false }, index), '#play-screens-sign-in');
+    assert.equal(partFragment({ path: 'Phone.dc.html', play: true, preview: true }, index), '#preview-phone');
+    assert.equal(partFragment({ path: 'Poster.dc.html', play: false, preview: true }, index), '#preview-poster');
+    for (const shown of [
+      { path: 'Phone.dc.html', play: true, preview: false },
+      { path: 'Poster.dc.html', play: false, preview: false },
+      { path: 'Phone.dc.html', play: true, preview: true },
+      { path: 'Poster.dc.html', play: false, preview: true },
+    ]) {
       assert.deepEqual(partOf(partFragment(shown, index), index), shown);
     }
   });
