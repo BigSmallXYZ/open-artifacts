@@ -2392,7 +2392,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       }
     }
     if (!picked) {
-      const v = this.thumbnailOf(record.id);
+      const v = this.thumbnailOf(record);
       if (!v || v !== this.contentAt(record)) return null;
     }
     try {
@@ -2403,8 +2403,11 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
   }
 
   /** The content stamp a thumbnail was taken at, or `null`. */
-  private thumbnailOf(id: string): string | null {
-    return readJson<{ v?: string } | null>(join(files.thumbnails(), `${id}.json`), null)?.v ?? null;
+  private thumbnailOf(record: ArtifactRecord): string | null {
+    const meta = readJson<{ v?: string; fitted?: boolean } | null>(join(files.thumbnails(), `${record.id}.json`), null);
+    // Older design captures cropped the zoomed-out canvas. Let the library retake them once.
+    if (record.type === 'design' && !meta?.fitted) return null;
+    return meta?.v ?? null;
   }
 
   /** What a page artifact's head says of it; null for an artifact of another type. */
@@ -2431,7 +2434,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const id = record.id;
     const picked = this.pickedAt(id);
     const declared = picked === null && this.declaredThumbnail(record) !== null;
-    const v = picked ?? (declared ? this.contentAt(record) : this.thumbnailOf(id));
+    const v = picked ?? (declared ? this.contentAt(record) : this.thumbnailOf(record));
     if (!v || (picked === null && !declared && !existsSync(this.thumbnailFile(id)))) return null;
     return `/api/open-artifacts.${LIBRARY_ROUTES.thumbnail}?id=${encodeURIComponent(id)}&v=${encodeURIComponent(v)}`;
   }
@@ -4337,7 +4340,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const v = url.searchParams.get('v') || this.contentAt(record);
         ensureDir(files.thumbnails());
         writeFileSync(this.thumbnailFile(record.id), image);
-        writeJson(join(files.thumbnails(), `${record.id}.json`), { v, at: new Date().toISOString() });
+        writeJson(join(files.thumbnails(), `${record.id}.json`), { v, at: new Date().toISOString(), fitted: record.type === 'design' });
         // A share whose live revision went up without a preview gets this one, a moment later (never before answering).
         this.webShare.previewSoon(record.id);
         return sendJson(res, 200, { thumbnail: v });

@@ -49,7 +49,7 @@ export const pageApi: PageApi = {
   importLink: (link) => unwrap(bridge().library.importLink(link)),
   designDefault: async (id, on) => void (await unwrap(bridge().library.designDefault(id, on))),
   saveThumbnail: (id, version, jpeg) => unwrap(bridge().library.saveThumbnail(id, version, new Uint8Array(jpeg))),
-  thumbnailUrl: (id, version) => `oa-thumbnail://artifact/${encodeURIComponent(id)}?v=${encodeURIComponent(version ?? '')}`,
+  thumbnailUrl: (id, version) => `oa-thumbnail://artifact/${encodeURIComponent(id)}?fit=1&v=${encodeURIComponent(version ?? '')}`,
   // A type's own icon (a template's tile), through the same scheme (`thumbnails.ts`).
   typeIconUrl: (id) => `oa-thumbnail://type/${encodeURIComponent(id)}`,
   events(onEvent, onError) {

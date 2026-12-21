@@ -1,11 +1,14 @@
-/** The library asks its own window for a clean view of the chosen artboard. */
+/** The library asks its own window for a clean view of the chosen or first visible artboard. */
 import { useEffect, useState } from 'react';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
+import { shownOnCanvas } from '../lib/prototype-screens.ts';
 import { BoardFrame } from './BoardFrame.tsx';
 
 export function useThumbnail() {
-  const path = useDocument(s => s.canvas.cover);
+  const page = useView(s => s.page);
+  const screen = useView(s => s.screen?.file ?? null);
+  const path = useDocument(({ canvas }) => canvas.cover ?? shownOnCanvas(canvas, page, screen).boards[0]);
   const [requested, request] = useState(false);
   useEffect(() => {
     if (!path) return;

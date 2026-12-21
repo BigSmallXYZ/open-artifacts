@@ -40,7 +40,7 @@ export function registerThumbnailScheme() {
 
 /** The page's address for a thumbnail. */
 export const thumbnailAddress = (id: string, version: string) =>
-  `${THUMBNAIL_SCHEME}://artifact/${encodeURIComponent(id)}?v=${encodeURIComponent(version ?? '')}`;
+  `${THUMBNAIL_SCHEME}://artifact/${encodeURIComponent(id)}?fit=1&v=${encodeURIComponent(version ?? '')}`;
 
 /** A type id as an icon's address may carry it: the daemon's ids are short words of letters, digits, `-`, `_` and `.`. */
 const typeIdOf = (raw: string): string | null => (/^[A-Za-z0-9][\w.-]{0,127}$/.test(raw) ? raw : null);

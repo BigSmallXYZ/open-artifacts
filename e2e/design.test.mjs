@@ -9944,6 +9944,26 @@ renderVals() {`)
       } finally { await repaired.close(); }
     });
 
+    it('the library renders the first board at capture size even when the canvas is zoomed out', T, async () => {
+      const { url } = await ctx.openNew('auto-cover', (_ctx, dir) => {
+        copyFixture('design', dir);
+        const canvas = canvasOf(dir);
+        Object.assign(canvas.boards['Main.dc.html'], { w: 1080, h: 1440 });
+        fs.writeFileSync(path.join(dir, 'project/canvas.json'), JSON.stringify(canvas));
+      });
+      const browser = await ctx.browser();
+      const picture = await browser.load(new URL('index.html', url).href, { ready: textIn('Smoke canvas'), settle: 620 });
+      try {
+        const look = areaScript(captureRecipe('design').find);
+        assert.ok(await picture.waitFor(look, 4000));
+        const rect = await picture.evaluate(look);
+        const width = await picture.evaluate('Math.min(innerWidth, innerHeight * 0.75)');
+        assert.ok(Math.abs(rect.width - width) < 1, JSON.stringify({ rect, width }));
+        await shots(picture, 'auto-thumbnail.png');
+        assert.deepEqual(picture.problems, []);
+      } finally { await picture.close(); }
+    });
+
     it('Set as thumbnail is undoable and the library captures that board even on another page', T, async () => {
       const cover = 'Second.dc.html';
       const { root, url } = await ctx.openNew('cover', (_ctx, dir) => {
