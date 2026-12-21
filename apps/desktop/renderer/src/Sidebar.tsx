@@ -11,8 +11,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AgentsIcon, BackIcon, ChevronIcon, FolderIcon, ForwardIcon, PlusIcon, SearchIcon, SettingsIcon, SidebarIcon, TemplatesIcon } from './icons.tsx';
 import { SidebarUpdateButton } from './AppUpdate.tsx';
 
-/** How many of the artifacts changed last the sidebar lists. */
-export const RECENT_MAX = 8;
+/**
+ * How many of the artifacts changed last the sidebar lists: in practice all of them (the lists scroll under New,
+ * Search, Library and Templates); the cap only keeps a very large library's sidebar light.
+ */
+export const RECENT_MAX = 500;
 
 const latest = (key: 'openedAt' | 'updatedAt') => (a: PageArtifact, b: PageArtifact) => (b[key] || '').localeCompare(a[key] || '');
 

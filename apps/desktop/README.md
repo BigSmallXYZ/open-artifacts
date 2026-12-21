@@ -44,8 +44,8 @@ The window's page (`renderer/`, a React app bundled into `out/renderer/app.js`) 
   New (the new dialog), Search (the library tab with its search field focused), Library (from another tab: the
   library as it was left; on the Library tab at a folder: its top level), Templates (the Library tab with the page's
   Templates view open; the row is the current one while it is), Pinned (foldable: the pinned library folders
-  first, by name, with a folder icon, then the pinned artifacts) and Recent (the 8 most recently changed artifacts
-  that are not pinned), each artifact with its type's colored icon; at the bottom, Agent plugins above Settings. Pointing at a row shows its title and, on a
+  first, by name, with a folder icon, then the pinned artifacts) and Recent (every artifact not pinned, the most
+  recently changed first, up to `RECENT_MAX`, 500; the lists scroll under the rows above them), each artifact with its type's colored icon; at the bottom, Agent plugins above Settings. Pointing at a row shows its title and, on a
   second line, the project it was made for (a folder's row: the folders it is in). A pinned folder's row opens the
   library at that folder, from any tab; it is not a place to drop on. It follows the library's events: a folder
   unpinned or deleted leaves, a renamed one follows.
@@ -623,7 +623,8 @@ npm test         # builds, then runs test/*.test.ts one file at a time
   for it; Folder first), back and forward, folding the sidebar,
   search, that the page never sees the token or reaches the daemon itself, and that artifacts two agent sessions made
   (kept in the Open Artifacts folder) say their project under the title and in the sidebar row's tooltip, with the
-  filter menu's Project submenu narrowing the library to one project or two.
+  filter menu's Project submenu narrowing the library to one project or two; and that Recent lists every artifact not
+  pinned (27 here, past the 8 it used to stop at) with the sidebar scrolling to the last.
 - `folders.test.ts`: library folders in the running app: the daemon's folders on the home page and a folder's page,
   its own New filing what it makes in that folder, a pinned folder in the sidebar (Pin to sidebar, opening the library
   there from an artifact's tab, following a rename, leaving when unpinned or deleted), back and forward over the

@@ -12,7 +12,8 @@ import type { TestProfile } from './lib/env.ts';
  * hand-to-an-agent prompt, back and forward go over the tabs, the sidebar collapses (and stays so in the app's
  * settings), Search brings the library forward with its search field focused, the daemon's token is nowhere the
  * page can reach, a link of the page that asks for a new window (a share's Open) goes to the system browser, and an agent's
- * artifacts say their project, which the filter's Project submenu narrows the library to.
+ * artifacts say their project, which the filter's Project submenu narrows the library to; Recent lists every artifact
+ * not pinned, and the sidebar scrolls to the last.
  *
  * Throwaway profile, free port that is not 4800; the daemon is stopped by the pid its own daemon.json names.
  */
@@ -465,5 +466,26 @@ describe('the home page, the sidebar and the tab bar', () => {
     await pick(site);
     assert.ok(await waitFor(`document.querySelectorAll('.oa-item').length === ${everything.length}`), js(await shown()));
     assert.deepEqual(await shown(), everything);
+  });
+
+  it('Recent lists every artifact not pinned, well past eight, and the sidebar scrolls to the last of them', T, async () => {
+    const daemon = daemonState(profile);
+    for (let n = 1; n <= 24; n += 1) {
+      await library(daemon, 'artifacts.create', { type: 'docs', title: `Tide log ${n}`, blank: true, folder: join(profile.artifacts, `tide-${n}`) });
+    }
+    const all = await library(daemon, 'artifacts');
+    const notPinned = all.artifacts.filter((a) => !a.pinned).length;
+    assert.ok(notPinned > 24, String(notPinned));
+    assert.ok(await until(async () => (await sidebarTitles('recent')).length === notPinned, 15_000), js(await sidebarTitles('recent')));
+    assert.equal((await sidebarTitles('recent'))[0], 'Tide log 24');
+    // The lists scroll under New, Search, Library and Templates; the last row comes into view.
+    const lists = `document.querySelector('.sidebar-lists')`;
+    assert.ok(await run<boolean>(`${lists}.scrollHeight > ${lists}.clientHeight`), 'the lists do not overflow');
+    const last = `[...document.querySelectorAll('[data-testid=recent] [data-artifact]')].at(-1)`;
+    await run<boolean>(`${lists}.scrollTop = ${lists}.scrollHeight, true`);
+    assert.ok(
+      await waitFor(`(() => { const r = ${last}.getBoundingClientRect(), box = ${lists}.getBoundingClientRect(); return r.bottom <= box.bottom + 1 && r.top >= box.top; })()`),
+      'the last row of Recent is not in view',
+    );
   });
 });
