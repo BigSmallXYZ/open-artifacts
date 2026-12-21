@@ -38,6 +38,13 @@ export type OpenArtifactsErrorCode =
   /** The artifact was made with another type of the same id (its `typeUid` differs from the type's `uid`). */
   | 'type_mismatch'
   | 'type_not_runnable'
+  /**
+   * Sharing a type: Export (`types.pack`) of one that does not pass `types check --for-share` (`current` is
+   * `{ check }`, what it lacks), and `types install` of a GitHub folder that is a marketplace, not one template
+   * (`current` is `{ marketplace }`, the source to add instead).
+   */
+  | 'check_failed'
+  | 'is_marketplace'
   | 'server_failed'
   | 'unavailable'
   /** An agent app's refusal of a lent MCP server's call (`mcp.callTool`): the server is down, or wants signing in again. */
