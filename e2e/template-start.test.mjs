@@ -1,14 +1,14 @@
 // End-to-end test of starting from a template on the home page, in Chrome: a real daemon (in this process, from source,
 // in a temporary home) and no agent session. A page template with a start form (a required `source`, a `select` with
 // choices, a text, a `files` input, two start prompts, Chinese words in its `i18n`, one declared site) is packed from
-// e2e/fixtures/template-start and installed with `types install <file> --yes`. Its tile opens the form: Start with the
-// required field empty says so and makes nothing; filled in, with files dropped on it, it makes the artifact (a page
-// owned by nobody, the template and its restriction recorded) with the files in its sources/ and the first request
-// waiting in the unowned inbox. The artifact's page shows the request beside it with Copy, which copies the prompt that
-// has an agent adopt it; a connected app that starts sessions is offered, and its new session's first words are the
-// request. The page says it runs restricted and to which site; Lift restriction asks first, and the daemon refuses it
-// from an agent. The card's menu names the template, and "Save as template…" makes a template from the artifact and
-// says to check it next.
+// e2e/fixtures/template-start and installed with `types install <file> --yes`. Use on its card in the home page's
+// Templates shelf opens the form: Start with the required field empty says so and makes nothing; filled in, with files
+// dropped on it, it makes the artifact (a page owned by nobody, the template and its restriction recorded) with the
+// files in its sources/ and the first request waiting in the unowned inbox. The artifact's page shows the request
+// beside it with Copy, which copies the prompt that has an agent adopt it; a connected app that starts sessions is
+// offered, and its new session's first words are the request. The page says it runs restricted and to which site; Lift
+// restriction asks first, and the daemon refuses it from an agent. The card's menu names the template, and "Save as
+// template…" makes a template from the artifact and says to check it next.
 //
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -28,6 +28,8 @@ const FIXTURE = path.join(repoRoot, 'e2e', 'fixtures', 'template-start', 'talk-b
 const DECLARED = 'https://declared.invalid';
 /** The Ask pane's card with the first request, once the page is up. */
 const CARD = "document.querySelector('[data-testid=start-request-card]')";
+/** Use on the template's card in the home page's Templates shelf (an installed type of this computer: `local:<id>`). */
+const USE = '[data-testid=home-templates] [data-gallery-card="local:talk-brief"] [data-testid=template-use]';
 /** A button (or menu item) by its visible text or its aria-label. */
 const buttonNamed = name =>
   `[...document.querySelectorAll('button, [role="menuitem"]')].find(b => b.getAttribute('aria-label') === ${JSON.stringify(name)} || b.textContent.trim() === ${JSON.stringify(name)})`;
@@ -142,13 +144,13 @@ describe('starting from a template on the home page', { skip: skip() }, () => {
     assert.equal(installed.json.id, 'talk-brief');
   });
 
-  it('its tile opens the start form; Start with the required field empty says so and makes nothing', T, async () => {
+  it("Use on its card in the Templates shelf opens the start form; Start with the required field empty says so and makes nothing", T, async () => {
     const page = await loadHome();
     try {
       assert.deepEqual(page.problems, []);
       const before = ctx.daemon.store.list().length;
-      assert.ok(await page.waitFor("!!document.querySelector('.oa-tile[data-type=talk-brief]')", 10000), 'no tile for the template');
-      await clickOn(page, '.oa-tile[data-type=talk-brief]');
+      assert.ok(await page.waitFor(`!!document.querySelector('${USE}')`, 10000), 'no Use for the template on the Templates shelf');
+      await clickOn(page, USE);
       assert.ok(await page.waitFor("!!document.querySelector('[data-testid=start-dialog] form.oa-start')", 10000), 'the start form did not open');
       // The type's words, as text: its name, its inputs' labels, the choices (the values stay the type's), two start prompts.
       const form = await page.evaluate(`(() => {
@@ -183,8 +185,8 @@ describe('starting from a template on the home page', { skip: skip() }, () => {
   it("in Chinese, the form shows the type's Chinese words; the choices keep their values", T, async () => {
     const zh = await launch({ width: 1200, height: 860, args: ['--lang=zh-CN', '--accept-lang=zh-CN'] });
     try {
-      const page = await zh.load(`${ctx.daemon.origin}/`, { ready: "!!document.querySelector('.oa-tile[data-type=talk-brief]')", ignore: [/favicon\.ico/] });
-      await clickOn(page, '.oa-tile[data-type=talk-brief]');
+      const page = await zh.load(`${ctx.daemon.origin}/`, { ready: `!!document.querySelector('${USE}')`, ignore: [/favicon\.ico/] });
+      await clickOn(page, USE);
       assert.ok(await page.waitFor("!!document.querySelector('[data-testid=start-dialog] form.oa-start')", 10000), 'the start form did not open');
       const form = await page.evaluate(`(() => {
         const d = document.querySelector('[data-testid=start-dialog]');
@@ -214,7 +216,7 @@ describe('starting from a template on the home page', { skip: skip() }, () => {
   it('filled in, with files dropped on it, it makes the artifact: the files in its sources/, the first request waiting', T, async () => {
     const page = await loadHome();
     try {
-      await clickOn(page, '.oa-tile[data-type=talk-brief]');
+      await clickOn(page, USE);
       assert.ok(await page.waitFor("!!document.querySelector('[data-testid=start-dialog] form.oa-start')", 10000));
       await clickOn(page, '[data-testid=start-prompts] input[value=outline]');
       await page.evaluate(pickIn("document.querySelector('[data-input=length]')", '45'));
