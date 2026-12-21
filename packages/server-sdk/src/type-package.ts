@@ -1,5 +1,5 @@
 /**
- * Reading a type package (`<id>-<version>.oatype`) before anything of it is kept: the one set of checks behind a local
+ * Reading a type package (`<id>-<version>.zip`, or `.oatype` before 0.34) before anything of it is kept: the one set of checks behind a local
  * `open-artifacts types install` and a site's `types.import`, so both refuse the same packages for the same reasons.
  *
  * The whole zip is read first (`checkZip`: one top folder, plain files, no `..`, absolute path, backslash, NUL or

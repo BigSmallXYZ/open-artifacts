@@ -179,7 +179,7 @@ export const LINK_ROUTES = {
   /** `POST` {@link LinkUnpublishRequest} → `{}`. */
   unpublish: 'unpublish',
   /**
-   * `POST` a type package (`<id>-<version>.oatype`, `application/zip`) with query `visibility` (`private`, `site` or
+   * `POST` a type package (`<id>-<version>.zip`, `application/zip`) with query `visibility` (`private`, `site` or
    * `link`; a new type defaults to `private`, a new version keeps the type's) → {@link LinkTypeImportResult}. Only on
    * a host whose `hello` says `features.types`; who may publish is the site's `OA_TYPES_PUBLISH`
    * ({@link LinkHello.typesPublish}). The package is checked as `types install` checks one before anything is kept.

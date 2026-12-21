@@ -272,7 +272,7 @@ export function packageDownload(row: Pick<SiteTypeRow, 'id' | 'version'>, head: 
     ...(publisher ? withLegacyHeaderNames({ [TYPE_PUBLISHER_HEADER]: encodeURIComponent(publisher) }) : {}),
     'content-type': ARCHIVE_CONTENT_TYPE,
     'content-length': String(head.bytes),
-    'content-disposition': `attachment; filename="${row.id}-${row.version}.oatype"`,
+    'content-disposition': `attachment; filename="${row.id}-${row.version}.zip"`,
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
   };

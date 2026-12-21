@@ -287,7 +287,7 @@ describe('types on a Node site', () => {
     assert.equal((await publish('admin', packageOf(), '?visibility=link')).status, 200);
     const pkg = await link('types.archive', { as: 'member', query: '?id=poll-kit' });
     assert.equal(pkg.status, 200);
-    assert.match(String(pkg.headers.get('content-disposition')), /poll-kit-1\.0\.0\.oatype/);
+    assert.match(String(pkg.headers.get('content-disposition')), /poll-kit-1\.0\.0\.zip/);
     assert.deepEqual(new Uint8Array(await pkg.arrayBuffer()), packageOf());
   });
 

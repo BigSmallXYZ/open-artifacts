@@ -291,7 +291,7 @@ function installHint(from: ArtifactFlattenedFrom): string {
   const back = `then import the link again to have it as a ${said(from.type)} artifact`;
   if (source && /^https?:\/\//i.test(source)) return `Install that type (open-artifacts types install ${source}), ${back}.`;
   if (source) return `Install that type's package (${source}) with open-artifacts types install, ${back}.`;
-  return `Get that type from whoever shared it (its .oatype package) and install it, ${back}.`;
+  return `Get that type from whoever shared it (its .zip, or the GitHub repository it is in) and install it, ${back}.`;
 }
 
 /**

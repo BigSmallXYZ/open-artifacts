@@ -75,7 +75,7 @@ export interface MarketplaceIndex {
 /**
  * Where one entry is: a folder of the same repository or folder as the index (`"./types/translate"`), a folder of
  * another GitHub repository (`"github:owner/repo/types/board"`, with `ref`), or a packed type (`package`, an
- * `https://` address of an `.oatype`, with its `sha256`).
+ * `https://` address of a package (`.zip`, or `.oatype`), with its `sha256`).
  */
 export type MarketplaceEntryRef = { source: string; ref?: string } | { package: string; sha256: string };
 

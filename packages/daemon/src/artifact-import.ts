@@ -92,7 +92,7 @@ export async function readArtifactArchive(bytes: Uint8Array, source: string, o: 
           ? `Install that type first (open-artifacts types install ${address}), then import it again.`
           : from
             ? `Install that type's package (${from}) first with open-artifacts types install, then import it again.`
-            : 'Get that type from whoever made the artifact (its .oatype package), install it, then import it again.',
+            : 'Get that type from whoever made the artifact (its .zip, or the GitHub repository it is in), install it, then import it again.',
       },
     );
   }

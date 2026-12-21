@@ -920,7 +920,7 @@
   "siteTypeUpdated": "Atualizado",
   "siteTypeInstall": "Instalar no seu computador",
   "siteTypeInstallNote": "Rode isto num terminal do seu computador. Ele mostra tudo o que está acima de novo e pergunta antes de instalar.",
-  "siteTypeDownload": "Baixar o pacote (.oatype)",
+  "siteTypeDownload": "Baixar o pacote (.zip)",
   "siteTypeSkillNote": "O que os agentes recebem quando criam um artefato deste tipo. Escrito por quem o publicou.",
   "siteTypeNoSkill": "Este tipo não tem SKILL.md.",
   "siteTypeManage": "Gerenciar",

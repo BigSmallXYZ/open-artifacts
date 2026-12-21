@@ -169,7 +169,7 @@ export interface FailureView {
 /**
  * How the dialog says why `input` could not be read ({@link MarketplaceAddFailure}), with the daemon's `message`:
  * - `no_index`: no marketplace.json there; at a repository's top, the folder that holds it is suggested.
- * - `no_source`: the repository is not there or is private (a single template still installs from a `.oatype` file, in
+ * - `no_source`: the repository is not there or is private (a single template still installs from a `.zip` file, in
  *   Settings → Types), or the folder is not there.
  * - `not_granted`: this computer's settings (`allowedMarketplaces`) do not allow it; the daemon's words name what is.
  * - the others in plain words, with the daemon's where they help.

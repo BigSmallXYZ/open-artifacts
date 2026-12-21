@@ -7,7 +7,7 @@
 //
 //  (a) The ZIP Doubao takes: within its limits (size, entries, file size), `plugin.json` with the `com.doubao` texts
 //      and a 512×512 icon, `skills/open-artifacts/` with SKILL.md (front matter Doubao takes, the quoted command line),
-//      `reference/new-type.md` and the launcher; no checker problem. The ZIP `build-plugins.mjs` wrote is checked too
+//      `reference/new-template.md`, `reference/new-type.md` and the launcher; no checker problem. The ZIP `build-plugins.mjs` wrote is checked too
 //      when it is there.
 //  (b) `runtime-path` with nothing installed: no runtime, and where the first call would download it from; nothing is
 //      asked of the registry.
@@ -183,7 +183,7 @@ describe('Doubao Work plugin: the ZIP, the launcher and the runtime it downloads
     assert.ok(zip.length <= DOUBAO_LIMITS.zipBytes && entries.length <= DOUBAO_LIMITS.entries);
     assert.ok(entries.every(e => e.size <= DOUBAO_LIMITS.fileBytes));
     const names = entries.map(e => e.name);
-    for (const name of ['plugin.json', 'com.doubao/assets/plugin-icon.png', 'skills/open-artifacts/SKILL.md', 'skills/open-artifacts/reference/new-type.md', 'skills/open-artifacts/scripts/open-artifacts.mjs']) assert.ok(names.includes(name), `${name} in ${names.join(', ')}`);
+    for (const name of ['plugin.json', 'com.doubao/assets/plugin-icon.png', 'skills/open-artifacts/SKILL.md', 'skills/open-artifacts/reference/new-template.md', 'skills/open-artifacts/reference/new-type.md', 'skills/open-artifacts/scripts/open-artifacts.mjs']) assert.ok(names.includes(name), `${name} in ${names.join(', ')}`);
     assert.ok(!names.some(n => /(^|\/)(src|test|hooks|node_modules)\//.test(n) || n.endsWith('.ts') || /^README(\.zh-CN)?\.md$/.test(n)), names.join(', '));
     const read = name => unpackEntrySync(zip, entries.find(e => e.name === name), DOUBAO_LIMITS.fileBytes);
     assert.equal(JSON.parse(read('plugin.json').toString('utf8')).version, version);

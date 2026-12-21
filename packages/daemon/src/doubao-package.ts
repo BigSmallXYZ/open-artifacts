@@ -4,7 +4,7 @@
  *
  * Doubao's personal plugins carry skills only: hooks and the app module are refused at upload, a CLI connector
  * (`com.doubao/cli.json`) is dropped, and MCP servers must be remote HTTPS ones. So the plugin is a light skill: a
- * SKILL.md rendered for the `doubao` harness, `reference/new-type.md`, and a launcher (`scripts/open-artifacts.mjs`,
+ * SKILL.md rendered for the `doubao` harness, its guides (`reference/new-template.md`, `reference/new-type.md`), and a launcher (`scripts/open-artifacts.mjs`,
  * `plugins/doubao/src/`) that finds or downloads the runtime and runs it. The package's limits, as Doubao states them
  * (and as measured): the ZIP at most 16 MB with at most 1024 entries, no file over 2 MB; `plugin.json`'s `name` of 1–64
  * lowercase letters, digits, `-` and `.`; its `extensions["com.doubao"]` display texts (`{ "zh": …, "en": … }`) and an

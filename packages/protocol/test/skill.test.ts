@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
   ARTIFACT_ACTIONS,
+  AUTHORING_GUIDE_URL,
   COMMENTS_ACTIONS,
   DATA_ACTIONS,
   MCP_ACTIONS_META,
@@ -21,6 +22,7 @@ import {
   renderSkill,
   renderSkillBody,
   renderedSkillFile,
+  skillDescription,
   skillFileKey,
   skillTypesSection,
   toolDefinitions,
@@ -208,16 +210,32 @@ test('prompt: offer: false leaves out the offers', () => {
   assert.ok(!agentPrompt({ types, offer: false }).includes('<offers>'));
 });
 
-test('skill: /open-artifacts new-type points to the guide and the types commands', () => {
+test('skill: /open-artifacts new-template and new-type point to their guides and the types commands', () => {
   const full = renderSkillBody();
+  assert.ok(full.includes('## A new template: `/open-artifacts new-template`'));
+  assert.ok(full.includes('reference/new-template.md'));
+  assert.ok(full.includes(AUTHORING_GUIDE_URL['new-template']), 'the published guide, for an agent without the skill folder');
+  assert.ok(full.includes('`node <skill>/scripts/open-artifacts.mjs types new <id> --base <built-in type>`'));
+  assert.ok(full.includes('`node <skill>/scripts/open-artifacts.mjs types check <id> --for-share`'));
+  assert.ok(full.indexOf('## A new template') < full.indexOf('## A new type'), 'a template first: it is what most people want');
   assert.ok(full.includes('## A new type: `/open-artifacts new-type`'));
   assert.ok(full.includes('reference/new-type.md'));
   assert.ok(full.includes('`node <skill>/scripts/open-artifacts.mjs types check <id>`'));
+  assert.ok(full.includes('`<id>-<version>.zip`') && !full.includes('.oatype'));
+  assert.ok(full.includes('`new-template` and `new-type` are not types'));
   const native = renderSkillBody({ tools: 'native', command: 'artifact' });
+  assert.ok(native.includes('## A new template: `/artifact new-template`'));
   assert.ok(native.includes('## A new type: `/artifact new-type`'));
   assert.ok(native.includes('`open-artifacts types new <id>'), 'tools only: the open-artifacts command, said as such');
   assert.ok(!native.includes('scripts/open-artifacts.mjs'));
   const entry = renderSkillBody({ tools: 'cli', cli: 'oa' }, 'entry');
-  assert.ok(entry.includes('`oa types new <id>`') && entry.includes('`oa types check <id>`'));
+  assert.ok(entry.includes('`oa types new <id> --base <built-in type>`') && entry.includes('`oa types check <id> --for-share`'));
+  assert.ok(entry.includes('reference/new-template.md') && entry.includes('reference/new-type.md'));
   assert.ok(!/<oa>/.test(full + native + entry));
+});
+
+test('skill: its description names making a template and fits the 1024 characters a skill description may have', () => {
+  const description = skillDescription();
+  assert.ok(description.includes('make an Open Artifacts template or type'));
+  assert.ok(description.length <= 1024, `${description.length} characters`);
 });

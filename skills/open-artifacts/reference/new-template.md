@@ -101,6 +101,10 @@ Then fill in the manifest with what section 2 decided. A template's manifest, in
 }
 ```
 
+For a `page` base, `openArtifacts.capabilities` (`{"db": {}}`) gives each new page a database and
+`openArtifacts.network` lists the `https://` origins its pages may reach; `reference/new-type.md` (section 11) is the
+reference for every field.
+
 Input types: `text`, `longtext`, `select` (with `options`), `boolean`, `files`, `url`, `source`. Each may have
 `placeholder`, `help` and `default`. `{{id}}` puts a value into a start prompt; `{{#id}}…{{/id}}` keeps the text only
 when that input has a value. Keep `slug` equal to the folder's name and never change `uid`: it is what makes the

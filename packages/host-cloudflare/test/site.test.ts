@@ -156,7 +156,7 @@ test('while the site runs pages: the type page, the site API with its SKILL.md, 
     assert.deepEqual(statements.filter((sql) => sql.includes('type_package_chunks')), [], 'HEAD reads no chunk');
     const get = await app.fetch(path);
     assert.equal(get.status, 200);
-    assert.equal(get.headers.get('content-disposition'), 'attachment; filename="poll-kit-1.0.0.oatype"');
+    assert.equal(get.headers.get('content-disposition'), 'attachment; filename="poll-kit-1.0.0.zip"');
     assert.deepEqual(new Uint8Array(await get.arrayBuffer()), bytes, 'the body is the whole package');
     assert.equal(statements.filter((sql) => sql.includes('FROM type_package_chunks')).length, 1, 'one chunk query for a one-chunk package');
 

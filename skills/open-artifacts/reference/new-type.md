@@ -7,7 +7,7 @@ artifact's database. The type's `SKILL.md` tells agents how to fill an artifact 
 Make one when the person wants the same kind of page again and again (a trip planner, a reading log, a scorecard),
 not for a one-off page: a one-off page is a `page` artifact. When a built-in editor already does the job and what
 repeats is a way of working and a look (a translation, a weekly report, a deck in their style), make a template
-instead: section 11.
+instead: `reference/new-template.md` is the guide to making one from a sentence, and section 11 its reference.
 
 `open-artifacts` below is the Open Artifacts command: from this skill's folder it is
 `node <skill>/scripts/open-artifacts.mjs`.
@@ -239,12 +239,18 @@ When the person wants to give the type to someone else:
 open-artifacts types pack <id or folder> [--out <file or folder>]
 ```
 
-It runs `types check --for-share`, then writes `<id>-<version>.oatype` (a zip of the folder) and prints its sha256.
-Keep the manifest's `uid` across versions: it is what makes the next version the same type, so artifacts made with it
-keep opening. Raise `version` for each package.
+It runs `types check --for-share`, then writes `<id>-<version>.zip` (the folder, zipped under its id) and prints its
+sha256. **Export** beside the type in the home page's Settings → Types (or in a template's details in Templates) does
+the same for the person. Keep the manifest's `uid` across versions: it is what makes the next version the same type, so
+artifacts made with it keep opening. Raise `version` for each package.
 
-Installing a package (`open-artifacts types install <file or https address>`), updating and uninstalling it are the
-person's to run, after they have read what it asks for: do not run them yourself. An installed type never starts a
+A type kept in a GitHub repository needs no package: its folder's files at the repository's top, or in a folder of it.
+`open-artifacts types install <owner>/<repo>[/<path>][#<branch or tag>]` (or the folder's `github.com/…/tree/…`
+address) installs it from the newest commit, and `types update <id>` reads it there again. A repository that lists
+several types is a marketplace instead (`marketplace.json`): it is added, not installed.
+
+Installing (`open-artifacts types install <file.zip | folder | https address | owner/repo[/path]>`; a `.oatype` from
+before 0.34 still installs), updating and uninstalling are the person's to run, after they have read what it asks for: do not run them yourself. An installed type never starts a
 program (no `entry.start`), its page reaches only the origins it lists from a sandboxed frame, its files install as
 plain files (`0644`), and agents get its `SKILL.md` with a note (`third_party_notice`) that it is the publisher's
 text.
@@ -266,6 +272,9 @@ public access). The question before the install names the publisher and the site
 installing are all the person's to run: give them the command, never run it yourself.
 
 ## 11. Make a template
+
+`reference/new-template.md` is the guide to making one, from the person's sentence to its example and how to share
+it: read it first. This section is the reference for what a template holds.
 
 A template is a type with no page: its manifest names a built-in type in `base`, and an artifact made with it is an
 artifact of that type, in that type's editor, with all its exports. The template brings two things: its `SKILL.md`,
