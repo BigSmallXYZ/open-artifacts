@@ -597,7 +597,7 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       await page.close();
     }
   });
-  it('shows the library page from a sidebar, opens an artifact in the view, goes back, and makes one from a type tile', { ...T, skip: LIBRARY_BUILT ? false : 'the library page is not built (npm run build)' }, async () => {
+  it('shows the library page from a sidebar, opens an artifact in the view, goes back, and makes one from the Templates shelf', { ...T, skip: LIBRARY_BUILT ? false : 'the library page is not built (npm run build)' }, async () => {
     assert.equal(ctx.library.view_url, `${ctx.daemon.origin}/_open-artifacts/home/library/`);
     await permit('granted');
     // The title menu asks for the sharing state as it opens; a user type with no server of its own has none (409).
@@ -641,9 +641,11 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       bar = await viewBar(page);
       assert.deepEqual([bar.bar, bar.back], [false, false]);
 
-      // A type tile makes an artifact of that type here and shows it in the view.
+      // The local type's Use button creates the artifact and opens it in this view.
       const before = ctx.daemon.store.list().length;
-      await page.evaluateAll(`${IN_LIBRARY} ? (document.querySelector('.oa-tile[data-type=linked]').click(), true) : undefined`);
+      const use = '[data-testid=home-templates] [data-gallery-card="local:linked"] [data-testid=template-use]';
+      assert.ok(await page.waitFor(`${IN_LIBRARY} && !!document.querySelector('${use}')`, 5000), 'no Use button for Linked');
+      await page.evaluateAll(`${IN_LIBRARY} ? (document.querySelector('${use}').click(), true) : undefined`);
       assert.ok(await page.waitFor(`${IN_VIEW} && !document.getElementById('back').hidden`, 20000), 'the new artifact did not show in the view');
       assert.equal(ctx.daemon.store.list().length, before + 1);
       bar = await viewBar(page);
