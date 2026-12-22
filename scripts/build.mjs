@@ -276,6 +276,7 @@ if (only === 'shell') {
 if (wants('frame')) await buildFrame();
 if (wants('dsh')) await buildDsh();
 if (wants('opencode')) {
+  // Imported here: the Docker image builds other targets from a tree without plugins/opencode.
   const { checkGui } = await import('../plugins/opencode/scripts/check-gui.mjs');
   checkGui(join(ROOT, 'plugins', 'opencode'));
 }
