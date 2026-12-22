@@ -37,6 +37,9 @@
  * - A registry of rooms running a published type's artifact (`POST /types/watch`, dropped by `/presence/forget`): when
  *   a type's row changes (a new version, delisted, removed), `POST /types/changed` calls each room of that type
  *   (`type-changed`, {@link SiteHubOptions.notifyType}) so its open pages move to the new version at once.
+ * - A registry of rooms that sync a copy of a design system automatically (`POST /systems/follow`, dropped by
+ *   `/presence/forget`): when the system changes (`artifact-touched`, whoever wrote it), each is called
+ *   (`system-changed`, {@link SiteHubOptions.notifySystem}) so its open pages follow.
  *
  * - A registry of live rooms (`POST /rooms/live`, dropped by `/presence/forget` and by a refresh that finds no
  *   connection left), kept in the hub's own SQLite: the rooms with an event connection open. An access change of many
@@ -154,6 +157,8 @@ export interface SiteHubOptions {
   refreshRoom?: (artifactId: string) => Promise<unknown>;
   /** Tells an artifact's room that its published type changed (the product: the room's `type-changed` call). */
   notifyType?: (artifactId: string, type: string) => Promise<unknown>;
+  /** Tells an artifact's room that a design system it follows changed (the product: the room's `system-changed` call). */
+  notifySystem?: (artifactId: string, system: string) => Promise<unknown>;
   /**
    * The hub object's storage: the live rooms, the refresh queue and when webhook delivery is due are kept there, worked
    * by its alarm. Absent (tests): in memory, a queued refresh made at once, a run of webhook delivery made on each
@@ -318,6 +323,21 @@ export class SiteHub {
   emit<N extends HostEventName>(name: N, payload: HostEventMap[N]): void {
     this.#emitted++;
     this.events.emit(name, payload);
+    if (name === 'artifact-touched') this.#systemChanged((payload as HostEventMap['artifact-touched']).id);
+  }
+
+  /** Room `room` syncs its copies of these design systems automatically: it is told when one changes. */
+  follow(room: string, systems: readonly string[]): void {
+    this.#rooms.follow(room, systems);
+  }
+
+  /** Tells the rooms that follow artifact `id` (a design system) that it changed; most artifacts have none. */
+  #systemChanged(id: string): void {
+    const notify = this.#options.notifySystem;
+    if (!notify) return;
+    for (const room of this.#rooms.ofSystem(id)) {
+      notify(room, id).catch((error: unknown) => this.#options.log?.(`hub: telling ${room} that ${id} changed failed: ${error instanceof Error ? error.message : String(error)}`));
+    }
   }
 
   /** Marks a Link connection of a user online or not (CF3). */
@@ -717,6 +737,12 @@ export class SiteHub {
       }
       case '/rooms/refresh':
         return Response.json({ rooms: await this.refreshRooms() });
+      case '/systems/follow': {
+        const body = (await request.json()) as { room?: unknown; systems?: unknown };
+        const systems = Array.isArray(body.systems) ? body.systems.filter((id): id is string => typeof id === 'string') : [];
+        if (typeof body.room === 'string') this.follow(body.room, systems);
+        return Response.json({ ok: true });
+      }
       case '/types/watch': {
         const body = (await request.json()) as { room?: unknown; type?: unknown };
         if (typeof body.room === 'string' && typeof body.type === 'string') this.watchType(body.room, body.type);
@@ -892,6 +918,11 @@ export class HubClient implements HubLink {
 
   async awake(room: string): Promise<void> {
     await (await this.#call('rooms/awake', { json: { room } })).body?.cancel();
+  }
+
+  /** Room `room` syncs its copies of these design systems automatically (told of their changes until it forgets). */
+  async follow(room: string, systems: string[]): Promise<void> {
+    await (await this.#call('systems/follow', { json: { room, systems } })).body?.cancel();
   }
 
   /** Room `room` runs an artifact of the published type `type` (told of its changes until it forgets). */

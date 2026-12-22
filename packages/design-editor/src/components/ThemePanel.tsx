@@ -14,7 +14,8 @@ import { boardsOnPage } from '@openartifactsai/design-core';
 import { BookOpen, Bot } from 'lucide-react';
 import { flush } from '../services/sync.ts';
 import { useEffect, useState } from 'react';
-import { Button, Dialog, cn } from '@openartifactsai/ui';
+import type { SystemCopyStatus } from '@openartifactsai/runtime';
+import { Button, Dialog, SwitchInput, cn } from '@openartifactsai/ui';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
 import { sendToAgent, useAgent } from '../services/agent.ts';
@@ -71,8 +72,16 @@ function ReadmeDialog({ system, onClose }: { system: InstalledSystem | null; onC
 
 const NO_COPY = {};
 
-/** How the system's copy compares with the system it came from, and Sync for who can change the canvas. */
-function CopyStatus({ system, copy: given }: { system: InstalledSystem; copy?: SystemCopy | null }) {
+/** Why an automatic sync is paused, and what to do about it. */
+function pauseText({ pause, by }: NonNullable<SystemCopyStatus['auto']>): string | null {
+  if (pause === 'edited') return uiText('Paused: this copy was changed here.');
+  if (pause === 'files') return uiText('Paused: the update needs files this copy does not have. Ask your agent to install the system again.');
+  if (pause === 'access') return uiFormat`Paused: ${by || uiText('Someone')} can no longer edit this or open the system. Turn it off and on to sync with your access.`;
+  return pause === 'site' ? uiText('Paused: this is published to a site. Turn on automatic sync there.') : null;
+}
+
+/** How the system's copy compares with the system it came from; Sync, and automatic sync, for who can change the canvas. */
+function CopyStatus({ system, copy: given, automatic = true }: { system: InstalledSystem; copy?: SystemCopy | null; /** Shows the automatic sync (each system's own card does). */ automatic?: boolean }) {
   // A card that asked already passes its answer: no second ask.
   const own = useSystemCopy(given === undefined ? session().artifact : NO_COPY, system.namespace, system.copiedAt, flush);
   const copy = given === undefined ? own : given;
@@ -82,9 +91,18 @@ function CopyStatus({ system, copy: given }: { system: InstalledSystem; copy?: S
   const text = failed === 'sync' ? uiText('Could not sync this copy.') : failed ? uiText('Could not check the source.')
     : status?.state === 'behind' ? [status.changed ? uiText('Behind source') : '', status.removed ? uiFormat`${status.removed} removed from source` : ''].filter(Boolean).join(' \u00b7 ')
     : status?.state === 'current' ? uiText('Up to date') : status?.state === 'missing' ? uiText('Installed copy missing') : status ? uiText('Source not found') : uiText('Checking source\u2026');
-  return <div className="flex items-center justify-between gap-2 px-3 py-1 text-[12px] text-chrome-secondary">
-    <span role="status">{text}</span>
-    {status?.changed && !readOnly ? <PButton disabled={busy} onClick={() => void copy.sync()}>{busy ? uiText('Syncing\u2026') : uiText('Sync')}</PButton> : null}
+  const auto = status?.auto;
+  const paused = auto && automatic ? pauseText(auto) : null;
+  return <div className="px-3 text-[12px] text-chrome-secondary">
+    <div className="flex items-center justify-between gap-2 py-1">
+      <span role="status">{text}</span>
+      {status?.changed && !readOnly ? <PButton disabled={busy} onClick={() => void copy.sync()}>{busy ? uiText('Syncing\u2026') : auto?.pause === 'edited' ? uiText('Sync and replace') : uiText('Sync')}</PButton> : null}
+    </div>
+    {auto && automatic ? <label className="flex items-center justify-between gap-2 py-1">
+      <span>{uiText('Automatically sync updates')}</span>
+      <SwitchInput aria-label={uiText('Automatically sync updates')} checked={auto.on} disabled={busy || readOnly || !auto.may} onChange={(on) => void copy.setAutomatic(on)} />
+    </label> : null}
+    {paused ? <p role="status" className="pb-1 leading-[1.45] text-chrome-muted">{paused}</p> : null}
   </div>;
 }
 
@@ -242,7 +260,7 @@ export function ThemePanel() {
               <button type="button" onClick={() => setReadme(system)} className="mx-3 mt-1.5 block text-left text-[12px] text-chrome-secondary underline underline-offset-2 hover:text-chrome-fg">
                 {uiFormat`View ${systemName(system.title)} design system`}
               </button>
-              <CopyStatus system={system} />
+              <CopyStatus system={system} automatic={false} />
             </>
           ) : null
         }

@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "फ़ॉन्ट {1} फ़ाइल में शामिल ना हो पाइल। एकर टेक्स्ट ई फ़ॉन्ट बस ऑनलाइन रखेला।",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "फ़ॉन्ट {1} फ़ाइल में शामिल ना हो पाइल। ओकनी के टेक्स्ट ई फ़ॉन्ट बस ऑनलाइन रखेला।",
   "Export notes: {1} (+{2} more, about fonts)": "नोट्स एक्सपोर्ट करीं: {1} ({2} और, फ़ॉन्ट के बारे में)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "नोट्स एक्सपोर्ट करीं: {1} ({2} और, जवना में {3} फ़ॉन्ट के बारे में)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "नोट्स एक्सपोर्ट करीं: {1} ({2} और, जवना में {3} फ़ॉन्ट के बारे में)",
+  "Automatically sync updates": "अपडेट अपने आप सिंक करीं",
+  "Sync and replace": "सिंक करीं आ बदलीं",
+  "Paused: this copy was changed here.": "रुकल बा: ई कॉपी इहाँ बदलल गइल बा।",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "रुकल बा: अपडेट के अइसन फाइल चाहीं जवन एह कॉपी में नइखे। अपना एजेंट से सिस्टम फेर से इंस्टॉल करे के कहीं।",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "रुकल बा: {1} अब एकरा के एडिट ना कर सके या सिस्टम ना खोल सके। अपना एक्सेस से सिंक करे खातिर एकरा के बंद क के चालू करीं।",
+  "Paused: this is published to a site. Turn on automatic sync there.": "रुकल बा: ई एगो साइट पर पब्लिश बा। ऑटोमैटिक सिंक ओहिजे चालू करीं।"
 }

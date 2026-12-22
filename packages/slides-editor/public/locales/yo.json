@@ -1958,5 +1958,11 @@
   "Prompt": "Ìtọ́ni",
   "The source made no picture.": "Orísun kò ṣe àwòrán kankan.",
   "Image regenerated": "A ti tún àwòrán ṣe",
-  "The picture could not be made": "A kò lè ṣe àwòrán náà"
+  "The picture could not be made": "A kò lè ṣe àwòrán náà",
+  "Automatically sync updates": "Mú àwọn ìmúdójúìwọ̀n bára mu láìfọwọ́ṣe",
+  "Sync and replace": "Mú bára mu kí o sì rọ́pò",
+  "Paused: this copy was changed here.": "Ó dúró díẹ̀: a ti yí ẹ̀dà yìí padà níbí.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Ó dúró díẹ̀: ìmúdójúìwọ̀n náà nílò àwọn fáìlì tí ẹ̀dà yìí kò ní. Sọ fún aṣojú rẹ kí ó tún ètò náà fi sí i.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Ó dúró díẹ̀: {1} kò lè ṣàtúnṣe èyí tàbí ṣí ètò náà mọ́. Pa á kí o sì tan án láti mú bára mu pẹ̀lú àyè tìrẹ.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Ó dúró díẹ̀: a ti tẹ èyí jáde sí ojúlé kan. Tan ìmúbáramu aláìfọwọ́ṣe níbẹ̀."
 }

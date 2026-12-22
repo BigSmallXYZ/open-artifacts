@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Het lettertype {1} kon niet in het bestand worden opgenomen. De tekst behoudt dat lettertype alleen online.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "De lettertypen {1} konden niet in het bestand worden opgenomen. De tekst behoudt die lettertypen alleen online.",
   "Export notes: {1} (+{2} more, about fonts)": "Exportnotities: {1} (nog {2}, over lettertypen)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Exportnotities: {1} (nog {2}, waarvan {3} over lettertypen)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Exportnotities: {1} (nog {2}, waarvan {3} over lettertypen)",
+  "Automatically sync updates": "Updates automatisch synchroniseren",
+  "Sync and replace": "Synchroniseren en vervangen",
+  "Paused: this copy was changed here.": "Gepauzeerd: deze kopie is hier gewijzigd.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Gepauzeerd: de update heeft bestanden nodig die deze kopie niet heeft. Vraag je agent om het systeem opnieuw te installeren.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Gepauzeerd: {1} kan dit niet meer bewerken of het systeem niet meer openen. Zet het uit en weer aan om met jouw toegang te synchroniseren.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Gepauzeerd: dit is gepubliceerd op een site. Zet automatisch synchroniseren daar aan."
 }

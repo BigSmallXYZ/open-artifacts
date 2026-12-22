@@ -1958,5 +1958,11 @@
   "Prompt": "Kidokezo",
   "The source made no picture.": "Chanzo hakikutengeneza picha yoyote.",
   "Image regenerated": "Picha imetengenezwa upya",
-  "The picture could not be made": "Picha haikuweza kutengenezwa"
+  "The picture could not be made": "Picha haikuweza kutengenezwa",
+  "Automatically sync updates": "Sawazisha masasisho kiotomatiki",
+  "Sync and replace": "Sawazisha na ubadilishe",
+  "Paused: this copy was changed here.": "Imesitishwa: nakala hii ilibadilishwa hapa.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Imesitishwa: sasisho linahitaji faili ambazo nakala hii haina. Mwombe wakala wako asakinishe mfumo tena.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Imesitishwa: {1} hawezi tena kuhariri hii au kufungua mfumo. Zima kisha uwashe ili kusawazisha kwa ufikiaji wako.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Imesitishwa: hii imechapishwa kwenye tovuti. Washa usawazishaji wa kiotomatiki huko."
 }

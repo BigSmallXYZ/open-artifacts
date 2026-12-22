@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server } from 'node:http';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -175,7 +175,7 @@ describe('rooms', () => {
 
     events.on('outbox', (payload) => (heard.outbox ??= []).push(payload));
     events.on('artifact-touched', (payload) => (heard['artifact-touched'] ??= []).push(payload));
-    rooms = await createRooms({ config, catalog, dataDir: join(dir, 'data'), assetsDir: assets, events, linkPresence: { online: (id) => online.has(id) } });
+    rooms = await createRooms({ config, catalog, dataDir: join(dir, 'data'), assetsDir: assets, events, linkPresence: { online: (id) => online.has(id) }, systemSettleMs: 50 });
     route = dispatchByHost({ rooms, app: (_req, res) => res.writeHead(404).end('app') });
 
     board = await catalog.createArtifact({ type: 'whiteboard', title: 'Retro', ownerUser: ada.id, generalAccess: 'link' });
@@ -689,6 +689,75 @@ describe('rooms', () => {
     assert.equal(synced.status, 200, synced.body);
     assert.equal(json(synced).state, 'current');
     assert.equal(json(await ask(eves, 'status')).state, 'current');
+  });
+
+  // #206: whoever turned it on may be away, so their access is looked up again at each sync.
+  it('syncs a canvas\u2019s copy automatically with the access, now, of who turned it on', async () => {
+    const brand = await catalog.createArtifact({ type: 'design-system', title: 'Brand', ownerUser: bob.id });
+    const canvas = await catalog.createArtifact({ type: 'design', title: 'Flyer', ownerUser: bob.id });
+    const tokens = join(rooms.rootOf(brand.id), 'project', 'tokens.json');
+    await mkdir(dirname(tokens), { recursive: true });
+    await writeFile(join(dirname(tokens), 'design-system.json'), '{"v":1,"title":"Brand"}');
+    await writeFile(tokens, '{"color":"new"}');
+    const content = join(rooms.rootOf(canvas.id), 'project');
+    const files: Record<string, string> = { ...TYPES.design.scaffold('Flyer', content), 'ds/brand/tokens.json': '{"color":"old"}' };
+    files['canvas.json'] = JSON.stringify({ ...JSON.parse(files['canvas.json']!), designSystems: [{ title: 'Brand', namespace: 'brand', artifact: artifactUrl(brand.id), version: null, copiedAt: '2026-01-01T00:00:00Z' }] });
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(content, path)), { recursive: true });
+      await writeFile(join(content, path), text);
+    }
+    const share = (id: string, who: { id: string }, role: 'viewer' | 'editor') => catalog.upsertGrant({ artifactId: id, subjectKind: 'user', subject: who.id, role, createdBy: bob.id });
+    await share(canvas.id, eve, 'editor');
+    const ask = async (path: string, action: string): Promise<Answer> => at(canvas.id, 'POST', `${path}${API.systemCopy}`, {}, { namespace: 'brand', action });
+    const copy = (): Promise<string> => readFile(join(content, 'ds', 'brand', 'tokens.json'), 'utf8');
+    const until = async (what: string, check: () => Promise<boolean>): Promise<void> => {
+      for (const end = Date.now() + 5000; Date.now() < end; await new Promise((done) => setTimeout(done, 20))) if (await check()) return;
+      assert.fail(`never: ${what}`);
+    };
+    const quiet = (): Promise<void> => new Promise((done) => setTimeout(done, 300));
+
+    // An editor who cannot open the system is not offered it; one who can turns it on.
+    const eves = await pathFor(canvas, userOf(eve), 'editor');
+    assert.equal(json(await ask(eves, 'status')).auto, undefined);
+    assert.equal((await ask(eves, 'auto-on')).status, 403);
+    await share(brand.id, eve, 'viewer');
+    await rooms.refresh(brand.id);
+    assert.deepEqual(json(await ask(eves, 'status')).auto, { on: false, may: true });
+    const on = await ask(eves, 'auto-on');
+    assert.equal(on.status, 200, on.body);
+    assert.deepEqual(json(on).auto, { on: true, may: true, by: eve.name });
+    assert.equal(await copy(), '{"color":"new"}');
+
+    // Someone else has it open; the system is changed by its owner's computer, an agent or a page: all say so.
+    const bobs = await pathFor(canvas, userOf(bob), 'owner');
+    const ws = await socketTo(port, `${bobs}_api/events?client=auto-1`, { host: hostOf(canvas.id), origin: config.appOrigin });
+    assert.equal(ws.status, 101);
+    await writeFile(tokens, '{"color":"newer"}');
+    events.emit('artifact-touched', { id: brand.id, author: 'agent', paths: ['project/tokens.json'] });
+    await until('the open canvas followed', async () => (await copy()) === '{"color":"newer"}');
+
+    // Eve may not open the system any more: nothing is copied with her access, and those who can see why do.
+    await catalog.removeGrant(brand.id, 'user', eve.id);
+    await rooms.refresh(brand.id);
+    await writeFile(tokens, '{"color":"secret"}');
+    events.emit('artifact-touched', { id: brand.id, author: 'agent', paths: ['project/tokens.json'] });
+    await quiet();
+    assert.equal(await copy(), '{"color":"newer"}');
+    assert.deepEqual(json(await ask(bobs, 'status')).auto, { on: true, may: true, by: eve.name, pause: 'access' });
+    assert.deepEqual(json(await ask(await pathFor(canvas, userOf(eve), 'editor'), 'status')).auto, { on: true, may: true });
+    // Nor when she can open it but no longer edits the canvas.
+    await share(brand.id, eve, 'viewer');
+    await share(canvas.id, eve, 'viewer');
+    await rooms.refresh(brand.id);
+    await rooms.refresh(canvas.id);
+    events.emit('artifact-touched', { id: brand.id, author: 'agent', paths: ['project/tokens.json'] });
+    await quiet();
+    assert.equal(await copy(), '{"color":"newer"}');
+    // Turned off and on by Bob, it goes on with his.
+    assert.equal((await ask(bobs, 'auto-off')).status, 200);
+    assert.equal(json(await ask(bobs, 'auto-on')).state, 'current');
+    assert.equal(await copy(), '{"color":"secret"}');
+    ws.socket?.destroy();
   });
 });
 

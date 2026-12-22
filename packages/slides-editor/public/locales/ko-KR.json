@@ -1958,5 +1958,11 @@
   "Prompt": "프롬프트",
   "The source made no picture.": "소스가 이미지를 만들지 않았습니다.",
   "Image regenerated": "이미지를 다시 생성했습니다",
-  "The picture could not be made": "이미지를 만들 수 없습니다"
+  "The picture could not be made": "이미지를 만들 수 없습니다",
+  "Automatically sync updates": "업데이트 자동 동기화",
+  "Sync and replace": "동기화하고 바꾸기",
+  "Paused: this copy was changed here.": "일시 중지됨: 이 사본이 여기에서 변경되었습니다.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "일시 중지됨: 업데이트에 필요한 파일이 이 사본에 없습니다. 에이전트에게 시스템을 다시 설치해 달라고 요청하세요.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "일시 중지됨: {1} 님이 더 이상 이 항목을 편집하거나 시스템을 열 수 없습니다. 내 액세스 권한으로 동기화하려면 껐다가 다시 켜세요.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "일시 중지됨: 사이트에 게시된 항목입니다. 자동 동기화는 사이트에서 켜세요."
 }

@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Fonttia {1} ei voitu sisällyttää tiedostoon. Sen teksti säilyttää fontin vain verkossa.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Fontteja {1} ei voitu sisällyttää tiedostoon. Niiden teksti säilyttää fontit vain verkossa.",
   "Export notes: {1} (+{2} more, about fonts)": "Viennin huomautukset: {1} (lisäksi {2}, fonteista)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Viennin huomautukset: {1} (lisäksi {2}, joista {3} fonteista)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Viennin huomautukset: {1} (lisäksi {2}, joista {3} fonteista)",
+  "Automatically sync updates": "Synkronoi päivitykset automaattisesti",
+  "Sync and replace": "Synkronoi ja korvaa",
+  "Paused: this copy was changed here.": "Keskeytetty: tätä kopiota on muutettu täällä.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Keskeytetty: päivitys tarvitsee tiedostoja, joita tässä kopiossa ei ole. Pyydä agenttiasi asentamaan järjestelmä uudelleen.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Keskeytetty: {1} ei voi enää muokata tätä tai avata järjestelmää. Poista käytöstä ja ota uudelleen käyttöön, niin synkronointi käyttää sinun oikeuksiasi.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Keskeytetty: tämä on julkaistu sivustolla. Ota automaattinen synkronointi käyttöön siellä."
 }

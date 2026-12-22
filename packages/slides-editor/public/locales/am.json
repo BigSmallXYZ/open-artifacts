@@ -1958,5 +1958,11 @@
   "Prompt": "ጥያቄ",
   "The source made no picture.": "ምንጩ ምንም ምስል አልሠራም።",
   "Image regenerated": "ምስሉ እንደገና ተፈጥሯል",
-  "The picture could not be made": "ምስሉ ሊሠራ አልቻለም"
+  "The picture could not be made": "ምስሉ ሊሠራ አልቻለም",
+  "Automatically sync updates": "ዝማኔዎችን በራስ-ሰር አመሳስል",
+  "Sync and replace": "አመሳስል እና ተካ",
+  "Paused: this copy was changed here.": "ባለበት ቆሟል፦ ይህ ቅጂ እዚህ ተቀይሯል።",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "ባለበት ቆሟል፦ ዝማኔው ይህ ቅጂ የሌሉት ፋይሎች ያስፈልጉታል። ወኪልዎ ስርዓቱን እንደገና እንዲጭን ይጠይቁ።",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "ባለበት ቆሟል፦ {1} ከእንግዲህ ይህን ማርትዕ ወይም ስርዓቱን መክፈት አይችልም። በእርስዎ መዳረሻ ለማመሳሰል ያጥፉት እና ያብሩት።",
+  "Paused: this is published to a site. Turn on automatic sync there.": "ባለበት ቆሟል፦ ይህ በጣቢያ ላይ ታትሟል። ራስ-ሰር ማመሳሰልን እዚያ ያብሩ።"
 }

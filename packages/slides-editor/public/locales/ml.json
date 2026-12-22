@@ -1958,5 +1958,11 @@
   "Prompt": "പ്രോംപ്റ്റ്",
   "The source made no picture.": "ഉറവിടം ചിത്രമൊന്നും നിർമ്മിച്ചില്ല.",
   "Image regenerated": "ചിത്രം വീണ്ടും സൃഷ്ടിച്ചു",
-  "The picture could not be made": "ചിത്രം നിർമ്മിക്കാനായില്ല"
+  "The picture could not be made": "ചിത്രം നിർമ്മിക്കാനായില്ല",
+  "Automatically sync updates": "അപ്‌ഡേറ്റുകൾ സ്വയമേവ സമന്വയിപ്പിക്കുക",
+  "Sync and replace": "സമന്വയിപ്പിച്ച് മാറ്റിസ്ഥാപിക്കുക",
+  "Paused: this copy was changed here.": "താൽക്കാലികമായി നിർത്തി: ഈ പകർപ്പ് ഇവിടെ മാറ്റിയിട്ടുണ്ട്.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "താൽക്കാലികമായി നിർത്തി: അപ്‌ഡേറ്റിന് ഈ പകർപ്പിൽ ഇല്ലാത്ത ഫയലുകൾ വേണം. സിസ്റ്റം വീണ്ടും ഇൻസ്റ്റാൾ ചെയ്യാൻ നിങ്ങളുടെ ഏജന്റിനോട് പറയുക.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "താൽക്കാലികമായി നിർത്തി: {1} എന്നയാൾക്ക് ഇനി ഇത് എഡിറ്റ് ചെയ്യാനോ സിസ്റ്റം തുറക്കാനോ കഴിയില്ല. നിങ്ങളുടെ ആക്‌സസ് ഉപയോഗിച്ച് സമന്വയിപ്പിക്കാൻ ഇത് ഓഫാക്കി ഓണാക്കുക.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "താൽക്കാലികമായി നിർത്തി: ഇത് ഒരു സൈറ്റിൽ പ്രസിദ്ധീകരിച്ചിട്ടുണ്ട്. സ്വയമേവയുള്ള സമന്വയം അവിടെ ഓണാക്കുക."
 }

@@ -1958,5 +1958,11 @@
   "Prompt": "พรอมต์",
   "The source made no picture.": "แหล่งที่มาไม่ได้สร้างรูปภาพ",
   "Image regenerated": "สร้างรูปภาพใหม่แล้ว",
-  "The picture could not be made": "สร้างรูปภาพไม่ได้"
+  "The picture could not be made": "สร้างรูปภาพไม่ได้",
+  "Automatically sync updates": "ซิงค์การอัปเดตโดยอัตโนมัติ",
+  "Sync and replace": "ซิงค์และแทนที่",
+  "Paused: this copy was changed here.": "หยุดชั่วคราว: สำเนานี้ถูกแก้ไขที่นี่",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "หยุดชั่วคราว: การอัปเดตต้องใช้ไฟล์ที่ไม่มีในสำเนานี้ ขอให้เอเจนต์ของคุณติดตั้งระบบอีกครั้ง",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "หยุดชั่วคราว: {1} แก้ไขสิ่งนี้หรือเปิดระบบไม่ได้แล้ว ปิดแล้วเปิดใหม่เพื่อซิงค์ด้วยสิทธิ์ของคุณ",
+  "Paused: this is published to a site. Turn on automatic sync there.": "หยุดชั่วคราว: สิ่งนี้เผยแพร่บนไซต์แล้ว เปิดการซิงค์อัตโนมัติที่นั่น"
 }

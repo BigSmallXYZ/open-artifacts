@@ -37,6 +37,7 @@ import {
   type AgentCapability,
   type ArtifactCapability,
   type LinkedArtifact,
+  type SystemCopyAction,
   type SystemCopyStatus,
   type ArtifactErrorCode,
   type AssetsCapability,
@@ -331,7 +332,7 @@ export function createShellProvider(options: ShellProviderOptions = {}): Capabil
           publish: (batch) => c('publish', [batch]),
           onChange: (listener) => listen('artifact', BROKERED_EVENTS.artifact.onChange, listener),
           ...(config.info === true ? { info: (links: readonly string[]) => c<Record<string, LinkedArtifact>>('info', [links]) } : {}),
-          ...(config.systemCopy === true ? { systemCopy: (namespace: string, action: 'status' | 'sync') => c<SystemCopyStatus>('systemCopy', [namespace, action]) } : {}),
+          ...(config.systemCopy === true ? { systemCopy: (namespace: string, action: SystemCopyAction) => c<SystemCopyStatus>('systemCopy', [namespace, action]) } : {}),
         };
         return ns;
       }

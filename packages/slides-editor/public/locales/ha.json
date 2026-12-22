@@ -1958,5 +1958,11 @@
   "Prompt": "Umarni",
   "The source made no picture.": "Tushen bai yi wani hoto ba.",
   "Image regenerated": "An sake ƙirƙirar hoton",
-  "The picture could not be made": "Ba a iya yin hoton ba"
+  "The picture could not be made": "Ba a iya yin hoton ba",
+  "Automatically sync updates": "Daidaita sabuntawa ta atomatik",
+  "Sync and replace": "Daidaita ka maye gurbi",
+  "Paused: this copy was changed here.": "An dakatar: an canza wannan kwafin a nan.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "An dakatar: sabuntawar tana buƙatar fayilolin da wannan kwafin ba shi da su. Ka nemi wakilinka ya sake shigar da tsarin.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "An dakatar: {1} ba zai iya gyara wannan ko buɗe tsarin ba yanzu. Kashe shi ka kunna don daidaitawa da damarka.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "An dakatar: an wallafa wannan a wani shafi. Kunna daidaitawa ta atomatik a can."
 }

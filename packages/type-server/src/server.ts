@@ -42,7 +42,8 @@ import { groupUploadRecord, prepareSystemUpload, systemUploadLimit } from './des
 import { keepMotionPicture, MotionPictures } from './motion-pictures.ts';
 import { MotionPreviews } from './motion-previews.ts';
 import type { StoredBlob } from './store.ts';
-import { SYSTEM_RECORD_INDEX, folderFiles, folderSource, recordArtifactId, syncSystems, type ResolveSource, type SourceFiles, type SyncResult } from './ds-sync.ts';
+import { SYSTEM_RECORD_INDEX, folderFiles, folderSource, readRecords, recordArtifactId, syncSystems, type FoundSource, type ResolveSource, type SourceFiles, type SyncResult, type SystemRecord } from './ds-sync.ts';
+import { autoSyncPause, autoSynced, keepAutoSync, runAutoSync, turnOnAutoSync, writeAutoSync, type AutoSyncPerson, type AutoSyncSetting, type AutoSyncSource } from './auto-sync.ts';
 import { randomBytes } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
@@ -51,7 +52,7 @@ import type { Duplex } from 'node:stream';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { WorkspaceDirectory, type WorkspaceDirectoryIdentity } from '@openartifactsai/protocol/workspace-files';
-import { DB_LIMITS, ROOM_MESSAGE_MAX_BYTES, canEdit, type AgentStatus, type FileListing, type Peer, type Viewer } from '@openartifactsai/runtime/capabilities';
+import { DB_LIMITS, ROOM_MESSAGE_MAX_BYTES, canEdit, type AgentStatus, type FileListing, type HistoryAuthor, type Peer, type SystemCopyStatus, type Viewer } from '@openartifactsai/runtime/capabilities';
 import {
   API,
   BLOB_PREFIX,
@@ -256,6 +257,8 @@ export function actionsOfType(type: TypeName): readonly TypeAction[] {
   return [...SERVER_ACTIONS, ...own];
 }
 
+/** How long a design system must not have changed before open pages sync their copy automatically: saves in a row are one sync. */
+const SYSTEM_SETTLE_MS = 10_000;
 /** Snapshots kept per artifact under `_agent/snapshots/`; older ones are removed. */
 const SNAPSHOTS_KEPT = 20;
 /** Whether a doc import of `name` with these bytes is a PDF (what an unknown format is, the import itself says). */
@@ -335,6 +338,22 @@ export interface TypeServerHosting {
    * hosted design or deck shows no copy status.
    */
   systemSource?(id: string, viewer: Viewer, source: string): Promise<HostedSystemSource | null>;
+  /**
+   * Who `viewer` is, to act for later without them (an installed system synced automatically, `auto-sync.ts`): kept with
+   * the artifact, and given back to {@link systemSourceFor}. Null: nobody to act for. Without the two, no copy is
+   * synced automatically.
+   */
+  personOf?(viewer: Viewer): AutoSyncPerson | null;
+  /**
+   * {@link systemSource} for a person {@link personOf} gave, by their access now: null when they may no longer edit
+   * artifact `id`, or may not open the system.
+   */
+  systemSourceFor?(id: string, person: AutoSyncPerson, source: string): Promise<HostedSystemSource | null>;
+  /**
+   * The systems (artifact ids) artifact `id` syncs automatically while a page of it is open, when that changed: the
+   * host calls {@link TypeServer.systemChanged} when one of them changes. For a host that has to be told which.
+   */
+  followSystems?(id: string, systems: string[]): void;
   /** The people artifact `id` is shared with (the owner aside), for a page's `@` list. Without it a page lists the owner alone. */
   participants?(id: string): Promise<Array<{ id: string; name: string }>>;
   /**
@@ -429,6 +448,8 @@ export interface TypeServerOptions {
   connectors?: ConnectorsHost;
   /** Hosted mode: identity, Host names and addresses come from the embedding cloud host ({@link TypeServerHosting}). */
   hosting?: TypeServerHosting;
+  /** How long a design system must not have changed before open pages sync their copy automatically, ms (default 10 s). For tests. */
+  systemSettleMs?: number;
 }
 
 /** What `/__open-artifacts/open` (or the CLI) passes to open an artifact. */
@@ -583,6 +604,12 @@ class OpenArtifacts {
    * `releaseView` in the daemon's `release-guard.ts`): every page is served as a share-link viewer's, so it cannot write.
    */
   readOnly = false;
+  /** The systems synced automatically while a page is open (artifact ids, or an older record's folder), as last read; null: not read yet. */
+  follows: ReadonlySet<string> | null = null;
+  /** Automatic sync: on a host, the wait for a system to stop changing; on this computer, the look at the systems every so often. */
+  followTimer: NodeJS.Timeout | null = null;
+  /** What was due at the last look, by namespace: the same again is a system that stopped changing. */
+  readonly due = new Map<string, string>();
   /** Hosted idle close: when it closes, unless a page or a request comes first. */
   idleTimer: NodeJS.Timeout | null = null;
   /**
@@ -645,7 +672,7 @@ export interface TypeServer {
    * and the Origin. Resolves to 101 once attached, or to the refusal's status (400, 403, 404, 500) without touching
    * the socket, so the host answers the handshake itself.
    */
-  connect(req: IncomingMessage, socket: HostedSocket): Promise<number>;
+  connect(req: IncomingMessage, socket: HostedSocket, how?: { /** The page was connected all along: the host took its socket up again after a sleep. */ resumed?: boolean }): Promise<number>;
   /** Ends the page connections (event streams) of an artifact whose viewer `keep` refuses; all of them when omitted. */
   disconnect(id: string, keep?: (viewer: Viewer) => boolean): void;
   /** Who holds each page connection of artifact `id` now, one entry per connection (none when it is not open). */
@@ -655,6 +682,11 @@ export interface TypeServer {
    * kept answer and tells the open pages. A host in `watch: 'events'` mode calls it, having no status timer.
    */
   agentChanged(id?: string): void;
+  /**
+   * Artifact `id`, a design system, changed at the host: the open artifacts that sync their copy of it automatically do
+   * so once it has stopped changing. Anything else is ignored.
+   */
+  systemChanged(id: string): void;
 }
 
 /** Stable id of a folder without `.artifact.json`. */
@@ -723,6 +755,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
   const hosting = options.hosting ?? null;
   /** A single writer whose `fs.watch` reports every write (`hosting.watch`): no timer only to notice changes. */
   const eventsMode = hosting?.watch === 'events';
+  const systemSettleMs = options.systemSettleMs ?? SYSTEM_SETTLE_MS;
   /** Hosted idle close, ms (0: never). */
   const idleCloseMs = Math.max(0, hosting?.idleCloseMs ?? 0);
   /** How comment writes are locked: a lock file another process honours, or within this one (`eventsMode`). */
@@ -771,6 +804,27 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       // An address names an artifact only the daemon knows; an older record's folder is still found by its path.
       return recordArtifactId(record.artifact) ? null : byFolder(record);
     };
+  };
+  /** Whether installed systems can be synced automatically here (`auto-sync.ts`): the server must know who it does so for. */
+  const mayAutoSync = !hosting || (!!hosting.personOf && !!hosting.systemSourceFor);
+  /** Whether the artifact is published to a site, which then does the automatic syncing: two sides doing it would write the same files twice. */
+  const publishedElsewhere = async (artifact: OpenArtifacts, record: SystemRecord | undefined): Promise<boolean> => {
+    const api = hosting || !record ? null : systemSourceApiOf(daemon);
+    const known = api ? await api.systemSource(artifact.id, record!.artifact).catch(() => null) : null;
+    return known?.found === true && known.published === true;
+  };
+  /** The system of an automatic sync, for who turned it on, by their access now. Throws when that could not be read. */
+  const autoSyncSource = async (artifact: OpenArtifacts, record: SystemRecord, by: AutoSyncPerson): Promise<AutoSyncSource> => {
+    if (hosting) {
+      const found = (await hosting.systemSourceFor?.(artifact.id, by, record.artifact)) ?? null;
+      return found ? { found: { label: found.url, url: found.url, files: found.files } } : { pause: 'access' };
+    }
+    const api = systemSourceApiOf(daemon);
+    const known = api ? await api.systemSource(artifact.id, record.artifact) : null;
+    if (known?.found && known.published) return { pause: 'site' };
+    if (known?.found) return { found: { label: known.root, url: known.url, files: folderFiles(join(known.root, 'project')) } };
+    const found = recordArtifactId(record.artifact) ? null : await folderSource(artifact.root)(record);
+    return found && !('reason' in found) ? { found } : { pause: 'access' };
   };
   /**
    * The agent status as one viewer gets it: one who may not ask gets it as unavailable. The owner session's name, model
@@ -1026,7 +1080,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
    * page, starts watching the folder, and sends the agent status and the
    * peers. Returns what to call when the stream closes.
    */
-  const attachClient = async (artifact: OpenArtifacts, id: string, client: Client): Promise<() => void> => {
+  const attachClient = async (artifact: OpenArtifacts, id: string, client: Client, resumed = false): Promise<() => void> => {
     // Closed (idle) while the connection was being let in: the page connects again and finds it reopened.
     if (!isOpen(artifact)) {
       client.end();
@@ -1076,6 +1130,10 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       client.send('agent', agentFor(artifact.id, client.viewer, await refreshStatus(artifact)));
       client.send('peers', peerList(artifact));
       if (artifact.doc) client.send('doc', { kind: 'stream' });
+      followSystems(artifact);
+      // A page that opens: it is not kept waiting, and hears of what this changes as of any change. One that was open
+      // while the host slept is told of a changed system by the host (`systemChanged`).
+      if (artifact.follows?.size && !resumed) void syncAutomatically(artifact);
     }
     // A Sheet's stream: a snapshot and the clock first, then a frame per edit.
     if (!closed && artifact.sheet) closeSheet = artifact.sheet.open(sheetViewer(client.viewer), (frame) => client.send('sheet', frame));
@@ -1148,6 +1206,82 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       artifact.deadline = null;
       refreshStatus(artifact).catch(() => undefined);
     }, Math.max(0, at - now) + 50);
+  };
+
+  /**
+   * Runs a sync of installed systems and tells of what it wrote as of a page's own save: in the history under `by`, to
+   * the open pages, and to the daemon (the library, a linked computer, a site's plugins). Inside `artifact.run`.
+   */
+  const tellSync = async (artifact: OpenArtifacts, by: HistoryAuthor, author: string, sync: () => Promise<SyncResult[] | null>): Promise<SyncResult[] | null> => {
+    const index = `${PROJECT_DIR}/${SYSTEM_RECORD_INDEX[artifact.type]!}`;
+    // The copy as it was is the first version, for someone to go back to.
+    if (artifact.history?.history.empty) await artifact.history.catchUp();
+    const recorded = (await artifact.store.hashOf(index))?.sha256;
+    const results = await sync();
+    if (!results) return null;
+    const changes: Record<string, string | null> = {};
+    for (const path of [index, ...results.flatMap((r) => r.copied.map((rel) => `${PROJECT_DIR}/ds/${r.namespace}/${rel}`))]) {
+      const entry = await artifact.store.hashOf(path);
+      if (!entry || (path === index && entry.sha256 === recorded)) continue;
+      artifact.listing[path] = { sha256: entry.sha256, size: entry.size };
+      changes[path] = entry.sha256;
+    }
+    const paths = Object.keys(changes);
+    if (paths.length) {
+      await artifact.history?.recordFiles(paths, by);
+      emit(artifact, 'files', { changes, author: author === 'owner' ? 'owner' : `guest:${author}` });
+      void reportTouch(daemon, artifact.id, author, paths);
+    }
+    return results;
+  };
+
+  /** Who an automatic sync is by, in the history: neither the agent, nor something the person did just now. */
+  const autoSyncAuthor = (setting: Pick<AutoSyncSetting, 'name'>): HistoryAuthor => ({ kind: 'person', id: 'automatic-sync', name: setting.name && setting.name !== 'You' ? `Automatic sync \u00b7 ${setting.name}` : 'Automatic sync' });
+
+  /**
+   * Syncs the installed systems someone turned automatic sync on for (`auto-sync.ts`), each unless it is paused.
+   * `settling`: only what was due at the last look too, for a system that may still be changing.
+   */
+  const syncAutomatically = (artifact: OpenArtifacts, settling = false): Promise<void> =>
+    artifact.run(async () => {
+      for (const { record, setting } of autoSynced(artifact.root, artifact.type)) {
+        if (!isOpen(artifact) || artifact.readOnly || artifact.clients.size === 0) return;
+        const { namespace } = record;
+        try {
+          const source = await autoSyncSource(artifact, record, setting.by);
+          if ('pause' in source) continue;
+          const settled = (due: string): boolean => {
+            const same = !settling || artifact.due.get(namespace) === due;
+            if (same) artifact.due.delete(namespace);
+            else artifact.due.set(namespace, due);
+            return same;
+          };
+          await tellSync(artifact, autoSyncAuthor(setting), hosting ? setting.name || 'Automatic sync' : 'owner', () => runAutoSync(artifact.root, artifact.type, record, setting, source.found, settled));
+        } catch (error) {
+          log(`${artifact.id}: automatic sync of ds/${namespace}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    });
+
+  const stopFollowing = (artifact: OpenArtifacts): void => {
+    if (artifact.followTimer) clearTimeout(artifact.followTimer);
+    artifact.followTimer = null;
+    artifact.due.clear();
+  };
+
+  /**
+   * Keeps up with the systems the artifact syncs automatically, while a page of it is open: a host says when one changed
+   * (`systemChanged`); on this computer, where an agent may write a system with nobody telling, they are looked at.
+   */
+  const followSystems = (artifact: OpenArtifacts): void => {
+    const systems = mayAutoSync && !artifact.frozen && !artifact.readOnly ? autoSynced(artifact.root, artifact.type).map(({ setting }) => setting.source) : [];
+    const before = artifact.follows ?? new Set<string>();
+    const changed = systems.length !== before.size || systems.some((id) => !before.has(id));
+    artifact.follows = new Set(systems);
+    if (changed) hosting?.followSystems?.(artifact.id, systems);
+    if (hosting) return;
+    if (systems.length === 0) return stopFollowing(artifact);
+    artifact.followTimer ??= setInterval(() => void syncAutomatically(artifact, true), systemSettleMs);
   };
 
   /** Compares the folder with the last listing; pushes changes made outside the page. */
@@ -1244,6 +1378,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
 
   const stopWatching = (artifact: OpenArtifacts): void => {
     artifact.watching = false;
+    stopFollowing(artifact);
     artifact.doc?.stopNoticing();
     artifact.watcher?.close();
     artifact.watcher = null;
@@ -1826,40 +1961,64 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         if (!index) throw new HttpError(404, 'not_found', 'Only designs and decks install design systems.');
         if (method !== 'POST') throw new HttpError(405, 'invalid', 'POST required.');
         const { namespace, action } = await readJson<{ namespace?: unknown; action?: unknown }>(req, 1024);
-        if (typeof namespace !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(namespace) || (action !== 'sync' && action !== 'status')) throw new HttpError(400, 'invalid', 'Invalid system copy request.');
+        if (typeof namespace !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(namespace) || !(['status', 'sync', 'auto-on', 'auto-off'] as unknown[]).includes(action)) throw new HttpError(400, 'invalid', 'Invalid system copy request.');
         // Anyone who can open the design sees how its copy compares; only who can change it copies files into it.
-        if (action === 'sync' && who.role !== 'owner' && who.role !== 'editor') throw new HttpError(403, 'not_writer', `A ${who.role} cannot sync an installed system.`);
+        const edits = who.role === 'owner' || who.role === 'editor';
+        if (action !== 'status' && !edits) throw new HttpError(403, 'not_writer', `A ${who.role} cannot sync an installed system.`);
+        const { root } = artifact;
         const opens = new Map<string, string>();
-        const resolveSource = systemSources(artifact.id, artifact.root, who, opens);
+        const resolveSource = systemSources(artifact.id, root, who, opens);
         if (!resolveSource) throw unsupported('Comparing an installed design system');
-        const sync = () => syncSystems(artifact.root, artifact.type as TypeName, { namespace, check: action === 'status', resolve: resolveSource });
-        // A Sync is a change by whoever pressed it, as a page's own save is: in the history, and told to the pages and
-        // the daemon (the library, a linked computer, a site's plugins).
-        const synced = async (): Promise<SyncResult[]> => {
-          const record = `${PROJECT_DIR}/${index}`;
-          const recorded = (await artifact.store.hashOf(record))?.sha256;
-          const results = await sync();
-          const changes: Record<string, string | null> = {};
-          for (const path of [record, ...results.flatMap((r) => r.copied.map((rel) => `${PROJECT_DIR}/ds/${r.namespace}/${rel}`))]) {
-            const entry = await artifact.store.hashOf(path);
-            if (!entry || (path === record && entry.sha256 === recorded)) continue;
-            artifact.listing[path] = { sha256: entry.sha256, size: entry.size };
-            changes[path] = entry.sha256;
-          }
-          const paths = Object.keys(changes);
-          if (paths.length) {
-            await artifact.history?.recordFiles(paths, personOf(who));
-            emit(artifact, 'files', { changes, author });
-            void reportTouch(daemon, artifact.id, who.role === 'owner' ? 'owner' : who.name, paths);
-          }
-          return results;
-        };
-        const [diff] = action === 'sync' ? await artifact.run(synced) : await sync();
-        const changed = (diff?.changed.length ?? 0) - (diff?.copied.length ?? 0);
+        const recordOf = (): SystemRecord | undefined => readRecords(join(root, PROJECT_DIR), index).find((r) => r.namespace === namespace);
+        const settingOf = (): { record: SystemRecord; setting: AutoSyncSetting } | undefined => (mayAutoSync ? autoSynced(root, artifact.type).find(({ record }) => record.namespace === namespace) : undefined);
+        const by = personOf(who);
+        const author = who.role === 'owner' ? 'owner' : who.name;
+        if (action === 'sync') {
+          await artifact.run(async () => {
+            const automatic = settingOf();
+            let found: FoundSource | undefined;
+            const results = await tellSync(artifact, by, author, () =>
+              syncSystems(root, artifact.type, {
+                namespace,
+                resolve: async (record) => {
+                  const source = await resolveSource(record);
+                  if (source && !('reason' in source)) found = source;
+                  return source;
+                },
+              }),
+            );
+            if (automatic && found && results) await keepAutoSync(root, artifact.type, namespace, automatic.setting, found, results);
+          });
+        } else if (action === 'auto-on') {
+          if (!mayAutoSync) throw unsupported('Syncing an installed design system automatically');
+          await artifact.run(async () => {
+            const record = recordOf();
+            const found = record ? await resolveSource(record) : null;
+            const person: AutoSyncPerson | null = hosting ? (hosting.personOf?.(who) ?? null) : { kind: 'owner', id: 'owner' };
+            // Only who can open the system may have it synced as themselves (on this computer, its owner).
+            if (!record || !found || 'reason' in found || !opens.has(namespace) || !person) throw new HttpError(403, 'not_granted', 'Only someone who can open the design system can have this copy synced automatically.');
+            const source = await autoSyncSource(artifact, record, person);
+            if ('pause' in source) throw new HttpError(409, 'not_granted', source.pause === 'site' ? 'This is published to a site: turn on automatic sync there.' : 'You cannot have this copy synced automatically.');
+            await tellSync(artifact, autoSyncAuthor(who), author, () => turnOnAutoSync(root, artifact.type, record, person, who.name, source.found));
+          });
+          followSystems(artifact);
+        } else if (action === 'auto-off') {
+          await artifact.run(() => writeAutoSync(root, namespace, null));
+          followSystems(artifact);
+        }
+        const [diff] = await syncSystems(root, artifact.type, { namespace, check: true, resolve: resolveSource });
+        const changed = diff?.changed.length ?? 0;
         const removed = diff?.removed.length ?? 0;
         const state = !diff || diff.skipped ? 'unavailable' : diff.missing ? 'missing' : changed || removed ? 'behind' : 'current';
-        const open = opens.get(namespace);
-        return sendJson(res, 200, { state, changed, removed, ...(open && state !== 'unavailable' ? { open } : {}) });
+        const open = state === 'unavailable' ? undefined : opens.get(namespace);
+        const automatic = settingOf();
+        const body: SystemCopyStatus = { state, changed, removed, ...(open ? { open } : {}) };
+        if (automatic) {
+          // Why it is paused is for who can do something about it.
+          const pause = edits && open ? await autoSyncSource(artifact, automatic.record, automatic.setting.by).then((source) => autoSyncPause(root, automatic.record, automatic.setting, source)).catch(() => undefined) : undefined;
+          body.auto = { on: true, may: edits, ...(edits && open ? { by: automatic.setting.name } : {}), ...(pause ? { pause } : {}) };
+        } else if (mayAutoSync && edits && open && state !== 'missing' && !(await publishedElsewhere(artifact, recordOf()))) body.auto = { on: false, may: true };
+        return sendJson(res, 200, body);
       }
       case API.artifactInfo: {
         const api = artifactInfoOf(daemon);
@@ -3202,7 +3361,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
   }
 
   /** A page's event socket that the host accepted itself ({@link TypeServer.connect}). */
-  async function connect(req: IncomingMessage, socket: HostedSocket): Promise<number> {
+  async function connect(req: IncomingMessage, socket: HostedSocket, how: { resumed?: boolean } = {}): Promise<number> {
     const admission = await admitSocket(req);
     if (typeof admission === 'number') return admission;
     const { artifact, who, client } = admission;
@@ -3210,7 +3369,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       viewer: who,
       send: (name, payload) => socket.sendText(JSON.stringify({ event: name, data: payload })),
       end: () => socket.close(1000, ''),
-    });
+    }, how.resumed);
     socket.onClose(() => void detach.then((done) => done(), () => undefined));
     detach.catch((error: unknown) => {
       log(`events ${artifact.id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -3280,6 +3439,20 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       if (daemon) forgetPresence(daemon, id);
       for (const artifact of id === undefined ? byId.values() : [byId.get(id)].filter((a): a is OpenArtifacts => a !== undefined)) {
         if (artifact.clients.size > 0) void refreshStatus(artifact).catch(() => undefined);
+      }
+    },
+    systemChanged(id) {
+      if (!hosting) return;
+      for (const artifact of byId.values()) {
+        if (artifact.clients.size === 0) continue;
+        // A host that slept calls while its pages are still being taken up again.
+        if (!artifact.follows) followSystems(artifact);
+        if (!artifact.follows?.has(id)) continue;
+        if (artifact.followTimer) clearTimeout(artifact.followTimer);
+        artifact.followTimer = setTimeout(() => {
+          artifact.followTimer = null;
+          void syncAutomatically(artifact);
+        }, systemSettleMs);
       }
     },
     async stop() {

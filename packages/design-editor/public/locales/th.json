@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "รวมแบบอักษร {1} ในไฟล์ไม่ได้ ข้อความจะคงแบบอักษรนี้ไว้เฉพาะเมื่อออนไลน์",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "รวมแบบอักษร {1} ในไฟล์ไม่ได้ ข้อความจะคงแบบอักษรเหล่านี้ไว้เฉพาะเมื่อออนไลน์",
   "Export notes: {1} (+{2} more, about fonts)": "หมายเหตุการส่งออก {1} (และอีก {2} รายการ เกี่ยวกับแบบอักษร)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "หมายเหตุการส่งออก {1} (และอีก {2} รายการ เกี่ยวกับแบบอักษร {3} รายการ)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "หมายเหตุการส่งออก {1} (และอีก {2} รายการ เกี่ยวกับแบบอักษร {3} รายการ)",
+  "Automatically sync updates": "ซิงค์การอัปเดตโดยอัตโนมัติ",
+  "Sync and replace": "ซิงค์และแทนที่",
+  "Paused: this copy was changed here.": "หยุดชั่วคราว: สำเนานี้ถูกแก้ไขที่นี่",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "หยุดชั่วคราว: การอัปเดตต้องใช้ไฟล์ที่ไม่มีในสำเนานี้ ขอให้เอเจนต์ของคุณติดตั้งระบบอีกครั้ง",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "หยุดชั่วคราว: {1} แก้ไขสิ่งนี้หรือเปิดระบบไม่ได้แล้ว ปิดแล้วเปิดใหม่เพื่อซิงค์ด้วยสิทธิ์ของคุณ",
+  "Paused: this is published to a site. Turn on automatic sync there.": "หยุดชั่วคราว: สิ่งนี้เผยแพร่บนไซต์แล้ว เปิดการซิงค์อัตโนมัติที่นั่น"
 }

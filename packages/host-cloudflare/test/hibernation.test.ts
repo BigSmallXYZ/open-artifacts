@@ -20,6 +20,7 @@
  * `node:fs` is aliased to this package's file system as in `page-room.test.ts`.
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join, relative } from 'node:path';
@@ -180,8 +181,20 @@ describe('page sockets on the hibernation API', { skip: POSIX_ROOM }, () => {
   let offsetMs = 0;
   const now = (): Date => new Date(Date.now() + offsetMs);
   const made: Array<InstanceType<Rooms['ArtifactRoom']>> = [];
+  /** The object of the one design system these decks install: its files, and how often it was asked for them. */
+  const system = {
+    files: {} as Record<string, string>,
+    asked: 0,
+    async manifest() {
+      system.asked++;
+      return Object.fromEntries(Object.entries(system.files).map(([path, text]) => [path, { etag: createHash('sha256').update(text).digest('hex') }]));
+    },
+    readFile: async (path: string) => (system.files[path] === undefined ? null : { bytes: Buffer.from(system.files[path]) }),
+  };
   const idled: string[] = [];
   const live: string[] = [];
+  /** The design systems each room said it follows, each time. */
+  const followed: string[] = [];
 
   /** One instance of an artifact's object on `state` (a new one after an "eviction"). */
   const instance = (state: ReturnType<typeof fakeState>, pages = false) => {
@@ -197,14 +210,18 @@ describe('page sockets on the hibernation API', { skip: POSIX_ROOM }, () => {
       async live(id: string) {
         live.push(id);
       },
+      async follow(id: string, systems: string[]) {
+        followed.push(`${id} ${systems.join()}`);
+      },
     };
-    const host = roomHosts.createProductRoomHost({ config, catalog, hub, now, rootOf: (id) => room!.rootOf(id), ...(pages ? { pages: pagesOn } : {}) });
+    const host = roomHosts.createProductRoomHost({ config, catalog, hub, now, rootOf: (id) => room!.rootOf(id), roomOf: () => system, ...(pages ? { pages: pagesOn } : {}) });
     room = new rooms.ArtifactRoom(state, { ASSETS: assets }, {
       host: host.host,
       pair: () => [{ client: true }, new FakeSocket()] as never,
       upgraded: (_client, headers) => new Response(null, { status: 204, headers: { 'x-upgraded': '1', ...(headers ?? {}) } }),
       log: () => undefined,
       idleCloseMs: 0,
+      systemSettleMs: 30,
       sseHeartbeatMs: 0,
     });
     made.push(room);
@@ -315,6 +332,38 @@ describe('page sockets on the hibernation API', { skip: POSIX_ROOM }, () => {
     // The write made before the eviction is there.
     assert.equal(Buffer.from((await second.room.readFile('project/before.txt'))!.bytes).toString('utf8'), 'saved');
     assert.deepEqual(new Set(second.room.connected().map((r) => r.id)), new Set([ada.id, eve.id]));
+  });
+
+  // #206: the system changes while the deck's object sleeps with its page open.
+  it('type server pages: a deck asleep with a page open syncs its design system copy when the hub wakes it for that, and for nothing else', async () => {
+    offsetMs = 0;
+    const { artifact, state, first } = await slidesRoom('Brand deck');
+    const brand = await catalog.createArtifact({ type: 'design-system', title: 'Brand', ownerUser: ada.id });
+    const base64 = (text: string): string => Buffer.from(text).toString('base64');
+    const deck = JSON.parse(Buffer.from((await first.room.readFile('project/deck.json'))!.bytes).toString('utf8')) as Record<string, unknown>;
+    deck.designSystems = [{ title: 'Brand', namespace: 'brand', artifact: `open-artifacts://artifact/${brand.id}`, version: null, copiedAt: '2026-01-01T00:00:00Z' }];
+    await first.room.writeFiles([{ path: 'project/deck.json', content: base64(JSON.stringify(deck)) }, { path: 'project/ds/brand/tokens.json', content: base64('one') }], 'agent');
+    system.files = { 'project/design-system.json': '{"v":1,"title":"Brand"}', 'project/tokens.json': 'one' };
+    const token = await tokenOf(artifact, ada, 'owner');
+    await openTypeSocket(first.room, state, artifact, token, 'adaclient01');
+    const on = await first.room.fetch(request(artifact.id, `/slides/${encodeURIComponent(token)}/_api/design/system-copy`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ namespace: 'brand', action: 'auto-on' }) }));
+    assert.equal(on.status, 200, await on.clone().text());
+    assert.deepEqual(followed, [`${artifact.id} ${brand.id}`]);
+    const call = (room: InstanceType<Rooms['ArtifactRoom']>, host: ReturnType<typeof instance>['host'], path: string, method = 'POST') =>
+      calls.handleRoomCall(room, { refresh: (r, id) => host.refresh(r, id) }, new Request(`https://room.internal/${path}`, { method, headers: { [calls.ROOM_CALL_HEADER]: '1' } }));
+    const copy = async (room: InstanceType<Rooms['ArtifactRoom']>): Promise<string> => Buffer.from((await room.readFile('project/ds/brand/tokens.json'))!.bytes).toString('utf8');
+
+    // Woken for something else: its page was open all along, so the system is not read again.
+    const second = instance(state);
+    system.asked = 0;
+    assert.equal((await call(second.room, second.host, `manifest?id=${artifact.id}`, 'GET')).status, 200);
+    await new Promise((done) => setTimeout(done, 150));
+    assert.equal(system.asked, 0);
+    // Woken because the system changed.
+    system.files['project/tokens.json'] = 'two';
+    const third = instance(state);
+    assert.equal((await call(third.room, third.host, `system-changed?id=${artifact.id}&system=${brand.id}`)).status, 200);
+    await until(async () => (await copy(third.room)) === 'two');
   });
 
   it('type server pages: a token that expired while its socket was open does not cut it on a wake', async () => {

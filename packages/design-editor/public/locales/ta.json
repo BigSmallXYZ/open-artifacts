@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "எழுத்துரு {1} ஐ கோப்பில் சேர்க்க முடியவில்லை. அதன் உரை அந்த எழுத்துருவை ஆன்லைனில் மட்டுமே கொண்டிருக்கும்.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "எழுத்துருக்கள் {1} ஐ கோப்பில் சேர்க்க முடியவில்லை. அவற்றின் உரை அந்த எழுத்துருக்களை ஆன்லைனில் மட்டுமே கொண்டிருக்கும்.",
   "Export notes: {1} (+{2} more, about fonts)": "குறிப்புகளை ஏற்றுமதி செய்: {1} ({2} மேலும், எழுத்துருக்கள் பற்றி)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "குறிப்புகளை ஏற்றுமதி செய்: {1} ({2} மேலும், அவற்றில் {3} எழுத்துருக்கள் பற்றி)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "குறிப்புகளை ஏற்றுமதி செய்: {1} ({2} மேலும், அவற்றில் {3} எழுத்துருக்கள் பற்றி)",
+  "Automatically sync updates": "புதுப்பிப்புகளைத் தானாக ஒத்திசை",
+  "Sync and replace": "ஒத்திசைத்து மாற்று",
+  "Paused: this copy was changed here.": "இடைநிறுத்தப்பட்டது: இந்த நகல் இங்கே மாற்றப்பட்டுள்ளது.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "இடைநிறுத்தப்பட்டது: இந்த நகலில் இல்லாத கோப்புகள் புதுப்பிப்புக்குத் தேவை. அமைப்பை மீண்டும் நிறுவும்படி உங்கள் உதவியாளரிடம் கேளுங்கள்.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "இடைநிறுத்தப்பட்டது: {1} இனி இதைத் திருத்தவோ அமைப்பைத் திறக்கவோ முடியாது. உங்கள் அணுகலுடன் ஒத்திசைக்க, இதை முடக்கி மீண்டும் இயக்குங்கள்.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "இடைநிறுத்தப்பட்டது: இது ஒரு தளத்தில் வெளியிடப்பட்டுள்ளது. தானியங்கி ஒத்திசைவை அங்கே இயக்குங்கள்."
 }

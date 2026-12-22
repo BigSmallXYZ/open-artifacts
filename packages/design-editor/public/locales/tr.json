@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "{1} yazı tipi dosyaya eklenemedi. Metni bu yazı tipini yalnızca çevrimiçiyken korur.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "{1} yazı tipleri dosyaya eklenemedi. Metinleri bu yazı tiplerini yalnızca çevrimiçiyken korur.",
   "Export notes: {1} (+{2} more, about fonts)": "Dışa aktarma notları: {1} (+{2} tane daha, yazı tipleriyle ilgili)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Dışa aktarma notları: {1} (+{2} tane daha, {3} tanesi yazı tipleriyle ilgili)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Dışa aktarma notları: {1} (+{2} tane daha, {3} tanesi yazı tipleriyle ilgili)",
+  "Automatically sync updates": "Güncellemeleri otomatik eşitle",
+  "Sync and replace": "Eşitle ve değiştir",
+  "Paused: this copy was changed here.": "Duraklatıldı: Bu kopya burada değiştirildi.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Duraklatıldı: Güncelleme, bu kopyada olmayan dosyalar gerektiriyor. Aracınızdan sistemi yeniden yüklemesini isteyin.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Duraklatıldı: {1} artık bunu düzenleyemiyor veya sistemi açamıyor. Kendi erişiminizle eşitlemek için kapatıp açın.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Duraklatıldı: Bu, bir sitede yayımlandı. Otomatik eşitlemeyi orada açın."
 }

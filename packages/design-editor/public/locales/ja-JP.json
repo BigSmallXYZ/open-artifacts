@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "フォント {1} をファイルに含められませんでした。そのテキストは、オンラインのときだけこの書体になります。",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "フォント {1} をファイルに含められませんでした。それらのテキストは、オンラインのときだけこれらの書体になります。",
   "Export notes: {1} (+{2} more, about fonts)": "書き出しの注意事項 {1}（ほか {2} 件、フォントについて）",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "書き出しの注意事項 {1}（ほか {2} 件、うち {3} 件はフォントについて）"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "書き出しの注意事項 {1}（ほか {2} 件、うち {3} 件はフォントについて）",
+  "Automatically sync updates": "更新を自動的に同期",
+  "Sync and replace": "同期して置き換え",
+  "Paused: this copy was changed here.": "一時停止中：このコピーはここで変更されています。",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "一時停止中：更新に必要なファイルがこのコピーにありません。アシスタントにシステムの再インストールを依頼してください。",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "一時停止中：{1}さんはこれを編集できないか、システムを開けなくなりました。あなたのアクセス権で同期するには、オフにしてからオンにしてください。",
+  "Paused: this is published to a site. Turn on automatic sync there.": "一時停止中：これはサイトに公開されています。自動同期はそちらでオンにしてください。"
 }

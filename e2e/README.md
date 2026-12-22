@@ -1594,6 +1594,12 @@ suite becomes a source and the first dialog has none.
 - With a `Host` header: the page host answers no API, a page host made up for the other artifact is refused, and the page cannot reach the shell's API.
 - Shared by link as viewer, then commenter, then editor: each role can do what it may and no more, on the same page host while it keeps access. Once the guest is removed, their page host is refused and the owner's still answers.
 
+**A design system synced automatically on a site** (`site-auto-sync.test.mjs`, Chrome only)
+
+- One design system with a copy in two design canvases and a deck, on the Node host. The Theme tab's "Automatically sync updates" is off; turned on in one canvas and in the deck it syncs that copy, and the other canvas keeps its own.
+- The system changes: the canvas with a page open follows without a reload (its history names the automatic sync), the deck follows when it is next opened, and the other canvas says "Behind source".
+- A copy changed in its canvas pauses it, the page says why, and "Sync and replace" takes the system's files.
+
 **A page that embeds other artifacts on a site** (`host-page-embed.test.mjs`, Chrome only)
 
 - A Node host started from source (no daemon) with three artifacts imported: "Q3 totals" (a page declaring `db` and `user`: a tall page whose `#totals` view is short, a vote button, `embed.onInput` that shows the input and emits it back), `test-artifacts/sheets/sales`, and "Q3 report", a page that calls `embed.render` on six elements. The owner signs in with the printed link.

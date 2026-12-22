@@ -1958,5 +1958,11 @@
   "Prompt": "Câu lệnh",
   "The source made no picture.": "Nguồn không tạo ra hình ảnh nào.",
   "Image regenerated": "Đã tạo lại hình ảnh",
-  "The picture could not be made": "Không thể tạo hình ảnh"
+  "The picture could not be made": "Không thể tạo hình ảnh",
+  "Automatically sync updates": "Tự động đồng bộ bản cập nhật",
+  "Sync and replace": "Đồng bộ và thay thế",
+  "Paused: this copy was changed here.": "Đã tạm dừng: bản sao này đã được sửa ở đây.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Đã tạm dừng: bản cập nhật cần các tệp mà bản sao này không có. Hãy yêu cầu tác nhân của bạn cài lại hệ thống.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Đã tạm dừng: {1} không còn chỉnh sửa được nội dung này hoặc mở được hệ thống. Tắt rồi bật lại để đồng bộ bằng quyền truy cập của bạn.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Đã tạm dừng: nội dung này được xuất bản lên một trang web. Hãy bật tự động đồng bộ ở đó."
 }

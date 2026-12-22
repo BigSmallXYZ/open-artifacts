@@ -5,9 +5,9 @@
  * `project/ds/<folder>/` and a `designSystems` record in its index
  * (`project/canvas.json`, `project/deck.json`) whose `artifact` names the
  * system the copy came from: its address (`open-artifacts://artifact/<id>`),
- * or, in records written before addresses, its folder. A copy never changes
- * by itself, so when the system is edited the copy falls behind with no sign
- * of it.
+ * or, in records written before addresses, its folder. A copy changes only
+ * when it is synced, so when the system is edited the copy falls behind with
+ * no sign of it. A person can have one synced automatically (`auto-sync.ts`).
  *
  * {@link compareSystems} lists the copied files whose bytes differ from the
  * system's (by SHA-256), and {@link syncSystems} copies them again and stamps
@@ -134,6 +134,18 @@ function walk(dir: string, prefix = '', out: string[] = []): string[] {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) walk(dir, rel, out);
     else if (entry.isFile()) out.push(rel);
+  }
+  return out;
+}
+
+/** SHA-256 (hex) of each file of the copy in `ds/<namespace>/` that a sync may write, by its path below it; empty without a copy. */
+export function copyHashes(project: string, namespace: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const copy = join(project, 'ds', namespace);
+  if (!plain(project, 'dir') || !plain(join(project, 'ds'), 'dir') || !plain(copy, 'dir')) return out;
+  for (const rel of walk(copy)) {
+    const file = join(copy, rel);
+    if (plain(file, 'file') && statSync(file).size <= MAX_FILE_BYTES) out.set(rel, sha256(readFileSync(file)));
   }
   return out;
 }
@@ -281,7 +293,7 @@ export async function staleCopyFindings(root: string, type: TypeName, resolveSou
     findings.push({
       file: `ds/${diff.namespace}/`,
       level: 'warning',
-      message: `Stale copy: ds/${diff.namespace}/ is behind its source system ${diff.source}: ${parts.join(', ')}. A copy never changes by itself: the Theme tab's Sync copies the changed files again, as \`open-artifacts-type-server ds-sync <dir> ${diff.namespace}\` does (add --check to list them).`,
+      message: `Stale copy: ds/${diff.namespace}/ is behind its source system ${diff.source}: ${parts.join(', ')}. A copy changes only when it is synced: the Theme tab's Sync copies the changed files again, as \`open-artifacts-type-server ds-sync <dir> ${diff.namespace}\` does (add --check to list them).`,
     });
   }
   return findings;
@@ -317,6 +329,8 @@ export interface SyncOptions {
   from?: string;
   check?: boolean;
   resolve?: ResolveSource;
+  /** Copies over a file only while the copy still holds these bytes (path below the copy → SHA-256). */
+  onlyOver?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -341,6 +355,7 @@ export async function syncSystems(root: string, type: TypeName, opts: SyncOption
         const bytes = await found.files.read(rel);
         if (!bytes) continue;
         const target = join(project, 'ds', diff.namespace, ...rel.split('/'));
+        if (opts.onlyOver && (!Object.hasOwn(opts.onlyOver, rel) || sha256(readFileSync(target)) !== opts.onlyOver[rel])) continue;
         const temp = `${target}.${randomUUID()}.tmp`;
         writeFileSync(temp, bytes, { flag: 'wx' });
         renameSync(temp, target);

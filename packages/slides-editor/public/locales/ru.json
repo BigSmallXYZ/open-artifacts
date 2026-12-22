@@ -1958,5 +1958,11 @@
   "Prompt": "Промпт",
   "The source made no picture.": "Источник не создал изображение.",
   "Image regenerated": "Изображение создано заново",
-  "The picture could not be made": "Не удалось создать изображение"
+  "The picture could not be made": "Не удалось создать изображение",
+  "Automatically sync updates": "Автоматически синхронизировать обновления",
+  "Sync and replace": "Синхронизировать и заменить",
+  "Paused: this copy was changed here.": "Приостановлено: эту копию изменили здесь.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Приостановлено: для обновления нужны файлы, которых нет в этой копии. Попросите агента установить систему заново.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Приостановлено: {1} больше не может это редактировать или открывать систему. Выключите и включите, чтобы синхронизировать с вашим доступом.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Приостановлено: это опубликовано на сайте. Включите автоматическую синхронизацию там."
 }

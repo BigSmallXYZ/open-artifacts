@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Ba a iya saka rubutun {1} a cikin fayil ɗin ba. Rubutunsa yana riƙe da wannan salon ne kawai idan ana kan intanet.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Ba a iya saka rubutun {1} a cikin fayil ɗin ba. Rubutunsu yana riƙe da waɗannan salon ne kawai idan ana kan intanet.",
   "Export notes: {1} (+{2} more, about fonts)": "Saka takardun: {1} (+{2} sauran, game da rubutu)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Saka takardun: {1} (+{2} sauran, {3} game da rubutu)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Saka takardun: {1} (+{2} sauran, {3} game da rubutu)",
+  "Automatically sync updates": "Daidaita sabuntawa ta atomatik",
+  "Sync and replace": "Daidaita ka maye gurbi",
+  "Paused: this copy was changed here.": "An dakatar: an canza wannan kwafin a nan.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "An dakatar: sabuntawar tana buƙatar fayilolin da wannan kwafin ba shi da su. Ka nemi wakilinka ya sake shigar da tsarin.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "An dakatar: {1} ba zai iya gyara wannan ko buɗe tsarin ba yanzu. Kashe shi ka kunna don daidaitawa da damarka.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "An dakatar: an wallafa wannan a wani shafi. Kunna daidaitawa ta atomatik a can."
 }

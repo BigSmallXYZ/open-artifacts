@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { ARTIFACT_ID, SHELL_PARAMS, artifactIdOf, artifactUrl, shellPath, type OpenArtifactsErrorCode, type TypeApiPresence, type TypeApiWakeResult } from '@openartifactsai/protocol';
 import type { Viewer } from '@openartifactsai/runtime/capabilities';
-import { createTypeServer, folderFiles, isTypeName, readArtifactTitle, TITLE_FROM, type TypeApiLike, type TypeServer, type TypeServerHosting } from '@openartifactsai/type-server';
+import { createTypeServer, folderFiles, isTypeName, readArtifactTitle, TITLE_FROM, type HostedSystemSource, type TypeApiLike, type TypeServer, type TypeServerHosting } from '@openartifactsai/type-server';
 import { AccessCache, refKey, type AccessCacheOptions, type PrincipalRef } from '../core/authz/access.ts';
 import type { Catalog } from '../core/catalog/catalog.ts';
 import { MCP_HARNESS, MCP_PRESENT_MS } from '../core/mcp/oauth.ts';
@@ -75,6 +75,8 @@ export interface RoomsOptions {
   plugins?: Plugins;
   /** Closes an artifact with no page and no request for this long, ms (default {@link ROOM_IDLE_CLOSE_MS}; 0: never). */
   idleCloseMs?: number;
+  /** `TypeServerOptions.systemSettleMs` (tests). */
+  systemSettleMs?: number;
   /**
    * The frame engine's types and the pages' network (`frames.ts`): `page` artifacts run on the frame core. Absent or
    * null: no page artifact runs here (one domain for both origins, `OA_CONTENT_SAME_SITE`, or a test without them).
@@ -224,6 +226,15 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
     viewersExport.set(artifact.id, artifact.settings.viewersCanExport);
   };
 
+  /** Design system `sourceId` and its files, when `ref` may open it. */
+  const systemFor = async (sourceId: string, ref: PrincipalRef): Promise<HostedSystemSource | null> => {
+    const access = await cache.role(sourceId, ref);
+    if (!access || access.artifact.trashedAt !== null || access.artifact.type !== 'design-system') return null;
+    const project = join(rootOf(sourceId), 'project');
+    if (!(await isDirectory(project))) return null;
+    return { title: access.artifact.title, url: artifactUrl(sourceId), open: appOrigin + shellPath(sourceId), files: folderFiles(project) };
+  };
+
   const makesMedia = siteMakesMedia({ config, plugins: options.plugins });
   const hosting: TypeServerHosting = {
     // The Shell makes an editor's media in the browser; this server keeps the files (`site-media.ts`).
@@ -299,11 +310,18 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
         if (!canvas) return null;
         ref = { kind: 'user', id: canvas.ownerUser };
       }
-      const access = await cache.role(sourceId, ref);
-      if (!access || access.artifact.trashedAt !== null || access.artifact.type !== 'design-system') return null;
-      const project = join(rootOf(sourceId), 'project');
-      if (!(await isDirectory(project))) return null;
-      return { title: access.artifact.title, url: artifactUrl(sourceId), open: appOrigin + shellPath(sourceId), files: folderFiles(project) };
+      return systemFor(sourceId, ref);
+    },
+
+    // A copy synced automatically: as who turned it on, by their roles on both now.
+    personOf: refOfViewer,
+    async systemSourceFor(id, person, source) {
+      const sourceId = artifactIdOf(source);
+      if (!sourceId) return null;
+      const ref = person as PrincipalRef;
+      const canvas = await cache.role(id, ref);
+      if (!canvas || (canvas.role !== 'owner' && canvas.role !== 'editor')) return null;
+      return systemFor(sourceId, ref);
     },
 
     async locate(id) {
@@ -385,9 +403,12 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
     idleMs: 0,
     lanAddresses: () => [],
     downloadsDir: join(options.dataDir, 'downloads'),
+    ...(options.systemSettleMs !== undefined ? { systemSettleMs: options.systemSettleMs } : {}),
     log,
   });
   const internalUrl = await typeServer.listen(0, '127.0.0.1');
+  // Whoever wrote it (a page, a linked computer, the site's MCP): open artifacts with a copy synced automatically follow.
+  const unfollow = events.on('artifact-touched', ({ id }) => typeServer.systemChanged(id));
 
   const frames: FrameEngine | null = options.frames
     ? createFrameEngine({
@@ -556,6 +577,7 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
     internal,
 
     async stop() {
+      unfollow();
       await frames?.stop();
       await typeServer.stop();
     },

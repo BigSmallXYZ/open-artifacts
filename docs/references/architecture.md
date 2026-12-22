@@ -1079,6 +1079,17 @@ when its controller is released, another replaces it or the page reloads.
   a site and the top level on this computer; `list {scope: "folders"}` adds `design_system {url, title, from}`.
   The audit actions are `folder.design_system` and `design_system.default`. `e2e/site-design-defaults.test.mjs` and
   `e2e/library-design-defaults.test.mjs` drive it.
+- **Automatic sync of an installed design system** (`packages/type-server/src/auto-sync.ts`, the `system-copy` route's
+  `auto-on` and `auto-off`): off by default, set per artifact and installed system. The setting is in the artifact's
+  `_agent/design-systems.json` (who turned it on, the system it is for, the SHA-256 of each file as the last sync left
+  it), where pages, a site's agents, a linked computer and an import cannot write: it syncs with that person's access.
+  It runs when a page's event stream opens, and while one is open once the system has not changed for ten seconds
+  (`systemSettleMs`): a host calls `TypeServer.systemChanged(id)`, on this computer the systems are looked at. A pause
+  (`edited`, `files`, `access`, `site`) is worked out each time, never kept. On a site `TypeServerHosting.personOf` and
+  `systemSourceFor` name the person and look their access up, to both the artifact and the system, at every sync; the
+  Node host calls `systemChanged` on every `artifact-touched`, and on Cloudflare a room says which systems it follows
+  (the hub's `POST /systems/follow`) and the hub calls it (`system-changed`) when one is touched. An artifact published
+  from this computer is synced by its site alone.
 - **Library folders on a site** (migration 14; `packages/host/src/core/catalog/folders.ts`, `authz/folders.ts`,
   `app/folders.ts`, `app/folder-share.ts`): the same route names and shapes, answered per signed-in person (`folderAsker`).
   `folders` holds each person's tree (one owner a tree: a folder an editor makes in someone else's is the tree owner's,

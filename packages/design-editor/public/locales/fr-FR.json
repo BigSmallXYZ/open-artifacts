@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "La police {1} n’a pas pu être incluse dans le fichier. Son texte ne conserve cette police qu’en ligne.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Les polices {1} n’ont pas pu être incluses dans le fichier. Leur texte ne conserve ces polices qu’en ligne.",
   "Export notes: {1} (+{2} more, about fonts)": "Notes d’exportation sur {1} (+{2} autres, sur les polices)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Notes d’exportation sur {1} (+{2} autres, dont {3} sur les polices)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Notes d’exportation sur {1} (+{2} autres, dont {3} sur les polices)",
+  "Automatically sync updates": "Synchroniser automatiquement les mises à jour",
+  "Sync and replace": "Synchroniser et remplacer",
+  "Paused: this copy was changed here.": "En pause : cette copie a été modifiée ici.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "En pause : la mise à jour a besoin de fichiers absents de cette copie. Demandez à l’assistant de réinstaller le système.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "En pause : {1} ne peut plus modifier ceci ou ouvrir le système. Désactivez puis réactivez pour synchroniser avec votre accès.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "En pause : ceci est publié sur un site. Activez-y la synchronisation automatique."
 }

@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Không thể đưa phông chữ {1} vào tệp. Văn bản của nó chỉ giữ phông chữ này khi trực tuyến.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Không thể đưa các phông chữ {1} vào tệp. Văn bản của chúng chỉ giữ các phông chữ này khi trực tuyến.",
   "Export notes: {1} (+{2} more, about fonts)": "Ghi chú xuất: {1} (thêm {2}, về phông chữ)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Ghi chú xuất: {1} (thêm {2}, trong đó {3} về phông chữ)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Ghi chú xuất: {1} (thêm {2}, trong đó {3} về phông chữ)",
+  "Automatically sync updates": "Tự động đồng bộ bản cập nhật",
+  "Sync and replace": "Đồng bộ và thay thế",
+  "Paused: this copy was changed here.": "Đã tạm dừng: bản sao này đã được sửa ở đây.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Đã tạm dừng: bản cập nhật cần các tệp mà bản sao này không có. Hãy nhờ trợ lý cài lại hệ thống.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Đã tạm dừng: {1} không còn chỉnh sửa được nội dung này hoặc mở được hệ thống. Tắt rồi bật lại để đồng bộ bằng quyền truy cập của bạn.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Đã tạm dừng: nội dung này được xuất bản lên một trang web. Hãy bật tự động đồng bộ ở đó."
 }

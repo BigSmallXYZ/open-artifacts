@@ -1958,5 +1958,11 @@
   "Prompt": "プロンプト",
   "The source made no picture.": "ソースは画像を作成しませんでした。",
   "Image regenerated": "画像を再生成しました",
-  "The picture could not be made": "画像を作成できませんでした"
+  "The picture could not be made": "画像を作成できませんでした",
+  "Automatically sync updates": "更新を自動的に同期",
+  "Sync and replace": "同期して置き換え",
+  "Paused: this copy was changed here.": "一時停止中：このコピーはここで変更されています。",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "一時停止中：更新に必要なファイルがこのコピーにありません。エージェントにシステムの再インストールを依頼してください。",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "一時停止中：{1}さんはこれを編集できないか、システムを開けなくなりました。あなたのアクセス権で同期するには、オフにしてからオンにしてください。",
+  "Paused: this is published to a site. Turn on automatic sync there.": "一時停止中：これはサイトに公開されています。自動同期はそちらでオンにしてください。"
 }

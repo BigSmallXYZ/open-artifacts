@@ -1958,5 +1958,11 @@
   "Prompt": "Prompt",
   "The source made no picture.": "Sumber tidak membuat gambar.",
   "Image regenerated": "Gambar dibuat ulang",
-  "The picture could not be made": "Gambar tidak dapat dibuat"
+  "The picture could not be made": "Gambar tidak dapat dibuat",
+  "Automatically sync updates": "Sinkronkan pembaruan secara otomatis",
+  "Sync and replace": "Sinkronkan dan ganti",
+  "Paused: this copy was changed here.": "Dijeda: salinan ini diubah di sini.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Dijeda: pembaruan memerlukan file yang tidak ada di salinan ini. Minta agen Anda memasang sistem ini lagi.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Dijeda: {1} tidak dapat lagi mengedit ini atau membuka sistemnya. Nonaktifkan lalu aktifkan untuk menyinkronkan dengan akses Anda.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Dijeda: ini dipublikasikan ke sebuah situs. Aktifkan sinkronisasi otomatis di sana."
 }

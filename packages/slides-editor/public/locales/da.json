@@ -1958,5 +1958,11 @@
   "Prompt": "Prompt",
   "The source made no picture.": "Kilden lavede intet billede.",
   "Image regenerated": "Billedet blev genereret igen",
-  "The picture could not be made": "Billedet kunne ikke laves"
+  "The picture could not be made": "Billedet kunne ikke laves",
+  "Automatically sync updates": "Synkroniser opdateringer automatisk",
+  "Sync and replace": "Synkroniser og erstat",
+  "Paused: this copy was changed here.": "Sat på pause: Kopien er blevet ændret her.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Sat på pause: Opdateringen kræver filer, som kopien ikke har. Bed din agent om at installere systemet igen.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Sat på pause: {1} kan ikke længere redigere dette eller åbne systemet. Slå det fra og til for at synkronisere med din adgang.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Sat på pause: Dette er udgivet på et websted. Slå automatisk synkronisering til der."
 }

@@ -1958,5 +1958,11 @@
   "Prompt": "Prompt",
   "The source made no picture.": "De bron heeft geen afbeelding gemaakt.",
   "Image regenerated": "Afbeelding opnieuw gegenereerd",
-  "The picture could not be made": "De afbeelding kon niet worden gemaakt"
+  "The picture could not be made": "De afbeelding kon niet worden gemaakt",
+  "Automatically sync updates": "Updates automatisch synchroniseren",
+  "Sync and replace": "Synchroniseren en vervangen",
+  "Paused: this copy was changed here.": "Gepauzeerd: deze kopie is hier gewijzigd.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Gepauzeerd: de update heeft bestanden nodig die deze kopie niet heeft. Vraag je agent om het systeem opnieuw te installeren.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Gepauzeerd: {1} kan dit niet meer bewerken of het systeem niet meer openen. Zet het uit en weer aan om met jouw toegang te synchroniseren.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Gepauzeerd: dit is gepubliceerd op een site. Zet automatisch synchroniseren daar aan."
 }

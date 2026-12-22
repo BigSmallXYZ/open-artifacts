@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "ಫಾಂಟ್ {1} ಅನ್ನು ಫೈಲ್‌ನಲ್ಲಿ ಸೇರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಅದರ ಪಠ್ಯ ಆ ಫಾಂಟ್ ಅನ್ನು ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಮಾತ್ರ ಉಳಿಸಿಕೊಳ್ಳುತ್ತದೆ.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "ಫಾಂಟ್‌ಗಳು {1} ಅನ್ನು ಫೈಲ್‌ನಲ್ಲಿ ಸೇರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಅವುಗಳ ಪಠ್ಯ ಆ ಫಾಂಟ್‌ಗಳನ್ನು ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಮಾತ್ರ ಉಳಿಸಿಕೊಳ್ಳುತ್ತದೆ.",
   "Export notes: {1} (+{2} more, about fonts)": "ಟಿಪ್ಪಣಿಗಳನ್ನು ರಫ್ತು ಮಾಡಿ: {1} (+{2} ಇನ್ನೂ, ಫಾಂಟ್‌ಗಳ ಬಗ್ಗೆ)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "ಟಿಪ್ಪಣಿಗಳನ್ನು ರಫ್ತು ಮಾಡಿ: {1} (+{2} ಇನ್ನೂ, ಅವುಗಳಲ್ಲಿ {3} ಫಾಂಟ್‌ಗಳ ಬಗ್ಗೆ)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "ಟಿಪ್ಪಣಿಗಳನ್ನು ರಫ್ತು ಮಾಡಿ: {1} (+{2} ಇನ್ನೂ, ಅವುಗಳಲ್ಲಿ {3} ಫಾಂಟ್‌ಗಳ ಬಗ್ಗೆ)",
+  "Automatically sync updates": "ಅಪ್‌ಡೇಟ್‌ಗಳನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಿಂಕ್ ಮಾಡಿ",
+  "Sync and replace": "ಸಿಂಕ್ ಮಾಡಿ ಮತ್ತು ಬದಲಾಯಿಸಿ",
+  "Paused: this copy was changed here.": "ವಿರಾಮಗೊಂಡಿದೆ: ಈ ನಕಲನ್ನು ಇಲ್ಲಿ ಬದಲಾಯಿಸಲಾಗಿದೆ.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "ವಿರಾಮಗೊಂಡಿದೆ: ಅಪ್‌ಡೇಟ್‌ಗೆ ಈ ನಕಲಿನಲ್ಲಿಲ್ಲದ ಫೈಲ್‌ಗಳು ಬೇಕು. ವ್ಯವಸ್ಥೆಯನ್ನು ಮತ್ತೆ ಸ್ಥಾಪಿಸಲು ನಿಮ್ಮ ಏಜೆಂಟ್‌ಗೆ ಹೇಳಿ.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "ವಿರಾಮಗೊಂಡಿದೆ: {1} ಇನ್ನು ಮುಂದೆ ಇದನ್ನು ಸಂಪಾದಿಸಲು ಅಥವಾ ವ್ಯವಸ್ಥೆಯನ್ನು ತೆರೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ. ನಿಮ್ಮ ಪ್ರವೇಶದೊಂದಿಗೆ ಸಿಂಕ್ ಮಾಡಲು ಇದನ್ನು ಆಫ್ ಮಾಡಿ ಆನ್ ಮಾಡಿ.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "ವಿರಾಮಗೊಂಡಿದೆ: ಇದನ್ನು ಸೈಟ್‌ನಲ್ಲಿ ಪ್ರಕಟಿಸಲಾಗಿದೆ. ಸ್ವಯಂಚಾಲಿತ ಸಿಂಕ್ ಅನ್ನು ಅಲ್ಲಿ ಆನ್ ಮಾಡಿ."
 }

@@ -1958,5 +1958,11 @@
   "Prompt": "प्रॉम्प्ट",
   "The source made no picture.": "स्रोताने कोणतीही प्रतिमा तयार केली नाही.",
   "Image regenerated": "प्रतिमा पुन्हा तयार केली",
-  "The picture could not be made": "प्रतिमा तयार करता आली नाही"
+  "The picture could not be made": "प्रतिमा तयार करता आली नाही",
+  "Automatically sync updates": "अपडेट आपोआप सिंक करा",
+  "Sync and replace": "सिंक करा आणि बदला",
+  "Paused: this copy was changed here.": "थांबवले आहे: ही प्रत येथे बदलली आहे.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "थांबवले आहे: अपडेटला या प्रतीत नसलेल्या फाइल हव्या आहेत. तुमच्या एजंटला सिस्टम पुन्हा इन्स्टॉल करायला सांगा.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "थांबवले आहे: {1} आता हे संपादित करू शकत नाहीत किंवा सिस्टम उघडू शकत नाहीत. तुमच्या अ‍ॅक्सेसने सिंक करण्यासाठी हे बंद करून चालू करा.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "थांबवले आहे: हे एका साइटवर प्रकाशित आहे. स्वयंचलित सिंक तिथे चालू करा."
 }

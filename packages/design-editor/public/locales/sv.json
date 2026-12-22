@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Typsnittet {1} kunde inte tas med i filen. Dess text behåller typsnittet bara när du är online.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Typsnitten {1} kunde inte tas med i filen. Deras text behåller typsnitten bara när du är online.",
   "Export notes: {1} (+{2} more, about fonts)": "Exportanteckningar: {1} (+{2} till, om typsnitt)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Exportanteckningar: {1} (+{2} till, {3} om typsnitt)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Exportanteckningar: {1} (+{2} till, {3} om typsnitt)",
+  "Automatically sync updates": "Synkronisera uppdateringar automatiskt",
+  "Sync and replace": "Synkronisera och ersätt",
+  "Paused: this copy was changed here.": "Pausad: kopian har ändrats här.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Pausad: uppdateringen behöver filer som kopian inte har. Be din agent installera systemet igen.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Pausad: {1} kan inte längre redigera det här eller öppna systemet. Stäng av och slå på för att synkronisera med din åtkomst.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Pausad: det här är publicerat på en webbplats. Slå på automatisk synkronisering där."
 }

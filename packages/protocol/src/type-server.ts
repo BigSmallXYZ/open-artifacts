@@ -403,6 +403,8 @@ export type TypeApiSystemSource =
       root: string;
       /** Its page on this computer, for the owner to open. */
       view_url: string;
+      /** The asking artifact is published to a site, where its installed systems are synced automatically, not here. */
+      published?: boolean;
     };
 
 /** `GET /api/open-artifacts.type.artifact?id=`. */

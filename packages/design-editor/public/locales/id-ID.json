@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Font {1} tidak dapat disertakan dalam file. Teksnya hanya mempertahankan font itu saat online.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Font {1} tidak dapat disertakan dalam file. Teksnya hanya mempertahankan font itu saat online.",
   "Export notes: {1} (+{2} more, about fonts)": "Catatan ekspor: {1} (+{2} lainnya, tentang font)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Catatan ekspor: {1} (+{2} lainnya, {3} tentang font)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Catatan ekspor: {1} (+{2} lainnya, {3} tentang font)",
+  "Automatically sync updates": "Sinkronkan pembaruan secara otomatis",
+  "Sync and replace": "Sinkronkan dan ganti",
+  "Paused: this copy was changed here.": "Dijeda: salinan ini diubah di sini.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Dijeda: pembaruan memerlukan file yang tidak ada di salinan ini. Minta agen Anda memasang sistem ini lagi.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Dijeda: {1} tidak dapat lagi mengedit ini atau membuka sistemnya. Nonaktifkan lalu aktifkan untuk menyinkronkan dengan akses Anda.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Dijeda: ini dipublikasikan ke sebuah situs. Aktifkan sinkronisasi otomatis di sana."
 }

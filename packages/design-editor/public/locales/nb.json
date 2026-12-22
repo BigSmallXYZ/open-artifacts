@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Skriften {1} kunne ikke tas med i filen. Teksten beholder bare denne skriften når du er på nett.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Skriftene {1} kunne ikke tas med i filen. Teksten beholder bare disse skriftene når du er på nett.",
   "Export notes: {1} (+{2} more, about fonts)": "Eksportmerknader: {1} (+{2} til, om skrifter)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Eksportmerknader: {1} (+{2} til, {3} om skrifter)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Eksportmerknader: {1} (+{2} til, {3} om skrifter)",
+  "Automatically sync updates": "Synkroniser oppdateringer automatisk",
+  "Sync and replace": "Synkroniser og erstatt",
+  "Paused: this copy was changed here.": "Satt på pause: Denne kopien er endret her.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Satt på pause: Oppdateringen trenger filer som denne kopien ikke har. Be agenten din om å installere systemet på nytt.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Satt på pause: {1} kan ikke lenger redigere dette eller åpne systemet. Slå det av og på for å synkronisere med din tilgang.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Satt på pause: Dette er publisert på et nettsted. Slå på automatisk synkronisering der."
 }

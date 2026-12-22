@@ -33,6 +33,7 @@ describe('what the rooms told the hub outlives its hibernation', () => {
     const refreshed: string[] = [];
     const told: string[] = [];
     const types: string[] = [];
+    const systems: string[] = [];
     let connections = 1;
     let clock = 1_000;
     const wake = () =>
@@ -51,8 +52,9 @@ describe('what the rooms told the hub outlives its hibernation', () => {
         },
         notifyRoom: async (room) => void told.push(room),
         notifyType: async (room, type) => void types.push(`${room} ${type}`),
+        notifySystem: async (room, system) => void systems.push(`${room} ${system}`),
       });
-    return { wake, refreshed, told, types, empty: () => void (connections = 0) };
+    return { wake, refreshed, told, types, systems, empty: () => void (connections = 0) };
   };
 
   it('a plugin that forgets every role reaches the open rooms of before', async () => {
@@ -84,6 +86,26 @@ describe('what the rooms told the hub outlives its hibernation', () => {
     wake().watchType('art-a', 'acme/poster');
     assert.equal(await wake().typeChanged('acme/poster'), 1);
     assert.deepEqual(types, ['art-a acme/poster']);
+  });
+
+  it('a room that syncs a design system automatically hears that it changed, until it forgets or follows it no more', () => {
+    const { wake, systems } = site();
+    const first = wake();
+    first.follow('art-a', ['ds-1', 'ds-2']);
+    first.follow('art-b', ['ds-1']);
+    first.follow('art-gone', ['ds-1']);
+    first.forget('art-gone');
+    const touch = (hub: SiteHub, id: string): string[] => {
+      hub.emit('artifact-touched', { id, author: 'agent', paths: [] });
+      return systems.splice(0).sort();
+    };
+    assert.deepEqual(touch(wake(), 'ds-1'), ['art-a ds-1', 'art-b ds-1']);
+    assert.deepEqual(touch(wake(), 'ds-2'), ['art-a ds-2']);
+    assert.deepEqual(touch(wake(), 'art-a'), [], 'nobody follows a canvas');
+    wake().follow('art-a', ['ds-2']);
+    assert.deepEqual(touch(wake(), 'ds-1'), ['art-b ds-1']);
+    wake().follow('art-b', []);
+    assert.deepEqual(touch(wake(), 'ds-1'), []);
   });
 
   it('a room found with no page left is asked no more, unless it spoke up since', async () => {

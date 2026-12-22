@@ -1958,5 +1958,11 @@
   "Prompt": "प्रॉम्प्ट",
   "The source made no picture.": "स्रोत कवनो इमेज ना बनवलस।",
   "Image regenerated": "इमेज फेर से बन गइल",
-  "The picture could not be made": "इमेज ना बन पावल"
+  "The picture could not be made": "इमेज ना बन पावल",
+  "Automatically sync updates": "अपडेट अपने आप सिंक करीं",
+  "Sync and replace": "सिंक करीं आ बदलीं",
+  "Paused: this copy was changed here.": "रुकल बा: ई कॉपी इहाँ बदलल गइल बा।",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "रुकल बा: अपडेट के अइसन फाइल चाहीं जवन एह कॉपी में नइखे। अपना एजेंट से सिस्टम फेर से इंस्टॉल करे के कहीं।",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "रुकल बा: {1} अब एकरा के एडिट ना कर सके या सिस्टम ना खोल सके। अपना एक्सेस से सिंक करे खातिर एकरा के बंद क के चालू करीं।",
+  "Paused: this is published to a site. Turn on automatic sync there.": "रुकल बा: ई एगो साइट पर पब्लिश बा। ऑटोमैटिक सिंक ओहिजे चालू करीं।"
 }

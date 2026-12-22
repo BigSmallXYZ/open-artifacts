@@ -1958,5 +1958,11 @@
   "Prompt": "提示詞",
   "The source made no picture.": "來源沒有產生圖片。",
   "Image regenerated": "已重新產生圖片",
-  "The picture could not be made": "無法產生圖片"
+  "The picture could not be made": "無法產生圖片",
+  "Automatically sync updates": "自動同步更新",
+  "Sync and replace": "同步並取代",
+  "Paused: this copy was changed here.": "已暫停：這份副本在這裡改過。",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "已暫停：這次更新需要的檔案，這份副本裡沒有。請助手重新安裝這個系統。",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "已暫停：{1} 已不能編輯這裡，或打不開這個系統。關掉再打開，就改用你的權限同步。",
+  "Paused: this is published to a site. Turn on automatic sync there.": "已暫停：這份作品已發佈到網站。請在網站上開啟自動同步。"
 }

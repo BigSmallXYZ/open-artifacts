@@ -168,7 +168,24 @@ export interface SystemCopyStatus {
   removed: number;
   /** Where the viewer can open the system the copy came from (its page in the Shell), when they may open it. */
   open?: string;
+  /** Automatic sync of this copy. Absent: off, and not the viewer's to turn on (or the host has none). */
+  auto?: {
+    on: boolean;
+    /** Whether the viewer may change it. */
+    may: boolean;
+    /** Who turned it on: it syncs with their access. Only for who can edit the artifact and open the system. */
+    by?: string;
+    /**
+     * Why it is paused: `edited` (the copy was changed by hand), `files` (the update needs files the copy lacks),
+     * `access` (who turned it on can no longer edit the artifact or open the system), `site` (the artifact is published
+     * to a site, which does the syncing).
+     */
+    pause?: 'edited' | 'files' | 'access' | 'site';
+  };
 }
+
+/** What a page asks about an installed design system's copy; `auto-on` syncs it too. */
+export type SystemCopyAction = 'status' | 'sync' | 'auto-on' | 'auto-off';
 
 /** What the host knows of an artifact a link points at. */
 export interface LinkedArtifact {
@@ -180,9 +197,11 @@ export interface LinkedArtifact {
 export interface ArtifactCapability {
   /**
    * Compare (`status`, anyone who can open the artifact) or refresh (`sync`, its owner and editors) an installed design
-   * system from the system its record names. Absent where the host cannot reach systems.
+   * system from the system its record names, or have it refreshed automatically from now on (`auto-on`, `auto-off`: an
+   * owner or editor who can open the system; a status with no `auto` offers neither). Absent where the host cannot
+   * reach systems.
    */
-  systemCopy?(namespace: string, action: 'status' | 'sync'): Promise<SystemCopyStatus>;
+  systemCopy?(namespace: string, action: SystemCopyAction): Promise<SystemCopyStatus>;
   /**
    * The title and type of the artifacts these links point at (since 1.9.0), by each link as given; links that name
    * no artifact the host knows are left out. Up to 200 links a call. Absent where the host cannot tell (a guest's

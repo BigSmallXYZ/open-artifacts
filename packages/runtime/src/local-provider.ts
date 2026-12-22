@@ -319,7 +319,7 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
       const capability: ArtifactCapability = {
         id: artifact.id,
         ...(stores?.systemCopy ? {
-          systemCopy: (namespace: string, action: 'sync' | 'status') =>
+          systemCopy: (namespace: string, action: import('./capabilities.ts').SystemCopyAction) =>
             json<import('./capabilities.ts').SystemCopyStatus>(API.systemCopy, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ namespace, action }) }),
         } : {}),
         ...(stores?.artifactInfo ? {

@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "ఫాంట్ {1}ను ఫైల్‌లో చేర్చలేకపోయాం. దాని టెక్స్ట్ ఆ ఫాంట్‌ను ఆన్‌లైన్‌లో మాత్రమే కలిగి ఉంటుంది.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "ఫాంట్లు {1}ను ఫైల్‌లో చేర్చలేకపోయాం. వాటి టెక్స్ట్ ఆ ఫాంట్‌లను ఆన్‌లైన్‌లో మాత్రమే కలిగి ఉంటుంది.",
   "Export notes: {1} (+{2} more, about fonts)": "గమనికలను ఎక్స్‌పోర్ట్ చేయండి: {1} ({2} ఇంకా, ఫాంట్ల గురించి)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "గమనికలను ఎక్స్‌పోర్ట్ చేయండి: {1} ({2} ఇంకా, వాటిలో {3} ఫాంట్ల గురించి)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "గమనికలను ఎక్స్‌పోర్ట్ చేయండి: {1} ({2} ఇంకా, వాటిలో {3} ఫాంట్ల గురించి)",
+  "Automatically sync updates": "అప్‌డేట్‌లను ఆటోమేటిక్‌గా సింక్ చేయి",
+  "Sync and replace": "సింక్ చేసి భర్తీ చేయి",
+  "Paused: this copy was changed here.": "పాజ్ అయింది: ఈ కాపీని ఇక్కడ మార్చారు.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "పాజ్ అయింది: అప్‌డేట్‌కు ఈ కాపీలో లేని ఫైల్‌లు కావాలి. సిస్టమ్‌ను మళ్లీ ఇన్‌స్టాల్ చేయమని మీ ఏజెంట్‌ను అడగండి.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "పాజ్ అయింది: {1} ఇకపై దీన్ని ఎడిట్ చేయలేరు లేదా సిస్టమ్‌ను తెరవలేరు. మీ యాక్సెస్‌తో సింక్ చేయడానికి దీన్ని ఆఫ్ చేసి ఆన్ చేయండి.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "పాజ్ అయింది: ఇది ఒక సైట్‌లో ప్రచురించబడింది. ఆటోమేటిక్ సింక్‌ను అక్కడ ఆన్ చేయండి."
 }

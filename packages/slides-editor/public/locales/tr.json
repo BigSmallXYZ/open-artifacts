@@ -1958,5 +1958,11 @@
   "Prompt": "İstem",
   "The source made no picture.": "Kaynak görsel oluşturmadı.",
   "Image regenerated": "Görsel yeniden oluşturuldu",
-  "The picture could not be made": "Görsel oluşturulamadı"
+  "The picture could not be made": "Görsel oluşturulamadı",
+  "Automatically sync updates": "Güncellemeleri otomatik eşitle",
+  "Sync and replace": "Eşitle ve değiştir",
+  "Paused: this copy was changed here.": "Duraklatıldı: Bu kopya burada değiştirildi.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Duraklatıldı: Güncelleme, bu kopyada olmayan dosyalar gerektiriyor. Agent’tan sistemi yeniden yüklemesini isteyin.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Duraklatıldı: {1} artık bunu düzenleyemiyor veya sistemi açamıyor. Kendi erişiminizle eşitlemek için kapatıp açın.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Duraklatıldı: Bu, bir sitede yayımlandı. Otomatik eşitlemeyi orada açın."
 }

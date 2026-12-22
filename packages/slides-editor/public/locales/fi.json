@@ -1958,5 +1958,11 @@
   "Prompt": "Kehote",
   "The source made no picture.": "Lähde ei tehnyt kuvaa.",
   "Image regenerated": "Kuva luotu uudelleen",
-  "The picture could not be made": "Kuvaa ei voitu tehdä"
+  "The picture could not be made": "Kuvaa ei voitu tehdä",
+  "Automatically sync updates": "Synkronoi päivitykset automaattisesti",
+  "Sync and replace": "Synkronoi ja korvaa",
+  "Paused: this copy was changed here.": "Keskeytetty: tätä kopiota on muutettu täällä.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Keskeytetty: päivitys tarvitsee tiedostoja, joita tässä kopiossa ei ole. Pyydä agenttiasi asentamaan järjestelmä uudelleen.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Keskeytetty: {1} ei voi enää muokata tätä tai avata järjestelmää. Poista käytöstä ja ota uudelleen käyttöön, niin synkronointi käyttää sinun oikeuksiasi.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Keskeytetty: tämä on julkaistu sivustolla. Ota automaattinen synkronointi käyttöön siellä."
 }

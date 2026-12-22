@@ -86,11 +86,12 @@ A font the system keeps as an upload (`url("/_blob/…")` in its `tokens.css`) h
 in `<helmet><style>` with the url printed.
 
 Update: steps 1 to 4 again. The files land at the paths its README now gives and the record's `copiedAt` is
-replaced; a copy never changes by itself. When only the system's files changed (same paths), `open-artifacts
+replaced; a copy changes only when it is synced. When only the system's files changed (same paths), `open-artifacts
 ds-sync <root> <namespace>` copies the changed ones again and stamps `copiedAt` (`--check` lists them first;
 `--from <system folder>` when the record's `artifact` is not found); `check` warns "Stale copy" while a copy is
 behind, and the Theme tab shows it to everyone who can open the canvas and the system, with Sync for its owner and
-editors. A Sync rewrites a record that still names a folder to the system's `url`. When the update removes a script or stylesheet an artboard names,
+editors. There a person can also turn on automatic sync for a system: leave that to them, and do not edit the files of
+an installed copy, which pauses it. A Sync rewrites a record that still names a folder to the system's `url`. When the update removes a script or stylesheet an artboard names,
 change that artboard's tag to the file its README now names in its place, or take the tag out if it names none.
 An open canvas takes the new files in at once.
 

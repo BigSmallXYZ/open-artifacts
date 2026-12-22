@@ -135,6 +135,10 @@ export async function handleRoomCall(room: ArtifactRoom, host: RoomCallHost, req
         // Not `ready`: a room with nothing open has no page to tell, and is not booted for it.
         room.agentChanged();
         return Response.json({ ok: true });
+      case 'system-changed':
+        // Not `ready`: with no page open (a kept socket was resumed above) nothing follows a system.
+        room.systemChanged(url.searchParams.get('system') ?? '');
+        return Response.json({ ok: true });
       case 'type-changed':
         // Not `ready` either: only an open core has pages to move. Answered at once (the hub tells many rooms); the
         // object stays up while its pages are connected, so the move runs on.
@@ -267,6 +271,11 @@ export class RoomClient {
   /** The owner's agent came or went (the hub's call). */
   async agentChanged(): Promise<void> {
     await (await this.call('agent-changed', { method: 'POST' })).body?.cancel();
+  }
+
+  /** A design system the room follows changed (the hub's call). */
+  async systemChanged(system: string): Promise<void> {
+    await (await this.call('system-changed', { method: 'POST', query: { system } })).body?.cancel();
   }
 
   /** A published type's row changed (the hub's call). */

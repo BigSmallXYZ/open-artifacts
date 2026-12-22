@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "字型 {1} 無法包含在檔案中。其文字僅在連線時保持該字型。",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "字型 {1} 無法包含在檔案中。其文字僅在連線時保持這些字型。",
   "Export notes: {1} (+{2} more, about fonts)": "匯出說明 · {1}（另有 {2} 項，關於字型）",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "匯出說明 · {1}（另有 {2} 項，其中 {3} 項關於字型）"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "匯出說明 · {1}（另有 {2} 項，其中 {3} 項關於字型）",
+  "Automatically sync updates": "自動同步更新",
+  "Sync and replace": "同步並取代",
+  "Paused: this copy was changed here.": "已暫停：這份副本在這裡改過。",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "已暫停：這次更新需要的檔案，這份副本裡沒有。請助手重新安裝這個系統。",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "已暫停：{1} 已不能編輯這裡，或打不開這個系統。關掉再打開，就改用你的權限同步。",
+  "Paused: this is published to a site. Turn on automatic sync there.": "已暫停：這份作品已發佈到網站。請在網站上開啟自動同步。"
 }

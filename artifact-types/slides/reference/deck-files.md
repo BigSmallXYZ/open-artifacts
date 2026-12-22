@@ -138,7 +138,8 @@ stamps `copiedAt` (`--check` lists them first; `--from <system folder>` when the
 found); `check` warns "Stale copy" while a copy is behind, and the Theme tab shows it to everyone who can open
 the deck and the system, with Sync for its owner and editors. A Sync rewrites a record that still names a folder
 to the system's `url`.
-A copy never changes by itself. A file of the earlier copy this one no longer has: delete it from
+A copy changes only when it is synced. A person can turn on automatic sync for a system in the Theme tab: leave that
+to them, and do not edit the files of an installed copy, which pauses it. A file of the earlier copy this one no longer has: delete it from
 `project/ds/<folder>/`.
 
 ## Changing the deck

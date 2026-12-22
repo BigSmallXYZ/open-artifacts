@@ -1958,5 +1958,11 @@
   "Prompt": "ப்ராம்ப்ட்",
   "The source made no picture.": "மூலம் எந்தப் படத்தையும் உருவாக்கவில்லை.",
   "Image regenerated": "படம் மீண்டும் உருவாக்கப்பட்டது",
-  "The picture could not be made": "படத்தை உருவாக்க முடியவில்லை"
+  "The picture could not be made": "படத்தை உருவாக்க முடியவில்லை",
+  "Automatically sync updates": "புதுப்பிப்புகளைத் தானாக ஒத்திசை",
+  "Sync and replace": "ஒத்திசைத்து மாற்று",
+  "Paused: this copy was changed here.": "இடைநிறுத்தப்பட்டது: இந்த நகல் இங்கே மாற்றப்பட்டுள்ளது.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "இடைநிறுத்தப்பட்டது: இந்த நகலில் இல்லாத கோப்புகள் புதுப்பிப்புக்குத் தேவை. அமைப்பை மீண்டும் நிறுவும்படி உங்கள் முகவரிடம் கேளுங்கள்.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "இடைநிறுத்தப்பட்டது: {1} இனி இதைத் திருத்தவோ அமைப்பைத் திறக்கவோ முடியாது. உங்கள் அணுகலுடன் ஒத்திசைக்க, இதை முடக்கி மீண்டும் இயக்குங்கள்.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "இடைநிறுத்தப்பட்டது: இது ஒரு தளத்தில் வெளியிடப்பட்டுள்ளது. தானியங்கி ஒத்திசைவை அங்கே இயக்குங்கள்."
 }

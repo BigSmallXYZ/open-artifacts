@@ -1958,5 +1958,11 @@
   "Prompt": "Prompt",
   "The source made no picture.": "Die Quelle hat kein Bild erstellt.",
   "Image regenerated": "Bild neu erzeugt",
-  "The picture could not be made": "Das Bild konnte nicht erstellt werden"
+  "The picture could not be made": "Das Bild konnte nicht erstellt werden",
+  "Automatically sync updates": "Updates automatisch synchronisieren",
+  "Sync and replace": "Synchronisieren und ersetzen",
+  "Paused: this copy was changed here.": "Pausiert: Diese Kopie wurde hier geändert.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Pausiert: Das Update benötigt Dateien, die diese Kopie nicht hat. Bitten Sie Ihren Agenten, das System neu zu installieren.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Pausiert: {1} kann dies nicht mehr bearbeiten oder das System nicht mehr öffnen. Schalten Sie es aus und wieder ein, um mit Ihrem Zugriff zu synchronisieren.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Pausiert: Dies ist auf einer Website veröffentlicht. Aktivieren Sie die automatische Synchronisierung dort."
 }

@@ -3638,7 +3638,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const asker = theirs(request.id);
         const record = systemSourceOf(this.store, asker.root, typeof request.source === 'string' ? request.source : '');
         const answer: TypeApiSystemSource = record
-          ? { found: true, url: artifactUrl(record.id), title: record.title, root: record.root, view_url: this.viewUrl(record.id) }
+          ? { found: true, url: artifactUrl(record.id), title: record.title, root: record.root, view_url: this.viewUrl(record.id), ...(asker.remote ? { published: true } : {}) }
           : { found: false };
         return sendJson(res, 200, answer);
       }

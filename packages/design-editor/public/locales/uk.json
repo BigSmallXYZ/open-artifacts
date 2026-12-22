@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Шрифт {1} не вдалося включити у файл. Його текст зберігає цей шрифт лише онлайн.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Шрифти {1} не вдалося включити у файл. Їхній текст зберігає ці шрифти лише онлайн.",
   "Export notes: {1} (+{2} more, about fonts)": "Примітки до експорту: {1} (ще {2}, про шрифти)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Примітки до експорту: {1} (ще {2}, з них {3} про шрифти)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Примітки до експорту: {1} (ще {2}, з них {3} про шрифти)",
+  "Automatically sync updates": "Автоматично синхронізувати оновлення",
+  "Sync and replace": "Синхронізувати й замінити",
+  "Paused: this copy was changed here.": "Призупинено: цю копію змінили тут.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Призупинено: для оновлення потрібні файли, яких немає в цій копії. Попросіть агента встановити систему ще раз.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Призупинено: {1} більше не може це редагувати або відкривати систему. Вимкніть і ввімкніть, щоб синхронізувати з вашим доступом.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Призупинено: це опубліковано на сайті. Увімкніть автоматичну синхронізацію там."
 }

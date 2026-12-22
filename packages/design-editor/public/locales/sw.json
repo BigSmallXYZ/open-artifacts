@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Fonti {1} haikuweza kujumuishwa kwenye faili. Maandishi yake hubaki na fonti hiyo ukiwa mtandaoni tu.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Fonti {1} hazikuweza kujumuishwa kwenye faili. Maandishi yake hubaki na fonti hizo ukiwa mtandaoni tu.",
   "Export notes: {1} (+{2} more, about fonts)": "Wasilisha manota: {1} (+{2} zaidi, kuhusu fonti)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Wasilisha manota: {1} (+{2} zaidi, {3} kuhusu fonti)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Wasilisha manota: {1} (+{2} zaidi, {3} kuhusu fonti)",
+  "Automatically sync updates": "Sawazisha masasisho kiotomatiki",
+  "Sync and replace": "Sawazisha na ubadilishe",
+  "Paused: this copy was changed here.": "Imesitishwa: nakala hii ilibadilishwa hapa.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Imesitishwa: sasisho linahitaji faili ambazo nakala hii haina. Mwombe msaidizi wako asakinishe mfumo tena.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Imesitishwa: {1} hawezi tena kuhariri hii au kufungua mfumo. Zima kisha uwashe ili kusawazisha kwa ufikiaji wako.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Imesitishwa: hii imechapishwa kwenye tovuti. Washa usawazishaji wa kiotomatiki huko."
 }

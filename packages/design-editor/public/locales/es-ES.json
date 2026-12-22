@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "No se pudo incluir la fuente {1} en el archivo. Su texto conserva esa tipografía solo con conexión.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "No se pudieron incluir las fuentes {1} en el archivo. Su texto conserva esas tipografías solo con conexión.",
   "Export notes: {1} (+{2} more, about fonts)": "Notas de exportación de {1} (+{2} más, sobre fuentes)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Notas de exportación de {1} (+{2} más, {3} sobre fuentes)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Notas de exportación de {1} (+{2} más, {3} sobre fuentes)",
+  "Automatically sync updates": "Sincronizar actualizaciones automáticamente",
+  "Sync and replace": "Sincronizar y sustituir",
+  "Paused: this copy was changed here.": "En pausa: esta copia se ha modificado aquí.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "En pausa: la actualización necesita archivos que esta copia no tiene. Pide al asistente que vuelva a instalar el sistema.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "En pausa: {1} ya no puede editar esto o abrir el sistema. Desactívalo y actívalo para sincronizar con tu acceso.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "En pausa: esto está publicado en un sitio. Activa allí la sincronización automática."
 }

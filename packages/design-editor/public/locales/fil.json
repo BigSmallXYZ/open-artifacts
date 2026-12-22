@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Hindi naisama sa file ang font na {1}. Nananatili lang ang font na iyon sa text nito kapag online.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Hindi naisama sa file ang mga font na {1}. Nananatili lang ang mga font na iyon sa text nila kapag online.",
   "Export notes: {1} (+{2} more, about fonts)": "I-export ang mga tala: {1} (+{2} pa, tungkol sa mga font)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "I-export ang mga tala: {1} (+{2} pa, {3} ang tungkol sa mga font)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "I-export ang mga tala: {1} (+{2} pa, {3} ang tungkol sa mga font)",
+  "Automatically sync updates": "Awtomatikong i-sync ang mga update",
+  "Sync and replace": "I-sync at palitan",
+  "Paused: this copy was changed here.": "Naka-pause: binago rito ang kopyang ito.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Naka-pause: kailangan ng update ang mga file na wala sa kopyang ito. Hilingin sa agent mo na i-install ulit ang system.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Naka-pause: hindi na ito mae-edit o hindi na mabubuksan ni {1} ang system. I-off at i-on ito para mag-sync gamit ang access mo.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Naka-pause: naka-publish ito sa isang site. Doon i-on ang awtomatikong pag-sync."
 }

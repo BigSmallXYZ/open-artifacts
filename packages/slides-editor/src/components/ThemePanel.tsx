@@ -11,7 +11,8 @@
  * - Slides still wearing an earlier look (added in the old palette) are
  *   pointed out, with "Apply to all slides".
  * - Design systems: each installed system, how its copy compares with the
- *   system it came from, and Sync for who can change the deck.
+ *   system it came from, and Sync (or automatic sync) for who can change the
+ *   deck.
  * - Fonts: the heading and body typefaces across the deck.
  * - Palette: the colour roles the deck's colours were read as.
  */
@@ -27,32 +28,52 @@ import { MAX_RESTYLE_COLORS } from '../services/theme/analysis.ts';
 import { ORIGINAL_LOOK, readThemeMemory } from '../services/theme/restyle.ts';
 import { ROLE_LABELS } from '../services/theme/system.ts';
 import { applyCurrentLookToAll, applyLook, familyChoices, lookOptions, lookTitle, readThemeState, setDeckFamily, type LookOption } from '../services/theme/theme.ts';
-import { Button, Note, Row, Section, SelectInput } from './properties/kit.tsx';
+import { Button, Note, Row, Section, SelectInput, SwitchInput } from './properties/kit.tsx';
 import { TextStyles } from './TextStyles.tsx';
+import type { SystemCopyStatus } from '@openartifactsai/runtime';
 import { useSystemCopy } from '@openartifactsai/editor-kit/react';
 import { session } from '../services/session.ts';
 import { flush } from '../services/sync.ts';
 
-/** One installed system: its name (a link where the viewer can open it), how its copy compares, and Sync. */
+/** Why an automatic sync is paused, and what to do about it. */
+function pauseText({ pause, by }: NonNullable<SystemCopyStatus['auto']>): string | null {
+  if (pause === 'edited') return uiText('Paused: this copy was changed here.');
+  if (pause === 'files') return uiText('Paused: the update needs files this copy does not have. Ask your agent to install the system again.');
+  if (pause === 'access') return uiFormat`Paused: ${by || uiText('Someone')} can no longer edit this or open the system. Turn it off and on to sync with your access.`;
+  return pause === 'site' ? uiText('Paused: this is published to a site. Turn on automatic sync there.') : null;
+}
+
+/** One installed system: its name (a link where the viewer can open it), how its copy compares, Sync, and automatic sync. */
 function SystemCopyRow({ namespace, title, readOnly }: { namespace: string; title: string; readOnly: boolean }): ReactNode {
   const copy = useSystemCopy(session().artifact, namespace, undefined, flush);
   const status = copy?.status ?? null;
   const text = !copy ? '' : copy.failed === 'sync' ? uiText('Could not sync this copy.') : copy.failed ? uiText('Could not check the source.')
     : status?.state === 'behind' ? [status.changed ? uiText('Behind source') : '', status.removed ? uiFormat`${status.removed} removed from source` : ''].filter(Boolean).join(' \u00b7 ')
     : status?.state === 'current' ? uiText('Up to date') : status?.state === 'missing' ? uiText('Installed copy missing') : status ? uiText('Source not found') : uiText('Checking source\u2026');
+  const auto = status?.auto;
+  const paused = auto ? pauseText(auto) : null;
   return (
-    <div className="flex min-h-8 items-center gap-2 px-4 text-[12px]">
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-chrome-fg">
-          {status?.open ? <a href={status.open} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{title}</a> : title}
+    <div className="px-4 text-[12px]">
+      <div className="flex min-h-8 items-center gap-2">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-chrome-fg">
+            {status?.open ? <a href={status.open} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{title}</a> : title}
+          </span>
+          {text ? <span role="status" className="block truncate text-chrome-muted">{text}</span> : null}
         </span>
-        {text ? <span role="status" className="block truncate text-chrome-muted">{text}</span> : null}
-      </span>
-      {copy && status?.changed && !readOnly ? (
-        <Button variant="secondary" disabled={copy.busy} onClick={() => void copy.sync()}>
-          {copy.busy ? uiText('Syncing\u2026') : uiText('Sync')}
-        </Button>
+        {copy && status?.changed && !readOnly ? (
+          <Button variant="secondary" disabled={copy.busy} onClick={() => void copy.sync()}>
+            {copy.busy ? uiText('Syncing\u2026') : auto?.pause === 'edited' ? uiText('Sync and replace') : uiText('Sync')}
+          </Button>
+        ) : null}
+      </div>
+      {copy && auto ? (
+        <label className="flex min-h-7 items-center justify-between gap-2 text-chrome-fg">
+          <span>{uiText('Automatically sync updates')}</span>
+          <SwitchInput aria-label={uiText('Automatically sync updates')} checked={auto.on} disabled={copy.busy || readOnly || !auto.may} onChange={(on) => void copy.setAutomatic(on)} />
+        </label>
       ) : null}
+      {paused ? <p role="status" className="pb-1 leading-[1.45] text-chrome-muted">{paused}</p> : null}
     </div>
   );
 }

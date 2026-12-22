@@ -73,7 +73,7 @@ import {
   type HostEventName,
   type PrincipalRef,
 } from '@openartifactsai/host';
-import { isTypeName, manifestFiles, readArtifactTitle, TITLE_FROM, type TypeApiLike } from '@openartifactsai/type-server';
+import { isTypeName, manifestFiles, readArtifactTitle, TITLE_FROM, type HostedSystemSource, type TypeApiLike } from '@openartifactsai/type-server';
 import { artifactIdOf, artifactUrl, shellPath } from '@openartifactsai/protocol';
 import type { RoomHost } from './room.ts';
 import { PAGE_TYPE, pageNetworkPolicy, pageTitleOf, type PageNetwork, type PlacedPage, type RoomFrameTypes, type RoomPages } from './frames.ts';
@@ -115,6 +115,8 @@ export interface HubLink {
    * reaches it (`refreshRooms`), until {@link forget}.
    */
   awake?(room: string): Promise<void>;
+  /** The room syncs its copies of these design systems automatically: the hub tells it when one changes, until {@link forget}. */
+  follow?(room: string, systems: string[]): Promise<void>;
   /** The room runs an artifact of a type published to the site: the hub tells it when the type changes, until {@link forget}. */
   watchType?(room: string, type: string): Promise<void>;
 }
@@ -280,6 +282,19 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
       }
       return {};
     },
+  };
+
+  /** Design system `sourceId` and its files (in its own object), when `ref` may open it. */
+  const systemFor = async (sourceId: string, ref: PrincipalRef): Promise<HostedSystemSource | null> => {
+    const found = await lookUp(sourceId, ref);
+    if (!found || found.artifact.trashedAt !== null || found.artifact.type !== 'design-system') return null;
+    const room = options.roomOf!(sourceId);
+    return {
+      title: found.artifact.title,
+      url: artifactUrl(sourceId),
+      open: appOrigin + shellPath(sourceId),
+      files: manifestFiles(() => room.manifest(), async (path) => (await room.readFile(path))?.bytes ?? null),
+    };
   };
 
   /** A frame viewer for a principal's current access (as the Node site's `viewerOf`). */
@@ -487,15 +502,18 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
               if (!canvas) return null;
               ref = { kind: 'user', id: canvas.ownerUser };
             }
-            const found = await lookUp(sourceId, ref);
-            if (!found || found.artifact.trashedAt !== null || found.artifact.type !== 'design-system') return null;
-            const room = options.roomOf!(sourceId);
-            return {
-              title: found.artifact.title,
-              url: artifactUrl(sourceId),
-              open: appOrigin + shellPath(sourceId),
-              files: manifestFiles(() => room.manifest(), async (path) => (await room.readFile(path))?.bytes ?? null),
-            };
+            return systemFor(sourceId, ref);
+          },
+          // A copy synced automatically: as who turned it on, by their roles on both now.
+          async systemSourceFor(id: string, person: PrincipalRef, source: string) {
+            const sourceId = artifactIdOf(source);
+            if (!sourceId) return null;
+            const canvas = await lookUp(id, person);
+            if (!canvas || (canvas.role !== 'owner' && canvas.role !== 'editor')) return null;
+            return systemFor(sourceId, person);
+          },
+          followSystems(id: string, systems: string[]) {
+            void hub.follow?.(id, systems).catch(() => undefined);
           },
         }
       : {}),

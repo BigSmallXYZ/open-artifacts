@@ -244,6 +244,11 @@ test('artifact compares a design system copy when the Shell grants it, as a call
     assert.deepEqual(call.args, ['acme', 'status']);
     answer({ openArtifacts: 'cap_r', id: call.id, result: { state: 'behind', changed: 1, removed: 0 } });
     assert.equal((await asked).state, 'behind');
+    const turned = artifact.systemCopy!('acme', 'auto-on');
+    const on = posted.filter((m) => m.openArtifacts === 'cap' && m.method === 'systemCopy').at(-1)!;
+    assert.deepEqual(on.args, ['acme', 'auto-on']);
+    answer({ openArtifacts: 'cap_r', id: on.id, result: { state: 'current', changed: 0, removed: 0, auto: { on: true, may: true } } });
+    assert.equal((await turned).auto?.on, true);
   });
   await withFakeWindow(async ({ answer, provider }) => {
     const pending = provider.get('artifact') as Promise<ArtifactCapability | null>;

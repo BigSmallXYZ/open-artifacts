@@ -127,6 +127,10 @@ export interface RoomHost {
    * (`principal`; null for the owner's agent) may open it (see `TypeServerHosting.systemSource`).
    */
   systemSource?(artifactId: string, viewer: Viewer, principal: PrincipalRef | null, source: string): Promise<HostedSystemSource | null>;
+  /** {@link systemSource} for a copy synced automatically, by the access of who turned it on (see `TypeServerHosting.systemSourceFor`). */
+  systemSourceFor?(artifactId: string, person: PrincipalRef, source: string): Promise<HostedSystemSource | null>;
+  /** The design systems the artifact syncs automatically while a page is open: the hub tells the room when one changes. */
+  followSystems?(artifactId: string, systems: string[]): void;
   /** A dashboard's page asked for its live data to be refreshed: queue it for the owner's Link (see `TypeServerHosting`). */
   dataRefresh?(artifactId: string, viewer: Viewer, request: { queries?: string[] }): Promise<{ online: boolean }>;
   /** The type server's daemon calls (wake, presence, touch) for this artifact. */
@@ -177,6 +181,8 @@ export interface RoomOptions {
   log?: (line: string) => void;
   /** Closes the artifact after this long with no page and no request, ms; 0 never. Default {@link ROOM_IDLE_CLOSE_MS}. */
   idleCloseMs?: number;
+  /** `TypeServerOptions.systemSettleMs` (tests). */
+  systemSettleMs?: number;
   /**
    * How often an idle event stream gets an SSE comment from the bridge, ms; 0 never. Default the bridge's 1 s. The
    * write is how a departed client is noticed where the request's abort signal does not reach the object.
@@ -239,6 +245,7 @@ export class ArtifactRoom {
   private readonly upgraded: (client: unknown, headers?: Record<string, string>) => Response;
   private readonly log: (line: string) => void;
   private readonly idleCloseMs: number;
+  private readonly systemSettleMs: number | undefined;
   private readonly sseHeartbeatMs: number;
   private readonly tracking: boolean;
   /** The type server's own listener secret (unused: the room calls `internal`, and nothing listens). */
@@ -275,6 +282,7 @@ export class ArtifactRoom {
     this.pair = options.pair ?? defaultPair;
     this.upgraded = options.upgraded ?? ((client, headers) => new Response(null, { status: 101, webSocket: client, ...(headers ? { headers } : {}) } as ResponseInit));
     this.idleCloseMs = Math.max(0, options.idleCloseMs ?? ROOM_IDLE_CLOSE_MS);
+    this.systemSettleMs = options.systemSettleMs;
     this.sseHeartbeatMs = Math.max(0, options.sseHeartbeatMs ?? HEARTBEAT_MS);
     this.tracking = options.trackTimers === true;
     this.sockets = new RoomSockets(state);
@@ -605,6 +613,11 @@ export class ArtifactRoom {
     this.typeServer?.agentChanged(id);
   }
 
+  /** A design system the artifact follows changed (the hub says so): its open pages' copy is synced once it settles. */
+  systemChanged(system: string): void {
+    this.typeServer?.systemChanged(system);
+  }
+
   /**
    * A published type's row changed (the hub says so): an open page of it moves to the new version, or closes when the
    * type is gone. Boots nothing; false when no page of that type is open here.
@@ -765,7 +778,7 @@ export class ArtifactRoom {
     this.resumedRequests.set(request, attachment);
     const { req, res } = bridgeRequest(request, { headers: attachment.headers });
     this.requests.set(req, request);
-    const status = await server.connect(req, socket.hosted);
+    const status = await server.connect(req, socket.hosted, { resumed: true });
     res.destroy();
     if (status === 101) return true;
     // As a refresh ends a page the type server let go (`client.end()`).
@@ -918,6 +931,8 @@ export class ArtifactRoom {
       ...(host.mayExport ? { mayExport: (_: string, viewer: Viewer) => host.mayExport!(id, viewer) } : {}),
       ...(host.dataRefresh ? { dataRefresh: (_: string, viewer: Viewer, request: { queries?: string[] }) => host.dataRefresh!(id, viewer, request) } : {}),
       ...(host.systemSource ? { systemSource: (_: string, viewer: Viewer, source: string) => host.systemSource!(id, viewer, refOfViewer(viewer), source) } : {}),
+      ...(host.systemSourceFor ? { personOf: refOfViewer, systemSourceFor: (_: string, person: { kind: string; id: string }, source: string) => host.systemSourceFor!(id, person as PrincipalRef, source) } : {}),
+      ...(host.followSystems ? { followSystems: (_: string, systems: string[]) => host.followSystems!(id, systems) } : {}),
       resolve: async (token, type, req, use) => {
         const request = this.requests.get(req);
         if (!request) return null;
@@ -972,6 +987,7 @@ export class ArtifactRoom {
       idleMs: 0,
       lanAddresses: () => [],
       downloadsDir: '/tmp/open-artifacts-downloads',
+      ...(this.systemSettleMs !== undefined ? { systemSettleMs: this.systemSettleMs } : {}),
       log: (line) => this.log(`[room ${id}] ${line}`),
     });
     this.typeServer = server;

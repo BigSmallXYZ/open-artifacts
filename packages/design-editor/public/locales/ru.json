@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Шрифт {1} не удалось включить в файл. Его текст сохраняет этот шрифт только онлайн.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Шрифты {1} не удалось включить в файл. Их текст сохраняет эти шрифты только онлайн.",
   "Export notes: {1} (+{2} more, about fonts)": "Примечания к экспорту: {1} (ещё {2}, о шрифтах)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Примечания к экспорту: {1} (ещё {2}, из них {3} о шрифтах)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Примечания к экспорту: {1} (ещё {2}, из них {3} о шрифтах)",
+  "Automatically sync updates": "Автоматически синхронизировать обновления",
+  "Sync and replace": "Синхронизировать и заменить",
+  "Paused: this copy was changed here.": "Приостановлено: эту копию изменили здесь.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Приостановлено: для обновления нужны файлы, которых нет в этой копии. Попросите агента установить систему заново.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Приостановлено: {1} больше не может это редактировать или открывать систему. Выключите и включите, чтобы синхронизировать с вашим доступом.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Приостановлено: это опубликовано на сайте. Включите автоматическую синхронизацию там."
 }

@@ -180,6 +180,8 @@ export class SiteHubObject {
       refreshRoom: (id) => new RoomClient(env.ROOMS.get(env.ROOMS.idFromName(id)), id).refresh(),
       // A published type changed: the rooms that run an artifact of it move to what its row says now.
       notifyType: (id, type) => new RoomClient(env.ROOMS.get(env.ROOMS.idFromName(id)), id).typeChanged(type),
+      // A design system changed: the rooms with a page open that sync their copy of it automatically.
+      notifySystem: (id, system) => new RoomClient(env.ROOMS.get(env.ROOMS.idFromName(id)), id).systemChanged(system),
       // The live rooms, the refresh queue and webhook delivery's due time, worked by the alarm below.
       storage: state.storage,
       // Linked computers' and browsers' event sockets, which the hub hibernates with (`hub-sockets.ts`).

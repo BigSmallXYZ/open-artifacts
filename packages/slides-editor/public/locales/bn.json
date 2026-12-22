@@ -1958,5 +1958,11 @@
   "Prompt": "প্রম্পট",
   "The source made no picture.": "উৎস কোনো ছবি তৈরি করেনি।",
   "Image regenerated": "ছবি আবার তৈরি হয়েছে",
-  "The picture could not be made": "ছবি তৈরি করা যায়নি"
+  "The picture could not be made": "ছবি তৈরি করা যায়নি",
+  "Automatically sync updates": "আপডেট স্বয়ংক্রিয়ভাবে সিঙ্ক করুন",
+  "Sync and replace": "সিঙ্ক করে প্রতিস্থাপন করুন",
+  "Paused: this copy was changed here.": "থেমে আছে: এই কপিটি এখানে পরিবর্তন করা হয়েছে।",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "থেমে আছে: আপডেটটির এমন ফাইল দরকার যা এই কপিতে নেই। আপনার এজেন্টকে সিস্টেমটি আবার ইনস্টল করতে বলুন।",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "থেমে আছে: {1} আর এটি সম্পাদনা করতে বা সিস্টেমটি খুলতে পারেন না। আপনার অ্যাক্সেস দিয়ে সিঙ্ক করতে এটি বন্ধ করে আবার চালু করুন।",
+  "Paused: this is published to a site. Turn on automatic sync there.": "থেমে আছে: এটি একটি সাইটে প্রকাশিত। সেখানে স্বয়ংক্রিয় সিঙ্ক চালু করুন।"
 }

@@ -118,6 +118,11 @@ describe('the product room host', () => {
     async online(userId: string) {
       return online.has(userId);
     },
+    /** Which design systems each room said it syncs automatically, each time. */
+    followed: [] as Array<[string, string[]]>,
+    async follow(room: string, systems: string[]) {
+      hub.followed.push([room, systems]);
+    },
   };
   type Principal = import('@openartifactsai/host').Principal;
   type ArtifactRow = import('@openartifactsai/host').ArtifactRow;
@@ -140,12 +145,20 @@ describe('the product room host', () => {
     if (known) return known;
     const ws = sockets();
     let room: InstanceType<Rooms['ArtifactRoom']> | null = null;
-    const host = roomHosts.createProductRoomHost({ config, catalog, hub, rootOf: (id) => room!.rootOf(id) });
+    const host = roomHosts.createProductRoomHost({
+      config,
+      catalog,
+      hub,
+      rootOf: (id) => room!.rootOf(id),
+      // Another artifact's object, as `RoomClient` calls it.
+      roomOf: (id) => ({ manifest: async () => live.get(id)!.room.manifest(), readFile: async (path) => live.get(id)!.room.readFile(path) }),
+    });
     room = new rooms.ArtifactRoom({ storage: testStorage(), id: { toString: () => artifact.id, name: artifact.id } }, { ASSETS: assets }, {
       host: host.host,
       pair: ws.pair,
       upgraded: () => new Response(null, { status: 204, headers: { 'x-upgraded': '1' } }),
       log: () => undefined,
+      systemSettleMs: 50,
     });
     await room.seed(artifact.id, files);
     const made = { room, host, ws };
@@ -397,6 +410,48 @@ describe('the product room host', () => {
     } finally {
       hub.online = realOnline;
     }
+  });
+
+  // #206. The system is in its own object: the hub tells the canvas's when it changed.
+  it('syncs an open canvas\u2019s design system copy automatically once the hub says the system changed', async () => {
+    const brand = await catalog.createArtifact({ type: 'design-system', title: 'Brand', ownerUser: bob.id });
+    const canvas = await catalog.createArtifact({ type: 'design', title: 'Flyer', ownerUser: bob.id });
+    const system = await objectOf(brand, { 'project/design-system.json': '{"v":1,"title":"Brand"}', 'project/tokens.json': '{"color":"new"}' });
+    const { TYPES } = await import('@openartifactsai/type-server');
+    const files: Record<string, string> = {};
+    for (const [path, text] of Object.entries(TYPES.design.scaffold('Flyer', '/project'))) files[`project/${path}`] = text;
+    files['project/canvas.json'] = JSON.stringify({ ...JSON.parse(files['project/canvas.json']!), designSystems: [{ title: 'Brand', namespace: 'brand', artifact: `open-artifacts://artifact/${brand.id}`, version: null, copiedAt: '2026-01-01T00:00:00Z' }] });
+    files['project/ds/brand/tokens.json'] = '{"color":"old"}';
+    const { room } = await objectOf(canvas, files);
+    const path = await pathFor(canvas, userOf(bob), 'owner');
+    const ask = async (action: string): Promise<Record<string, unknown>> => {
+      const answer = await at(canvas, 'POST', `${path}_api/design/system-copy`, {}, { namespace: 'brand', action });
+      assert.equal(answer.status, 200, answer.body);
+      return json(answer);
+    };
+    const copy = async (): Promise<string> => new TextDecoder().decode((await room.readFile('project/ds/brand/tokens.json'))!.bytes);
+
+    const page = await socket(canvas, path);
+    assert.deepEqual((await ask('status')).auto, { on: false, may: true });
+    assert.deepEqual(hub.followed, [], 'a canvas that syncs nothing says nothing');
+    const on = await ask('auto-on');
+    assert.deepEqual([on.state, on.auto], ['current', { on: true, may: true, by: 'Bob' }]);
+    assert.equal(await copy(), '{"color":"new"}');
+    assert.deepEqual(hub.followed, [[canvas.id, [brand.id]]]);
+
+    await system.room.writeFiles([{ path: 'project/tokens.json', content: Buffer.from('{"color":"newer"}').toString('base64') }], 'agent');
+    room.systemChanged('art_unrelated0001');
+    await new Promise((done) => setTimeout(done, 200));
+    assert.equal(await copy(), '{"color":"new"}');
+    room.systemChanged(brand.id);
+    for (const end = Date.now() + 5000; Date.now() < end && (await copy()) !== '{"color":"newer"}'; ) await new Promise((done) => setTimeout(done, 20));
+    assert.equal(await copy(), '{"color":"newer"}');
+    assert.ok(page.sent.some((m) => m.includes('"files"') && m.includes('project/ds/brand/tokens.json')), 'the open page hears of it');
+    assert.ok(emitted.some((e) => e.name === 'artifact-touched' && (e.payload as { id: string }).id === canvas.id), 'the site hears of it');
+
+    await ask('auto-off');
+    assert.deepEqual(hub.followed.at(-1), [canvas.id, []]);
+    room.disconnect([]);
   });
 
   it("puts a wake in the owner's outbox (D1) and tells the hub", async () => {

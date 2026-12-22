@@ -1862,5 +1862,11 @@
   "The font {1} couldn’t be included in the file. Its text keeps that typeface only while online.": "Die Schrift {1} konnte nicht in die Datei eingebunden werden. Ihr Text behält diese Schrift nur online.",
   "The fonts {1} couldn’t be included in the file. Their text keeps those typefaces only while online.": "Die Schriften {1} konnten nicht in die Datei eingebunden werden. Ihr Text behält diese Schriften nur online.",
   "Export notes: {1} (+{2} more, about fonts)": "Exporthinweise zu {1} (+{2} weitere, zu Schriften)",
-  "Export notes: {1} (+{2} more, {3} about fonts)": "Exporthinweise zu {1} (+{2} weitere, davon {3} zu Schriften)"
+  "Export notes: {1} (+{2} more, {3} about fonts)": "Exporthinweise zu {1} (+{2} weitere, davon {3} zu Schriften)",
+  "Automatically sync updates": "Updates automatisch synchronisieren",
+  "Sync and replace": "Synchronisieren und ersetzen",
+  "Paused: this copy was changed here.": "Pausiert: Diese Kopie wurde hier geändert.",
+  "Paused: the update needs files this copy does not have. Ask your agent to install the system again.": "Pausiert: Das Update benötigt Dateien, die diese Kopie nicht hat. Bitte den Assistenten, das System neu zu installieren.",
+  "Paused: {1} can no longer edit this or open the system. Turn it off and on to sync with your access.": "Pausiert: {1} kann dies nicht mehr bearbeiten oder das System nicht mehr öffnen. Schalte es aus und wieder ein, um mit deinem Zugriff zu synchronisieren.",
+  "Paused: this is published to a site. Turn on automatic sync there.": "Pausiert: Dies ist auf einer Website veröffentlicht. Aktiviere die automatische Synchronisierung dort."
 }
