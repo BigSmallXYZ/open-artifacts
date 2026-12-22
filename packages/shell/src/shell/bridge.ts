@@ -87,7 +87,7 @@ import {
 import { pageBehindDialog } from './page-inert.ts';
 import { acceptsAnchor, gotoCommand, placeOf } from './place.ts';
 import { readContextMenu } from './context-menu.ts';
-import { openContextMenu } from './actions.ts';
+import { attachFromPage, openContextMenu } from './actions.ts';
 import { onSamplePermission } from './sample-permission.ts';
 import { onSampleCall } from './site-sample.ts';
 import { onMediaCall } from './site-media.ts';
@@ -258,6 +258,11 @@ export function frameLoaded(): void {
   else readyTimer = setTimeout(showUnreportedPage, FRAME_READY_FALLBACK_MS);
 }
 
+/** The page learns anew what the Shell offers it: an app that holds a chat came or went (`attach`). */
+export function resendChromeHello(): void {
+  if (frame) sendChromeHello();
+}
+
 function sendChromeHello(): void {
   const boot = useShell.getState().boot;
   const standaloneDesign = boot?.type === 'design' && boot.typeServer;
@@ -268,6 +273,7 @@ function sendChromeHello(): void {
     openArtifacts: 'chrome_hello',
     draws: CHROME_DRAWS.filter(draw => draw !== 'actions' || !standaloneDesign),
     ...(clipboard ? { clipboard: true } : {}),
+    ...(useShell.getState().hostAttach ? { attach: true } : {}),
     ...(theme ? { theme } : {}),
     ...(sidebar !== null ? { sidebar } : {}),
   });
@@ -482,6 +488,10 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       else openContextMenu({ ...menu, comments: menu.comments && mayComment(roleOf(store.boot)) && showsComments(store.report) });
       break;
     }
+    case 'context_attach':
+      // From a page with a menu of its own: what it attached goes on as the Shell's own menu sends it.
+      if ((message.action === 'attach' || message.action === 'ask') && store.boot && !store.boot.snapshot) void attachFromPage(message.action, message.element, message.selection);
+      break;
     case 'request_comment_mode':
       if (mayComment(roleOf(store.boot)) && showsComments(store.report) && typeof message.on === 'boolean') {
         const anchor = message.on && typeof message.anchor === 'string' ? message.anchor : undefined;

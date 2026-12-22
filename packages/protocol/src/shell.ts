@@ -40,6 +40,7 @@ import type { SiteMediaEvent } from './media-site.ts';
 import { adoptLegacyEnvelope } from './legacy-wire.ts';
 import { ARTIFACT_ID } from './refs.ts';
 import type { CommentPlace } from './annotation.ts';
+import type { ViewAttachElement } from './library.ts';
 
 /** Path of the daemon's Shell page for an artifact: `/a/<id>`. */
 export function shellPath(id: string): string {
@@ -509,8 +510,10 @@ export type ShellToPage =
    * `theme`: the embedding host's colour scheme, when it gave one: the page follows it (`data-theme` on its root).
    * `sidebar`: the embedding host has a sidebar beside the artifact, shown (`true`) or hidden (`false`); absent when it
    * has none or did not say. Sent again when that changes; the page may ask with `host_sidebar`.
+   * `attach`: an app that holds a chat takes `context_attach` (a page with a menu of its own offers it only then).
+   * Sent again when that changes.
    */
-  | { openArtifacts: 'chrome_hello'; draws?: ChromeDraw[]; clipboard?: boolean; theme?: HostTheme; sidebar?: boolean }
+  | { openArtifacts: 'chrome_hello'; draws?: ChromeDraw[]; clipboard?: boolean; theme?: HostTheme; sidebar?: boolean; attach?: boolean }
   | ({ openArtifacts: 'chrome_cmd' } & ChromeCommand)
   /** Files of the artifact changed on disk (agent writes). */
   | { openArtifacts: 'files_changed'; paths: string[] }
@@ -648,6 +651,12 @@ export type PageToShell =
   /** Show or hide the embedding host's sidebar (only when `chrome_hello` said it has one). */
   | { openArtifacts: 'host_sidebar'; show: boolean }
   | { openArtifacts: 'request_comment_mode'; on: boolean; anchor?: string }
+  /**
+   * From a page with a menu of its own (an editor's): the person attached a thing to the chat of the app that shows
+   * the page, or asked its agent about it. `element`: the thing, absent for the whole artifact. The Shell passes it
+   * on as `view.attach` where `chrome_hello` said `attach`; an `ask` with no such app opens the Ask pane.
+   */
+  | { openArtifacts: 'context_attach'; action: 'attach' | 'ask'; element?: ViewAttachElement; selection?: string }
   /**
    * The person right-clicked the page where it keeps no menu of its own, and the Shell said it draws one (`menu` in
    * `chrome_hello`'s `draws`). `at`: the click in the page frame's viewport. `place`: the thing under the pointer, in

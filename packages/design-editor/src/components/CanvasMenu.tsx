@@ -38,6 +38,9 @@ import { StackingItems } from './StackingItems.tsx';
 import { OTHERS_CURSORS, toggleOthersCursors, useOthersCursors } from '../services/others-cursors.ts';
 import { usePresence } from '../services/presence.ts';
 import { TableSubmenu } from './TableMenu.tsx';
+import { attachSelection, useHostAttach } from '../services/attach.ts';
+import { canComment, commentOnSelection, useComments } from '../services/comments.ts';
+import { useAgent } from '../services/agent.ts';
 import { selectedTable } from '../services/table.ts';
 import { ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, menuFit, MOD, POPUP } from '@openartifactsai/editor-kit/react';
 import { canMoveToPage, moveSelectionToPage, newPageRefusal, otherPages, tidyApplies, tidyRefusal, tidySelection } from '../services/arrange.ts';
@@ -210,7 +213,24 @@ function MenuItems() {
     </>
   );
 
-  const ask = !readOnly && <ChromeMenuItem onSelect={() => useView.getState().setComposer(true)}>{uiText("Add to chat")}</ChromeMenuItem>;
+  // Where the app that shows the design holds the chat, "Add to chat" and "Ask" hand the selection to it; else "Add
+  // to chat" opens the composer here, as before. A comment needs no edit rights.
+  const hostAttach = useHostAttach();
+  const agentName = useAgent((s) => s.status.name);
+  const commentable = useComments((s) => s.available) && canComment();
+  const ask = (
+    <>
+      {commentable ? <ChromeMenuItem onSelect={commentOnSelection}>{uiText("Comment")}</ChromeMenuItem> : null}
+      {hostAttach ? (
+        <>
+          <ChromeMenuItem onSelect={() => attachSelection('attach')}>{uiText("Add to chat")}</ChromeMenuItem>
+          <ChromeMenuItem onSelect={() => attachSelection('ask')}>{uiFormat`Ask ${agentName}`}</ChromeMenuItem>
+        </>
+      ) : !readOnly ? (
+        <ChromeMenuItem onSelect={() => useView.getState().setComposer(true)}>{uiText("Add to chat")}</ChromeMenuItem>
+      ) : null}
+    </>
+  );
 
   // Elements of several artboards with or without canvas objects: what
   // each file does for its own part, as one undo step.
@@ -252,6 +272,7 @@ function MenuItems() {
           </>
         ) : null}
         {paste}
+        {ask}
         <ChromeMenuItem shortcut="⌘A" onSelect={selectAll}>
           {uiText("Select all")}
         </ChromeMenuItem>

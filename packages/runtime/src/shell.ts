@@ -29,6 +29,7 @@ import {
   type ChromeRenameState,
   type ChromeReport,
   type ChromeToastPlace,
+  type ViewAttachElement,
 } from '@openartifactsai/protocol';
 
 /** A request the Shell never answered: it went away, or the page lost its line to it. */
@@ -55,6 +56,13 @@ export interface ShellConnection {
    * Shell says hello, and for Shells older than `draws`.
    */
   readonly draws: ReadonlySet<ChromeDraw>;
+  /** An app that holds a chat takes what is attached from the page (the last `chrome_hello`'s `attach`). */
+  readonly hostAttach: boolean;
+  /**
+   * Hands a thing of the page to that app's chat (`attach`) or asks its agent about it (`ask`); `element` absent: the
+   * whole artifact. An `ask` with no such app opens the Shell's Ask pane.
+   */
+  contextAttach(action: 'attach' | 'ask', element?: ViewAttachElement, selection?: string): void;
   /** Called after each `chrome_hello` (the Shell's `draws` may have changed). */
   onHello(handler: (draws: ReadonlySet<ChromeDraw>) => void): () => void;
   /**
@@ -155,6 +163,7 @@ export function connectShell(): ShellConnection | null {
   let lastReport: ChromeReport = {};
   let draws: ReadonlySet<ChromeDraw> = new Set();
   let writesClipboard = false;
+  let hostAttach = false;
   let hostSidebar: boolean | null = null;
   let clipboardSeq = 0;
   /** `clipboard_write`s waiting for `clipboard_done`, by id. */
@@ -179,6 +188,7 @@ export function connectShell(): ShellConnection | null {
         const said = (data as { draws?: unknown }).draws;
         draws = new Set(Array.isArray(said) ? (said.filter((d) => typeof d === 'string') as ChromeDraw[]) : []);
         writesClipboard = (data as { clipboard?: unknown }).clipboard === true;
+        hostAttach = (data as { attach?: unknown }).attach === true;
         const sidebar = (data as { sidebar?: unknown }).sidebar;
         hostSidebar = typeof sidebar === 'boolean' ? sidebar : null;
         // The embedding host's colour scheme and accent, when the Shell passes one on: the page follows it,
@@ -232,6 +242,12 @@ export function connectShell(): ShellConnection | null {
     },
     get writesClipboard() {
       return writesClipboard;
+    },
+    get hostAttach() {
+      return hostAttach;
+    },
+    contextAttach(action, element, selection) {
+      post({ openArtifacts: 'context_attach', action, ...(element ? { element } : {}), ...(selection ? { selection } : {}) });
     },
     get hostSidebar() {
       return hostSidebar;

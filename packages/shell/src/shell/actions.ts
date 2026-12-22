@@ -3,7 +3,7 @@
  * their results written to the store and failures shown as toasts.
  */
 
-import { artifactIdOf, type ArtifactDetail, type ArtifactRequest, type ArtifactView, type FrameDeniedReason, type GrantAskEvent, type GrantsAnswerRequest, type HostDestination, type ShareView, type ShareRequest, type ShellBoot, type WebShareStatusView } from '@openartifactsai/protocol';
+import { artifactIdOf, type ViewAttachElement, type ArtifactDetail, type ArtifactRequest, type ArtifactView, type FrameDeniedReason, type GrantAskEvent, type GrantsAnswerRequest, type HostDestination, type ShareView, type ShareRequest, type ShellBoot, type WebShareStatusView } from '@openartifactsai/protocol';
 import { errorToast, toast } from '@openartifactsai/ui';
 import { ApiError, answerOf, api, errorText, subscribeLibraryEvents } from '../lib/api.ts';
 import { folderListHref, openingFolder, readingFolder } from '../home/folder-address.ts';
@@ -37,7 +37,7 @@ import { answerOf as grantAnswerOf, coveredAsks, isRequestAsk, mediaAnswerOf, wi
 import { answerRequestAsk } from './sample-permission.ts';
 import { installVitals, mark, takePrefetch, type Phase } from './preboot.ts';
 import { expectRemoval } from './broker.ts';
-import { command, filesChanged, openExternal, renameInPage, toHost } from './bridge.ts';
+import { command, filesChanged, openExternal, renameInPage, resendChromeHello, toHost } from './bridge.ts';
 import { attachElementOf, placeLink, type ContextMenuState } from './context-menu.ts';
 import { hostPickThumbnail, hostRename } from './details-host.ts';
 import { useShell, type WebShareState } from './store.ts';
@@ -127,6 +127,7 @@ async function finishBoot(pending: ShellBoot, fresh: boolean): Promise<void> {
     // this read, the Ask pane says no session owns the artifact until something else changes.
     if (!boot.typeServer) void refreshArtifact();
     void refreshLinks();
+    void refreshHostAttach(!!boot.hostAttach);
   } catch (error) {
     useShell.getState().setBoot(problemBoot(pending, t('bootFailed', { error: errorText(error) })), null, true);
   }
@@ -1296,6 +1297,8 @@ export function startEvents(): () => void {
         if (event.paths?.length && boot.pageKind === 'static') filesChanged(event.paths);
         break;
       case 'harness/changed':
+        // An app that holds a chat may have come or gone.
+        void refreshHostAttach();
         void refreshArtifact();
         break;
       case 'wake/state':
@@ -1395,16 +1398,52 @@ async function loadPendingAsks(): Promise<void> {
 export function openContextMenu(menu: ContextMenuState): void {
   const store = useShell.getState();
   store.closePopups();
-  store.setHostAttach(store.hostAttach || !!store.boot?.hostAttach);
   store.setContextMenu(menu);
   // An app may have connected, or gone, since the page was served.
-  void api
-    .harnesses()
-    .then((out) => {
-      const adapters = Array.isArray(out.adapters) ? out.adapters : [];
-      useShell.getState().setHostAttach(adapters.some((adapter) => (adapter.caps as { attach?: unknown } | undefined)?.attach === true));
-    })
-    .catch(() => {});
+  void refreshHostAttach();
+}
+
+/**
+ * Reads again whether a connected app takes what is attached from the page, and tells the page when that changed (a
+ * page with a menu of its own offers it only then). `known`: what the boot said, before anything was read.
+ */
+export async function refreshHostAttach(known?: boolean): Promise<void> {
+  const set = (takes: boolean): void => {
+    if (useShell.getState().hostAttach === takes) return;
+    useShell.getState().setHostAttach(takes);
+    resendChromeHello();
+  };
+  if (known !== undefined) return set(known);
+  const boot = useShell.getState().boot;
+  if (!boot || boot.typeServer || boot.cloud || boot.snapshot) return;
+  try {
+    const adapters = (await api.harnesses()).adapters;
+    set(Array.isArray(adapters) && adapters.some((adapter) => (adapter.caps as { attach?: unknown } | undefined)?.attach === true));
+  } catch {
+    // The daemon did not answer: what was known stays.
+  }
+}
+
+/** A page with a menu of its own attached a thing, or asked about it (`context_attach`). */
+export async function attachFromPage(action: 'attach' | 'ask', element: unknown, selection: unknown): Promise<void> {
+  const store = useShell.getState();
+  const boot = store.boot;
+  if (!boot) return;
+  const what = typeof selection === 'string' ? selection : '';
+  if (!store.hostAttach) {
+    // No app holds a chat: asking opens the Ask pane with the thing named, attaching has nowhere to go.
+    if (action !== 'ask') return;
+    const label = what || (element && typeof element === 'object' && typeof (element as { label?: unknown }).label === 'string' ? (element as { label: string }).label : '');
+    if (label) store.setAskDraft(t('contextAskDraft', { what: label }));
+    return showAsk(true);
+  }
+  try {
+    // The daemon bounds and checks the thing (`readViewAttach`).
+    await api.viewAttach({ id: boot.id, action, ...(element && typeof element === 'object' ? { element: element as ViewAttachElement } : {}), ...(what ? { selection: what } : {}) });
+  } catch {
+    void refreshHostAttach();
+    errorToast(t('contextAttachFailed'));
+  }
 }
 
 /** The menu closed with nothing for the page to do. */

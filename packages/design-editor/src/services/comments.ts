@@ -321,12 +321,8 @@ export function draggedArea(start: { x: number; y: number }, end: { x: number; y
   return { ...area, frame, draftDetail: describeArea(groups) };
 }
 
-/** Starts a thread on the selection when requested by the global frame shell. */
-export function commentOnSelection(): void {
-  if (!canComment()) {
-    toast.add({ title: uiText('You can only view this design') });
-    return;
-  }
+/** The anchor of the selection's lead: an element, an artboard or a note; `null` for none. */
+export function selectionAnchor(): DesignAnchor | null {
   const view = useView.getState();
   const { canvas, boards } = useDocument.getState();
   const selection = view.selection;
@@ -341,6 +337,16 @@ export function commentOnSelection(): void {
     }
   } else if (lead?.kind === 'board' && canvas.boards[lead.board]) anchor = boardAnchor(view.page, lead.board);
   else if (lead?.kind === 'note' && canvas.notes[lead.note]) anchor = noteAnchor(view.page, lead.note, null);
+  return anchor;
+}
+
+/** Starts a thread on the selection when requested by the global frame shell. */
+export function commentOnSelection(): void {
+  if (!canComment()) {
+    toast.add({ title: uiText('You can only view this design') });
+    return;
+  }
+  const anchor = selectionAnchor();
   const comments = useComments.getState();
   if (!anchor) {
     comments.setOn(true);
