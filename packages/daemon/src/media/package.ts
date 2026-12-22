@@ -47,10 +47,20 @@ function ownVersion(): string {
   return '0.0.0';
 }
 
+/**
+ * The upstream release a build's version stands for: a fork's build of its own (`0.34.2-conducti.1`, made by
+ * `scripts/conducti-pack.mjs` as the next patch's pre-release) is the release before it (`0.34.1`); any other version
+ * is itself. The registry has the media providers of upstream's releases only.
+ */
+export function releaseOf(built: string): string {
+  const fork = /^(\d+)\.(\d+)\.(\d+)-conducti\.\d+$/.exec(built);
+  return fork && Number(fork[3]) > 0 ? `${fork[1]}.${fork[2]}.${Number(fork[3]) - 1}` : built;
+}
+
 let version: string | null = null;
 /** The version of the package this daemon uses. */
 export function providersVersion(): string {
-  return (version ??= ownVersion());
+  return (version ??= releaseOf(ownVersion()));
 }
 
 /** The cache folder of the downloaded package. */
