@@ -122,7 +122,9 @@ An editor’s own Ask field (Slides, Design, Design System, Whiteboard, Sheets, 
 8,000 bytes of UTF-8 after trimming (about 2,600 Chinese characters). A longer request is not sent: the page says
 “That’s too long to send.” and keeps the draft. A request that fails keeps its draft too. The words are never cut, and
 neither is what the editor adds after them (the selection, the slide). The whiteboard’s cursor chat is a short bubble
-and stops at 500 characters.
+and stops at 500 characters. What you send from such a field also shows in the Shell’s Ask pane, in your words, with the
+agent’s reply under it. Requests from buttons, such as **Ask agent to fix**, are not listed there, and a comment’s reply
+stays in its thread.
 
 In the Shell’s Ask pane, press **Enter** to send or hand over, and **Shift+Enter** or **Alt+Enter** (Option+Enter on
 Mac) for a new line. Add up to 4 images to a message (PNG, JPEG, GIF or WebP, at most 20 MB each) with the image

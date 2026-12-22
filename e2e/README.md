@@ -695,6 +695,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - Hiding and reopening the pane keeps the draft. Alt+Enter adds a line. A reply to a send leaves any newer draft intact. Reloading clears the draft.
 - A real daemon from source in a temporary home, the built Page type in the Shell, and an owner session with no adapter: its `UserPromptSubmit` and `Stop` hooks run through the command line (`open-artifacts hook --harness claude-code`), as its app runs them.
 - A message sent from the Shell's Ask pane shows once after the send answers (the daemon's `request/state` says the request waits before that answer, which comes after the wake merge window). The turn takes it, and its `Stop` hook hands over the agent's last message (`last_assistant_message`): the reply shows once, under the message, which says "handled". After a reload, still one message and one reply. Before, the message and the reply showed twice, also after a reload.
+- The built Slides, Design and Whiteboard types (each skipped when it is not built): a request typed in the editor's own Ask field (the bar under the slides, the design's composer, the board's Ask panel) shows in the pane once, as the words typed and not what the editor adds after them. The turn's message names the request's id for the answer, the `Stop` hook's reply shows under the request, which says "handled", and a reload shows the same. Before, the pane showed neither the request nor the reply.
 
 **The owner state of a session that runs on hooks** (`shell-hook-presence.test.mjs`, Chrome only)
 

@@ -1,7 +1,7 @@
 /**
  * What the person typed and selected on a request (`wake.request.parts`): `userText` is kept only when `text` starts
- * with it, a snapshot is shaped and clamped to its limits, and `wakeMessage` puts both on `source.requests[]` without
- * changing the agent's text.
+ * with it, a snapshot is shaped and clamped to its limits, and `wakeMessage` puts both on `source.requests[]`, adding to
+ * the agent's text only where to answer what the owner typed.
  */
 
 import assert from 'node:assert/strict';
@@ -58,7 +58,7 @@ test('withRequestParts: keeps what holds and drops what does not', () => {
   assert.deepEqual(withRequestParts({ id: 'r', text: 'Hi', userText: 'Bye', selectionSnapshot: 'no' }), { id: 'r', text: 'Hi' });
 });
 
-test('wakeMessage: both parts on source.requests, the agent’s text the same with or without them', () => {
+test('wakeMessage: both parts on source.requests; the agent’s text says only where to answer what the person typed', () => {
   const artifact = { id: 'art_0abcdefghi1234', title: 'Deck', root: '/w/deck' };
   const snapshot = { kind: 'slides', label: '2 selected slides', count: 2, items: [{ id: 's1' }, { id: 's2' }] };
   const parts = wakeMessage(
@@ -71,7 +71,22 @@ test('wakeMessage: both parts on source.requests, the agent’s text the same wi
     { viewUrl: 'v' },
   );
   const plain = wakeMessage(artifact, [], [{ id: 'r1', label: 'Send to agent', text: 'Swap them\nplease' }, { id: 'r2', text: 'Fix the errors' }], { viewUrl: 'v' });
-  assert.equal(parts.text, plain.text);
+  const where = 'The person typed this on the artifact\'s page: reply in the Ask pane beside it with ArtifactComments {action: "reply", url, thread_id: "r1", text}';
+  assert.equal(parts.text.split('\n').filter((line) => !line.startsWith(where)).join('\n'), plain.text);
+  assert.equal(parts.text.split(where).length, 2, 'said once');
   assert.deepEqual(parts.source.requests[0], { id: 'r1', label: 'Send to agent', text: 'Swap them\nplease', userText: 'Swap them\nplease', selectionSnapshot: snapshot });
   assert.deepEqual(Object.keys(parts.source.requests[1]!).sort(), ['id', 'label', 'text']);
+});
+
+test('wakeMessage says where to answer for what the owner typed, not for a button, a comment or someone else', () => {
+  const artifact = { id: 'art_0abcdefghi1234', title: 'Deck', root: '/w/deck' };
+  const answers = (...requests: Parameters<typeof wakeMessage>[2]) => /thread_id: "([^"]+)"/.exec(wakeMessage(artifact, [], requests, { viewUrl: 'v' }).text)?.[1];
+  const typed = { id: '1bc0d42ea3b6', label: 'Ask agent', text: 'Bigger', userText: 'Bigger' };
+  const fix = { id: '2bc0d42ea3b6', label: 'Ask agent to fix', text: 'Fix the slide' };
+  assert.equal(answers(typed, fix), typed.id);
+  assert.equal(answers(fix), undefined);
+  assert.equal(answers({ ...typed, from: { name: 'Ann', role: 'editor' } }), undefined);
+  assert.equal(answers({ ...typed, comment: { id: 't1', messages: [{ from: 'user', text: 'Bigger' }] } }), undefined);
+  assert.equal(answers({ id: 'ask_1', text: 'Bigger', userText: 'Bigger' }), 'ask_1');
+  assert.equal(answers({ id: 'ask_1', label: 'Export to Notes', text: 'Export this', userText: 'Export this' }), undefined);
 });

@@ -202,7 +202,9 @@ export class WakeRouter {
   stage(id: string, given: WakeRequestItem): WakeResult {
     const record = this.options.store.get(id);
     if (!record) return { via: 'dropped' };
-    const { request } = ownAttachments(localWakePictures({ request: given }, record.root), record.root, false) as { request: WakeRequestItem };
+    // The person did not send it: what it says is not shown as their words, by an app or in the Ask pane.
+    const { userText: _unsaid, ...unsent } = given;
+    const { request } = ownAttachments(localWakePictures({ request: unsent }, record.root), record.root, false) as { request: WakeRequestItem };
     const message = wakeMessage(record, [], [withRequestParts(request)], { viewUrl: this.options.viewUrl(id) });
     const payload: WakePayload = { artifact: artifactUrl(id), artifactId: id, text: message.text, source: message.source };
     return this.inboxed(sessionKeyOf(record.owner) ? record.owner! : null, { kind: 'wake', ...payload }, payload, { nudge: false });

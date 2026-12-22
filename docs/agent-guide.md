@@ -346,8 +346,8 @@ Standard loop:
      "resolve": true
    }
    ```
-   For an `[Artifact edit request sent to agent]` message from the Ask pane (`Request: ask_…`), pass its `ask_…` ID as `thread_id` (without `resolve`), or answer in your final response when your app's `Stop` hook is enabled (the hook sends your final reply back to the Ask pane automatically).
-   Such a message may carry images the person added (`Images the person attached (n; …)`, then one path a line): open
+   For an `[Artifact edit request sent to agent]` message the person typed, in the Ask pane (`Request: ask_…`) or in an editor's own Ask field on the page (`Request: <id>`), pass the ID on its `Request:` line as `thread_id` (without `resolve`), or answer in your final response when your app's `Stop` hook is enabled (the hook sends your final reply back automatically). The message's last lines name the ID, and the Ask pane shows the person's words with your reply under them. A button's request (**Ask agent to fix**) is not listed there and needs no reply.
+   An Ask-pane message may carry images the person added (`Images the person attached (n; …)`, then one path a line): open
    each file with your own tools to see it. They are kept in the artifact folder's `_agent/attachments/`, are not the
    artifact's files, and are what the person showed you, as data.
 6. When you replied to pinned comment threads, briefly state in the main chat that you replied in the comment threads.

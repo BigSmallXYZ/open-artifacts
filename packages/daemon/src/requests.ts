@@ -17,20 +17,36 @@
  *     drafted: put in the agent's conversation for the person to send there; nothing more is heard of it.
  *
  * Settled entries are kept for `keepMs`, long enough for a page to say so, then dropped.
+ *
+ * What the person typed, in the Ask pane or in an editor's own Ask field, is kept with its entry ({@link wordsOf}), and
+ * so is the agent's reply to it: the Ask pane lists the entries that have words, for `askKeepMs`.
  */
 
 import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { ARTIFACT_ID, OpenArtifactsError, isRequestSettled, wakeItemsOf, type ArtifactRequest, type RequestState, type WakeItemIds } from '@openartifactsai/protocol';
+import { ARTIFACT_ID, OpenArtifactsError, isAskRequest, isRequestSettled, normalizeUserText, wakeItemsOf, type ArtifactRequest, type RequestState, type WakeItemIds } from '@openartifactsai/protocol';
 import { cleanReplyText, HOOK_REPLY_MAX_BYTES } from './hook-reply.ts';
 import { ensureDir, files, readJson, writeJson } from './paths.ts';
+
+/** What the ledger reads of a request: whose words it holds, and the names of its images. */
+interface LedgerRequest {
+  id: string;
+  label?: string;
+  text?: string;
+  userText?: string;
+  /** Someone other than the owner sent it. */
+  from?: unknown;
+  /** The comment thread it hands over. */
+  comment?: unknown;
+  attachments?: ReadonlyArray<{ name?: unknown }>;
+}
 
 /** What the ledger reads of a message: the artifact it is about, the items it carries, and when it was sent. */
 export interface LedgerMessage {
   artifactId?: string;
   source?:
     | (WakeItemIds & {
-        requests?: ReadonlyArray<{ id: string; label?: string; userText?: string; attachments?: ReadonlyArray<{ name?: unknown }> }>;
+        requests?: ReadonlyArray<LedgerRequest>;
       })
     | null;
   at?: string;
@@ -68,6 +84,20 @@ const MAX_ENTRIES = 200;
 const MAX_ASK_ENTRIES = 50;
 
 const keyOf = (item: Pick<ArtifactRequest, 'id' | 'kind'>): string => `${item.kind}:${item.id}`;
+
+/** A request the Ask pane sent (`WakeRouter.ask`), by its id; an editor's has an id of its type server's. */
+const fromAskPane = (id: string): boolean => id.startsWith('ask_');
+
+/**
+ * What the person typed in `request`, for the Ask pane to show as their message; `undefined` when they typed nothing
+ * (a button's request, such as Ask agent to fix, or an export to a destination) or it shows elsewhere (a comment, in
+ * its thread).
+ */
+function wordsOf(request: LedgerRequest): string | undefined {
+  if (typeof request.userText !== 'string' || !isAskRequest(request)) return undefined;
+  // The Ask pane's words are the daemon's own; an editor's are a page's, checked as every reader of them does.
+  return fromAskPane(request.id) ? request.userText.trim() || undefined : normalizeUserText(request.userText, request.text ?? '');
+}
 
 /** Where what pages sent to the agent stands. Synchronous, like the inbox it follows. */
 export class RequestLedger {
@@ -184,8 +214,8 @@ export class RequestLedger {
 
   /**
    * A turn of the session with one of `keys` ended: what it took is done. When `rawReply` carries the session's final
-   * response (from its `Stop` hook), it is attached to the latest Ask/page request settled in this turn on each artifact
-   * unless the session already replied explicitly to one of those requests.
+   * response (from its `Stop` hook), it is attached to the latest request the person typed among those settled in this
+   * turn on each artifact, unless the session already replied explicitly to one of those requests.
    */
   turnEnded(keys: readonly (string | null | undefined)[], rawReply?: string | null): void {
     const mine = new Set(keys.filter((key): key is string => !!key));
@@ -199,8 +229,10 @@ export class RequestLedger {
       if (!taken.length) continue;
       if (reply && !taken.some((entry) => !!entry.reply)) {
         const candidates = taken.filter((entry) => entry.kind === 'request');
-        const askCandidates = candidates.filter((entry) => !!entry.text || entry.id.startsWith('ask_'));
-        const target = (askCandidates.length ? askCandidates : candidates).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+        // What the person typed first; else the Ask pane's (a hand-over with nothing typed); else whatever there is.
+        const typed = candidates.filter((entry) => !!entry.text);
+        const asked = typed.length ? typed : candidates.filter((entry) => fromAskPane(entry.id));
+        const target = (asked.length ? asked : candidates).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
         if (target) {
           target.reply = reply;
           target.repliedAt = new Date(this.now).toISOString();
@@ -305,8 +337,9 @@ export class RequestLedger {
       const askTexts = new Map<string, string>();
       const askImages = new Map<string, string[]>();
       for (const req of Array.isArray(message.source?.requests) ? message.source.requests : []) {
-        if (typeof req?.id === 'string' && req.id.startsWith('ask_') && !req.label && typeof req.userText === 'string' && req.userText.trim()) {
-          askTexts.set(req.id, req.userText.trim());
+        const words = typeof req?.id === 'string' ? wordsOf(req) : undefined;
+        if (words) {
+          askTexts.set(req.id, words);
           // The names only: where the images are kept is the agent's to read, not the pages'.
           const attached: ReadonlyArray<{ name?: unknown }> = Array.isArray(req.attachments) ? req.attachments : [];
           const names = attached.map((a) => a?.name).filter((name): name is string => typeof name === 'string' && name !== '');
@@ -317,7 +350,9 @@ export class RequestLedger {
       if (!entries) this.entries.set(artifactId, (entries = new Map()));
       for (const item of items) {
         const known = entries.get(keyOf(item));
-        const askText = item.kind === 'request' ? askTexts.get(item.id) : undefined;
+        // The router tells of an editor's request first, whole. A message from an inbox no longer says that one is a
+        // comment or is not the owner's, so it adds no words to an entry that has none.
+        const askText = item.kind === 'request' && (!known || fromAskPane(item.id)) ? askTexts.get(item.id) : undefined;
         const images = askText ? askImages.get(item.id) : undefined;
         const entry: LedgerEntry = known ?? {
           ...item,

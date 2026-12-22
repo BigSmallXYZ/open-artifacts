@@ -320,7 +320,7 @@
   },
   {
    "name": "ArtifactComments",
-   "description": "Comments and Ask-pane requests the person leaves on their artifact's page, kept on this computer (no outside service). read lists the threads, each with its stable number n (#12 on its pin); a message the person drew on carries annotation: marks in the artifact's own units (space), the things they touch (targets), and picture, the path of a PNG in the artifact folder with the marks on it (on this computer, open it with your file tools). reply answers one (thread_id is after \";thread=\" in the message, the thread's \"#12\", or a Request ID \"ask_…\" from the Ask pane), with resolve: true when a comment thread is done; resolve and reopen change a thread's state. A thread or request sent to you is the person asking for your answer in it, so replying there is what they asked for. Answer only threads or requests sent to you, in one or two lines. wait blocks until the next message for this session: use it only when nothing else can wake you.",
+   "description": "Comments and Ask-pane requests the person leaves on their artifact's page, kept on this computer (no outside service). read lists the threads, each with its stable number n (#12 on its pin); a message the person drew on carries annotation: marks in the artifact's own units (space), the things they touch (targets), and picture, the path of a PNG in the artifact folder with the marks on it (on this computer, open it with your file tools). reply answers one (thread_id is after \";thread=\" in the message, the thread's \"#12\", or, for what the person typed in the Ask pane or on the page, the ID on the message's \"Request:\" line), with resolve: true when a comment thread is done; resolve and reopen change a thread's state. A thread or request sent to you is the person asking for your answer in it, so replying there is what they asked for. Answer only threads or requests sent to you, in one or two lines. wait blocks until the next message for this session: use it only when nothing else can wake you.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -341,7 +341,7 @@
      },
      "thread_id": {
       "type": "string",
-      "description": "read / reply / resolve / reopen: the full thread ID (after \";thread=\" in the message), the thread's number as \"#12\" (its pin shows it), a unique prefix of at least three characters, or a Request ID (\"ask_…\") for reply."
+      "description": "read / reply / resolve / reopen: the full thread ID (after \";thread=\" in the message), the thread's number as \"#12\" (its pin shows it), a unique prefix of at least three characters, or, for reply, the ID on a message's \"Request:\" line."
      },
      "text": {
       "type": "string",

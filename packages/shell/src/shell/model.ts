@@ -662,7 +662,10 @@ export function deliveryOf(via: string | undefined, status?: string): Delivery {
   return 'failed';
 }
 
-/** One message the person sent from the Shell (kept in session storage, and hydrated from the daemon's request ledger). */
+/**
+ * One message in the Ask pane: sent from the Shell (kept in session storage), or typed there or in an editor's own Ask
+ * field and hydrated from the daemon's request ledger.
+ */
 export interface SentMessage {
   text: string;
   /** ISO time. */
@@ -722,9 +725,9 @@ const settledOfState = (state: RequestState): SentMessage['settled'] =>
 
 /**
  * This tab's sent messages after the host said where requests stand (`request/state`, one at a time, or the artifact's
- * `requests`): each message the host names, by its id, is shown as the host says (with any agent `reply`), and Ask-pane
- * requests the daemon kept (`text` set) that this tab does not yet hold are restored. One it does not name keeps what
- * it had. The same list when nothing changes.
+ * `requests`): each message the host names, by its id, is shown as the host says (with any agent `reply`), and requests
+ * the person typed (the daemon kept their `text`) that this tab does not yet hold are added: from another tab, or from
+ * an editor's own Ask field. One it does not name keeps what it had. The same list when nothing changes.
  */
 export function sentAfterRequests(
   list: SentMessage[],

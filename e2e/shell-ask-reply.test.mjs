@@ -12,6 +12,12 @@
 //      once, under the one message.
 //  (c) After a reload, still one message and one reply.
 //
+// 2026-12-21: a request typed in an editor's own Ask field (the bar under the slides, the design's composer, the
+// board's Ask panel) was answered, and the pane showed neither it nor the reply.
+//
+//  (d) In each of those editors: a request typed there shows in the pane once, with the words alone (not the selection
+//      the editor adds), then the reply under it; the agent is told where to answer; and the same after a reload.
+//
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -20,7 +26,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
 import { until } from './lib/http.mjs';
-import { browserOff, removeTmp, repoRoot, tmpDir, typePath } from './lib/target.mjs';
+import { browserOff, removeTmp, repoRoot, skipFor, tmpDir, typePath } from './lib/target.mjs';
 
 const CLI = path.join(repoRoot, 'packages', 'daemon', 'src', 'bin', 'open-artifacts.ts');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -92,6 +98,68 @@ async function openPane(page) {
   );
 }
 
+/** `expression` in the frame of the editor `type` (the Shell's page answers nothing). */
+const inEditor = async (page, type, expression) =>
+  (await page.evaluateAll(`location.pathname.startsWith('/${type}/') ? (${expression}) : undefined`).catch(() => [])).find(v => v !== undefined && v !== null);
+
+/** Clicks `element` (an expression in the editor's frame) with the real mouse, once it holds still. */
+async function clickInEditor(page, type, element, what) {
+  const centre = async () => {
+    const at = await inEditor(page, type, `(() => { const b = (${element})?.getBoundingClientRect(); return b?.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null; })()`);
+    const frame = await page.evaluate(`(() => { const b = document.querySelector('iframe').getBoundingClientRect(); return { x: b.x, y: b.y }; })()`);
+    return at && { x: frame.x + at.x, y: frame.y + at.y };
+  };
+  let at = null;
+  assert.ok(
+    await until(async () => {
+      const first = await centre();
+      await sleep(200);
+      at = await centre();
+      return first && at && first.x === at.x && first.y === at.y;
+    }, 30000),
+    `nothing to click in the ${type} editor, or it never held still: ${what}`,
+  );
+  await page.click(at.x, at.y);
+}
+
+/** Each editor with an Ask field of its own: what is in the artifact, how its field opens, and the key that sends. */
+const EDITORS = [
+  {
+    type: 'slides',
+    files: async root => {
+      const file = path.join(root, 'project', 'deck.json');
+      assert.ok(await until(() => fs.existsSync(file), 15000), 'the server scaffolds the deck');
+      const deck = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return { 'project/slides/s1.html': '<section class="slide"><h1>Quarter in review</h1><p>Body</p></section>\n', 'project/deck.json': JSON.stringify({ ...deck, order: ['s1'] }, null, 2) };
+    },
+    field: `document.querySelector('[role="toolbar"] input[aria-label^="Ask "]')`,
+    send: page => page.press('Enter'),
+  },
+  {
+    type: 'design',
+    files: async () => ({
+      'project/Main.dc.html': '<!doctype html><html><body><h1>Spring sale</h1></body></html>\n',
+      'project/canvas.json': JSON.stringify({ boards: { 'Main.dc.html': { x: 0, y: 0, w: 400, h: 300, title: 'Main' } }, order: ['Main.dc.html'] }, null, 2),
+    }),
+    open: `[...document.querySelectorAll('[aria-label="Canvas tools"] button')].find(b => /^Ask /i.test(b.textContent.trim()))`,
+    field: `document.querySelector('textarea[aria-label="Ask the agent"]')`,
+    send: async page => {
+      const mac = await page.evaluate("navigator.platform.includes('Mac')");
+      await page.press('Enter', { meta: mac, ctrl: !mac });
+    },
+  },
+  {
+    type: 'whiteboard',
+    files: async () => ({
+      'db/board/meta.json': JSON.stringify({ v: 1, title: 'Asked board', order: ['n1'] }),
+      'db/elements/n1.json': JSON.stringify({ type: 'note', x: 0, y: 0, text: 'Ship on Tuesday', color: 'yellow' }),
+    }),
+    open: `[...document.querySelectorAll('button')].find(b => /^Ask /.test(b.textContent.trim()))`,
+    field: `document.querySelector('textarea[aria-label^="Request for"]')`,
+    send: page => page.press('Enter'),
+  },
+];
+
 describe("the Shell's Ask pane with a session that runs on hooks", { skip: skip() }, () => {
   const ctx = {};
 
@@ -122,7 +190,7 @@ describe("the Shell's Ask pane with a session that runs on hooks", { skip: skip(
     const builtin = path.join(root, 'builtin');
     const user = path.join(root, 'user');
     for (const dir of [builtin, ctx.workspace, user]) fs.mkdirSync(dir, { recursive: true });
-    fs.cpSync(typePath('page'), path.join(builtin, 'page'), { recursive: true });
+    for (const type of ['page', ...EDITORS.map(e => e.type).filter(type => !skipFor(type))]) fs.cpSync(typePath(type), path.join(builtin, type), { recursive: true });
     ctx.env = {
       ...process.env,
       OPEN_ARTIFACTS_HOME: ctx.home,
@@ -217,4 +285,59 @@ describe("the Shell's Ask pane with a session that runs on hooks", { skip: skip(
       await page.close();
     }
   });
+
+  for (const { type, files, open, field, send } of EDITORS) {
+    it(`(d) shows a request typed in the ${type} editor, and its reply`, { skip: skipFor(type), timeout: 120000 }, async () => {
+      const words = `Say it in fewer words (${type})`;
+      const answer = `Cut the ${type} text by half.`;
+      const made = await call({ action: 'publish', type_url: `open-artifacts://type/${type}`, title: `Asked ${type}`, open: 'never' });
+      const opened = await call({ action: 'open', url: made.url });
+      await call({ action: 'publish', url: made.url, files: await files(made.root) });
+      // The turn that made it is over, and nothing waits.
+      hook('Stop', { stop_hook_active: false, last_assistant_message: 'It is ready.' });
+      const page = await ctx.browser.load(opened.view_url, { ready: `Boolean(${ASK_BUTTON})` });
+      try {
+        await openPane(page);
+        assert.deepEqual((await pane(page)).sent, [], 'the pane starts with nothing sent');
+        if (open) await clickInEditor(page, type, open, 'its Ask button');
+        assert.ok(await until(async () => (await inEditor(page, type, `Boolean(${field} && !${field}.disabled)`)) === true, 15000), `the ${type} editor has no Ask field`);
+        await clickInEditor(page, type, field, 'its Ask field');
+        await page.cdp('Input.insertText', { text: words });
+        assert.ok(await until(async () => (await inEditor(page, type, `${field}.value`)) === words, 5000), 'the words did not reach the field');
+        await send(page);
+
+        // It shows as soon as it waits, as the words typed.
+        assert.ok(await until(async () => ((await pane(page))?.sent.length ?? 0) > 0, 15000), `the pane does not show the request: ${JSON.stringify(await pane(page))}`);
+        const shown = (await pane(page)).sent;
+        assert.equal(shown.length, 1);
+        assert.equal(shown[0].split('\n')[0], words, 'the words alone, not what the editor adds for the agent');
+
+        // The turn takes it, is told where the answer goes, and ends: the reply shows under it.
+        let told = '';
+        assert.ok(await until(() => (told = JSON.stringify(hook('UserPromptSubmit', { prompt: 'go on' }) ?? '')).includes(words), 15000), 'the session was not handed the request');
+        const id = /Request: ([0-9a-f]{12})/.exec(told)?.[1];
+        assert.ok(id, `the request has no id: ${told}`);
+        assert.ok(told.replaceAll('\\', '').includes(`thread_id: "${id}"`), `the agent is not told where to answer: ${told}`);
+        hook('Stop', { stop_hook_active: false, last_assistant_message: answer });
+        const settled = async when => {
+          assert.ok(await until(async () => ((await pane(page))?.replies.length ?? 0) > 0, 15000), `${when}: no reply shows: ${JSON.stringify(await pane(page))}`);
+          const now = await pane(page);
+          assert.equal(now.sent.length, 1, `${when}: ${JSON.stringify(now.sent)}`);
+          assert.ok(now.sent[0].startsWith(words) && now.sent[0].includes('handled'), `${when}: the message says ${JSON.stringify(now.sent[0])}`);
+          assert.equal(now.replies.length, 1, when);
+          assert.ok(now.replies[0].includes(answer), `${when}: the reply reads ${JSON.stringify(now.replies[0])}`);
+        };
+        await settled('answered');
+
+        await page.evaluate('setTimeout(() => location.reload(), 0)');
+        await sleep(1000);
+        assert.ok(await until(() => page.evaluate(`Boolean(${ASK_BUTTON})`).catch(() => false), 30000), 'the Shell did not load again');
+        await openPane(page);
+        await settled('after a reload');
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await page.close();
+      }
+    });
+  }
 });

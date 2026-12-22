@@ -1,7 +1,7 @@
 /**
- * The "Ask agent" pane beside the page: the owner session's state, what was
- * sent from here, and a box whose messages go to that session
- * (`artifacts.ask`).
+ * The "Ask agent" pane beside the page: the owner session's state, what the
+ * person asked from here or in the editor's own Ask field, with the agent's
+ * replies, and a box whose messages go to that session (`artifacts.ask`).
  *
  * On a cloud host no session owns the artifact: the pane says what the host says of the owner's agent (a linked
  * computer connected or away, an MCP client used lately, or none), and, once sent, whether it has the request now.

@@ -123,3 +123,13 @@ test("a request the host named before the send's answer is shown once", () => {
   const noIds: SentMessage[] = [{ text: 'Same words', at: '2026-12-07T19:18:00Z', delivery: 'delivered' }];
   assert.equal(appendSent(noIds, { text: 'Same words', at: '2026-12-07T19:18:01Z', delivery: 'delivered' }).length, 2);
 });
+
+test("a request typed in an editor's own Ask field joins the pane's messages, in the order asked, and a button's does not", () => {
+  // 2026-12-21: its id has no `ask_`, and the daemon kept no words for it: the pane showed neither it nor the reply.
+  const mine: SentMessage[] = [{ text: 'Asked here', at: '2026-12-21T10:05:00.000Z', delivery: 'delivered', id: 'ask_1' }];
+  const shown = sentAfterRequests(mine, [
+    { id: '1bc0d42ea3b6', kind: 'request', state: 'done', at: '2026-12-21T10:01:00.000Z', text: 'Shorter title', reply: 'Shortened it.', repliedAt: '2026-12-21T10:02:00.000Z' },
+    { id: '2bc0d42ea3b6', kind: 'request', state: 'done', at: '2026-12-21T10:03:00.000Z', reply: 'Fixed.' },
+  ]);
+  assert.deepEqual(shown.map((m) => [m.text, m.reply, m.settled]), [['Shorter title', 'Shortened it.', 'done'], ['Asked here', undefined, undefined]]);
+});
