@@ -188,6 +188,13 @@ function TakeOverPrompt({ choices }: { choices: HandOverChoices }) {
 /** While hidden, keep only the draft (its words and images), its recipient and any pending send. The Shell keys this by artifact. */
 export function AskPane({ open }: { open: boolean }) {
   const [text, setText] = useState('');
+  // "Ask about this" of the page's menu: its words start the message, unless the person is already writing one.
+  const asked = useShell((state) => state.askDraft);
+  useEffect(() => {
+    if (asked === null) return;
+    setText((current) => (current.trim() ? current : asked));
+    useShell.getState().setAskDraft(null);
+  }, [asked]);
   const draft = useHandOverDraft();
   const images = useAskImages();
   if (!open) return null;

@@ -95,6 +95,20 @@ const EN = {
   openHarnessSession: 'Open the {harness} session',
   messageAgent: 'Message {agent} about this artifact',
 
+  // ---- the menu of a right-click in the page
+  contextComment: "Comment",
+  contextCommentWhole: "Comment on this artifact",
+  contextCommentSelection: "Comment on selection",
+  contextAttach: "Attach to chat",
+  contextAttachWhole: "Attach artifact to chat",
+  contextAttachSelection: "Attach selection to chat",
+  contextAsk: "Ask {agent} about this",
+  contextAskWhole: "Ask {agent} about it",
+  contextCopy: "Copy link to this",
+  contextCopyWhole: "Copy link",
+  contextAttachFailed: "Could not attach it: the app is not connected.",
+  contextAskDraft: "About “{what}”: ",
+
   // ---- the artifact menu
   switchArtifact: 'Switch artifact',
   inThisSession: 'In this session',

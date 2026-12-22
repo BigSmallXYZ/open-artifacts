@@ -531,6 +531,61 @@ test("view.context: answered by a URL-entry type's context action, owner only; t
   }
 });
 
+test('view.attach: a thing attached from a page goes to the apps that hold a chat (caps.attach), and to no other', async () => {
+  const workspace = tempDir('open-artifacts-ws-');
+  const post = async (body: Record<string, unknown>) => {
+    const response = await fetch(`${state.url}/api/open-artifacts.view.attach`, { method: 'POST', headers: { 'content-type': 'application/json', origin: state.url }, body: JSON.stringify(body) });
+    return { status: response.status, body: (await response.json()) as { ok?: boolean; code?: string } };
+  };
+  const boot = async (id: string) => (await (await fetch(`${state.url}/api/open-artifacts.artifacts.boot?id=${id}`, { headers: { origin: state.url } })).json()) as { hostAttach?: boolean };
+  const plain = await adapter('attach-plain');
+  try {
+    const id = await create('neartype', { harness: 'attach-plain', session: 'a1', workspace });
+    // No app holds a chat: the page's menu has no Attach, and a request is refused.
+    assert.equal((await boot(id)).hostAttach, undefined);
+    const refused = await post({ id, action: 'attach' });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.code, 'unavailable');
+
+    const chat = await adapter('attach-chat', { attach: true });
+    try {
+      assert.equal((await boot(id)).hostAttach, true);
+      const sent = await post({
+        id,
+        action: 'attach',
+        element: { id: 'bug-142', selector: 'ignored beside an id', role: 'listitem', label: 'Webcam', text: 'x'.repeat(900), file: 'index.html', box: { x: 1, y: 2, w: 3, h: 4 }, extra: 'dropped' },
+        selection: '  two\n words  ',
+        secret: 'dropped',
+      });
+      assert.deepEqual(sent, { status: 200, body: { ok: true } });
+      const event = await until(() => chat.events.find((e) => (e as { type: string }).type === 'view/attach'), 3000);
+      assert.deepEqual(event, {
+        type: 'view/attach',
+        id,
+        action: 'attach',
+        element: { id: 'bug-142', role: 'listitem', label: 'Webcam', text: 'x'.repeat(200), file: 'index.html', box: { x: 1, y: 2, w: 3, h: 4 } },
+        selection: 'two words',
+      });
+      // The whole artifact, asked about: no element.
+      await post({ id, action: 'ask' });
+      const asked = await until(() => chat.events.filter((e) => (e as { type: string }).type === 'view/attach')[1], 3000);
+      assert.deepEqual(asked, { type: 'view/attach', id, action: 'ask' });
+      // The other app is subscribed too and heard nothing of it.
+      assert.equal(plain.events.some((e) => (e as { type: string }).type === 'view/attach'), false);
+
+      assert.equal((await post({ id, action: 'comment' })).body.code, 'invalid_argument');
+      assert.equal((await post({ id: 'art_none', action: 'attach' })).body.code, 'not_found');
+    } finally {
+      chat.close();
+    }
+    // The chat app left: nothing takes it again.
+    await until(async () => (await boot(id)).hostAttach === undefined, 3000);
+    assert.equal((await post({ id, action: 'attach' })).status, 409);
+  } finally {
+    plain.close();
+  }
+});
+
 test('top-level views over the daemon: host.open carries a ticket; the Shell claims it once; events and commands flow', async () => {
   const workspace = tempDir('open-artifacts-ws-');
   const host = await adapter('view-app', { open: { embed: 'view', origins: [] } });

@@ -71,6 +71,7 @@ import {
   type WakeDeliverResult,
   type WakeDeliverStatus,
   type WakePayload,
+  type ViewAttachEvent,
 } from '@openartifactsai/protocol';
 import type { Inbox } from './inbox.ts';
 import { files, readJson, samePath, writeJson } from './paths.ts';
@@ -1358,6 +1359,23 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
       this.options.log(`session.models on ${conn.harness} failed (${code}): ${message}`);
       return { models: [] };
     }
+  }
+
+  /** Whether a connected, subscribed adapter takes `view/attach` (`caps.attach`). */
+  takesAttach(): boolean {
+    for (const conn of this.connections) if (conn.authed && conn.subscribed && conn.caps.attach === true) return true;
+    return false;
+  }
+
+  /** Sends a `view/attach` to the adapters that take it, and to no other: it carries the page's words. How many got it. */
+  sendAttach(event: ViewAttachEvent): number {
+    let sent = 0;
+    for (const conn of this.connections) {
+      if (!conn.authed || !conn.subscribed || conn.caps.attach !== true) continue;
+      conn.notify('event', event);
+      sent++;
+    }
+    return sent;
   }
 
   /** Sends an event to every subscribed adapter. */

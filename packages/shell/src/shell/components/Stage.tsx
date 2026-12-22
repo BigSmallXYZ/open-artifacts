@@ -20,6 +20,7 @@ import { pageBehindDialog } from '../page-inert.ts';
 import { snapshotOf } from '../snapshot.ts';
 import { useBoot, useShell } from '../store.ts';
 import { HandOverPicker, IdleApps, offersHandOver, useHandOverChoices, useHandOverDraft } from './HandOver.tsx';
+import { ContextMenu } from './ContextMenu.tsx';
 import { RestrictedNotice } from './RestrictedNotice.tsx';
 import { StartRequestText, useStartRequest } from './StartRequest.tsx';
 
@@ -105,6 +106,7 @@ export function PageFrame() {
         inert={!ready || behind}
         className="absolute inset-0 size-full border-0 bg-surface"
       />
+      <ContextMenu />
       {boot.cloud ? (
         // On a site, the artifacts the page shows in its elements, drawn over it by the Shell (`embed-overlay.ts`): the
         // page frame's box, taking no pointer itself, and hidden (under the cover) until the page shows.

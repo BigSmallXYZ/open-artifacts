@@ -97,6 +97,7 @@ export type HarnessFeature =
   | 'shell.command'
   | 'shell.event'
   | 'view.context'
+  | 'view.attach'
   | 'session.may'
   | 'wake.drafted'
   | 'wake.session'
@@ -124,7 +125,7 @@ export type HarnessFeature =
  * the kit's fake daemon (`@openartifactsai/harness-kit/testing`) answers the same list. A name goes in when the code
  * that answers it lands, never before, so an adapter can trust every name it reads.
  */
-export const HARNESS_FEATURES: readonly HarnessFeature[] = Object.freeze(['hello.profile', 'embed.origins', 'shell.command', 'shell.event', 'view.context', 'wake.from', 'wake.drafted', 'wake.session', 'skill.get', 'commands.list', 'session.may', 'tools.actions', 'quickstart.steps', 'types.remote', 'hello.runtime', 'runtime.update', 'types.source', 'view.open', 'inbox.return', 'wake.request.parts', 'sample.create', 'mcp.proxy', 'wake.held', 'session.start', 'session.models', 'wake.comment.marks', 'wake.request.attachments', 'media.create'] as const);
+export const HARNESS_FEATURES: readonly HarnessFeature[] = Object.freeze(['hello.profile', 'embed.origins', 'shell.command', 'shell.event', 'view.context', 'wake.from', 'wake.drafted', 'wake.session', 'skill.get', 'commands.list', 'session.may', 'tools.actions', 'quickstart.steps', 'types.remote', 'hello.runtime', 'runtime.update', 'types.source', 'view.open', 'inbox.return', 'wake.request.parts', 'sample.create', 'mcp.proxy', 'wake.held', 'session.start', 'session.models', 'wake.comment.marks', 'wake.request.attachments', 'media.create', 'view.attach'] as const);
 
 /** How a harness shows pages in its own UI: in a frame of its page, or in a top-level view (a webview). */
 export interface AdapterOpenCaps {
@@ -153,6 +154,11 @@ export interface AdapterCaps {
    * takes goes into the session's draft for the person to send, and it answers `drafted`.
    */
   wake?: { resume?: boolean; mode?: 'auto' | 'draft' };
+  /**
+   * The app holds the chat: it takes `view/attach` events (while subscribed), what the person attached to the chat or
+   * asked the agent about from the menu of an artifact's page. The page offers "Attach to chat" only then.
+   */
+  attach?: boolean;
   /** The adapter takes `host.open` (shows an artifact in the harness's own UI); the object says how it embeds it. */
   open?: boolean | AdapterOpenCaps;
   /** What the harness calls its agent, e.g. `Agent`. */

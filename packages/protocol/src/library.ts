@@ -520,6 +520,11 @@ export type LibraryEvent =
    * An older daemon sends none.
    */
   | { type: 'artifacts/changed'; id: string; author?: string; paths?: string[]; removed?: boolean; rev?: number }
+  /**
+   * The person chose "Attach to chat" or "Ask" in the menu of an artifact's page. It goes only to adapters that said
+   * they take it (`caps.attach`), never to the others: `element` and `selection` are the page's words.
+   */
+  | ViewAttachEvent
   | { type: 'types/changed' }
   | { type: 'harness/changed' }
   | { type: 'wake/state'; artifactId: string; via: string; status?: string }
@@ -850,6 +855,78 @@ export interface LibraryAccessStatus {
 }
 
 /** Library API route names (after `/api/open-artifacts.`). */
+/** The thing on a page a {@link ViewAttachEvent} names: an element's own `id`, else the page's `selector` for it. */
+export interface ViewAttachElement {
+  id?: string;
+  selector?: string;
+  /** What it is (`button`, `row`, `img`, a tag name). */
+  role?: string;
+  /** Its accessible name or the start of its text, as a comment on it would be labelled. */
+  label?: string;
+  /** More of its text (at most {@link VIEW_ATTACH_TEXT_MAX} characters). */
+  text?: string;
+  /** The page's file and named view it is in, when the page has several. */
+  file?: string;
+  view?: string;
+  /** Its box in page pixels, to mark it. */
+  box?: { x: number; y: number; w: number; h: number };
+}
+
+/** `view/attach`: what the person attached to the chat of the app that shows the page, or asked its agent about. */
+export interface ViewAttachEvent {
+  type: 'view/attach';
+  /** The artifact's id. */
+  id: string;
+  action: 'attach' | 'ask';
+  /** Absent: the whole artifact. */
+  element?: ViewAttachElement;
+  /** The words selected inside the element. */
+  selection?: string;
+}
+
+/** The most characters of an attached element's `text`, `label` and of a `selection`. */
+export const VIEW_ATTACH_TEXT_MAX = 200;
+
+/** A `view.attach` request as the daemon passes it on: bounded, with nothing it does not name. `null`: not one. */
+export function readViewAttach(body: unknown): Omit<ViewAttachEvent, 'type' | 'id'> | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (b.action !== 'attach' && b.action !== 'ask') return null;
+  const words = (value: unknown, max: number): string | undefined => {
+    if (typeof value !== 'string') return undefined;
+    const text = Array.from(value.replace(/\s+/g, ' ').trim()).slice(0, max).join('');
+    return text || undefined;
+  };
+  const out: Omit<ViewAttachEvent, 'type' | 'id'> = { action: b.action };
+  const e = b.element;
+  if (e && typeof e === 'object') {
+    const from = e as Record<string, unknown>;
+    const element: ViewAttachElement = {};
+    const id = words(from.id, 256);
+    const selector = words(from.selector, 1024);
+    if (id) element.id = id;
+    else if (selector) element.selector = selector;
+    const role = words(from.role, 32);
+    const label = words(from.label, VIEW_ATTACH_TEXT_MAX);
+    const text = words(from.text, VIEW_ATTACH_TEXT_MAX);
+    const file = words(from.file, 200);
+    const view = words(from.view, 128);
+    if (role) element.role = role;
+    if (label) element.label = label;
+    if (text) element.text = text;
+    if (file) element.file = file;
+    if (view) element.view = view;
+    const box = from.box as Record<string, unknown> | undefined;
+    if (box && [box.x, box.y, box.w, box.h].every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      element.box = { x: box.x as number, y: box.y as number, w: box.w as number, h: box.h as number };
+    }
+    if (element.id || element.selector) out.element = element;
+  }
+  const selection = words(b.selection, VIEW_ATTACH_TEXT_MAX);
+  if (selection) out.selection = selection;
+  return out;
+}
+
 export const LIBRARY_ROUTES = {
   artifacts: 'artifacts',
   artifact: 'artifact',
@@ -968,6 +1045,12 @@ export const LIBRARY_ROUTES = {
   designSystemsDefault: 'design-systems.default',
   delete: 'artifacts.delete',
   ask: 'artifacts.ask',
+  /**
+   * `POST { id, action, element?, selection? }`: the person attached a thing of the page to the chat of the app that
+   * shows it, or asked its agent about it. Sent on as {@link ViewAttachEvent} to the adapters that take it;
+   * `unavailable` when none does. Answers `{ ok: true }`.
+   */
+  viewAttach: 'view.attach',
   /**
    * `POST ?id=&name=`, the bytes of an image (`Content-Type: application/octet-stream`): kept for a message of the Ask
    * pane, answered as {@link AskAttachmentResult}. From this daemon's own Shell only (or the CLI's token), never from
@@ -1150,6 +1233,8 @@ export interface EmbedResponse {
  * object. The Shell reads it from `window.__OPEN_ARTIFACTS_BOOT__`.
  */
 export interface ShellBoot {
+  /** A connected app takes `view/attach` (`caps.attach`): the page's menu offers "Attach to chat". */
+  hostAttach?: boolean;
   /** The same Shell served by a type server for CLI and LAN visits, without the daemon library. */
   typeServer?: { role: 'owner' | 'editor' | 'commenter' | 'viewer'; invite?: string; sharePath?: string };
   id: string;

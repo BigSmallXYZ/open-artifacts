@@ -14,6 +14,7 @@ import { hasExportTab, normalizeReport, type HostInfo, type SentMessage } from '
 import { mayExport, roleOf } from '../lib/cloud.ts';
 import { noticeOnEvent, type UsageNotice } from './usage.ts';
 import { bootAsKept } from './snapshot.ts';
+import type { ContextMenuState } from './context-menu.ts';
 
 /** The latest decision for the current page. A download still checks afresh before saving. */
 export function exportAllowed({ boot, artifact, share }: Pick<ShellState, 'boot' | 'artifact' | 'share'>): boolean {
@@ -185,6 +186,12 @@ export interface ShellState {
   barHidden: boolean;
   /** The artifact menu is open. */
   menuOpen: boolean;
+  /** The menu of a right-click in the page (`context-menu.ts`), while it is open. */
+  contextMenu: ContextMenuState | null;
+  /** A connected app takes what is attached from the page (`boot.hostAttach`, read again when the menu opens). */
+  hostAttach: boolean;
+  /** Words for the Ask pane to start its message with, once: "Ask about this" of the page's menu. */
+  askDraft: string | null;
   /** The Share panel is open. */
   shareOpen: boolean;
   shareTab: ShareTab;
@@ -271,6 +278,9 @@ export interface ShellActions {
   setConfirmingDelete(open: boolean): void;
   /** Closes every popup (a press went into the page's frame). */
   closePopups(): void;
+  setContextMenu(menu: ContextMenuState | null): void;
+  setHostAttach(takes: boolean): void;
+  setAskDraft(draft: string | null): void;
   /** A `grant/ask` came: kept when it is this artifact's and new (a second one waits behind the first, never stacked). */
   addGrantAsk(event: GrantAskEvent): void;
   /** Asks answered (here, in another tab, or dropped by the daemon) leave the list. */
@@ -305,6 +315,9 @@ export const useShell = create<ShellState & ShellActions>()((set, get) => ({
   library: null,
   barHidden: false,
   menuOpen: false,
+  contextMenu: null,
+  hostAttach: false,
+  askDraft: null,
   shareOpen: false,
   shareTab: 'share',
   shareDetails: null,
@@ -399,6 +412,9 @@ export const useShell = create<ShellState & ShellActions>()((set, get) => ({
   setRenaming: (renaming) => set({ renaming, menuOpen: false }),
   setConfirmingDelete: (confirmingDelete) => set({ confirmingDelete }),
   closePopups: () => set({ menuOpen: false, shareOpen: false, shareDetails: null, exportWanted: false }),
+  setContextMenu: (contextMenu) => set({ contextMenu }),
+  setHostAttach: (hostAttach) => set({ hostAttach }),
+  setAskDraft: (askDraft) => set({ askDraft }),
   addGrantAsk: (event) => set((state) => {
     const grantAsks = state.boot ? withAsk(state.grantAsks, event, state.boot.id) : state.grantAsks;
     return grantAsks === state.grantAsks ? {} : { grantAsks };

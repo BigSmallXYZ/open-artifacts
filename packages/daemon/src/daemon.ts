@@ -162,6 +162,7 @@ import {
   packageFileName,
   parseGithubTypeSource,
   type GithubTypeSource,
+  readViewAttach,
 } from '@openartifactsai/protocol';
 import { archiveEntries, sendArchive as sendFolderArchive, zipBytes } from '@openartifactsai/server-sdk/zip';
 import { DATA_TYPE, DataRefresher } from './data-refresh.ts';
@@ -2182,6 +2183,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       ...(start ? { startRequest: start.text } : {}),
       owner: record.owner ? { harness: record.owner.harness, key: sessionKeyOf(record.owner) } : null,
       agentName: this.agentNameOf(record),
+      ...(this.harnesses.takesAttach() ? { hostAttach: true } : {}),
       userName: safeUserName(),
       version: VERSION,
       // Written by a newer type release: the page opens view-only and the Shell says how to update.
@@ -5365,6 +5367,17 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const result = await this.wake.ask(record.id, text, typeof body.label === 'string' ? body.label : undefined, userText, attachments);
         markAskAttachmentsSent(attachments);
         return sendJson(res, 200, result);
+      }
+      case R.viewAttach: {
+        // From the menu of the artifact's page: to the apps that hold a chat, and to no one else.
+        const body = await readJsonBody<Record<string, unknown> & { id?: string; url?: string }>(req);
+        const record = this.store.require(body.id ?? body.url);
+        const attach = readViewAttach(body);
+        if (!attach) throw new OpenArtifactsError('invalid_argument', 'action: attach or ask.');
+        if (!this.harnesses.sendAttach({ type: 'view/attach', id: record.id, ...attach })) {
+          throw new OpenArtifactsError('unavailable', 'No connected app takes what is attached from a page.', { status: 409 });
+        }
+        return sendJson(res, 200, { ok: true });
       }
       case R.adopt: {
         const body = await readJsonBody<Record<string, unknown> & { caller?: Partial<SessionRef> }>(req);

@@ -586,6 +586,9 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
       if (shell.searchParams.get('open_artifacts_live') === 'all') at.searchParams.set('open_artifacts_live', 'all');
     }
     if (thread) at.searchParams.set(SHELL_PARAMS.comment, thread);
+    // A thing to scroll to and mark (`?at=`): the page's to find.
+    const thing = shell.searchParams.get(SHELL_PARAMS.at);
+    if (thing && thing.length <= 1024) at.searchParams.set(SHELL_PARAMS.at, thing);
     return at.href;
   } catch {
     return boot.page;

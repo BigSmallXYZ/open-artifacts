@@ -86,6 +86,8 @@ import {
 } from './model.ts';
 import { pageBehindDialog } from './page-inert.ts';
 import { acceptsAnchor, gotoCommand, placeOf } from './place.ts';
+import { readContextMenu } from './context-menu.ts';
+import { openContextMenu } from './actions.ts';
 import { onSamplePermission } from './sample-permission.ts';
 import { onSampleCall } from './site-sample.ts';
 import { onMediaCall } from './site-media.ts';
@@ -472,6 +474,13 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
     tellPlace();
   }
   switch (message.openArtifacts) {
+    case 'context_menu': {
+      // The page waits to hear what became of its menu: one that cannot be shown is closed at once.
+      const menu = frame ? readContextMenu(message, frame.getBoundingClientRect()) : null;
+      if (!menu || store.barHidden || !store.boot || store.boot.snapshot) command({ cmd: 'context_do', do: 'close' });
+      else openContextMenu({ ...menu, comments: menu.comments && mayComment(roleOf(store.boot)) && showsComments(store.report) });
+      break;
+    }
     case 'request_comment_mode':
       if (mayComment(roleOf(store.boot)) && showsComments(store.report) && typeof message.on === 'boolean') {
         const anchor = message.on && typeof message.anchor === 'string' ? message.anchor : undefined;

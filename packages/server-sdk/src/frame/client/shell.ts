@@ -633,6 +633,7 @@ type Any = any;
       toPage({ __frame_host_visible: { visible: hostVisible() } });
       sendRoomState();
       sendCommentsState();
+      reportContext();
       // A page reloaded while commenting comes back into comment mode.
       if (comments.on) reportMode();
       void refreshThreads();
@@ -668,6 +669,7 @@ type Any = any;
       }
       if (!revealHeld) reveal();
       openAskedThread();
+      showAskedPlace();
       return;
     }
     if (m.__frame_reveal_hold === true) {
@@ -1149,7 +1151,7 @@ type Any = any;
         if (out.error) throw out.error;
         return reply({ result: out.result });
       }
-      if (capName === 'comments' && ['compose', 'open', 'placed', 'custom', 'mode'].includes(m.method)) return reply({ result: commentsUi(m.method, a) });
+      if (capName === 'comments' && ['compose', 'open', 'placed', 'custom', 'mode', 'context'].includes(m.method)) return reply({ result: commentsUi(m.method, a) });
       if (key === 'comments.sendToAgent') return reply({ result: await sendToAgent(a) });
       if (key === 'room.sendToAgentSession' && a.deliver === 'stage') {
         if (!(await cap('room', 'canSendToAgentSession', {}))) throw { code: 'not_permitted', message: 'No agent session is available.' };
@@ -2222,6 +2224,7 @@ type Any = any;
       const draws = new Set(Array.isArray(m.draws) ? m.draws.filter((d): d is NonNullable<typeof d> => typeof d === 'string') : []);
       const before = hostDrawsSave();
       chrome.outerDraws = draws;
+      reportContext();
       resendOverlays();
       // The outer Shell started (or stopped) drawing the save state: tell the page, so it hides (or shows) its badge.
       if (hostDrawsSave() !== before && chrome.snapshot) {
@@ -2244,7 +2247,11 @@ type Any = any;
     if (m.openArtifacts === 'embed_event') return overlayEvent(m);
     if (m.openArtifacts !== 'chrome_cmd') return;
     const c = m as ChromeCommand;
-    if (c.cmd === 'comments_mode') setMode(c.on ?? !comments.on);
+    if (c.cmd === 'context_do') {
+      // The Shell's menu closed: a comment starts in comment mode, as a click there would.
+      if (c.do === 'comment') setMode(true);
+      toPage({ __open_artifacts_comments: true, op: 'context', do: c.do === 'comment' && comments.on ? 'comment' : 'close' });
+    } else if (c.cmd === 'comments_mode') setMode(c.on ?? !comments.on);
     else if (c.cmd === 'comments_list') setList(c.open ?? !comments.listOpen);
     else if (c.cmd === 'exports') toOuter({ openArtifacts: 'chrome_exports', id: c.id, items: exportItems().map((x) => x.item) });
     else if (c.cmd === 'export') void runExport(c.label);
@@ -2401,6 +2408,17 @@ type Any = any;
   function sendCommentsState(): void {
     const available = !!session?.comments?.available;
     toPage({ __frame_comments: true, offered: available, available, showsList: available, on: comments.on, listOpen: comments.listOpen, count: comments.count });
+  }
+
+  /** The most characters of a label or of selected text passed on to the outer Shell's menu (protocol `CONTEXT_TEXT_MAX`). */
+  const CONTEXT_TEXT_MAX = 200;
+
+  /** Whether the outer Shell draws the menu of a right-click (`menu` in what `chrome_hello` said it draws). */
+  const outerMenu = (): boolean => !!outer && chrome.outerDraws.has('menu');
+
+  /** Tells the page whether a right-click goes to the Shell's menu: it keeps the browser's own until told so. */
+  function reportContext(): void {
+    toPage({ __open_artifacts_comments: true, op: 'context', on: outerMenu() });
   }
 
   function reportMode(): void {
@@ -2581,6 +2599,27 @@ type Any = any;
       views.compose(a.anchor, a.at, typeof a.label === 'string' ? a.label : undefined, typeof a.detail === 'string' ? a.detail : undefined, placeArg(a.place));
       return { opened: true };
     }
+    if (method === 'context') {
+      // A right-click the page kept no menu for: the outer Shell draws one, where it said it does.
+      if (!outerMenu()) return { shown: false };
+      const at = a.at;
+      if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return { shown: false };
+      const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? Array.from(value).slice(0, CONTEXT_TEXT_MAX).join('') : undefined);
+      const label = text(a.label);
+      const selection = text(a.selection);
+      const place = placeArg(a.place);
+      toOuter({
+        openArtifacts: 'context_menu',
+        at: { x: at.x, y: at.y },
+        ...(label ? { label } : {}),
+        ...(a.whole === true ? { whole: true } : {}),
+        ...(selection ? { selection } : {}),
+        ...(place ? { place } : {}),
+        ...(a.own === true ? { own: true } : {}),
+        comments: !!session?.comments?.available,
+      });
+      return { shown: true };
+    }
     if (method === 'open') {
       if (a.registration !== undefined && a.registration !== comments.registration?.id) return { opened: false };
       const id = String(a.id ?? '');
@@ -2691,6 +2730,15 @@ type Any = any;
     reportPosted(receiver, out?.threadId);
     void refreshThreads();
     return reply ? { ...out, reply } : out;
+  }
+
+  /** `?at=<place>`: the page scrolls to that thing and marks it, once it is ready. */
+  let askedPlaceDone = false;
+  function showAskedPlace(): void {
+    const at = params.get('at');
+    if (!at || askedPlaceDone) return;
+    askedPlaceDone = true;
+    toPage({ __open_artifacts_comments: true, op: 'show', at });
   }
 
   /** `?comment=<id>`: the thread is shown once the threads are listed, retried until the page placed its pin. */

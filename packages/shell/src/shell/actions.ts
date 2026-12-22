@@ -37,7 +37,8 @@ import { answerOf as grantAnswerOf, coveredAsks, isRequestAsk, mediaAnswerOf, wi
 import { answerRequestAsk } from './sample-permission.ts';
 import { installVitals, mark, takePrefetch, type Phase } from './preboot.ts';
 import { expectRemoval } from './broker.ts';
-import { filesChanged, openExternal, renameInPage, toHost } from './bridge.ts';
+import { command, filesChanged, openExternal, renameInPage, toHost } from './bridge.ts';
+import { attachElementOf, placeLink, type ContextMenuState } from './context-menu.ts';
 import { hostPickThumbnail, hostRename } from './details-host.ts';
 import { useShell, type WebShareState } from './store.ts';
 import { previewPlace, sharedPlace } from './place.ts';
@@ -1382,4 +1383,67 @@ async function loadPendingAsks(): Promise<void> {
   } catch {
     // No model service (an older daemon, a cloud host): nothing waits.
   }
+}
+
+// ---- the menu of a right-click in the page (`context-menu.ts`) -----------------------------------------------------
+
+/** Shows the menu the page asked for, and reads again whether a connected app takes what is attached. */
+export function openContextMenu(menu: ContextMenuState): void {
+  const store = useShell.getState();
+  store.closePopups();
+  store.setHostAttach(store.hostAttach || !!store.boot?.hostAttach);
+  store.setContextMenu(menu);
+  // An app may have connected, or gone, since the page was served.
+  void api
+    .harnesses()
+    .then((out) => {
+      const adapters = Array.isArray(out.adapters) ? out.adapters : [];
+      useShell.getState().setHostAttach(adapters.some((adapter) => (adapter.caps as { attach?: unknown } | undefined)?.attach === true));
+    })
+    .catch(() => {});
+}
+
+/** The menu closed with nothing for the page to do. */
+export function closeContextMenu(): void {
+  if (!useShell.getState().contextMenu) return;
+  useShell.getState().setContextMenu(null);
+  command({ cmd: 'context_do', do: 'close' });
+}
+
+/** "Comment": the page starts one on the thing the menu was opened on. */
+export function contextComment(): void {
+  if (!useShell.getState().contextMenu) return;
+  useShell.getState().setContextMenu(null);
+  command({ cmd: 'context_do', do: 'comment' });
+}
+
+/** "Attach to chat" and, with an app that holds the chat, "Ask": the thing goes to that app (`view/attach`). */
+export async function contextAttach(menu: ContextMenuState, action: 'attach' | 'ask'): Promise<void> {
+  const boot = useShell.getState().boot;
+  closeContextMenu();
+  if (!boot) return;
+  const element = attachElementOf(menu);
+  try {
+    await api.viewAttach({ id: boot.id, action, ...(element ? { element } : {}), ...(menu.selection ? { selection: menu.selection } : {}) });
+  } catch {
+    useShell.getState().setHostAttach(false);
+    errorToast(t('contextAttachFailed'));
+  }
+}
+
+/** "Ask about this": to the app that holds the chat when one does, else the Ask pane, with the thing named. */
+export async function contextAsk(menu: ContextMenuState): Promise<void> {
+  const store = useShell.getState();
+  if (store.hostAttach) return contextAttach(menu, 'ask');
+  closeContextMenu();
+  const what = menu.selection || menu.label;
+  if (what) store.setAskDraft(t('contextAskDraft', { what }));
+  showAsk(true);
+}
+
+/** "Copy link": the Shell's address at the thing. */
+export async function contextCopyLink(menu: ContextMenuState): Promise<void> {
+  closeContextMenu();
+  if (await copyText(placeLink(location.href, menu))) notify(t('linkCopied'));
+  else errorToast(t('linkNotCopied'));
 }

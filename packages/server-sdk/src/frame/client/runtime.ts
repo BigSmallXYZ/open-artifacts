@@ -1260,6 +1260,116 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     composeAt(el, ev.clientX, ev.clientY);
   }
 
+  // ---- the context menu -------------------------------------------------------------------------------------------
+
+  /** Whether the Shell around this page draws a menu for a right-click: it says so (`op: 'context'`), else the browser's stays. */
+  let contextOn = false;
+  /** The thing the open menu is about (`null`: the page itself), and where the click was. */
+  let contextTarget: Element | null = null;
+  let contextAt: PagePoint = { x: 0, y: 0 };
+  let contextOpen = false;
+  const CONTEXT_TEXT_MAX = 200;
+  /** A text field keeps the browser's own menu (paste, spelling), and so does what the page marks as not for comments. */
+  const contextPass = 'input,textarea,select,[contenteditable]:not([contenteditable="false" i]),[data-comment-pass],[data-uncommentable]';
+  /**
+   * The thing a right-click is about: the smallest block around the pointer. Inline text climbs to its block, a point
+   * inside a drawing is the drawing, a cell is its row. `null`: the page itself (its empty space).
+   */
+  function contextElement(start: Element | null): Element | null {
+    let el: Element | null = start;
+    const drawing = el?.closest?.('svg') ?? null;
+    if (drawing) el = drawing;
+    for (let hops = 0; el && el !== document.body && el !== document.documentElement && hops < 12; hops++) {
+      let display = '';
+      try {
+        display = getComputedStyle(el).display;
+      } catch {
+        // an element of another document: as it is
+      }
+      if (el === drawing || !(display.startsWith('inline') || display === 'contents')) break;
+      el = el.parentElement;
+    }
+    const tag = el?.tagName.toLowerCase();
+    if (el && (tag === 'td' || tag === 'th')) el = el.closest('tr') ?? el;
+    return !el || el === document.body || el === document.documentElement ? null : el;
+  }
+  function closeContext(): void {
+    contextOpen = false;
+    contextTarget = null;
+    if (!fallbackOn) fallbackLeave();
+  }
+  function onContextMenu(ev: MouseEvent): void {
+    // A page's own menu (it prevented the default), Shift for the browser's, and a draft being written all come first.
+    if (!contextOn || ev.defaultPrevented || ev.shiftKey || composing) return;
+    const raw = fallbackTarget(ev);
+    if (raw?.closest(contextPass)) return;
+    ev.preventDefault();
+    const el = contextElement(raw);
+    contextTarget = el;
+    contextAt = { x: ev.clientX, y: ev.clientY };
+    contextOpen = true;
+    hoverTarget = el;
+    paintHover();
+    let selection = '';
+    try {
+      const picked = window.getSelection();
+      if (picked && !picked.isCollapsed && (!el || (picked.anchorNode && el.contains(picked.anchorNode)))) selection = cutText(String(picked), CONTEXT_TEXT_MAX);
+    } catch {
+      // no selection to read
+    }
+    call<{ shown: boolean }>('comments', 'context', {
+      at: contextAt,
+      whole: !el,
+      label: el ? cutText(labelFor(el), CONTEXT_TEXT_MAX) : '',
+      ...(selection ? { selection } : {}),
+      ...(el && el.id && el.id.length <= PLACE_ID_MAX ? { own: true } : {}),
+      ...withPlace(placeOf(el)),
+    })
+      .then((r) => {
+        if (!r.shown) closeContext();
+      })
+      .catch(closeContext);
+  }
+  /**
+   * A link to a thing on the page (`?at=`): it is scrolled into view and marked for a moment. `at` is `#id` or the
+   * selector this runtime gave for it; a page that no longer has it stays as it opened.
+   */
+  function showPlace(at: unknown): void {
+    if (typeof at !== 'string' || !at || at.length > 1024) return;
+    let el: Element | null = null;
+    try {
+      el = at.startsWith('#') ? document.getElementById(at.slice(1)) : null;
+      el ??= document.querySelector(at);
+    } catch {
+      // not a selector of this page
+    }
+    if (!el || el === document.body || el === document.documentElement) return;
+    const found = el;
+    found.scrollIntoView({ block: 'center', inline: 'nearest' });
+    // After the scroll settles; a comment being placed keeps the outline for itself.
+    setTimeout(() => {
+      if (fallbackOn || contextOpen) return;
+      hoverTarget = found;
+      paintHover();
+      setTimeout(() => {
+        if (!fallbackOn && !contextOpen && hoverTarget === found) fallbackLeave();
+      }, 1800);
+    }, 250);
+  }
+  /** What the person chose in the Shell's menu: a comment on the thing it was opened on, or nothing. */
+  function onContextChoice(choice: unknown): void {
+    if (!contextOpen) return;
+    const el = contextTarget;
+    const at = contextAt;
+    closeContext();
+    if (choice !== 'comment') return;
+    // The same path as a click in comment mode, which the Shell has just turned on.
+    // A page that places its own comments is now in comment mode: the person's next click there starts one.
+    if (anchors) return;
+    composeAt(el ?? document.body, at.x, at.y);
+  }
+  window.addEventListener('contextmenu', onContextMenu);
+
   // A distinct spelling of zero lets a page take back a stop by setting its own tabIndex, even to zero.
   const temporaryTab = '+0';
   const commentStops = new Set<Element>();
@@ -1360,6 +1470,14 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     const current = anchors;
     if (d.registration !== undefined && current?.registration !== d.registration) return;
     const cb = current && current.callbacks;
+    if (d.op === 'show') return showPlace(d.at);
+    if (d.op === 'context') {
+      if (typeof d.on === 'boolean') {
+        contextOn = d.on;
+        if (!d.on) closeContext();
+      } else onContextChoice(d.do);
+      return;
+    }
     if (d.op === 'mode') {
       commentsMode = !!d.on;
       commentColor = d.color;

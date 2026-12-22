@@ -39,6 +39,7 @@ import type { SampleStreamEvent } from './sample.ts';
 import type { SiteMediaEvent } from './media-site.ts';
 import { adoptLegacyEnvelope } from './legacy-wire.ts';
 import { ARTIFACT_ID } from './refs.ts';
+import type { CommentPlace } from './annotation.ts';
 
 /** Path of the daemon's Shell page for an artifact: `/a/<id>`. */
 export function shellPath(id: string): string {
@@ -70,6 +71,11 @@ export const SHELL_PARAMS = {
    * It holds for the tab: the Shell keeps it when the person switches artifact there.
    */
   close: 'close',
+  /**
+   * A thing on the page to scroll to and mark when it opens: `#id` (an element's own id) or the selector the page
+   * gave for it ("Copy link" of the page's menu writes it). A page that no longer has it opens as usual.
+   */
+  at: 'at',
 } as const;
 
 /**
@@ -202,10 +208,13 @@ export interface ChromeFormat {
  * Shell draws `saved` hides its own save badge; one whose Shell does not
  * (an older Shell sends no `draws`) keeps drawing it.
  */
-export type ChromeDraw = 'saved' | 'actions' | 'formats' | 'shareNotice' | 'peers';
+export type ChromeDraw = 'saved' | 'actions' | 'formats' | 'shareNotice' | 'peers' | 'menu';
 
 /** What the Shell draws, in the order it sends them. */
-export const CHROME_DRAWS: readonly ChromeDraw[] = ['saved', 'actions', 'formats', 'shareNotice', 'peers'];
+export const CHROME_DRAWS: readonly ChromeDraw[] = ['saved', 'actions', 'formats', 'shareNotice', 'peers', 'menu'];
+
+/** The most characters of selected text or of a label a `context_menu` carries. */
+export const CONTEXT_TEXT_MAX = 200;
 
 /** A {@link ChromePeer} key: the peer's id in the page's room. */
 export const CHROME_PEER_KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -399,6 +408,11 @@ export type ChromeCommand =
   /** Comment mode on or off; `tool` picks the mark tool it starts with, on a page that reports `comments.annotate`. */
   | { cmd: 'comments_mode'; on?: boolean; anchor?: string; tool?: AnnotateTool }
   | { cmd: 'comments_list'; open?: boolean }
+  /**
+   * What became of the menu a `context_menu` asked for: `comment` starts a comment on the thing it was opened on,
+   * `close` says the menu went away with nothing for the page to do.
+   */
+  | { cmd: 'context_do'; do: 'comment' | 'close' }
   /** Shows or hides the page's comment pins outside comment mode (a page that reports `comments.pins`). */
   | { cmd: 'comment_pins'; show: boolean }
   | { cmd: 'history' }
@@ -634,6 +648,14 @@ export type PageToShell =
   /** Show or hide the embedding host's sidebar (only when `chrome_hello` said it has one). */
   | { openArtifacts: 'host_sidebar'; show: boolean }
   | { openArtifacts: 'request_comment_mode'; on: boolean; anchor?: string }
+  /**
+   * The person right-clicked the page where it keeps no menu of its own, and the Shell said it draws one (`menu` in
+   * `chrome_hello`'s `draws`). `at`: the click in the page frame's viewport. `place`: the thing under the pointer, in
+   * the shape a comment's place has; `whole`: no one thing, the page itself. `selection`: the words selected inside
+   * it. `own`: `place.target.id` is the element's own id, not a selector. `comments`: a comment can be started there
+   * (`context_do`).
+   */
+  | { openArtifacts: 'context_menu'; at: { x: number; y: number }; label?: string; whole?: boolean; selection?: string; place?: CommentPlace; own?: boolean; comments?: boolean }
   | { openArtifacts: 'chrome_report'; protocol: number; report: ChromeReport }
   | { openArtifacts: 'chrome_exports'; id: string; items: ChromeExportItem[] }
   /** What became of an `export_format` request (`started`, then `done` or `declined`; or at once `busy`/`unsupported`). */

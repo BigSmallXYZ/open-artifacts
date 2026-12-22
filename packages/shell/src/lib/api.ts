@@ -66,6 +66,7 @@ import {
   type WebShareStatusView,
   type WebShareUser,
   WEB_SHARE_ROUTES,
+  type ViewAttachEvent,
 } from '@openartifactsai/protocol';
 import { BOOT_TIMEOUT_MS } from '../shell/preboot.ts';
 import type { CloudInfo, ConnectStart, ConnectWait, PublishResult, RemoteInfo, RemotesAnswer } from './publish.ts';
@@ -193,6 +194,8 @@ export interface LibraryApi {
   purge(id: string): Promise<{ purged: string }>;
   /** `POST artifacts.ask`: a message to the owner agent. */
   ask(request: AskRequest): Promise<AskResult>;
+  /** `POST view.attach`: a thing of the page for the chat of the app that shows it (`unavailable`: no app takes it). */
+  viewAttach(request: { id: string } & Omit<ViewAttachEvent, 'type' | 'id'>): Promise<{ ok: boolean }>;
   /**
    * `POST artifacts.attach?id=&name=`: an image for a message of the Ask pane, its bytes; answers the id the message
    * names it by (`attachments` of {@link LibraryApi.ask} and {@link LibraryApi.start}).
@@ -460,6 +463,7 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
     },
     purge: (id) => call<{ purged: string }>('artifacts.purge', { body: { id } }),
     ask: (request) => call<AskResult>(LIBRARY_ROUTES.ask, { body: request }),
+    viewAttach: (request) => call<{ ok: boolean }>(LIBRARY_ROUTES.viewAttach, { body: request }),
     async attach(id, file, name) {
       const response = await send(url(LIBRARY_ROUTES.attach, { id, name }), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
       return answerOf<AskAttachmentResult>(response);
