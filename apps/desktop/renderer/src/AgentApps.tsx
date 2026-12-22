@@ -92,8 +92,8 @@ const failureSay = (t: Translate, failure: unknown) => {
   return t('agents.failed', { message: own !== key ? own : message });
 };
 
-/** The apps whose prepared plugin is a ZIP the person uploads (Doubao Work), not a folder. */
-const ZIP_APPS: ReadonlySet<string> = new Set(['doubao']);
+/** The apps whose prepared plugin is a ZIP the person gives the app (Doubao Work, Grok Bot), not a folder. */
+const ZIP_APPS: ReadonlySet<string> = new Set(['doubao', 'grok-bot']);
 
 /** An action's name; Prepare names a ZIP for {@link ZIP_APPS}. */
 const actionWord = (t: Translate, action: string, app?: { id: string }) => {
@@ -602,16 +602,16 @@ function ConfirmDialog({ t, confirm, onYes, onClose }: WordsProps & { confirm: A
 
 /** The prompt step of an app's guide (`guide-<app>-prompt`): a message for the app's own agent. */
 const isPrompt = (app: AgentAppView, step: { code: string }) => step.code === `guide-${app.id}-prompt`;
-/** The prompt in this app's words (the engine's English when it has none), running the step's command. */
+/** The prompt in this app's words (the engine's English when it has none), running the step's command when it has one. */
 const promptSay = (t: Translate, app: AgentAppView, step: AgentGuideView['steps'][number]) => {
   const key = `agents.prompt.${app.id}`;
-  const own = step.args.command ? t(key, { command: step.args.command }) : key;
-  return own !== key ? own : (step.command ?? '');
+  const own = t(key, step.args.command ? { command: step.args.command } : {});
+  return own !== key && !own.includes('{command}') ? own : (step.command ?? '');
 };
 
 /**
  * The Steps dialog of an app that installs its plugin itself: numbered steps, Copy and Show in Finder; Prepare. For an
- * app given a ZIP (Doubao Work): Download the ZIP (made first when needed) and Copy the prompt, instead of Prepare.
+ * app given a ZIP (Doubao Work, Grok Bot): Download the ZIP (made first when needed) and Copy the prompt, instead of Prepare.
  */
 function StepsDialog({
   t,
@@ -655,7 +655,7 @@ function StepsDialog({
       <h2>{title}</h2>
       {zip && (
         <div className="oa-set-well agents-prepare" data-testid="agents-zip">
-          <span className="oa-set-hint">{t('agents.zip.hint')}</span>
+          <span className="oa-set-hint">{t(`agents.zip.hint.${app.id}`)}</span>
           <div className="agents-zip-actions">
             <SettingsButton variant="primary" data-testid="agents-zip-download" disabled={locked} onClick={onDownload}>
               {busy && <Spinner />}

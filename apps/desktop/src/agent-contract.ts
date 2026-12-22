@@ -9,6 +9,7 @@ export {
   AGENT_CODES,
   agentText,
   DOUBAO_PROMPT,
+  GROK_BOT_PROMPT,
   type AgentAction,
   type AgentCode,
   type AgentMessage,

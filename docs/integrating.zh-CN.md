@@ -40,7 +40,7 @@
 | 3. 页面放进你的界面 | `open` 回调和嵌入方式 | 聊天旁边的页面 | 同上，另外 **Ask** 会新建或打开你的会话 |
 | 4. 作品库 | 根据作品事件生成卡片或列表 | 消息下面的卡片，或你自己的作品列表 | 同上 |
 
-已有的集成分布在这些层级：Claude Code、Codex、Cursor、Copilot、Antigravity、Grok Build、ZCode、Devin、WorkBuddy、Kimi Work 和 MiniMax Code 是带 hooks 的第 1 层；DeepSeek Harness（`plugins/dsh`）、Pi（`plugins/pi`）、OMP（`plugins/omp`）和 OpenCode（`plugins/opencode`）是基于 kit 的完整适配器；Hermes Agent（`plugins/hermes`）是通过 `open-artifacts harness --stdio` 接入的 Python 完整适配器；豆包工作（`plugins/doubao`）是第 0 层，一个靠启动器运行命令行的 skill。[`plugins/README.md`](../plugins/README.md) 列出了它们。
+已有的集成分布在这些层级：Claude Code、Codex、Cursor、Copilot、Antigravity、Grok Build、ZCode、Devin、WorkBuddy、Kimi Work 和 MiniMax Code 是带 hooks 的第 1 层；DeepSeek Harness（`plugins/dsh`）、Pi（`plugins/pi`）、OMP（`plugins/omp`）和 OpenCode（`plugins/opencode`）是基于 kit 的完整适配器；Hermes Agent（`plugins/hermes`）是通过 `open-artifacts harness --stdio` 接入的 Python 完整适配器；豆包工作（`plugins/doubao`）是第 0 层，一个靠启动器运行命令行的 skill；Grok Bot（`plugins/grok-bot`）也是第 0 层，它的 Agent 在另一台电脑上工作，用 npx 在人的电脑上运行命令行。[`plugins/README.md`](../plugins/README.md) 列出了它们。
 
 ## 第 0 层：skill 和命令行
 
@@ -62,6 +62,8 @@ open-artifacts comments '{"action":"wait"}'
 `open-artifacts` 是 `@openartifactsai/cli` 包；在插件里是 `node <plugin>/skills/open-artifacts/scripts/open-artifacts.mjs`。没有 daemon 在跑时它会启动一个。
 
 如果你的应用的插件只能带 skill，大小限制又放不下运行时，可以像豆包工作的插件（`plugins/doubao`）那样带一个轻量 skill：按你的 harness 渲染的 SKILL.md，加上 `scripts/open-artifacts.mjs`，一个约 90 KB 的启动器。它运行电脑上不低于 skill 版本的最新运行时，第一次没有时下载正好这个版本的 `@openartifactsai/cli`（[运行时与更新](integrating/runtime.zh-CN.md#会下载运行时的启动器)），再带着 `OPEN_ARTIFACTS_HARNESS=<你的 harness>` 和 `OPEN_ARTIFACTS_PLUGIN_DIR=<skill 文件夹>` 运行它。它的 profile 写 `entry: "cli"`（[profile 参考](spec/profile.zh-CN.md)）。命令行永远不把插件或 skill 自己的文件夹当工作区：从那里运行时，做出来的作品放进用户的 Open Artifacts 文件夹。
+
+Agent 不在人的电脑上运行的应用，那里没有启动器可写。给它的 profile 设 [`cli`](spec/profile.zh-CN.md#cli)，渲染出的 skill 和 `quickstart` 就给出这条命令行，Grok Bot 就是这样做的。命令前面的 `--harness <name>` 和 `--session-env <VAR>` 说明是哪个应用、哪个会话。
 
 - **人看到什么：** Agent 回复作品的 `view_url`，人在浏览器里打开。
 - **评论怎么回来：** 在 Agent 下一次工具结果的 `messages` 里，或者它运行 `open-artifacts wait` 时。

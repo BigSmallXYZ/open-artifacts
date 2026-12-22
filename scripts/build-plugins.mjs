@@ -21,16 +21,19 @@
  * whose `src/` is bundled into `dist/main.mjs`. A plugin in `LIGHT_SKILL` carries a light skill of its own instead,
  * and its wrapper is the whole plugin: plugins/doubao, for Doubao Work, whose personal plugins hold only skills, also
  * written as `dist/plugins/open-artifacts-doubao.zip`, the file a person uploads in Doubao Work; plugins/minimax,
- * for MiniMax Code, which loads no plugin of more than 1024 files or with names that are not plain ASCII; and
- * plugins/gemini, for the Gemini app, which has no plugins and runs its `mcp.sh` as a local MCP server. The build
- * fails when that ZIP breaks one of Doubao Work's rules (packages/daemon/src/doubao-package.ts), or the MiniMax plugin
- * one of MiniMax Code's (packages/daemon/src/minimax-package.ts).
+ * for MiniMax Code, which loads no plugin of more than 1024 files or with names that are not plain ASCII;
+ * plugins/gemini, for the Gemini app, which has no plugins and runs its `mcp.sh` as a local MCP server; and
+ * plugins/grok-bot, only a skill, also written as `dist/plugins/open-artifacts-grok-bot.zip`, the file a person
+ * attaches to a message to a Grok Bot. The build fails when a ZIP breaks one of its app's rules
+ * (packages/daemon/src/doubao-package.ts, grok-bot-package.ts), or the MiniMax plugin one of MiniMax Code's
+ * (minimax-package.ts).
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DOUBAO_ZIP_NAME, writeDoubaoZip } from '../packages/daemon/src/doubao-package.ts';
+import { GROK_BOT_ZIP_NAME, writeGrokBotZip } from '../packages/daemon/src/grok-bot-package.ts';
 import { miniMaxPluginProblems } from '../packages/daemon/src/minimax-package.ts';
 import { LIGHT_SKILL, NO_SKILL, pluginNames, skillPathOf, writeWrapper } from './plugin-wrappers.mjs';
 import { assertSkillVendorComplete } from './vendor-types.mjs';
@@ -71,6 +74,10 @@ for (const name of pluginNames(repo)) {
   if (name === 'doubao') {
     const zip = await writeDoubaoZip(target, join(out, DOUBAO_ZIP_NAME));
     log(`dist/plugins/${DOUBAO_ZIP_NAME} (${zip.files} files, ${zip.bytes} bytes)`);
+  }
+  if (name === 'grok-bot') {
+    const zip = await writeGrokBotZip(target, join(out, GROK_BOT_ZIP_NAME));
+    log(`dist/plugins/${GROK_BOT_ZIP_NAME} (${zip.files} files, ${zip.bytes} bytes)`);
   }
   if (name === 'minimax') {
     const problems = miniMaxPluginProblems(target);

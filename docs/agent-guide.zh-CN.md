@@ -68,6 +68,10 @@ node <skill>/scripts/open-artifacts.mjs artifact --file request.json
 
 `node <skill>/scripts/open-artifacts.mjs --version`（或 `-v`）打印运行时的版本。
 
+在 Grok Bot 里，Bot 在云端电脑上工作，命令行是
+`npx -y @openartifactsai/cli@<version> --harness grok-bot --session-env CURSOR_CONVERSATION_ID <command> …`，要在用户电脑的 shell
+里运行（Shell 带上那台电脑的 `machineId`），绝不在 Bot 自己的电脑上运行。照 skill 写的原样使用：命令前面的两个选项说明是哪个应用、哪个对话。
+
 轻量 skill（比如豆包工作、MiniMax Code 或 Gemini 应用插件里的那个）不带 daemon：它的 `scripts/open-artifacts.mjs` 是一个小启动器，运行这台电脑上不低于
 skill 版本的最新运行时；一个都没有时，第一次运行会下载正好这个版本（下载约 40 MB，进度写在 stderr 上，等它下完）。在 MiniMax Code 和 Gemini 应用里，
 插件的 MCP 服务器也经这个启动器运行，所以它第一次启动可能要这么久。豆包工作的 skill
@@ -247,7 +251,7 @@ it, not from your own tool)`。还没有作品、只读类型时，标题是
 
 在 Codex 中，安装及每次更新插件后，请在 `/hooks` 中批准插件的 hooks。在 Windows 上，无论使用 PowerShell 还是 `cmd.exe`，Codex 都会自动为 hooks 设置 `PLUGIN_ROOT`。
 
-在没有 hooks、也没有办法唤醒的应用里（豆包工作），发来的消息会等着拥有该作品的会话。在那里每次把 `view_url` 给用户时，都要在同一条回复里说明：在页面上评论或提问并发出之后，回到这个任务说「看评论」；豆包的 profile `rules` 就是这么要求的。不要在后台跑 `wait`：应用没法在它结束时通知你。用户说「看评论」时，用 `comments '{"action":"read","url":"…"}'` 读取发来的内容，按下面的流程处理每一条。你下一次调用的 `messages` 里也会带上它们。在豆包工作里，用户点名 Open Artifacts 或在「技能」里选它时才会用这个 skill；只说「做一份幻灯片」会交给豆包自带的 PPT 技能。
+在没有 hooks、也没有办法唤醒的应用里（豆包工作、Grok Bot），发来的消息会等着拥有该作品的会话。在那里每次把 `view_url` 给用户时，都要在同一条回复里说明：在页面上评论或提问并发出之后，回到这个任务说「看评论」；豆包的 profile `rules` 就是这么要求的。不要在后台跑 `wait`：应用没法在它结束时通知你。用户说「看评论」时，用 `comments '{"action":"read","url":"…"}'` 读取发来的内容，按下面的流程处理每一条。你下一次调用的 `messages` 里也会带上它们。在豆包工作里，用户点名 Open Artifacts 或在「技能」里选它时才会用这个 skill；只说「做一份幻灯片」会交给豆包自带的 PPT 技能。
 
 只把 Open Artifacts 当 MCP 服务器接入的聊天应用（Gemini 应用）不给你文件工具：用 `Artifact {action: "publish", url, files}` 写作品的文件，用 `Artifact {action: "read", url, path}` 读。那里同样没有办法唤醒你，所以照豆包工作的做法：每次给出 `view_url` 的回复末尾，都请用户回来说「看评论」。用户可能回到另一个对话里说。这个应用的所有对话在 Open Artifacts 里是同一个会话，所以 `Artifact {action: "list"}` 能找到任何一个对话做的作品；然后用 `ArtifactComments {action: "read", url}` 读评论。
 

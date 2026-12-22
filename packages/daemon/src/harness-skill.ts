@@ -32,9 +32,13 @@ import {
   type SkillResult,
   type TypeSummary,
 } from '@openartifactsai/protocol';
+import pkg from '../package.json' with { type: 'json' };
 import { harnessProfile } from './harness-profiles.ts';
 import { scriptRunner, shellWord } from './paths.ts';
 import { typeLocation, type ListedType } from './types.ts';
+
+/** This runtime's version. */
+const VERSION: string = (pkg as { version?: string }).version ?? '0.0.0';
 
 /** The methods this module answers. */
 export const SKILL_METHODS = ['skill.get', 'commands.list'] as const satisfies ReadonlyArray<keyof AdapterToDaemon>;
@@ -54,7 +58,7 @@ export interface SkillCallContext {
   version?: string;
   /** The daemon's tools, when they can list the types ({@link SkillCatalog}). */
   tools?: unknown;
-  /** How the agent runs the command line (default: this runtime's own launcher). */
+  /** How the agent runs the command line (default: {@link cliOf}). */
   cli?: string;
 }
 
@@ -78,6 +82,16 @@ export function runtimeCli(script = process.argv[1] ?? ''): string {
   const launcher = /open-artifacts\.(m?js|ts)$/.test(bin) ? candidates.map((file) => resolve(file)).find((file) => existsSync(file)) : undefined;
   if (!launcher) return 'open-artifacts';
   return `${scriptRunner()} ${shellWord(launcher)}`;
+}
+
+/**
+ * The command line a harness's agent runs: its profile's `cli` (an app whose agent cannot run this runtime's launcher
+ * by its path, such as Grok Bot's, in a cloud machine of its own), `${version}` filled in with this runtime's, else
+ * {@link runtimeCli}.
+ */
+export function cliOf(harness: string): string {
+  const named = harnessProfile(harness).cli;
+  return typeof named === 'string' && named ? named.replaceAll('${version}', VERSION) : runtimeCli();
 }
 
 /** The harness's caps: its profile's, with what its adapter said in `hello` over them. */
@@ -167,7 +181,7 @@ export function skillFor(params: Partial<SkillParams>, context: SkillCallContext
   const catalog = catalogOf(context);
   const options: SkillOptions = {
     ...harnessSkillOptions(context.harness, context.caps, params),
-    cli: context.cli ?? runtimeCli(),
+    cli: context.cli ?? cliOf(context.harness),
     agentAccess: catalog?.agentAccess,
   };
   const body = `${renderSkillBody(options, form)}\n\n${skillTypesSection(catalog ? catalog.types.map((t) => ({ id: t.id, title: t.title, description: t.description })) : null)}`;

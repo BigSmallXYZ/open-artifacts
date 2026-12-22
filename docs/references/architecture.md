@@ -5,7 +5,7 @@ Load this reference when working across packages, daemon/Shell communication, MC
 ## High-level data flow
 
 ```text
-Agent app (Claude Code, Codex, Cursor, Copilot, Antigravity, Grok Build, ZCode, Devin, WorkBuddy, Doubao Work, Kimi Work, MiniMax Code, DSH, Pi, OMP, OpenCode, ChatGPT, the Gemini app, or CLI; Orca's plugin for the agents in its terminals)
+Agent app (Claude Code, Codex, Cursor, Copilot, Antigravity, Grok Build, ZCode, Devin, WorkBuddy, Doubao Work, Grok Bot, Kimi Work, MiniMax Code, DSH, Pi, OMP, OpenCode, ChatGPT, the Gemini app, or CLI; Orca's plugin for the agents in its terminals)
    │  MCP tools (Artifact, ArtifactData, ArtifactComments, ShowArtifact) or CLI
    ▼
 packages/daemon (local open-artifacts daemon, one per machine)
@@ -77,7 +77,7 @@ across modules must be accessible to the declaration emitter, even inside a libr
 | `packages/host` | Node.js self-hosted site server (`packages/host/README.md`). Remote MCP reads built-in type guides from `artifact-types/<type>/reference/`, included in the Docker image by `deploy/docker/stage.sh`. |
 | `packages/host-cloudflare` | Cloudflare Workers + D1 + Durable Objects site (`deploy/cloudflare/README.md`). The site Worker is bundled from `src/worker.ts`, or from the file `OA_WORKER_ENTRY` names at build time ([What the build does](../../deploy/cloudflare/README.md#what-the-build-does)). |
 | `packages/host-plugin` | Plugin contract for custom auth, permissions, policy rules, webhooks, and invite emails (`packages/host-plugin/README.md`). |
-| `plugins/` | `scripts/package-plugins.sh` packages each prebuilt folder with its matching marketplace catalog in a separate release ZIP. Per-agent-app bundles (MCP stdio bridge, hooks, monitors/extensions, skill), the full adapters on `harness-kit` published to npm (`dsh/`, `pi/`, `omp/`, `opencode/`: `*-open-artifacts`), `doubao/`, a light-skill plugin for Doubao Work (a SKILL.md and a launcher, `src/launch.ts`, that runs the runtime of the computer and downloads the plugin's version the first time; no hooks, MCP or runtime; built as `open-artifacts-doubao.zip`), `minimax/`, a light plugin for MiniMax Code (MiniMax's own manifest, `.minimax-plugin/plugin.json`, an MCP server and three hooks that all run the same kind of launcher, `src/launch.ts` on the shared `packages/daemon/src/light-launcher.ts`, and the skill as it is; no runtime), and `orca/`, an Orca app plugin (a trusted worker on `harness-kit` that attaches the agents in Orca's terminals, opens pages in Orca's browser and starts an idle agent's turn by typing one fixed line; a components panel). See `plugins/README.md`. |
+| `plugins/` | `scripts/package-plugins.sh` packages each prebuilt folder with its matching marketplace catalog in a separate release ZIP. Per-agent-app bundles (MCP stdio bridge, hooks, monitors/extensions, skill), the full adapters on `harness-kit` published to npm (`dsh/`, `pi/`, `omp/`, `opencode/`: `*-open-artifacts`), `doubao/`, a light-skill plugin for Doubao Work (a SKILL.md and a launcher, `src/launch.ts`, that runs the runtime of the computer and downloads the plugin's version the first time; no hooks, MCP or runtime; built as `open-artifacts-doubao.zip`), `grok-bot/`, a skill for Grok Bot whose Bots run `@openartifactsai/cli` with npx on the person's computer (no launcher; the command line is the profile's `cli`; built as `open-artifacts-grok-bot.zip`), `minimax/`, a light plugin for MiniMax Code (MiniMax's own manifest, `.minimax-plugin/plugin.json`, an MCP server and three hooks that all run the same kind of launcher, `src/launch.ts` on the shared `packages/daemon/src/light-launcher.ts`, and the skill as it is; no runtime), and `orca/`, an Orca app plugin (a trusted worker on `harness-kit` that attaches the agents in Orca's terminals, opens pages in Orca's browser and starts an idle agent's turn by typing one fixed line; a components panel). See `plugins/README.md`. |
 | `examples/` | Runnable agent-app integrations (`harness-node`, `harness-electron`, `harness-stdio`) and host plugins. See `examples/README.md`. |
 
 #### OpenCode Desktop
@@ -173,7 +173,9 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   creates or migrates a store. Uninstall removes the launcher folder and only non-bundled records whose command
   exactly matches the launcher. Quit and reopen Gemini to see the change in **Customize → Connectors → Custom apps**.
   ZCode is the `guide` app, given steps only (it has no
-  command line for plugins), detected and never reported. Doubao Work (`drivers/doubao.ts`, macOS only,
+  command line for plugins), detected and never reported. Grok Bot (`drivers/grok-bot.ts`) is one too: private skills are kept
+  with the person's account, so the plugin is never reported, and its guide gives the message to send a Bot with the ZIP
+  (`guide-grok-bot-prompt`, whose `command` is `GROK_BOT_PROMPT`; Desktop has its own words). Doubao Work (`drivers/doubao.ts`, macOS only,
   `detection-other-system` elsewhere) is a `cli` app whose command line is not the app's own: `AgentDriver.tool` (`dbx`,
   Doubao's developer command line) is looked for only once the app is found, as `dbx` (`OPEN_ARTIFACTS_DBX_BIN`; one
   named and missing turns npx off too), else the `npx` beside a `node` of 22.13.0 or later (`node --version`, once per
@@ -216,9 +218,10 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   version, and `enabled`); a registered version not installed yet is reported at that version with
   `FoundPlugin.pending` and the note `kimi-install-pending` or `kimi-update-pending`, and an install with no
   registration gets `kimi-installed-elsewhere`. Hermes, Devin,
-  ZCode, WorkBuddy, Doubao Work and Kimi Work are also given `agents prepare <app>`, which assembles the folder the steps by hand
+  ZCode, WorkBuddy, Doubao Work, Kimi Work and Grok Bot are also given `agents prepare <app>`, which assembles the folder the steps by hand
   use in `<home>/agent-plugins/<app>/`; for Doubao Work (`prepare.zip`) that folder holds only the ZIP to upload,
-  `open-artifacts-doubao.zip`, written by `writeDoubaoZip` from the carried wrapper. It is offered while the app is
+  `open-artifacts-doubao.zip`, written by `writeDoubaoZip` from the carried wrapper, and for Grok Bot
+  `open-artifacts-grok-bot.zip` (`writeGrokBotZip`). It is offered while the app is
   found, the plugin is not installed and what was prepared is missing, older or broken; for a ZIP app whatever the
   plugin's state (`AgentAppStatus.prepared` says where it is and its state). A link to a folder elsewhere (`dev`) is
   never changed. Gemini’s local connector gets full file access only with the person’s approval.

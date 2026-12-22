@@ -33,6 +33,7 @@
  *   open-artifacts share <id> --site <site> [...] | --update | --status | --stop [--site <site>]   shares on any site (cli-share.ts)
  *   open-artifacts folder list | show | create | rename | describe | home | follow | move | delete | share   library folders (cli-folders.ts)
  *   open-artifacts --version | -v                         print this runtime's version (as the single-file executable does)
+ *   open-artifacts --harness <name> [--session-env <VAR>] <command> …   any command, for that agent app's session
  */
 
 // First: the variables' names from before 0.23 count, before any module below reads one.
@@ -44,7 +45,7 @@ import { createInterface } from 'node:readline';
 import { endProcess } from '@openartifactsai/server-sdk/child';
 import { LIBRARY_ROUTES, MCP_PROTOCOL_VERSIONS, currentArtifactsUrl, parseEntryKey, parseGithubTypeSource, modernRequestHeaders, readSse, requestEra, withLegacyHeaderNames, type McpMessage, type ConfigScope, type ConfigSetRequest, type ConfigSetResponse, type DaemonState, type SessionRef, type ToolCallResult, type TypesFromResponse, type TypesNewResponse, type TypePackagePreview, type TypesSettingResponse, type TypesPublishResponse, type TypesUnpublishResponse } from '@openartifactsai/protocol';
 import type { OwnerStatus } from '../owner-access.ts';
-import { agentSessionOf, dataChoice, dataLeftOut, DATA_QUESTION, personOnlyRefusal, saidYes, type PersonAct, type PluginAct } from '../agent-session.ts';
+import { agentSessionOf, dataChoice, dataLeftOut, DATA_QUESTION, personOnlyRefusal, saidYes, type AgentSession, type PersonAct, type PluginAct } from '../agent-session.ts';
 import { api, ensureDaemon, readDaemon, restartDaemon } from '../client.ts';
 import { MEDIA_USAGE, mediaCommand } from '../cli-media.ts';
 import { harnessProfile, shippedProfilesDir } from '../harness.ts';
@@ -75,6 +76,22 @@ import { exitWithHolders } from '../lifeline.ts';
 import pkg from '../../package.json' with { type: 'json' };
 
 const argv = process.argv.slice(2);
+
+/**
+ * `--harness <name>` and `--session-env <VAR>` written before the command, for an app whose agent is given one command
+ * line to put every command after (Grok Bot's: `npx -y @openartifactsai/cli@<version> --harness grok-bot …`): they count
+ * for the whole command, as `OPEN_ARTIFACTS_HARNESS` and `OPEN_ARTIFACTS_SESSION` do. Returns the agent app named.
+ */
+function leadingFlags(): string | null {
+  let harness: string | null = null;
+  while (argv[0] === '--harness' || argv[0] === '--session-env') {
+    const [name, value = ''] = argv.splice(0, 2);
+    if (name === '--harness') process.env.OPEN_ARTIFACTS_HARNESS = harness = value;
+    else if (/^[A-Z_][A-Z0-9_]*$/.test(value) && process.env[value]) process.env.OPEN_ARTIFACTS_SESSION ??= process.env[value];
+  }
+  return harness && harness !== 'cli' ? harness : null;
+}
+const NAMED_HARNESS = leadingFlags();
 
 const ACCESS_USAGE = `open-artifacts access enable --host <ip> --cert <pem> --key <pem> [--name <dns-or-ip>] [--port <n>] [--last-port <n>]
 open-artifacts access status | code | disable
@@ -199,11 +216,11 @@ open-artifacts agents install | update | uninstall | migrate | repair | remove-l
                                                      asked you to approve (Orca or Gemini, using the printed fingerprint)
 open-artifacts agents prepare <app> [--restart-daemon] [--json]
                                                      make the plugin folder that hermes, devin or zcode is given to
-                                                     install by hand, or the ZIP doubao is given to upload (see agents
+                                                     install by hand, or the ZIP doubao or grok-bot is given (see agents
                                                      guide <app>)
 open-artifacts agents update --all [--restart-daemon] [--json]   update every outdated plugin
-open-artifacts agents guide <app> [--json]            the steps to do it by hand (for zcode, the only way; for doubao,
-                                                     also a prompt for Doubao Work's agent)
+open-artifacts agents guide <app> [--json]            the steps to do it by hand (for zcode and grok-bot, the only way;
+                                                     for doubao and grok-bot, also a prompt for the app's agent)
 open-artifacts agents skill list [--json]             the copies of the skill, the folders it can go to, an MCP server entry
 open-artifacts agents skill install (--global [--dir <dir>] | --project <dir> [--subdir <dir>] [--link <dir>]... [--light]) [--json]
                                                      a whole copy, global or in a project; --light: in a project only a
@@ -253,6 +270,8 @@ open-artifacts folder suggestions <id> | dismiss <id> <artifact>…   its source
 open-artifacts folder share <id> [--site <site>] [--sync snapshot|live] [--update] [--auto on|off] [--yes]
                      | --status | --stop | --exclude|--include <item>… [--site <site>]   share a folder on a site: one link
 open-artifacts --version | -v                         print this runtime's version
+open-artifacts --harness <name> [--session-env <VAR>] <command> …   any command, run for that agent app (its session
+                                                     id in <VAR>)
 By default, sharing and administration are the person's decisions. In your own terminal, choose
 open-artifacts config set agentAccess protected|sharing|full. Sharing allows sharing artifacts and folders,
 including publishing and unpublishing. Full also delegates CLI administration, including installs and site changes.
@@ -924,7 +943,10 @@ async function daemon(sub: string | undefined): Promise<void> {
  * or `null` in a person's own terminal.
  */
 // The shipped profiles first, so a harness they name keeps its name; every profile's markers count (the union).
-const AGENT = agentSessionOf(process.env, [shippedProfilesDir(), files.harnesses()]);
+// A command that names its harness first (`leadingFlags`) is that app's agent, also where the app's variables are missing.
+const AGENT: AgentSession | null =
+  agentSessionOf(process.env, [shippedProfilesDir(), files.harnesses()]) ??
+  (NAMED_HARNESS ? { harness: NAMED_HARNESS, variable: '--harness', session: process.env.OPEN_ARTIFACTS_SESSION ?? null } : null);
 
 /**
  * Who this command line is, for the daemon's log of publishing and site changes: the CLI, and the agent session it

@@ -302,7 +302,8 @@ page shows and does is the carried command line's `open-artifacts agents … --j
   again once approved. Its Steps… has **Download the ZIP** (making it first when it is missing, older or broken, then
   saving `open-artifacts-doubao-<version>.zip` in Downloads over one of that name and showing it in the Finder, with
   "Saved to <path>" and Show in Finder) and **Copy the Prompt**, the message for a Doubao task in this app's language;
-  the prompt is in the list of steps too. Kimi Work's Install and Update register the plugin in Kimi Work's Personal
+  the prompt is in the list of steps too. Grok Bot has Steps… alone, with the same two buttons: the ZIP and the message to
+  send a Bot with it. Kimi Work's Install and Update register the plugin in Kimi Work's Personal
   plugins; its row's note then says what to click there (install it, or Update) until Kimi Work runs that version, and
   it has no Uninstall (its Steps… say how to remove it in the app). MiniMax Code's Install, Update and Uninstall copy
   the plugin folder into its plugins folder, or remove it, as for Cursor; its row's note says when another folder there
@@ -664,7 +665,7 @@ npm test         # builds, then runs test/*.test.ts one file at a time
   a time, closing stops it), a project's skills folder and links checked (`projectDirOf`), the MCP entry in each
   format (`mcpText`), the notice's count, the test-mode environment; Doubao Work's Download the ZIP (prepared first
   when offered, saved by version into the test's downloads folder over one of that name, shown; a failed prepare saves
-  nothing), Copy the Prompt in Chinese and English (the English the engine's `DOUBAO_PROMPT`), and the sign-in page
+  nothing), Copy the Prompt in Chinese and English (the English the engine's `DOUBAO_PROMPT`), Grok Bot's, which names no command, and the sign-in page
   opened from an install's result only when it is `https://open.doubao.com`; every code of the engine's has words in
   both languages, with its arguments.
 - `agents.test.ts`: Agent plugins against the carried command line over a throwaway HOME and a fake Applications

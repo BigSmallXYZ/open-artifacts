@@ -11,6 +11,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { AgentsContext, DaemonControl, ExecResult } from '../src/agent-apps/context.ts';
 import { doubaoSkillFile } from '../src/doubao-package.ts';
+import { grokBotSkillFile } from '../src/grok-bot-package.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const REPO = resolve(here, '..', '..', '..');
@@ -127,7 +128,16 @@ export function fakeGeminiPlugin(dir: string, version: string): void {
   writeFileSync(join(skill, 'scripts', 'open-artifacts.mjs'), '// the launcher\n');
 }
 
-/** A runtime (skill) folder carrying plugin version `version`, with every wrapper (Doubao Work's, MiniMax Code's and Gemini's too) and marketplace file. */
+/** Grok Bot's plugin at `version`, whole as the skill build writes it (`vendor/agent-plugins/grok-bot/`): only a skill. */
+export function fakeGrokBotPlugin(dir: string, version: string): void {
+  writeJsonAt(join(dir, 'plugin.json'), { name: 'open-artifacts', version, description: 'Slides on this computer.' });
+  const skill = join(dir, 'skills', 'open-artifacts');
+  mkdirSync(join(skill, 'reference'), { recursive: true });
+  writeFileSync(join(skill, 'SKILL.md'), grokBotSkillFile({ body: '# Make an artifact\n\nThe light skill.\n', version }));
+  writeFileSync(join(skill, 'reference', 'new-type.md'), '# Types\n');
+}
+
+/** A runtime (skill) folder carrying plugin version `version`, with every wrapper (the ones whole on their own too) and marketplace file. */
 export function fakeRuntime(dir: string, version: string): string {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'SKILL.md'), '---\nname: open-artifacts\n---\n\nThe skill.\n');
@@ -146,6 +156,7 @@ export function fakeRuntime(dir: string, version: string): string {
   fakeDoubaoPlugin(join(plugins, 'doubao'), version);
   fakeMiniMaxPlugin(join(plugins, 'minimax'), version);
   fakeGeminiPlugin(join(plugins, 'gemini'), version);
+  fakeGrokBotPlugin(join(plugins, 'grok-bot'), version);
   for (const [file, make] of Object.entries(MARKETPLACES)) writeJsonAt(join(plugins, 'marketplace', file), make(file));
   return dir;
 }

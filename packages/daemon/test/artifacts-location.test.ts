@@ -223,6 +223,7 @@ describe('harness profiles', () => {
     assert.equal(harnessProfile('pi').policy?.artifacts, undefined);
     assert.equal(harnessProfile('opencode').policy?.artifacts, undefined);
     assert.equal(harnessProfile('gemini').policy?.artifacts, undefined, 'the Gemini app has no workspace: the Open Artifacts folder');
+    assert.equal(harnessProfile('grok-bot').policy?.artifacts, undefined, 'nor has Grok Bot: its commands start in the home folder');
     assert.equal(harnessProfile('mcp').policy?.artifacts, undefined);
   });
 });

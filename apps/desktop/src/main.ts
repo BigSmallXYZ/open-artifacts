@@ -1291,8 +1291,8 @@ async function start() {
     // Copy the prompt: in the window's language.
     prompt: (id, command) => {
       const key = `agents.prompt.${id}`;
-      const text = t(key, { command });
-      return text !== key ? text : null;
+      const text = t(key, command ? { command } : {});
+      return text !== key && !text.includes('{command}') ? text : null;
     },
     log,
     onChange: (view) => {

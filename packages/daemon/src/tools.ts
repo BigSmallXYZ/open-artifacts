@@ -98,7 +98,7 @@ import { contentTitle, fromContent } from './artifact-titles.ts';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 import type { HarnessHub } from './harness.ts';
 import { agentMediaOf, harnessProfile } from './harness-profiles.ts';
-import { commentRouteOf, harnessSkillOptions, runtimeCli } from './harness-skill.ts';
+import { cliOf, commentRouteOf, harnessSkillOptions } from './harness-skill.ts';
 import type { Inbox } from './inbox.ts';
 import { isFeedback } from './mcp-events.ts';
 import { HOME_HARNESS, type Ownership } from './ownership.ts';
@@ -1114,7 +1114,7 @@ export class Tools {
     const steps = quickstartSteps({
       ...options,
       agentAccess: this.o.settings().agentAccess,
-      cli: runtimeCli(),
+      cli: cliOf(caller.harness),
       comments: commentRouteOf(caller.harness, conn?.caps, !!conn?.caps.wake),
       ...(where.remote && where.origin ? { remote: where.origin } : {}),
     });

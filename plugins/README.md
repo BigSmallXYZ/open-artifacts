@@ -25,6 +25,7 @@ arguments and [the agent guide](../docs/agent-guide.md) for handling requests ac
 | [`kimi/`](kimi/README.md) | Kimi Work (Moonshot AI's desktop app, macOS) | MCP tools, skill (at the plugin's root), hooks | at session start, with the person's next message, and at the end of a turn (the turn goes on, once per turn); an idle chat gets them on its next turn |
 | [`minimax/`](minimax/README.md) | MiniMax Code (MiniMax's desktop agent app) | MCP tools, skill, hooks, through a launcher that runs the computer's runtime (downloading it the first time) | at session start, with the person's next message, and at the end of a turn (the turn goes on); an idle session gets them on its next turn |
 | [`doubao/`](doubao/README.md) | Doubao Work (豆包工作), in its local-computer tasks | skill, the command line (a launcher that downloads the runtime the first time) | when the person tells the agent to check them (「看评论」), or in the result of its next call: no hooks, and Doubao Work cannot be woken |
+| [`grok-bot/`](grok-bot/README.md) | Grok Bot (xAI's app whose Bots work on a cloud computer), on the person's own computer | skill, the command line (npx, run there through Grok Bot's access to that computer) | when the person tells the Bot to check them ("check the comments"), or in the result of its next call: no hooks, and nothing can start a Bot's turn |
 | [`orca/`](orca/README.md) | Orca (the agents in its terminals, on the computer its desktop runs on; a paired Orca server uses the Open Artifacts installed there, see [Remote Orca servers](orca/README.md#remote-orca-servers-ssh-and-wsl)) | pages as tabs in Orca's browser, a sidebar panel, a status bar item; for agents with no plugin of their own, an MCP server you add in Orca's settings | through each agent's own plugin; when the agent is done (idle), the plugin also types one fixed line into its terminal so the turn starts (a worker on `harness-kit` that answers `held`) |
 | [`dsh/`](dsh/README.md) | DeepSeek Harness | native tools, the Open Artifacts sidebar page, comment cards, `/open-artifacts`, a new session started from an artifact's page with the model and reasoning effort you pick | right away: a new turn when the session idles, added to the running turn otherwise (a full adapter, L3) |
 | [`pi/`](pi/README.md) | Pi (`pi` CLI) | native tools, skill, system prompt section, `/open-artifacts` | right away: the owner's words as a user message (a new turn when Pi is idle, steered into the running turn otherwise), anyone else's as a custom message the model reads (a full adapter, L3) |
@@ -139,7 +140,7 @@ person picks that app in the consent dialog. The daemon reaches each app by the 
 | Codex, Cursor | its command line (`generate`, run read-only) | listed only when `codex` / `cursor-agent` is found; the dialog says the command line can still read files while it writes |
 | any MCP client that declares `sampling` | MCP sampling (`sampling/createMessage`) | the answer arrives in one piece; through `open-artifacts mcp` or HTTP MCP |
 | Antigravity, ZCode, Devin, Grok Build, WorkBuddy, Kimi Work, MiniMax Code, ChatGPT | MCP sampling only, if their MCP client declares it | no adapter that declares `caps.sample` and no `generate` in their profiles |
-| Doubao Work | none | its agent runs the command line: no MCP client, no adapter and no `generate` in its profile |
+| Doubao Work, Grok Bot | none | their agents run the command line: no MCP client, no adapter and no `generate` in their profiles |
 
 How far each row was checked: the adapters' rows (Pi, OMP, DeepSeek Harness, Hermes Agent, OpenCode) are what their
 code and tests show, against the kit's fake daemon with the app's model call faked; of the apps, only OpenCode was run
@@ -217,12 +218,16 @@ someone who already has Open Artifacts Desktop or the command line. The plugin i
   release updates the repository, and the plugin updates through the app's own plugin update.
 - **From a ZIP**, choose only your app's `open-artifacts-<app>.zip` on [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases).
   When upgrading from the combined ZIP, follow the app's guide to register the new folder or keep the existing
-  registered path. Doubao Work and MiniMax Code need a network connection on first use if no compatible runtime is installed.
+  registered path. Doubao Work and MiniMax Code need a network connection on first use if no compatible runtime is installed, and Grok Bot
+  always does (npx).
 
-Doubao Work, Kimi Work, MiniMax Code and the Gemini app have no separate plugin repositories. `open-artifacts agents install doubao`
+Doubao Work, Grok Bot, Kimi Work, MiniMax Code and the Gemini app have no separate plugin repositories. `open-artifacts agents install doubao`
 uploads Doubao Work's as a personal plugin with Doubao's developer command line (`dbx`), or a prompt pasted into a
 Doubao task has Doubao's agent run that command; by hand, you upload `open-artifacts-doubao.zip`, which each GitHub
 release has and `open-artifacts agents prepare doubao` writes ([its guide](doubao/README.md#install)).
+Grok Bot takes no upload: you attach `open-artifacts-grok-bot.zip` (from a release, or written by
+`open-artifacts agents prepare grok-bot`) to a message, and the Bot saves its skill as a private skill
+([its guide](grok-bot/README.md#install)).
 `open-artifacts agents install kimi` registers the folder it assembles in Kimi Work's Personal plugins with the
 command line inside the app, and you install it there with one click; Kimi Work reads that folder's version each time
 it lists its plugins, so after `agents update kimi` it offers **Update**. By hand, you register the `kimi/` folder of
@@ -254,8 +259,8 @@ open-artifacts agents install claude-code   # install: also codex, copilot, grok
 open-artifacts agents update --all          # update every app whose plugin is older than this one
 open-artifacts agents install gemini         # review the requested file access and follow the approval prompt
 open-artifacts agents install orca --approve <fingerprint>   # Orca asks once what the plugin may do
-open-artifacts agents guide zcode           # the steps to do it by hand (for ZCode, the only way)
-open-artifacts agents prepare zcode         # the plugin folder those steps use (Hermes, Devin, ZCode, WorkBuddy, Doubao Work and Kimi Work)
+open-artifacts agents guide zcode           # the steps to do it by hand (for ZCode and Grok Bot, the only way)
+open-artifacts agents prepare zcode         # the plugin folder those steps use (Hermes, Devin, ZCode, WorkBuddy, Doubao Work, Kimi Work and Grok Bot)
 ```
 
 The plugin installed is the one this Open Artifacts carries (the same version as the command line or Desktop; nothing
@@ -280,11 +285,12 @@ and you run `update`.
 | Orca (macOS) | The app's own command line, `Orca.app/Contents/Resources/bin/orca plugin install openartifactsai/open-artifacts-orca@v<this version>`. Only the running Orca does it: when `orca status --json` says it is not running, `orca open --json` opens it first, in the background; one that cannot be opened is `app_not_running`. The first install stops with `needs_approval`, which names what the plugin may do and a fingerprint: run it again with `--approve <fingerprint>` (Desktop asks you). An update that asks for nothing new keeps the approval | Nothing |
 | ZCode | Only the steps by hand: `agents guide zcode`, and `agents prepare zcode` assembles the folder they add as a marketplace in `<home>/agent-plugins/zcode/`. ZCode has no command line for plugins, and where it keeps them is not known | Install it in ZCode's plugin store |
 | Doubao Work (macOS) | Uploaded as a personal plugin with Doubao's developer command line, `dbx` (`@doubao-dev/cli`): a `dbx` on PATH, else `npx -y @doubao-dev/cli@1` with Node.js 22.13.0+ (`OPEN_ARTIFACTS_DBX_BIN` names another). Signed out, it stops with `doubao_sign_in`, a link to `https://open.doubao.com/…` and a code: approve there, then run it again within 10 minutes. It finds your personal plugin named Open Artifacts (`dbx list`), pulls it and checks that it is this plugin, uploads the one carried here over it (`dbx upload`, in a temporary folder) and checks `dbx status`. `install` and `update` are the same, and there is no `uninstall`. `agents guide doubao` also gives a prompt to paste into a Doubao task, whose agent runs the install; and the steps by hand, with the ZIP `agents prepare doubao` writes, `<home>/agent-plugins/doubao/open-artifacts-doubao.zip` | A new 「本地电脑」 task: Doubao Work loads the plugin when a task starts. Then ask for Open Artifacts by name (「用 Open Artifacts 做……」) or pick it under 「技能」: a plain request goes to Doubao's own skills. To remove it: 「插件 · 技能」, 「插件」, 「管理」 |
+| Grok Bot | Only the steps by hand: `agents prepare grok-bot` writes `<home>/agent-plugins/grok-bot/open-artifacts-grok-bot.zip`, and `agents guide grok-bot` gives the message to send a Bot with it | The Bot says the version it saved |
 
 ChatGPT on the web and GitHub Copilot in VS Code are not covered: use their guides.
 
-For Devin and ZCode the installed plugin cannot be read from their files. Devin's is shown as `agents` installed it (its
-record in `installs.json`, with a note that says so); otherwise, and for ZCode always, the list shows no plugin version
+For Devin, ZCode and Grok Bot the installed plugin cannot be read from their files (Grok Bot keeps private skills with the person's account). Devin's is shown as `agents` installed it (its
+record in `installs.json`, with a note that says so); otherwise, and for ZCode and Grok Bot always, the list shows no plugin version
 and no installed state, only whether the app is found, with a note to check in the app. Doubao Work's is read from the
 skill it copies from the plugin when the next task starts, `…/DoubaoWork/<profile>/.doubaowork/agent_mode/workspace/.user_skills/open-artifacts/SKILL.md`
 (under `~/Library/Application Support/`), whose `generated-by` gives the version (Doubao Work's own list shows a
@@ -348,7 +354,7 @@ States in the list:
 one. Nothing is offered for an app that is not found, whose command line is not found, or whose folder holds a plugin
 that is not Open Artifacts. Hermes, Devin, Pi, OMP, OpenCode, DeepSeek Harness, Orca, WorkBuddy, Kimi Work and Gemini also offer `guide` (Desktop: **Steps**)
 after these, even when nothing else can be done (their command line not found), and their guide starts with the
-command that does it for you when there is one (for OpenCode 1, the guide is only the note that OpenCode 2 is needed). ZCode offers only `guide`. Doubao Work offers `install` (absent),
+command that does it for you when there is one (for OpenCode 1, the guide is only the note that OpenCode 2 is needed). ZCode and Grok Bot offer only `guide` (and `prepare`). Doubao Work offers `install` (absent),
 `update` (outdated) or `install` first (broken) when `dbx` is found, then `guide`; it has no `uninstall`, `repair` or
 `remove-legacy`, and after an upload that no task has loaded yet it offers `install` again after `guide`, to upload once
 more. Kimi Work offers `install` (absent, or broken) or `update` (outdated) when the command line inside its `.app` is
@@ -356,8 +362,8 @@ found, then `guide`; it has no `uninstall`, `repair` or `remove-legacy` (the plu
 the version registered is not installed yet it offers `install` again after `guide`, to register once more. `prepare`
 (Desktop: **Prepare the Folder**) is offered for Hermes, Devin, ZCode, WorkBuddy and Kimi Work when the app is
 found, the plugin is not installed, and what was prepared (the folder) is missing, older than the plugin carried here,
-or broken; for Doubao Work whenever the app is found and its ZIP is missing, older or broken, whatever the plugin's
-state (Desktop: **Download the ZIP** in its **Steps**).
+or broken; for Doubao Work and Grok Bot whenever the app is found and the ZIP is missing, older or broken, whatever the
+plugin's state (Desktop: **Download the ZIP** in its **Steps**).
 
 Things to know:
 
@@ -370,7 +376,7 @@ Things to know:
 - `--restart-daemon`: the Open Artifacts daemon runs from a folder the action replaces or removes; without it the
   command stops with `daemon_in_use`. With it the daemon is stopped, the change made and the daemon started again;
   connected apps reconnect. `update --all` takes `--restart-daemon` but not `--replace` or `--approve`: it never
-  replaces a plugin that came from elsewhere, and it skips ZCode (and Doubao Work while `dbx` is not found).
+  replaces a plugin that came from elsewhere, and it skips ZCode and Grok Bot (and Doubao Work while `dbx` is not found).
 - When Orca requests plugin permissions or the Gemini connector needs file and network access, the command stops with
   `needs_approval`. Review the requested access. To grant it, run the command again with `--approve <fingerprint>`
   using the fingerprint it printed.
@@ -419,7 +425,8 @@ why its guide clones. Devin's commands are as its help describes them, and were 
 GitHub Releases provides one `open-artifacts-<app>.zip` per plugin, including the ChatGPT web
 connector. Each ZIP includes its own marketplace catalog where applicable. Each guide has the
 ZIP steps. Doubao Work's plugin has no repository: `agents install doubao` uploads it, and `open-artifacts-doubao.zip`,
-a release asset of its own, is the file to upload in Doubao Work by hand. Kimi Work's has none either:
+a release asset of its own, is the file to upload in Doubao Work by hand. Grok Bot's has none either: `open-artifacts-grok-bot.zip` is the file to
+attach to a message to a Bot. Nor has Kimi Work's:
 `agents install kimi` registers it, and by hand you register the ZIP's `kimi/` folder. Nor has MiniMax Code's:
 `agents install minimax` copies it, and by hand you copy the ZIP's `minimax/` folder to
 `~/.minimax/plugins/open-artifacts`. The [quick start](../README.md#1-as-a-plugin-in-your-agent-app-recommended) covers installation from npm for
@@ -550,6 +557,14 @@ most 300 characters; no hooks, no `com.doubao/cli.json`, no MCP server that is n
 same plugin in `vendor/agent-plugins/doubao/`, whole, for `agents prepare doubao`. It goes to no repository: each
 release's Publish to npm run attaches the ZIP to the GitHub release, after npm has the version its launcher downloads.
 
+`grok-bot/` (Grok Bot) is a `LIGHT_SKILL` plugin with no launcher: `SKILL.md` is rendered for the `grok-bot` harness, whose
+profile's [`cli`](../docs/spec/profile.md#cli) is the npx command line the Bot runs on the person's computer, and
+`reference/` is the skill's. `build-plugins.mjs` writes `dist/plugins/grok-bot/` and `dist/plugins/open-artifacts-grok-bot.zip`,
+and fails when the ZIP is not one to give a Bot (`packages/daemon/src/grok-bot-package.ts`: the limits of Grok Bot's plugin
+ZIPs, 64 MB, 5000 entries and no links; `plugin.json` and the skill naming the same version; a `description` of at most 1024
+characters). The skill carries the same plugin in `vendor/agent-plugins/grok-bot/`, for `agents prepare grok-bot`, and each
+release has the ZIP, attached after npm has the version its command line names.
+
 `minimax/` (MiniMax Code) is a `LIGHT_SKILL` plugin too, since MiniMax Code loads no plugin of more than 1024 files or
 64 MiB, nor one whose paths use more than ASCII letters, digits, `.`, `_` and `-`. Its skill is
 `skills/open-artifacts/SKILL.md` and `reference/` as they are, with `scripts/open-artifacts.mjs` the launcher bundled
@@ -563,7 +578,7 @@ hook events, `type: "command"` and a timeout of 1 to 10 seconds; each skill's `n
 `build-skill.mjs` checks the copy the skill carries in `vendor/agent-plugins/minimax/`, which `agents install minimax`
 copies whole, the same way. It is in no marketplace file and goes to no repository: it is in `open-artifacts-minimax.zip`.
 
-Every agent plugin but the npm ones, Doubao Work's, Kimi Work's and MiniMax Code's also goes to a repository of its own, whose root is the plugin folder
+Every agent plugin but the npm ones, Doubao Work's, Grok Bot's, Kimi Work's and MiniMax Code's also goes to a repository of its own, whose root is the plugin folder
 (`openartifactsai/open-artifacts-claude-code`, `-codex`, `-copilot`, `-cursor`, `-devin`, `-zcode`, `-hermes`, `-agy` for
 Antigravity, `-grok` and `-workbuddy`): each release's Publish to npm run commits `dist/plugins/<name>` there and tags it, with
 `node scripts/publish-plugin-repo.mjs --all` (the table of repositories is in that script;
@@ -658,6 +673,7 @@ A call that names no folder leaves the choice to the daemon. With nothing set, i
 | Doubao Work | `<task folder>/artifacts/<slug>`, the task folder being `~/DoubaoWork/chats/<date>/<slug>` | not measured |
 | ChatGPT on the web | `<workspace>/artifacts/<slug>` | keep the workspace: the connector knows its artifacts by that path |
 | The Gemini app (`mcp --harness gemini`) | `~/OpenArtifacts/artifacts/<slug>`: Gemini starts the server in the temporary folder, which is no project | nothing to set |
+| Grok Bot | `~/OpenArtifacts/artifacts/<slug>`: its commands start in the home folder, which is no project; `~/OpenArtifacts/<project>/<slug>` when the Bot runs them in one | nothing to set |
 | OpenCode | `~/OpenArtifacts/<project>/<slug>` | nothing to set: OpenCode 2 lets its agent write outside the project without asking; if your own `permissions` ask for `external_directory`, add `{ "action": "external_directory", "resource": "~/OpenArtifacts/*", "effect": "allow" }` |
 | Pi, OMP, Hermes Agent, the skill's command line, an app without a profile | `~/OpenArtifacts/<project>/<slug>` | nothing to set |
 

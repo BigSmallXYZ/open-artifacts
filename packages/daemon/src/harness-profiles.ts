@@ -95,9 +95,11 @@ const HOOK_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'Stop']);
 const HOOK_DIALECTS = new Set(['claude-code', 'cursor', 'copilot', 'antigravity', 'grok', 'kimi']);
 const ACTION_KINDS = new Set<ActionKind>(['read', 'write', 'ui', 'remove', 'person']);
 /** Fields an adapter may never set. */
-const NEVER_FROM_ADAPTER = new Set(['nudge', 'start', 'generate', 'mcp', 'skillsDir', 'sessionWorkspace', 'sessionInfo', 'source', 'name']);
+const NEVER_FROM_ADAPTER = new Set(['nudge', 'start', 'generate', 'mcp', 'cli', 'skillsDir', 'sessionWorkspace', 'sessionInfo', 'source', 'name']);
 /** At most this many entries in each list an adapter reports. */
 const LIST_MAX = 32;
+/** Longest `cli`, in characters. */
+const CLI_MAX = 300;
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const shortString = (value: unknown, max = 200): value is string => typeof value === 'string' && value.length > 0 && value.length <= max;
@@ -720,6 +722,9 @@ export function addUserProfile(raw: unknown): { name: string; file: string; repl
       'invalid_argument',
       '"generate" is { command, args, input, output, isolation }: a program (or a list to try), its arguments with ${system} and ${prompt} (${model} and ${effort} only in an optional group), input stdin or arg, a known output, and isolation no-tools or read-only.',
     );
+  }
+  if (raw.cli !== undefined && !(shortString(raw.cli, CLI_MAX) && !/[\r\n`]/.test(raw.cli))) {
+    throw new OpenArtifactsError('invalid_argument', `"cli" is the command line the app's agent runs, on one line of at most ${CLI_MAX} characters; \${version} is the runtime's version.`);
   }
   if (raw.markers !== undefined && !stringList(raw.markers, ENV_NAME)) {
     throw new OpenArtifactsError('invalid_argument', '"markers" is a list of environment variable names.');

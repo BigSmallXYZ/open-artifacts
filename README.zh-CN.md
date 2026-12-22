@@ -82,7 +82,7 @@ open-artifacts agents install claude-code
 Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命令行则提示你加上 `--approve <指纹>` 再运行一次。插件由 Orca 自己装，所以 Orca 没开时会先在后台把它打开。ZCode
 只能在它自己的插件市场里装：`open-artifacts agents guide zcode` 打印步骤，`open-artifacts agents prepare zcode`
 准备好步骤里要用的文件夹。豆包工作用 `open-artifacts agents install doubao`：它通过豆包的开发者命令行上传插件，第一次要在豆包的页面上登录；
-`open-artifacts agents guide doubao` 还给出一段可以贴进豆包任务的提示词，以及手动上传 ZIP 的步骤。Kimi Work（macOS）用 `open-artifacts agents install kimi`：它用应用里自带的命令行把插件登记到 Kimi Work 的个人插件，你再在那里点一下安装。下表是另一种装法：从各插件自己的仓库安装，用应用自带的命令。一台电脑上请只用其中一种；
+`open-artifacts agents guide doubao` 还给出一段可以贴进豆包任务的提示词，以及手动上传 ZIP 的步骤。Grok Bot 用 `open-artifacts agents prepare grok-bot` 生成 ZIP，再用 `open-artifacts agents guide grok-bot` 得到和它一起发给 Bot 的那段话。Kimi Work（macOS）用 `open-artifacts agents install kimi`：它用应用里自带的命令行把插件登记到 Kimi Work 的个人插件，你再在那里点一下安装。下表是另一种装法：从各插件自己的仓库安装，用应用自带的命令。一台电脑上请只用其中一种；
 换用另一种时会怎样，见[安装与升级](plugins/README.md#install-and-upgrade)。
 
 | Agent 应用 | 安装方法 |
@@ -96,6 +96,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 | VS Code 里的 [GitHub Copilot](plugins/copilot/README.md) | 运行 **Chat: Install Plugin from Source**，填入 `https://github.com/openartifactsai/open-artifacts-copilot`。 |
 | [Antigravity](plugins/antigravity/README.md) | 运行 `agy plugin install https://github.com/openartifactsai/open-artifacts-agy`（或把解压出的 `antigravity/` 复制到 `~/.gemini/config/plugins/open-artifacts`），然后重启应用。 |
 | [Grok Build](plugins/grok/README.md) | 运行 `grok plugin install openartifactsai/open-artifacts-grok --trust`（或用 `grok plugin install` 安装解压出的 `grok/`），再开一个新的 `grok` 会话。 |
+| [Grok Bot](plugins/grok-bot/README.zh-CN.md)（xAI 的云端 Bot 应用；还没有在应用里实际试过） | 把 Release 的 **Assets** 里的 `open-artifacts-grok-bot.zip` 附到发给任意一个 Bot 的消息里，连同 `npx -y @openartifactsai/cli@latest agents guide grok-bot` 打印的那段话（或 Open Artifacts Desktop 的 **Agent 插件** 里的 **查看步骤**）一起发送，它会把 skill 存给你所有的 Bot 用。要允许它在你的电脑上运行命令：Open Artifacts 就在那里运行，需要 Node.js 22.18+。 |
 | [ZCode](plugins/zcode/README.md) | 把 `https://github.com/openartifactsai/open-artifacts-zcode` 克隆到一个长期保留的位置，在插件市场里把这个文件夹添加为插件市场，再从列表安装 **Open Artifacts**。 |
 | [Devin](plugins/devin/README.md)（CLI、Devin Desktop） | 运行 `devin plugins install openartifactsai/open-artifacts-devin`，再开一个新会话。 |
 | [WorkBuddy](plugins/workbuddy/README.zh-CN.md)（WorkBuddy AI 桌面应用） | 在 WorkBuddy 里把 `openartifactsai/open-artifacts-workbuddy`（或解压出的 `open-artifacts-workbuddy` 文件夹）添加为插件市场，从中安装 **Open Artifacts**，再新建一个任务。 |
@@ -114,7 +115,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 升级时运行对应指南里的更新命令（`claude plugin update`、`codex plugin marketplace upgrade`、`copilot plugin update`、
 `devin plugins update`，克隆出的文件夹用 `git pull`）：每次发版都会更新这些仓库。如果是用 `open-artifacts agents install`
 装的，更新 Open Artifacts 之后运行 `open-artifacts agents update --all` 即可。原来从 ZIP 或源码仓库安装的，
-指南的升级一节写了怎么切换到仓库，或者怎么用新版 ZIP 替换解压目录。豆包工作运行 `open-artifacts agents update doubao`（或再运行一次安装命令），或者上传新版本的 `open-artifacts-doubao.zip`。Kimi Work 在更新 Open Artifacts 之后运行 `open-artifacts agents update kimi`，再到 Kimi Work 的「插件」→「个人」里点 **Open Artifacts** 的「更新」。MiniMax Code 在更新 Open Artifacts 之后运行 `open-artifacts agents update minimax`，再开一个新会话。Gemini 应用运行 `open-artifacts agents update gemini`（Gemini 里的命令不用改），再退出并重新打开 Gemini。
+指南的升级一节写了怎么切换到仓库，或者怎么用新版 ZIP 替换解压目录。豆包工作运行 `open-artifacts agents update doubao`（或再运行一次安装命令），或者上传新版本的 `open-artifacts-doubao.zip`。Grok Bot 把新的 `open-artifacts-grok-bot.zip` 和同样的话再发给 Bot 一次。Kimi Work 在更新 Open Artifacts 之后运行 `open-artifacts agents update kimi`，再到 Kimi Work 的「插件」→「个人」里点 **Open Artifacts** 的「更新」。MiniMax Code 在更新 Open Artifacts 之后运行 `open-artifacts agents update minimax`，再开一个新会话。Gemini 应用运行 `open-artifacts agents update gemini`（Gemini 里的命令不用改），再退出并重新打开 Gemini。
 
 从 Open Artifact（0.22 及以前，插件名是 `open-artifact`）升级过来：换装之前，旧插件照常能用，它的运行时也照常自动更新。
 换装就是运行 `open-artifacts agents migrate <应用>`，或者卸载旧插件，再按上表安装 `open-artifacts`；细节见 [Switching from the `open-artifact` plugin](plugins/README.md#switching-from-the-open-artifact-plugin)，

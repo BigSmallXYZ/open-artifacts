@@ -23,6 +23,7 @@ import { doubao } from './drivers/doubao.ts';
 import { dsh } from './drivers/dsh.ts';
 import { gemini } from './drivers/gemini.ts';
 import { grok } from './drivers/grok.ts';
+import { grokBot } from './drivers/grok-bot.ts';
 import { hermes } from './drivers/hermes.ts';
 import { kimi } from './drivers/kimi.ts';
 import { minimax } from './drivers/minimax.ts';
@@ -53,6 +54,7 @@ export const AGENT_DRIVERS: readonly AgentDriver[] = [
   kimi,
   minimax,
   gemini,
+  grokBot,
 ];
 
 /** The driver of app `id`, or `null`. */

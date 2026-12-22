@@ -16,7 +16,7 @@
  * (plugins/zcode's extension, which imports @openartifactsai/harness-kit and which ZCode loads as it is; plugins/orca's
  * `src/main.mjs` into `dist/main.mjs`), and the repository's LICENSE and NOTICE.
  *
- * A plugin in `LIGHT_SKILL` (plugins/doubao, plugins/minimax, plugins/gemini) is whole as its wrapper: it carries a light skill of its
+ * A plugin in `LIGHT_SKILL` (plugins/doubao, plugins/minimax, plugins/gemini, plugins/grok-bot) is whole as its wrapper: it carries a light skill of its
  * own instead of the skill, so the copy in `vendor/agent-plugins/` is the complete plugin.
  */
 import { spawnSync } from 'node:child_process';
@@ -41,7 +41,7 @@ export const SKILL_AT = { workbuddy: '.', kimi: '.' };
 /** Where plugin `name` carries the skill, inside the plugin folder (`/`-separated): `skills/open-artifacts`, or `.`. */
 export const skillPathOf = (name) => SKILL_AT[name] ?? 'skills/open-artifacts';
 /** Per plugin, folders and files (inside the plugin folder) left out of the build besides `test/`. */
-export const LEFT_OUT = { orca: ['src'], doubao: ['src', 'README.md', 'README.zh-CN.md'], minimax: ['src'], gemini: ['src', 'README.md', 'README.zh-CN.md'] };
+export const LEFT_OUT = { orca: ['src'], doubao: ['src', 'README.md', 'README.zh-CN.md'], minimax: ['src'], gemini: ['src', 'README.md', 'README.zh-CN.md'], 'grok-bot': ['README.md', 'README.zh-CN.md'] };
 
 /**
  * Plugins that carry a light skill instead of the whole one: apps whose plugins the runtime does not fit in (Doubao
@@ -52,14 +52,23 @@ export const LEFT_OUT = { orca: ['src'], doubao: ['src', 'README.md', 'README.zh
  * computer and downloads the plugin's own version the first time. SKILL.md is rendered for `harness` when the plugin
  * names one (Doubao: front matter by its rules, `packages/daemon/src/doubao-package.ts`), else the skill's own, as it
  * is (MiniMax, whose MCP server and hooks run the same launcher). No copy of the whole skill is added.
+ *
+ * Grok Bot's has no launcher: its skill is on the Bot's cloud computer and has the Bot run npx on the person's (its
+ * harness profile's `cli`; `packages/daemon/src/grok-bot-package.ts`). `render` is the module and the function that make
+ * a harness's SKILL.md from what `renderSkillFor` answers, and `cli` the constant there that names its command line.
  */
-export const LIGHT_SKILL = { doubao: { harness: 'doubao', launcher: 'src/launcher.ts' }, minimax: { launcher: 'src/launcher.ts' }, gemini: { launcher: 'src/launcher.ts' } };
+export const LIGHT_SKILL = {
+  doubao: { harness: 'doubao', render: ['doubao-package.ts', 'doubaoSkillFile'], cli: 'DOUBAO_CLI', launcher: 'src/launcher.ts' },
+  minimax: { launcher: 'src/launcher.ts' },
+  gemini: { launcher: 'src/launcher.ts' },
+  'grok-bot': { harness: 'grok-bot', render: ['grok-bot-package.ts', 'grokBotSkillFile'] },
+};
 
 /**
  * The wrappers the skill carries (`vendor/agent-plugins/<name>/`): the plugins a person's computer can install from a
  * local folder. Not Orca or ChatGPT (neither installs a local folder), nor DSH, Pi, OMP and OpenCode (npm packages).
  */
-export const AGENT_PLUGIN_WRAPPERS = ['claude-code', 'codex', 'copilot', 'grok', 'cursor', 'antigravity', 'zcode', 'devin', 'hermes', 'workbuddy', 'doubao', 'kimi', 'minimax', 'gemini'];
+export const AGENT_PLUGIN_WRAPPERS = ['claude-code', 'codex', 'copilot', 'grok', 'cursor', 'antigravity', 'zcode', 'devin', 'hermes', 'workbuddy', 'doubao', 'kimi', 'minimax', 'gemini', 'grok-bot'];
 /** The folder of marketplace files inside `vendor/agent-plugins/`. */
 export const AGENT_PLUGINS_MARKETPLACE = 'marketplace';
 
@@ -102,11 +111,11 @@ export function writeWrapper({ repo, name, target }) {
 }
 
 /**
- * The light skill's SKILL.md: rendered by the daemon's own code for `harness` (`renderSkillFor`, the built-in types
+ * A light skill's SKILL.md: rendered by the daemon's own code for its `harness` (`renderSkillFor`, the built-in types
  * after it) in a process of its own, with an empty temporary home, so nothing of this computer's settings or types
  * gets in (the daemon's modules read their variables when they load).
  */
-function renderLightSkill(repo, harness) {
+function renderLightSkill(repo, { harness, render: [file, render], cli }) {
   const home = mkdtempSync(join(tmpdir(), 'open-artifacts-light-skill-'));
   try {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('OPEN_ARTIFACT')));
@@ -121,9 +130,9 @@ function renderLightSkill(repo, harness) {
     const module = (path) => JSON.stringify(pathToFileURL(join(repo, path)).href);
     const script = [
       `import { renderSkillFor } from ${module('packages/daemon/src/cli-skill.ts')};`,
-      `import { DOUBAO_CLI, doubaoSkillFile } from ${module('packages/daemon/src/doubao-package.ts')};`,
-      `const skill = renderSkillFor({ harness: ${JSON.stringify(harness)}, cli: DOUBAO_CLI, workspace: process.env.OPEN_ARTIFACTS_HOME });`,
-      'process.stdout.write(doubaoSkillFile({ body: skill.body, version: skill.version }));',
+      `import * as plugin from ${module(`packages/daemon/src/${file}`)};`,
+      `const skill = renderSkillFor({ harness: ${JSON.stringify(harness)}, ${cli ? `cli: plugin.${cli}, ` : ''}workspace: process.env.OPEN_ARTIFACTS_HOME });`,
+      `process.stdout.write(plugin.${render}({ body: skill.body, version: skill.version }));`,
     ].join('\n');
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: home, env, encoding: 'utf8', maxBuffer: 16 << 20 });
     if (run.status !== 0 || !run.stdout) throw new Error(`plugin wrappers: rendering the ${harness} skill failed: ${run.stderr || run.error?.message || `exit ${run.status}`}`);
@@ -136,10 +145,11 @@ function renderLightSkill(repo, harness) {
 /** Writes the light skill of plugin `name` (see {@link LIGHT_SKILL}) to `dir`. */
 function writeLightSkill({ repo, name, target: dir }) {
   const { harness, launcher } = LIGHT_SKILL[name];
-  mkdirSync(join(dir, 'scripts'), { recursive: true });
-  if (harness) writeFileSync(join(dir, 'SKILL.md'), renderLightSkill(repo, harness));
+  mkdirSync(dir, { recursive: true });
+  if (harness) writeFileSync(join(dir, 'SKILL.md'), renderLightSkill(repo, LIGHT_SKILL[name]));
   else cpSync(join(repo, 'skills', 'open-artifacts', 'SKILL.md'), join(dir, 'SKILL.md'));
   cpSync(join(repo, 'skills', 'open-artifacts', 'reference'), join(dir, 'reference'), { recursive: true });
+  if (!launcher) return;
   const entry = join(dir, 'scripts', 'open-artifacts.mjs');
   buildSync({
     entryPoints: [join(repo, 'plugins', name, launcher)],

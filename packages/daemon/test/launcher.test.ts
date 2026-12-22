@@ -126,6 +126,25 @@ test('launcher: Orca\u2019s pane key is no agent marker; the orca MCP server lea
   assert.deepEqual(caller(['mcp', '--harness', 'orca', '--session-env', 'ORCA_PANE_KEY'], { ...orca, ...claudeCode, ...codex }), { harness: 'orca', session: null });
 });
 
+test('launcher: the app and its session variable before the command (Grok Bot’s skill)', () => {
+  const flags = ['--harness', 'grok-bot', '--session-env', 'CURSOR_CONVERSATION_ID'];
+  const bot = { CURSOR_CONVERSATION_ID: 'chat-1' };
+  assert.deepEqual(caller([...flags, 'artifact', '{}'], bot), { harness: 'grok-bot', session: 'chat-1' });
+  assert.deepEqual(caller([...flags, 'artifact', '{}'], { ...bot, ...claudeCode, ...codex }), { harness: 'grok-bot', session: 'chat-1' }, 'never another app’s session');
+  assert.deepEqual(caller([...flags, 'artifact', '{}'], {}), { harness: 'grok-bot', session: null });
+  // Told by its own variable where a command leaves the flags out; Cursor sets the session variable too, and is not it.
+  assert.deepEqual(caller(['artifact', '{}'], { SAND_LOCAL_EXEC_GENERATION: '1', ...bot }), { harness: 'grok-bot', session: null });
+  assert.deepEqual(caller(['artifact', '{}'], bot), { harness: null, session: null });
+});
+
+test('launcher: `open` works after them too', () => {
+  const out = execFileSync(process.execPath, [join(skill, 'scripts', 'open-artifacts.mjs'), '--harness', 'grok-bot', '--session-env', 'CURSOR_CONVERSATION_ID', 'open', 'art_1'], {
+    env: { PATH: process.env.PATH ?? '', OPEN_ARTIFACTS_HOME: home, CURSOR_CONVERSATION_ID: 'chat-1' },
+    encoding: 'utf8',
+  });
+  assert.deepEqual(JSON.parse(out), { harness: 'grok-bot', session: 'chat-1', plugin: null });
+});
+
 test('launcher: names the plugin it came in, whose folder is never the workspace', () => {
   assert.equal(run(pluginSkill, ['mcp', '--harness', 'codex']).plugin, plugin);
   assert.equal(run(rootPlugin, ['mcp', '--harness', 'workbuddy']).plugin, rootPlugin, 'the skill at the plugin\'s root (WorkBuddy)');

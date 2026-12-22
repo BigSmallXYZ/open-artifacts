@@ -101,7 +101,7 @@ export interface AgentAppStatus {
   actions: AgentAction[];
   notes: AgentMessage[];
   /**
-   * The plugin folder (or the ZIP: Doubao Work's) `agents prepare` makes for an app that is given one, and whether it is
+   * The plugin folder (or the ZIP: Doubao Work's, Grok Bot's) `agents prepare` makes for an app that is given one, and whether it is
    * there at the version carried here. Absent for an app that is not given one.
    */
   prepared?: { path: string; state: 'missing' | 'current' | 'outdated' | 'newer' | 'broken'; version: string | null; zip?: true };
@@ -311,6 +311,12 @@ export const AGENT_CODES = {
   'guide-gemini-install': 'Open Gemini at least once. In Desktop, click Install or Repair on the Gemini row, or run {command}',
   'guide-gemini-connectors': 'Look for Open Artifacts under Customize → Connectors → Custom apps. Uninstall in Desktop removes this connector and its launcher.',
   'guide-gemini-access': 'If you trust Open Artifacts, approve full file and network access for the local MCP server. On the command line, repeat the command with --approve and the fingerprint it prints.',
+  'guide-grok-bot-attach': 'In Grok Bot, open a chat with one of your Bots and attach {path} to a message, without extracting it.',
+  'guide-grok-bot-prompt': 'Send it with this message. The Bot saves the skill as a private skill, which all your Bots share:',
+  'guide-grok-bot-computer': 'The Bot runs Open Artifacts on this computer. Allow that when it asks, or in Settings → Computer → Your computer → Execution on this computer. It needs Node.js 22.18 or newer here, and downloads Open Artifacts (about 40 MB) the first time.',
+  'guide-grok-bot-use': 'Then ask any Bot, as in “make a deck with Open Artifacts”. If a Bot does not know the skill, turn it on for that Bot: Connect apps, the connected count next to the title, Private skills.',
+  'guide-grok-bot-comments': 'Comments sent from a page are read when you go back to the Bot and say “check the comments”: Open Artifacts cannot wake a Bot.',
+  'guide-grok-bot-update': 'To update the skill after you update Open Artifacts, send the new ZIP ({path}) with the same message.',
   // ---- step labels
   'step-assemble': 'Assemble the plugin folder.',
   'step-zip': 'Zip the plugin.',
@@ -386,6 +392,13 @@ export type AgentCode = keyof typeof AGENT_CODES;
  */
 export const DOUBAO_PROMPT =
   'Please install or update the Open Artifacts plugin of Doubao Work on this computer. Run this command in the terminal here; it is meant to run inside this task:\n\n{command}\n\nIf it says to sign in to the Doubao open platform, send me the link and the code it prints, and wait until I tell you I have approved; then run the same command again. If it says install is not offered because the plugin is current, it is up to date already: just tell me so. When it says Done, tell me to start a new 本地电脑 (Local computer) task: Doubao Work loads the plugin when a task starts.';
+
+/**
+ * The message the step `guide-grok-bot-prompt` gives to send a Grok Bot with the ZIP attached, in English (its
+ * `command`). Desktop has it in its own words.
+ */
+export const GROK_BOT_PROMPT =
+  'Please add the attached Open Artifacts plugin as a private skill of mine, or replace the one I have.\n\n1. Unzip it on your own computer. The skill is the folder skills/open-artifacts: SKILL.md and the reference folder.\n2. Save that folder as a private skill named open-artifacts. Keep every file word for word: do not summarize, shorten or rewrite SKILL.md, and keep its description.\n3. Read the saved SKILL.md back and check that it is the same as the one in the ZIP. Then tell me its generated-by version.\n\nDo not run anything on my computer for this.';
 
 /** The English sentence for a message. */
 export function agentText(message: AgentMessage): string {

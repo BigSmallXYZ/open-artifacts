@@ -34,7 +34,7 @@ import type { Log } from './types.ts';
  *   it was opened, and not while an action runs), and after every action (a read already under way is followed by
  *   another, so the list shows what the action did).
  * - What the page is sent is picked field by field from the command line's JSON.
- * - An app given a ZIP to upload (Doubao Work): Download the ZIP runs `prepare` when it is offered, then copies the ZIP
+ * - An app given a ZIP (Doubao Work, Grok Bot): Download the ZIP runs `prepare` when it is offered, then copies the ZIP
  *   into the downloads folder as `<name>-<version>.zip` (replacing one of that name) and shows it in the Finder; Copy
  *   the prompt copies, in this app's words (`prompt`), the message its guide gives to paste into the app, which has the
  *   app's own agent install the plugin. A sign-in its install asks for (`doubao_sign_in`) is opened from the result,
@@ -267,8 +267,8 @@ export interface AgentAppsOptions {
   openExternal?: (url: string) => boolean;
   /** The folder Download the ZIP saves into (the system's downloads folder; a test's own in test mode). */
   downloads?: () => string;
-  /** The prompt of app `id`'s guide in this app's words, running `command` (null: the guide's English). */
-  prompt?: (id: string, command: string) => string | null;
+  /** The prompt of app `id`'s guide in this app's words, running `command` when it has one (null: the guide's English). */
+  prompt?: (id: string, command: string | null) => string | null;
   onChange?: (view: AgentsView) => void;
   log?: Log;
   now?: () => number;
@@ -974,7 +974,7 @@ export class AgentApps {
     }
     const step = guide?.steps.find((s) => s.code === `guide-${app.id}-prompt`);
     if (!step) return null;
-    return (step.args.command ? this.prompt(app.id, step.args.command) : null) ?? step.command;
+    return this.prompt(app.id, step.args.command ?? null) ?? step.command;
   }
 
   guideStep(id: unknown, index: unknown) {

@@ -1028,6 +1028,12 @@ export interface HarnessProfile {
   plugin?: string;
   /** How to start the MCP bridge, for MCP-entry harnesses. */
   mcp?: { command: string; args: string[] };
+  /**
+   * The command line the harness's agent runs, when it is not this runtime's own launcher: what its skill and
+   * `quickstart` write before every command (`npx -y @openartifactsai/cli@${version} --harness <name>`, `${version}`
+   * the runtime's). Only read from a profile file on disk, never from one an adapter reports.
+   */
+  cli?: string;
   /** Environment variable that holds the session id in a tool's process. */
   sessionEnv?: string;
   /** Where the harness looks for skills. */

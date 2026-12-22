@@ -1,8 +1,8 @@
 /**
- * The apps that can also be set up by hand: Hermes, Devin, Pi, OMP, OpenCode, Orca, ZCode and Doubao Work (DeepSeek Harness in
+ * The apps that can also be set up by hand: Hermes, Devin, Pi, OMP, OpenCode, Orca, ZCode, Doubao Work and Grok Bot (DeepSeek Harness in
  * `agent-apps-detect`). What each driver finds in the apps' own files (the fixtures, and links made by the test), the
  * steps of its guide, and `prepare`: assembling the plugin folder Hermes, Devin and ZCode are given for the steps by
- * hand, and writing the ZIP Doubao Work is given to upload. What the engine itself runs for them is in
+ * hand, and writing the ZIP Doubao Work or a Grok Bot is given. What the engine itself runs for them is in
  * `agent-apps-installs`.
  */
 
@@ -14,7 +14,7 @@ import { test } from 'node:test';
 import type { PersonAct } from '../src/agent-session.ts';
 import { shellWord } from '../src/paths.ts';
 import { agentsCommand } from '../src/agent-apps/cli.ts';
-import { agentText, type AgentAppStatus, type AgentGuide } from '../src/agent-apps/contract.ts';
+import { agentText, GROK_BOT_PROMPT, type AgentAppStatus, type AgentGuide } from '../src/agent-apps/contract.ts';
 import type { AgentsContext } from '../src/agent-apps/context.ts';
 import { guideFor, inspect, listAgents, runAgentAction, updateAllAgents } from '../src/agent-apps/engine.ts';
 import { readLedger } from '../src/agent-apps/ledger.ts';
@@ -22,6 +22,7 @@ import { driverOf } from '../src/agent-apps/registry.ts';
 import { yamlList, yamlScalar } from '../src/agent-apps/yaml.ts';
 import { assemblePlugin } from '../src/agent-apps/files.ts';
 import { doubaoZipProblems } from '../src/doubao-package.ts';
+import { GROK_BOT_ZIP_NAME, grokBotZipProblems } from '../src/grok-bot-package.ts';
 import { readZip, zipEntries } from '@openartifactsai/server-sdk/zip';
 import type { World } from './agent-apps-helpers.ts';
 
@@ -899,6 +900,60 @@ test('doubao: the guide: a prompt for its agent, make the ZIP and upload it, the
   assert.ok(!stepCodes(await guideFor({ ...w.ctx, platform: 'linux' }, 'doubao')).includes('guide-doubao-prompt'));
 });
 
+// ---- Grok Bot
+
+test('grok-bot: found by its folder or .app; whether a Bot has the skill is never reported; the guide gives the ZIP and the message', async () => {
+  const absent = await statusOf(world(), 'grok-bot');
+  assert.deepEqual([absent.title, absent.app.found, absent.plugin.state, absent.actions], ['Grok Bot', false, 'absent', ['guide']]);
+  assert.ok(!codes(absent).includes('detection-unknown'), 'nothing to say about an app that is not here');
+  const w = world();
+  mkdirSync(join(w.userHome, '.grokbot'));
+  const zip = join(w.market, 'grok-bot', GROK_BOT_ZIP_NAME);
+  const status = await statusOf(w, 'grok-bot');
+  assert.deepEqual([status.app.by, status.plugin.state, status.actions], ['config', 'absent', ['guide', 'prepare']]);
+  assert.deepEqual(codes(status), ['detection-unknown', 'guide-only']);
+  assert.deepEqual(status.prepared, { path: zip, state: 'missing', version: null, zip: true });
+  const bundle = world();
+  assert.equal((await statusOf(bundle, 'grok-bot', withApps(bundle, 'Grok Bot.app'))).app.by, 'bundle');
+  assert.equal((await statusOf(bundle, 'grok', withApps(bundle, 'Grok Bot.app'))).app.found, false, 'Grok Build is another app');
+
+  const steps = ['guide-grok-bot-attach', 'guide-grok-bot-prompt', 'guide-grok-bot-computer', 'guide-grok-bot-use', 'guide-grok-bot-comments', 'guide-grok-bot-update'];
+  const before = await guideFor(w.ctx, 'grok-bot');
+  assert.deepEqual(stepCodes(before), ['guide-prepare-zip', ...steps]);
+  assert.deepEqual([before.steps[0]!.command, before.steps[1]!.path, before.steps[2]!.command], ['open-artifacts agents prepare grok-bot', zip, GROK_BOT_PROMPT]);
+  assert.match(agentText(before.steps[1]!), /attach .*open-artifacts-grok-bot\.zip to a message, without extracting it\.$/);
+  await runAgentAction(w.ctx, 'grok-bot', 'prepare');
+  assert.deepEqual(stepCodes(await guideFor(w.ctx, 'grok-bot')), steps);
+});
+
+test('grok-bot: prepare writes the ZIP a Bot is given, from the plugin carried here and only it; one that would not do is not written', async () => {
+  const w = world();
+  mkdirSync(join(w.userHome, '.grokbot'));
+  const zip = join(w.market, 'grok-bot', GROK_BOT_ZIP_NAME);
+  const result = await runAgentAction(w.ctx, 'grok-bot', 'prepare');
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.deepEqual(result.steps.map((step) => step.label), ['step-zip']);
+  assert.deepEqual(result.next, [{ code: 'prepared-zip-follow-guide', args: { path: zip, command: 'open-artifacts agents guide grok-bot' } }]);
+  assert.deepEqual(filesUnder(join(w.market, 'grok-bot')), [GROK_BOT_ZIP_NAME], 'the folder holds the ZIP alone');
+  assert.deepEqual(grokBotZipProblems(readFileSync(zip)), []);
+  assert.deepEqual(zipEntries(readFileSync(zip)).entries.map((entry) => entry.name), ['plugin.json', 'skills/open-artifacts/SKILL.md', 'skills/open-artifacts/reference/new-type.md']);
+  const after = await statusOf(w, 'grok-bot');
+  assert.deepEqual([after.actions, after.prepared?.state, after.plugin.state], [['guide'], 'current', 'absent'], 'a ZIP is not an install');
+
+  // A newer runtime: the ZIP is older, and made again.
+  const newer = w.withVersion('0.26.0');
+  assert.deepEqual((await statusOf(w, 'grok-bot', newer)).actions, ['guide', 'prepare']);
+  const manifest = join(newer.runtimeDir!, 'vendor', 'agent-plugins', 'grok-bot', 'plugin.json');
+  const good = readFileSync(manifest, 'utf8');
+  writeFileSync(manifest, good.replace('"open-artifacts"', '"other"'));
+  const refused = await runAgentAction(newer, 'grok-bot', 'prepare');
+  assert.match(refused.error?.message ?? '', /Zip the plugin\..*plugin\.json: name is not open-artifacts/s);
+  assert.equal((await statusOf(w, 'grok-bot')).prepared?.version, '0.25.0', 'the one before stays');
+  writeFileSync(manifest, good);
+  assert.equal((await runAgentAction(newer, 'grok-bot', 'prepare')).ok, true);
+  assert.equal((await statusOf(w, 'grok-bot', newer)).prepared?.version, '0.26.0');
+});
+
 // ---- the list
 
 test('the list carries all nineteen apps in order and reads only; the steps by hand come after the actions', async () => {
@@ -924,14 +979,15 @@ test('the list carries all nineteen apps in order and reads only; the steps by h
     ['kimi', 'cli'],
     ['minimax', 'copy'],
     ['gemini', 'copy'],
+    ['grok-bot', 'guide'],
   ]);
   const actions = Object.fromEntries(report.apps.map((app) => [app.id, app.actions]));
   assert.deepEqual(actions.hermes, ['install', 'guide', 'prepare'], 'the main action is the install');
   assert.deepEqual(actions.devin, ['install', 'guide', 'prepare']);
   assert.deepEqual(actions.pi, ['install', 'guide']);
-  for (const id of ['workbuddy', 'omp', 'opencode', 'dsh', 'orca', 'zcode', 'doubao', 'kimi', 'gemini']) assert.deepEqual(actions[id], ['guide'], `${id} is not here: only its steps`);
+  for (const id of ['workbuddy', 'omp', 'opencode', 'dsh', 'orca', 'zcode', 'doubao', 'kimi', 'gemini', 'grok-bot']) assert.deepEqual(actions[id], ['guide'], `${id} is not here: only its steps`);
   assert.deepEqual(report.apps.filter((app) => app.actions.includes('prepare')).map((app) => app.id), ['hermes', 'devin']);
   assert.equal(existsSync(w.home), false, 'the Open Artifacts home is not made');
   assert.deepEqual(w.calls, []);
-  assert.deepEqual(report.apps.filter((app) => codes(app).includes('guide-only')).map((app) => app.id), ['zcode'], 'only ZCode is set up by hand alone');
+  assert.deepEqual(report.apps.filter((app) => codes(app).includes('guide-only')).map((app) => app.id), ['zcode', 'grok-bot'], 'only these are set up by hand alone');
 });

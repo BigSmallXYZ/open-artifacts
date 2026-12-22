@@ -4,8 +4,11 @@
  * and the plugin folder (or ZIP) a `guide` app is given (`agents prepare`).
  */
 
+import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { compareVersions } from '@openartifactsai/harness-kit';
+import { SKILL_GENERATED_BY, skillFileKey } from '@openartifactsai/protocol';
+import { readZip } from '@openartifactsai/server-sdk/zip';
 import { agentPluginsOf, samePath, shellWord } from '../../paths.ts';
 import type { AgentAppStatus, AgentGuide, AgentPluginSource } from '../contract.ts';
 import type { AgentsContext } from '../context.ts';
@@ -89,6 +92,27 @@ export function dependencyAt(folder: string, name: string): FoundPlugin | null {
     return { version: text(record(readJsonFile(join(linked, 'package.json')))?.version), path: linked, source: 'directory', dev: true };
   }
   return npmPackageAt(join(folder, 'node_modules', name));
+}
+
+/** The version a skill's `generated-by` names (`open-artifacts 0.26.0`), or `null`. */
+export const generatedVersion = (skillFile: string | null): string | null => {
+  const said = skillFile === null ? null : skillFileKey(skillFile, SKILL_GENERATED_BY);
+  return said ? (/(\d+\.\d+\.\d+[\w.+-]*)\s*$/.exec(said)?.[1] ?? null) : null;
+};
+
+/** The largest file {@link readPreparedZip} unpacks. */
+const PREPARED_FILE_MAX = 2_000_000;
+
+/** What a ZIP `agents prepare` wrote says: `plugin.json`'s name and version, and the version its skill was rendered by. */
+export function readPreparedZip(file: string): PluginFolder {
+  try {
+    const files = readZip(readFileSync(file), PREPARED_FILE_MAX);
+    const manifest = record(JSON.parse(files.get('plugin.json')?.().toString('utf8') ?? 'null'));
+    const skill = files.get(`skills/${PLUGIN_NAME}/SKILL.md`)?.().toString('utf8') ?? null;
+    return { name: text(manifest?.name), version: text(manifest?.version), runtime: generatedVersion(skill), readable: !!manifest };
+  } catch {
+    return { name: null, version: null, runtime: null, readable: false };
+  }
 }
 
 /** What `agents prepare` made for an app: the folder (or the ZIP in it), and whether it is there at the version carried here. */

@@ -55,6 +55,9 @@
 //      `dist/plugins/minimax`, byte for byte, plus the install mark, with no MiniMax problem), and uninstall removes it; the folders built and set aside go in ~/.minimax, never in
 //      plugins/ (MiniMax Code loads every folder there), and none is left. A data folder named by MINIMAX_DATA_DIR is
 //      used instead.
+//  (n) Grok Bot, found by its folder `~/.grokbot`: always `absent` with the note that it cannot be known, only Steps and
+//      `prepare`, which writes <home>/agent-plugins/grok-bot/open-artifacts-grok-bot.zip alone (the built plugin zipped),
+//      and the guide names it and gives the message for a Bot. Inside a Grok Bot shell `prepare` is refused.
 //
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -62,6 +65,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { doubaoZipBytes, doubaoZipProblems } from '../packages/daemon/src/doubao-package.ts';
+import { GROK_BOT_PROMPT } from '../packages/daemon/src/agent-apps/contract.ts';
+import { GROK_BOT_ZIP_NAME, grokBotZipProblems, writeGrokBotZip } from '../packages/daemon/src/grok-bot-package.ts';
 import { miniMaxPluginProblems } from '../packages/daemon/src/minimax-package.ts';
 import { unpackEntrySync, zipEntries } from '../packages/server-sdk/src/zip.ts';
 import { run } from './lib/cli.mjs';
@@ -159,7 +164,7 @@ describe('open-artifacts agents', { skip }, () => {
     assert.equal(result.code, 0, result.stderr);
     const report = result.json;
     assert.equal(report.version, version);
-    assert.deepEqual(report.apps.map(a => a.id), ['claude-code', 'codex', 'copilot', 'grok', 'workbuddy', 'cursor', 'antigravity', 'hermes', 'devin', 'pi', 'omp', 'opencode', 'dsh', 'orca', 'zcode', 'doubao', 'kimi', 'minimax', 'gemini']);
+    assert.deepEqual(report.apps.map(a => a.id), ['claude-code', 'codex', 'copilot', 'grok', 'workbuddy', 'cursor', 'antigravity', 'hermes', 'devin', 'pi', 'omp', 'opencode', 'dsh', 'orca', 'zcode', 'doubao', 'kimi', 'minimax', 'gemini', 'grok-bot']);
     for (const id of ['claude-code', 'codex', 'copilot', 'grok']) {
       const app = appOf(report, id);
       assert.equal(app.app.by, 'cli', id);
@@ -991,5 +996,32 @@ describe('open-artifacts agents', { skip }, () => {
     assert.deepEqual(fs.readdirSync(moved), ['plugins']);
     assert.deepEqual(fs.readdirSync(plugins), []);
     assert.equal((await agents(['uninstall', 'minimax', '--json'], { ...withApp, MINIMAX_DATA_DIR: moved })).code, 0);
+  });
+
+  it('(n) Grok Bot: the ZIP for a message to a Bot, and the guide', T, async () => {
+    const zip = path.join(market(), 'grok-bot', GROK_BOT_ZIP_NAME);
+    fs.mkdirSync(path.join(home, '.grokbot'), { recursive: true });
+    const listed = appOf((await agents(['list', '--json'])).json, 'grok-bot');
+    assert.deepEqual([listed.title, listed.app.by, listed.plugin.state, listed.actions, listed.notes.map(n => n.code)], ['Grok Bot', 'config', 'absent', ['guide', 'prepare'], ['detection-unknown', 'guide-only']]);
+    const refused = await agents(['prepare', 'grok-bot'], { SAND_LOCAL_EXEC_GENERATION: '1' });
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /runs inside an agent session \(grok-bot: SAND_LOCAL_EXEC_GENERATION is set\)/);
+    assert.equal(fs.existsSync(path.dirname(zip)), false);
+
+    const result = await agents(['prepare', 'grok-bot', '--json']);
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.deepEqual(result.json.next, [{ code: 'prepared-zip-follow-guide', args: { path: zip, command: 'open-artifacts agents guide grok-bot' } }]);
+    assert.deepEqual(fs.readdirSync(path.dirname(zip)), [GROK_BOT_ZIP_NAME], 'the ZIP alone');
+    assert.deepEqual(grokBotZipProblems(fs.readFileSync(zip)), []);
+    const own = path.join(root, 'own.zip');
+    await writeGrokBotZip(path.join(SKILL, 'vendor', 'agent-plugins', 'grok-bot'), own);
+    assert.ok(fs.readFileSync(zip).equals(fs.readFileSync(own)), 'the plugin the skill carries, zipped as it is');
+    assert.deepEqual(appOf((await agents(['list', '--json'])).json, 'grok-bot').prepared, { path: zip, state: 'current', version, zip: true });
+
+    const guide = (await agents(['guide', 'grok-bot', '--json'])).json;
+    assert.deepEqual(guide.steps.map(s => s.code), ['guide-grok-bot-attach', 'guide-grok-bot-prompt', 'guide-grok-bot-computer', 'guide-grok-bot-use', 'guide-grok-bot-comments', 'guide-grok-bot-update']);
+    assert.deepEqual([guide.steps[0].path, guide.steps[1].command], [zip, GROK_BOT_PROMPT]);
+    const text = (await agents(['guide', 'grok-bot'])).stdout;
+    assert.ok(text.includes(GROK_BOT_PROMPT.split('\n')[0]), text);
   });
 });

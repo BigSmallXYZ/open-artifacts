@@ -18,9 +18,9 @@
  * the same way.
  */
 
-import { lstat, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, posix } from 'node:path';
-import { unpackEntrySync, zipBytes, zipEntries, type ArchiveEntry, type ZipEntry } from '@openartifactsai/server-sdk/zip';
+import { posix } from 'node:path';
+import { unpackEntrySync, zipEntries, type ZipEntry } from '@openartifactsai/server-sdk/zip';
+import { isLinkEntry, isPlainEntryPath, pluginZipBytes, saveZip } from './plugin-zip.ts';
 
 /** The file name of the package. */
 export const DOUBAO_ZIP_NAME = 'open-artifacts-doubao.zip';
@@ -385,9 +385,6 @@ function refusedPaths(paths: readonly string[]): string[] {
   return problems;
 }
 
-/** Whether a zip entry is a symbolic link (Unix mode in its external attributes). */
-const isLink = (entry: ZipEntry): boolean => entry.madeBy >> 8 === 3 && ((entry.externalAttributes >>> 16) & 0o170000) === 0o120000;
-
 /**
  * Everything wrong with a Doubao plugin ZIP, as lines `<where>: <what>` (none: Doubao takes it): its size and number
  * of entries, each file's size and path, `plugin.json` (name, description, the `com.doubao` display texts and icon),
@@ -408,13 +405,12 @@ export function doubaoZipProblems(zip: Uint8Array): string[] {
   const files = new Map<string, () => Buffer>();
   for (const entry of entries) {
     const name = entry.name;
-    const parts = name.replace(/\/$/, '').split('/');
-    if (!name || name.startsWith('/') || name.includes('\\') || /^[A-Za-z]:/.test(name) || parts.some((part) => part === '..' || part === '.' || part === '')) {
+    if (!isPlainEntryPath(name)) {
       problems.push(`${name || '(no name)'}: not a plain relative path`);
       continue;
     }
     if (name.endsWith('/')) continue;
-    if (isLink(entry)) {
+    if (isLinkEntry(entry)) {
       problems.push(`${name}: a symbolic link (Doubao packs plain files)`);
       continue;
     }
@@ -441,32 +437,8 @@ export function doubaoZipProblems(zip: Uint8Array): string[] {
   return problems;
 }
 
-/** Names the package never carries, at any depth. */
-const JUNK = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
-/** The date every file of the package has, so the same folder zips to the same bytes. */
-const ZIP_DATE = new Date(2000, 0, 1, 0, 0, 0);
-
-/**
- * The ZIP of a plugin folder: its files at the top of the ZIP (`plugin.json`, `skills/…`), sorted, with their
- * permissions and one date; `.DS_Store` and the like left out. Throws on a symbolic link (Doubao packs plain files).
- */
-export async function doubaoZipBytes(dir: string): Promise<Buffer> {
-  const entries: ArchiveEntry[] = [];
-  const walk = async (folder: string, rel: string): Promise<void> => {
-    const names = (await readdir(folder)).sort();
-    for (const name of names) {
-      if (JUNK.has(name)) continue;
-      const file = join(folder, name);
-      const inner = rel ? `${rel}/${name}` : name;
-      const info = await lstat(file);
-      if (info.isSymbolicLink()) throw new Error(`${inner} is a symbolic link: the Doubao package holds plain files only`);
-      if (info.isDirectory()) await walk(file, inner);
-      else if (info.isFile()) entries.push({ name: inner, file, size: info.size, mode: info.mode & 0o777, mtime: ZIP_DATE });
-    }
-  };
-  await walk(dir, '');
-  return zipBytes(entries);
-}
+/** The ZIP of a plugin folder ({@link pluginZipBytes}). Throws on a symbolic link (Doubao packs plain files). */
+export const doubaoZipBytes = (dir: string): Promise<Buffer> => pluginZipBytes(dir, 'Doubao');
 
 /** Everything wrong with a Doubao plugin folder: the problems of its ZIP ({@link doubaoZipProblems}). */
 export async function doubaoFolderProblems(dir: string): Promise<string[]> {
@@ -487,13 +459,6 @@ export async function writeDoubaoZip(dir: string, out: string): Promise<{ file: 
   const zip = await doubaoZipBytes(dir);
   const problems = doubaoZipProblems(zip);
   if (problems.length) throw new Error(`The Doubao plugin in ${dir} is not one Doubao takes:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
-  const temp = join(dirname(out), `.${basename(out)}.${process.pid}.tmp`);
-  try {
-    await writeFile(temp, zip);
-    await rename(temp, out);
-  } catch (error) {
-    await rm(temp, { force: true });
-    throw error;
-  }
+  await saveZip(zip, out);
   return { file: out, files: zipEntries(zip).entries.length, bytes: zip.length };
 }

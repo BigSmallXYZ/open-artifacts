@@ -54,7 +54,8 @@ serves owner browsers. Adapters still use the loopback connection.
 The shipped integrations sit at these levels: Claude Code, Codex, Cursor, Copilot, Antigravity, Grok Build, ZCode,
 Devin, WorkBuddy, Kimi Work and MiniMax Code are level 1 with hooks; DeepSeek Harness (`plugins/dsh`), Pi (`plugins/pi`), OMP (`plugins/omp`) and OpenCode (`plugins/opencode`) are full adapters on the kit;
 Hermes Agent (`plugins/hermes`) is a full adapter in Python over `open-artifacts harness --stdio`; Doubao Work
-(`plugins/doubao`) is level 0, a skill whose launcher runs the command line.
+(`plugins/doubao`) is level 0, a skill whose launcher runs the command line, and so is Grok Bot (`plugins/grok-bot`), a skill
+whose agent works on another computer and runs the command line on the person's with npx.
 [`plugins/README.md`](../plugins/README.md) lists them.
 
 ## Level 0: the skill and the command line
@@ -88,6 +89,10 @@ that version of `@openartifactsai/cli` the first time ([Runtime and updates](int
 and runs it with `OPEN_ARTIFACTS_HARNESS=<your harness>` and `OPEN_ARTIFACTS_PLUGIN_DIR=<the skill folder>`. Its profile
 says `entry: "cli"` ([profile reference](spec/profile.md)). The command line never takes a plugin's or a skill's own
 folder for the workspace: run from there, what it makes goes to the person's Open Artifacts folder.
+
+An app whose agent does not run on the person's computer has no launcher there to name. Give its profile a
+[`cli`](spec/profile.md#cli), the command line the rendered skill and `quickstart` then give, as Grok Bot's does.
+`--harness <name>` and `--session-env <VAR>` before the command say which app and which session it is.
 
 - **What the person sees:** the agent replies with the artifact's `view_url`; they open it in a browser.
 - **How comments come back:** in the `messages` of the agent's next tool result, or while it runs `open-artifacts wait`.

@@ -41,17 +41,15 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, posix, win32 } from 'node:path';
 import { compareVersions } from '@openartifactsai/harness-kit';
-import { SKILL_GENERATED_BY, skillFileKey } from '@openartifactsai/protocol';
-import { readZip } from '@openartifactsai/server-sdk/zip';
-import { DOUBAO_LIMITS, DOUBAO_ZIP_NAME, doubaoFolderProblems, writeDoubaoZip } from '../../doubao-package.ts';
+import { DOUBAO_ZIP_NAME, doubaoFolderProblems, writeDoubaoZip } from '../../doubao-package.ts';
 import type { AgentsContext, ExecResult } from '../context.ts';
 import { agentText, DOUBAO_PROMPT, type AgentCode, type AgentGuide } from '../contract.ts';
 import { nothingFound, type AgentDriver, type Detection, type FoundPlugin, type RunOptions, type StepIo } from '../driver.ts';
 import { AgentsError } from '../errors.ts';
-import { isLink, PLUGIN_NAME, readJsonFile, readText, record, text, wrappersOf, type PluginFolder } from '../files.ts';
+import { isLink, PLUGIN_NAME, readJsonFile, readText, record, text, wrappersOf } from '../files.ts';
 import { readLedger } from '../ledger.ts';
 import { childEnv, findProgram, programVariable } from '../programs.ts';
-import { managedRoot, prepareSteps, preparedFolder } from './shared.ts';
+import { generatedVersion, managedRoot, prepareSteps, preparedFolder, readPreparedZip } from './shared.ts';
 
 const TITLE = 'Doubao Work';
 /** The profile folder Doubao Work uses first (the only one where this was measured). */
@@ -80,12 +78,6 @@ const SIGN_IN_HOST = 'open.doubao.com';
 const DETAIL_CHARS = 800;
 
 const configDir = (ctx: AgentsContext): string | null => (ctx.platform === 'darwin' ? join(ctx.userHome, 'Library', 'Application Support', 'DoubaoWork') : null);
-
-/** The version a skill's `generated-by` names (`open-artifacts 0.26.0`), or `null`. */
-const generatedVersion = (skillFile: string | null): string | null => {
-  const said = skillFile === null ? null : skillFileKey(skillFile, SKILL_GENERATED_BY);
-  return said ? (/(\d+\.\d+\.\d+[\w.+-]*)\s*$/.exec(said)?.[1] ?? null) : null;
-};
 
 /** The profile folders of the configuration folder, `Default` first, then by name. */
 function profiles(config: string): string[] {
@@ -138,18 +130,6 @@ function detect(ctx: AgentsContext): Detection {
     detection.notes.push({ code: 'doubao-upload-pending', args: { version: uploaded.version } });
   }
   return detection;
-}
-
-/** What the prepared ZIP in `dir` says: `plugin.json`'s name and version, and the version its skill was rendered by. */
-function readPreparedZip(dir: string): PluginFolder {
-  try {
-    const files = readZip(readFileSync(join(dir, DOUBAO_ZIP_NAME)), DOUBAO_LIMITS.fileBytes);
-    const manifest = record(JSON.parse(files.get('plugin.json')?.().toString('utf8') ?? 'null'));
-    const skill = files.get(`skills/${PLUGIN_NAME}/SKILL.md`)?.().toString('utf8') ?? null;
-    return { name: text(manifest?.name), version: text(manifest?.version), runtime: generatedVersion(skill), readable: !!manifest };
-  } catch {
-    return { name: null, version: null, runtime: null, readable: false };
-  }
 }
 
 /** Whether a Node.js (absolute path) runs dbx, asked once per context. */
@@ -434,7 +414,7 @@ export const doubao: AgentDriver = {
   wrapper: 'doubao',
   prepare: {
     manifest: 'plugin.json',
-    read: readPreparedZip,
+    read: (dir) => readPreparedZip(join(dir, DOUBAO_ZIP_NAME)),
     zip: { name: DOUBAO_ZIP_NAME, write: (wrapper, out) => writeDoubaoZip(wrapper, out) },
   },
   byHand: true,

@@ -10,7 +10,7 @@ import type { TestProfile } from './lib/env.ts';
  * it too. Each row's state is a badge (Not installed, Up to date, Update available…), "Installing…" while it works, and
  * how an action went shows under its row. Install is blue; Update and Migrate are orange, like their badge. Install and Uninstall (asked first) on Cursor; the folder of the old name
  * moved to the new one with Migrate;
- * DeepSeek Harness's Steps; the skill for other agents: every global folder listed (not installed), Install in
+ * DeepSeek Harness's Steps; Grok Bot's, with Download the ZIP and Copy the Prompt; the skill for other agents: every global folder listed (not installed), Install in
  * `~/.agents/skills`, an older copy in `~/.claude/skills` (the dot) brought up to date, two projects at once through
  * the folders the test picks (`test.pickNext`), linked from `.claude/skills` by default, one of them uninstalled (asked
  * first) with its link; a third installed in `.claude/skills`, linked from a folder added in the dialog, which remembers
@@ -32,6 +32,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
 import { dirname, join, sep } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { GEMINI_MODEL } from '../../../packages/daemon/src/agent-apps/drivers/gemini-store.ts';
+import { grokBotZipProblems } from '../../../packages/daemon/src/grok-bot-package.ts';
+import { GROK_BOT_PROMPT } from '../src/agent-contract.ts';
 import { launchApp } from './lib/app.ts';
 import { APP, cleanEnv, freePort, leftovers, makeProfile, stopDaemon, until } from './lib/env.ts';
 
@@ -294,6 +296,24 @@ describe('Agent plugins', () => {
     assert.equal(await ui.click('[data-testid=agents-steps-close]'), true);
     // Nothing of Hermes's own was changed.
     assert.equal(existsSync(join(profile.home, '.hermes', 'plugins')), false);
+  });
+
+  it('Grok Bot, a guide app given a ZIP: its Steps save the ZIP in Downloads and have the message to send a Bot with it', T, async () => {
+    await ui.idle();
+    mkdirSync(join(profile.home, '.grokbot'), { recursive: true });
+    assert.equal(await ui.click('[data-testid=agents-redetect]'), true);
+    assert.ok(await ui.waitFor(`document.querySelector(${js(`${ui.row('grok-bot')} [data-testid=agent-primary]`)})?.dataset.action === 'guide'`), 'Grok Bot offers no Steps');
+    assert.equal(await ui.click(`${ui.row('grok-bot')} [data-testid=agent-primary]`), true);
+    assert.ok(await ui.waitFor(`!!document.querySelector('[data-testid=agents-zip] [data-testid=agents-prompt-copy]')`), 'no ZIP and prompt buttons');
+    assert.match(present(await ui.text('[data-testid=agents-zip]')), /attach it to a message to a Bot/);
+    assert.equal(await ui.text('[data-testid=agents-prompt]'), GROK_BOT_PROMPT);
+    assert.equal(await ui.click('[data-testid=agents-zip-download]'), true);
+    assert.ok(await ui.waitFor(`!!document.querySelector('[data-testid=agents-zip-saved]')`), 'the ZIP was not saved');
+    const saved = join(profile.home, 'Downloads', `open-artifacts-grok-bot-${VERSION}.zip`);
+    assert.ok(present(await ui.text('[data-testid=agents-zip-saved]')).includes(saved), 'it says where');
+    assert.deepEqual(grokBotZipProblems(readFileSync(saved)), []);
+    assert.equal(await ui.run<boolean>(`![...document.querySelectorAll('[data-testid=agents-step]')].some((s) => /guide-grok-bot|agents\\./.test(s.textContent))`), true, 'every step has words');
+    assert.equal(await ui.click('[data-testid=agents-steps-close]'), true);
   });
 
   it('Pi and OpenCode install with one click; Orca asks to approve what the plugin may do, and Approve runs it again with the fingerprint', { ...T, skip: process.platform === 'win32' && 'the fake command lines are shell scripts' }, async () => {

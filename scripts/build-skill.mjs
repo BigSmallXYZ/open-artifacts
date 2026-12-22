@@ -24,8 +24,8 @@
  *                                                  (scripts/vendor-types.mjs)
  *     agent-plugins/<name>/                        the agent apps' plugins without the skill (their wrappers), which the
  *                                                  `agents` command assembles with this folder into a whole plugin
- *                                                  (agent-plugins/doubao/, minimax/ and gemini/ are whole: they carry a light
- *                                                  skill of their own; the build fails when minimax/ is not a plugin
+ *                                                  (agent-plugins/doubao/, minimax/, gemini/ and grok-bot/ are whole: they
+ *                                                  carry a light skill of their own; the build fails when minimax/ is not a plugin
  *                                                  MiniMax Code loads, packages/daemon/src/minimax-package.ts),
  *     agent-plugins/marketplace/                   and the marketplace files (scripts/plugin-wrappers.mjs)
  *

@@ -23,6 +23,7 @@ Which one applies, when nothing is set:
 | ChatGPT on the web (`open-artifacts chatgpt`) | `workspace` | The connector tells its artifacts apart by their path. |
 | The Gemini app (`mcp --harness gemini`) | `home` | It starts its MCP server in the temporary folder, so there is no project; new artifacts go to `~/OpenArtifacts/artifacts/<slug>`. |
 | Pi, OMP, Hermes Agent, the `open-artifacts` command line, any app without a profile | `home` | Nothing stops the write. |
+| Grok Bot | `home` | Its commands start in your home folder, which is no project; new artifacts go to `~/OpenArtifacts/artifacts/<slug>`. |
 | OpenCode | `home` | Its profile sets no default, and OpenCode 2's default policy lets its agent write outside the project without asking. If your own `permissions` ask for `external_directory`, add `{ "action": "external_directory", "resource": "~/OpenArtifacts/*", "effect": "allow" }` after them ([OpenCode](../plugins/opencode/README.md#where-artifacts-go)). |
 | An app that starts the daemon with `OPEN_ARTIFACTS_WORKSPACE_FOLDERS_ONLY=1` | `workspace`, always | A confined daemon keeps every folder in the workspace; no setting or call changes that. |
 
@@ -149,7 +150,8 @@ The marketplaces Templates (on the home page) and `types search` list types from
 The home folder also holds `agent-plugins/`, which is not a setting: the plugin folders `open-artifacts agents install`
 assembles for the agent apps (laid out as a marketplace, the apps' own commands install from it; for Hermes and Devin,
 the folder the app is given, which `agents install` makes and `agents update` replaces; for ZCode, the folder
-`agents prepare` makes; for Doubao Work, the ZIP it writes, `agent-plugins/doubao/open-artifacts-doubao.zip`, and,
+`agents prepare` makes; for Grok Bot, the ZIP it writes, `agent-plugins/grok-bot/open-artifacts-grok-bot.zip`; for
+Doubao Work, the ZIP it writes, `agent-plugins/doubao/open-artifacts-doubao.zip`, and,
 for at most 10 minutes between two runs of `agents install doubao`, `agent-plugins/.doubao-sign-in.json`, readable by
 you alone, which finishes signing in to Doubao; for Kimi Work, the folder `agent-plugins/kimi` registered in its
 Personal plugins, which `agents update` assembles again at the new version), and `agent-plugins/installs.json`, which records only what that command installed or prepared,
@@ -323,7 +325,8 @@ sign-in code with **Open the Sign-in Page**, and once you approve there you pres
 Its **Steps** (in the row's **⋯** menu when **Install** or **Update** is the row's button, or once the plugin is up to
 date: the row then has no button, as for the other apps) have **Download the ZIP**, which saves the plugin ZIP to your Downloads folder as
 `open-artifacts-doubao-<version>.zip` and shows it, and **Copy the Prompt**, a message in this app's language to paste
-into a 「本地电脑」 task so Doubao's agent installs it itself. For manual installation, upload the ZIP directly. On first use the launcher downloads the runtime if no compatible version is installed. Kimi Work's **Install** and **Update** register the plugin
+into a 「本地电脑」 task so Doubao's agent installs it itself. For manual installation, upload the ZIP directly. On first use the launcher downloads the runtime if no compatible version is installed. Grok Bot's **Steps** have the same
+two buttons: attach the ZIP to a message to one of your Bots and send it with the prompt. Kimi Work's **Install** and **Update** register the plugin
 in Kimi Work's Personal plugins with the command line inside the app; the row's note then says what to click in Kimi
 Work (**Plugins**, the **Personal** tab: install it, or **Update**) until Kimi Work runs that version, and there is no
 **Uninstall**: remove it in Kimi Work. MiniMax Code's **Install**, **Update** and **Uninstall** copy the plugin

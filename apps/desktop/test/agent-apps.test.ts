@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { describe, it } from 'node:test';
-import { AGENT_CODES, DOUBAO_PROMPT, agentText, errorArgs, mcpText, projectDirOf, rowActions } from '../src/agent-contract.ts';
+import { AGENT_CODES, DOUBAO_PROMPT, GROK_BOT_PROMPT, agentText, errorArgs, mcpText, projectDirOf, rowActions } from '../src/agent-contract.ts';
 import { AgentApps, agentsEnv, appUpdates, noticeDue, reportOf, signInOf, skillUpdates, updatable, type AgentAppsOptions, type AgentsAnswer, type AgentsReportView } from '../src/agent-apps.ts';
 import { APP_WORDS, agentConfirmWord, wordsFor } from '../renderer/src/words.ts';
 import { APP } from './lib/env.ts';
@@ -1003,7 +1003,7 @@ describe('Agent plugins: Doubao Work’s ZIP, prompt and sign-in', () => {
       const w = doubaoWorld('current', {
         prompt: (id, command) => {
           const key = `agents.prompt.${id}`;
-          const text = t(key, { command });
+          const text = t(key, command ? { command } : {});
           return text !== key ? text : null;
         },
       });
@@ -1031,6 +1031,21 @@ describe('Agent plugins: Doubao Work’s ZIP, prompt and sign-in', () => {
     }
     // This app's English is the engine's.
     assert.equal((APP_WORDS.en as Record<string, string>)['agents.prompt.doubao'], DOUBAO_PROMPT);
+  });
+
+  it('Grok Bot’s prompt names no command: copied in this app’s words, else the guide’s English', async () => {
+    const step = { code: 'guide-grok-bot-prompt', args: {}, command: GROK_BOT_PROMPT };
+    const list = { ...LIST, apps: [app('grok-bot', 'Grok Bot', 'absent', ['guide', 'prepare'], [], { method: 'guide' })] };
+    for (const locale of ['zh', 'en', null] as const) {
+      const t = locale ? wordsFor(locale) : null;
+      const guide = { id: 'grok-bot', title: 'Grok Bot', steps: [step] };
+      const { agents, shown } = fake((args) => ok(args[1] === 'guide' ? guide : { ok: true, steps: [] }), list, t ? { prompt: (id, command) => (command === null ? t(`agents.prompt.${id}`) : null) } : {});
+      await agents.open();
+      assert.equal((await agents.do({ act: 'copy', what: 'prompt', id: 'grok-bot' })).kind, 'ok');
+      if (locale === 'zh') assert.match(shown.copy[0]!, /^请把附件里的 Open Artifacts 插件存成我的私有 skill/);
+      else assert.deepEqual(shown.copy, [GROK_BOT_PROMPT]);
+    }
+    for (const words of [APP_WORDS.zh, APP_WORDS.en] as Array<Record<string, string>>) for (const id of ['doubao', 'grok-bot']) assert.ok(words[`agents.zip.hint.${id}`], id);
   });
 
   it('the sign-in page an install asks for is opened from its result, and only when it is Doubao’s', async () => {

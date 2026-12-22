@@ -4,8 +4,8 @@
 # hand.
 #
 # On a tag, CHANGELOG.md must have that version's entry (written from `node scripts/changelog.mjs`): the run stops
-# before publishing without one. The GitHub release gets those notes, one ZIP per plugin and the Doubao Work
-# plugin's ZIP (open-artifacts-doubao.zip, uploaded after npm publish: its launcher downloads that version). After
+# before publishing without one. The GitHub release gets those notes and one ZIP per plugin (uploaded after npm publish:
+# Doubao Work's launcher downloads that version, and Grok Bot's skill runs it with npx). After
 # Publish, npmmirror is asked to copy each package now (best effort: `node scripts/publish-npm.mjs --sync-mirror`), so
 # `npx` on its registry finds the new version sooner. The run then commits each plugin's build to the repository its app
 # installs it from, and the skill to the skills repository.
@@ -96,7 +96,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/changelog.mjs --notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
-          # After npm has the version: the Doubao plugin's launcher downloads exactly that version of @openartifactsai/cli.
+          # After npm has the version: the Doubao Work and Grok Bot plugins run exactly that version of @openartifactsai/cli.
           assets=("$RUNNER_TEMP/plugin-zips"/*.zip)
           if uploaded=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[] | select(.state == "uploaded") | .name'); then
             for asset in "${assets[@]}"; do

@@ -8,11 +8,11 @@ output=$(cd "$output" && pwd)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
-# Doubao accepts the upload archive directly, without a containing folder.
-cp "$source_dir/open-artifacts-doubao.zip" "$output/"
+# Doubao Work and Grok Bot are given their archives as they are, without a containing folder.
+cp "$source_dir/open-artifacts-doubao.zip" "$source_dir/open-artifacts-grok-bot.zip" "$output/"
 for folder in "$source_dir"/*/; do
   app=$(basename "$folder")
-  [[ "$app" != doubao ]] || continue
+  [[ "$app" != doubao && "$app" != grok-bot ]] || continue
   name="open-artifacts-$app"
   mkdir "$stage/$name"
   cp -R "${folder%/}" "$stage/$name/$app"

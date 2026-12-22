@@ -81,6 +81,11 @@ node <skill>/scripts/open-artifacts.mjs artifact --file request.json
 
 `node <skill>/scripts/open-artifacts.mjs --version` (or `-v`) prints the runtime's version.
 
+In Grok Bot, whose Bots work on a cloud computer, the command line is
+`npx -y @openartifactsai/cli@<version> --harness grok-bot --session-env CURSOR_CONVERSATION_ID <command> …`, run in the shell
+of the person's computer (Shell with its `machineId`), never on the Bot's own. Use it exactly as the skill writes it: the two
+options before the command say which app and which chat it is.
+
 A light skill, such as the one in Doubao Work's plugin, MiniMax Code's or the Gemini app's, carries no daemon: its
 `scripts/open-artifacts.mjs` is a small launcher that runs the newest Open Artifacts runtime on the computer at least as
 new as the skill. If none is available, it downloads the skill’s runtime version on first use (about 40 MB, with progress on
@@ -295,7 +300,7 @@ Comments sent from the page arrive prefixed with `[Artifact comment sent to agen
 In Codex, approve the plugin's hooks in `/hooks` after installation and each update. On Windows, Codex supplies
 `PLUGIN_ROOT` to the hooks automatically in both PowerShell and `cmd.exe`.
 
-In an app with no hooks that nothing can wake (Doubao Work), what is sent waits for the session that owns the artifact. Whenever you give the person a `view_url` there, say in the same reply that after they comment or ask on the page and send it, they come back to this task and say 「看评论」 ("check the comments"); Doubao's profile `rules` ask for this. Do not start a background `wait`: the app cannot tell you when it ends. When they say it, read what was sent with `comments '{"action":"read","url":"…"}'` and handle every message as below. They also arrive in the `messages` of your next call. In Doubao Work the skill is used when the person names Open Artifacts or picks it under 「技能」; a plain request for slides goes to Doubao's own PPT skill.
+In an app with no hooks that nothing can wake (Doubao Work, Grok Bot), what is sent waits for the session that owns the artifact. Whenever you give the person a `view_url` there, say in the same reply that after they comment or ask on the page and send it, they come back to this task and say 「看评论」 ("check the comments"); Doubao's profile `rules` ask for this. Do not start a background `wait`: the app cannot tell you when it ends. When they say it, read what was sent with `comments '{"action":"read","url":"…"}'` and handle every message as below. They also arrive in the `messages` of your next call. In Doubao Work the skill is used when the person names Open Artifacts or picks it under 「技能」; a plain request for slides goes to Doubao's own PPT skill.
 
 A chat app that reaches Open Artifacts only as an MCP server (the Gemini app) gives you no file tools: write an artifact's files with `Artifact {action: "publish", url, files}` and read them with `Artifact {action: "read", url, path}`. Nothing wakes you there either, so do as in Doubao Work: end every reply that gives a `view_url` by asking the person to come back and say "check the comments". They may come back in another chat. All of the app's chats are one Open Artifacts session, so `Artifact {action: "list"}` finds what any of them made; then read the comments with `ArtifactComments {action: "read", url}`.
 

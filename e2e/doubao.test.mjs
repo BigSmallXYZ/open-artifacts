@@ -25,17 +25,14 @@
 //
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { createServer } from 'node:http';
-import { createServer as createNetServer } from 'node:net';
-import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { DOUBAO_LIMITS, DOUBAO_ZIP_NAME, doubaoZipProblems, readFrontmatter, writeDoubaoZip } from '../packages/daemon/src/doubao-package.ts';
 import { unpackEntrySync, zipEntries } from '../packages/server-sdk/src/zip.ts';
 import { run } from './lib/cli.mjs';
 import { alive, until } from './lib/http.mjs';
+import { freePort, packRuntime, startRegistry } from './lib/npm-registry.mjs';
 import { removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 300000 };
@@ -52,63 +49,6 @@ function skipReason() {
 const skip = skipReason();
 if (skip) console.log(`# doubao: skipped: ${skip}`);
 const version = skip ? '0.0.0' : JSON.parse(fs.readFileSync(path.join(SKILL, 'vendor', 'runtime.json'), 'utf8')).version;
-
-/** A TCP port nobody listens on now. */
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = createNetServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-/** This build's `@openartifactsai/cli`, packed by npm from the built skill (as scripts/build-npm.mjs stages it). */
-function packRuntime(work) {
-  const staged = path.join(work, 'cli');
-  fs.cpSync(SKILL, staged, { recursive: true });
-  const { protocols } = JSON.parse(fs.readFileSync(path.join(SKILL, 'vendor', 'runtime.json'), 'utf8'));
-  const pkg = {
-    name: '@openartifactsai/cli',
-    version,
-    type: 'module',
-    bin: { 'open-artifacts': 'scripts/open-artifacts.mjs' },
-    files: ['scripts', 'vendor', 'reference', 'SKILL.md'],
-    engines: { node: '>=22.18' },
-    openArtifacts: { protocols },
-  };
-  fs.writeFileSync(path.join(staged, 'package.json'), JSON.stringify(pkg, null, 2));
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const packed = spawnSync(npm, ['pack', staged, '--pack-destination', work, '--json', '--silent'], { encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 << 20 });
-  assert.equal(packed.status, 0, packed.stderr);
-  const data = fs.readFileSync(path.join(work, path.basename(JSON.parse(packed.stdout)[0].filename)));
-  return { pkg, data, integrity: `sha512-${createHash('sha512').update(data).digest('base64')}` };
-}
-
-/** A fake npm registry with one version of `@openartifactsai/cli`; records the paths asked for. */
-async function startRegistry(runtime) {
-  const requests = [];
-  const server = createServer((req, res) => {
-    requests.push(req.url ?? '');
-    const base = `http://127.0.0.1:${server.address().port}`;
-    if (req.url === '/@openartifactsai%2fcli') {
-      const packument = { name: runtime.pkg.name, 'dist-tags': { latest: version }, versions: { [version]: { ...runtime.pkg, dist: { tarball: `${base}/tarballs/cli.tgz`, integrity: runtime.integrity } } } };
-      // gzip-encoded with the encoded size as content-length, as registry.npmmirror.com (Doubao's npm registry) sends it.
-      const body = gzipSync(JSON.stringify(packument));
-      res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'content-length': String(body.length) });
-      return res.end(body);
-    }
-    if (req.url === '/tarballs/cli.tgz') {
-      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(runtime.data.length) });
-      return res.end(runtime.data);
-    }
-    res.writeHead(404).end();
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}/`, requests, close: () => new Promise(resolve => server.close(resolve)) };
-}
 
 describe('Doubao Work plugin: the ZIP, the launcher and the runtime it downloads', { skip }, () => {
   const ctx = {};
