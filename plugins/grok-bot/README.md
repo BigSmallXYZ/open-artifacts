@@ -31,6 +31,8 @@ All your Bots share your private skills.
    **Agent plugins** in the sidebar, then **Steps** on Grok Bot's row: **Download the ZIP** saves it to your Downloads
    folder.
 2. In Grok Bot, open a chat with one of your Bots and attach the ZIP to a message, without extracting it.
+   Or attach nothing and name the ZIP's full path in the message, when it is in your home folder: the Bot copies it from
+   your computer, which you approve once.
 3. Send it with the message that `open-artifacts agents guide grok-bot` prints (Desktop: **Copy the Prompt**). It asks the
    Bot to save the `skills/open-artifacts` folder word for word as a private skill named `open-artifacts`, to read it
    back, and to tell you its version.
@@ -61,6 +63,12 @@ start a Bot's turn, so what you sent waits until then, or until the Bot's next O
 
 After you update Open Artifacts, send a Bot the new ZIP with the same message. The skill names one exact version of the
 command line, so a skill you have not replaced keeps running the version it was made for.
+
+## Uninstall
+
+In Grok Bot, open **Connect apps**, the connected count next to the title, then `open-artifacts` under **Private skills**,
+and choose **Delete skill**. That removes it for all your Bots. Your artifacts and Open Artifacts itself stay on your
+computer.
 
 ## What it adds
 

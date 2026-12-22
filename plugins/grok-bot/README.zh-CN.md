@@ -27,6 +27,7 @@ Grok Bot 没有上传 skill 的页面，所以要把 ZIP 交给一个 Bot，由�
    `<home>/agent-plugins/grok-bot/open-artifacts-grok-bot.zip`，不下载任何东西。在 Open Artifacts Desktop 里，打开侧边栏的
    **Agent 插件**，在 Grok Bot 那一行点 **查看步骤**，再点 **下载 ZIP 包**，它会存到「下载」文件夹。
 2. 在 Grok Bot 里打开和任意一个 Bot 的对话，把 ZIP 附到消息里，不用解压。
+   ZIP 在你的主目录里时，也可以不附文件，在消息里写上它的完整路径：Bot 会自己从你的电脑复制过去，你批准一次即可。
 3. 附上 `open-artifacts agents guide grok-bot` 打印的那段话一起发送（Desktop：**复制提示词**）。它请 Bot 把
    `skills/open-artifacts` 文件夹一字不差地存成名为 `open-artifacts` 的私有 skill，再读回来核对，并告诉你版本。
 4. 允许 Bot 在你的电脑上运行命令：在它询问时允许，或者到 **Settings → Computer → Your computer → Execution on this
@@ -52,6 +53,11 @@ Bot 在这个对话里下一次运行 Open Artifacts 命令。
 
 更新 Open Artifacts 之后，把新的 ZIP 和同样的话再发给一个 Bot。skill 里写的是命令行的确切版本，所以没有替换的 skill 会一直运行
 它生成时的那个版本。
+
+## 卸载
+
+在 Grok Bot 里打开 **Connect apps**，点标题旁的已连接数量，在 **Private skills** 下打开 `open-artifacts`，再点
+**Delete skill**。你的所有 Bot 都会失去这个 skill；作品和 Open Artifacts 本身仍留在你的电脑上。
 
 ## 包含什么
 
