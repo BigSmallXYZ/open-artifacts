@@ -129,6 +129,10 @@ the table adds a row and the one on the right adds a column. Drag a divider to r
 **Full page width** on, the two adjacent columns share the same total width. With default or left alignment
 and two or more columns, drag the vertical handle on the right edge to resize all columns in proportion.
 
+Click the dots at the top left of the table to copy it. **Copy as Markdown** uses the first row as the header
+and puts a merged cell's text only in its top-left position. **Copy as image** keeps the layout and styling
+of the whole table in a PNG.
+
 - Column width: `colwidth` in pixels (48–4000), given to all the column's cells by a single `set`:
   `{"op": "set", "target": {"kind": "blocks", "ids": ["<cell>", "<cell>"]}, "attrs": {"colwidth": [200]}}`. The
   table itself has no width.

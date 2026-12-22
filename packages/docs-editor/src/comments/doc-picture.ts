@@ -1,9 +1,9 @@
 /**
- * The picture kept with a marked comment: the part of the open tab under the marks, drawn from the page as the person
+ * A table or the area under a marked comment, drawn from the page as the person
  * sees it (fonts, pictures, tables, charts), without comment highlights, other people's carets or the selection.
  *
- * The doc's own exports (PDF, Word, HTML) lay the text out again on paper, not as it shows here, so the picture is taken
- * from the page itself: only the top-level blocks the box crosses are copied with their computed styles
+ * The doc's own exports (PDF, Word, HTML) lay the text out again on paper, so the picture is taken from the page
+ * itself. The table or the top-level blocks the comment crosses are copied with their computed styles
  * (`captureHtml`), set where they are in the box, and painted through an SVG `<foreignObject>` with the page's fonts. A
  * long doc costs what the box shows, never the whole tab. What cannot be drawn that way (a video frame, a canvas from
  * another site, an embedded frame) makes the picture fail, so the comment asks to try again or to post without it,
@@ -67,18 +67,37 @@ export async function docPicture(box: AnnotationBox, scale: number): Promise<Blo
     if (!(child instanceof HTMLElement)) continue;
     const at = toSpace(shown, child.getBoundingClientRect());
     if (at.y > box.y + box.h || at.y + at.h < box.y || at.x > box.x + box.w || at.x + at.w < box.x) continue;
-    const why = undrawable(child);
-    if (why) throw new Error(why);
     parts.push({ element: child, at });
+  }
+  return drawParts(shown, parts, box, scale);
+}
+
+/** Capture the table itself. Its scroll container clips wide columns and can include the surrounding page. */
+export async function tablePicture(table: HTMLTableElement): Promise<Blob> {
+  const shown = shownTab();
+  if (!shown || !shown.view.dom.contains(table)) throw new Error('The table is no longer in view.');
+  const box = toSpace(shown, table.getBoundingClientRect());
+  if (!box.w || !box.h) throw new Error('The table has no size.');
+  const scale = Math.min(2, Math.sqrt(16_777_216 / (box.w * box.h)));
+  return drawParts(shown, [{ element: table, at: box }], box, scale);
+}
+
+async function drawParts(shown: ShownTab, parts: { element: HTMLElement; at: AnnotationBox }[], box: AnnotationBox, scale: number): Promise<Blob> {
+  for (const { element } of parts) {
+    const why = undrawable(element);
+    if (why) throw new Error(why);
   }
   const k = await exportKit();
   // Comment highlights, carets and selected cells leave the copy: the styles are read while the page is so marked,
   // which `captureHtml` does before its first wait.
-  const page = view.dom.closest<HTMLElement>('.doc-page') ?? view.dom;
+  const page = shown.view.dom.closest<HTMLElement>('.doc-page') ?? shown.view.dom;
   page.setAttribute('data-doc-capturing', '');
   let copies: Array<Promise<string>>;
   try {
-    copies = parts.map(part => k.captureHtml(part.element, 'raster', () => undefined));
+    copies = parts.map(({ element }) => k.captureHtml(element, 'raster', () => {
+      // A comment can have a partial preview. A copied table must include every picture.
+      if (element instanceof HTMLTableElement) throw new Error('A table image could not be read.');
+    }));
   } finally {
     page.removeAttribute('data-doc-capturing');
   }

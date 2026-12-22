@@ -29,12 +29,17 @@ export function copyWidgetPicture(picture: DrawnPicture | null, noun: WidgetNoun
     toast.add({ title: cantBeImage(noun), type: 'error' });
     return;
   }
-  // The bytes are handed over as a promise, so the write still counts as part of the click.
-  const item = new ClipboardItem({ 'image/png': pngOf(picture) });
-  navigator.clipboard.write([item]).then(
-    () => announce('Image copied'),
-    () => toast.add({ title: 'Couldn’t copy the image. Try again.', type: 'error' }),
-  );
+  void copyPng(pngOf(picture));
+}
+
+/** Hand over the promise during the click, while the browser still allows a write. */
+export async function copyPng(png: Promise<Blob>): Promise<void> {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    announce('Image copied');
+  } catch {
+    toast.add({ title: 'Couldn\u2019t copy the image. Try again.', type: 'error' });
+  }
 }
 
 async function saveImage(name: string, data: Blob): Promise<void> {

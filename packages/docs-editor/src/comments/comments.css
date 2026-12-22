@@ -11,7 +11,7 @@
   background: var(--doc-comment-active);
 }
 
-/* While a marked comment's picture is taken, what is not the doc's content leaves the copy. */
+/* Keep editing and review highlights out of pictures of the page. */
 [data-doc-capturing] .doc-comment-anchor,
 [data-doc-capturing] .doc-comment-cell,
 [data-doc-capturing] .doc-comment-block,
@@ -25,8 +25,19 @@
   text-decoration: none !important;
 }
 
+[data-doc-capturing] table :is(.doc-selected, .ProseMirror-selectednode) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+[data-doc-capturing] table .doc-find-match {
+  background: transparent !important;
+}
+
 [data-doc-capturing] .doc-peer-caret,
 [data-doc-capturing] .doc-peer-label,
+[data-doc-capturing] table li.ProseMirror-selectednode::after,
+[data-doc-capturing] .column-resize-handle,
 [data-doc-capturing] .selectedCell::after {
   display: none !important;
 }

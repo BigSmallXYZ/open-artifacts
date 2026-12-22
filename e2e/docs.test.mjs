@@ -4189,9 +4189,34 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       const saved = async () => (await ctx.cli.run(['read', root, tab])).stdout;
       await page.click(...await page.evaluate(placeOf(handle)));
       assert.ok(await page.waitFor(`!!${row('Delete table')}`, 5000), 'the click did not open the table menu');
-      assert.deepEqual(await inEditor(page, rows), ['Comment', 'Add a reaction', 'Full page width', 'Table left ✓', 'Table center', 'Table right',
+      const copyRows = ['Copy as Markdown', 'Copy as image'];
+      assert.deepEqual(await inEditor(page, rows), ['Comment', 'Add a reaction', ...copyRows, 'Full page width', 'Table left \u2713', 'Table center', 'Table right',
         'All borders ✓', 'Row lines only', 'No borders', 'Delete table']);
       assert.match(await inEditor(page, `(${tableMenu})?.textContent`), /Full page width\s*Table alignment\s*Table left.*Table right\s*Table borders\s*All borders/);
+
+      // Read both clipboard payloads without overwriting the user's clipboard or selecting the table first.
+      await page.evaluateAll(`if (navigator.clipboard) {
+        navigator.clipboard.writeText = async text => { window.tableText = text };
+        navigator.clipboard.write = async ([item]) => {
+          const bitmap = await createImageBitmap(await item.getType('image/png'));
+          const { width, height } = bitmap;
+          const ctx = new OffscreenCanvas(width, height).getContext('2d');
+          ctx.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          const last = ctx.getImageData(0, height - 50, width, 50).data;
+          window.tableImage = { width, height, ink: last.some((v, i) => i % 4 === 0 && v < 128 && last[i + 3] > 128) };
+        };
+      }`);
+      await clickInEditor(page, row('Copy as Markdown'));
+      assert.ok(await page.waitFor('window.tableText', 5000), 'no Markdown on the clipboard');
+      assert.equal(await inEditor(page, 'window.tableText'), ['| Layer | From |', '| --- | --- |', '| Rules | The prompt |', '| Types | The list |'].join('\n'));
+      await openMenu();
+      const rect = await inEditor(page, "document.querySelector('.doc-text table')?.getBoundingClientRect().toJSON()");
+      await clickInEditor(page, row('Copy as image'));
+      assert.ok(await page.waitFor('window.tableImage', 10000), 'no PNG on the clipboard');
+      assert.deepEqual(await inEditor(page, 'window.tableImage'), { width: Math.round(rect.width * 2), height: Math.round(rect.height * 2), ink: true });
+      assert.deepEqual(await inEditor(page, order), before);
+      await openMenu();
 
       // Each row sets the table, saves it and says so; a row that is already so says nothing.
       await clickInEditor(page, row('Table center'));
@@ -4224,7 +4249,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await sleep(300);
       assert.equal(await inEditor(page, `document.querySelector('.doc-text .column-resize-handle') ? true : null`), null, 'the last edge has a handle');
       await openMenu();
-      assert.deepEqual(await inEditor(page, rows), ['Comment', 'Add a reaction', 'Full page width \u2713', 'Fit to text', 'All borders', 'Row lines only \u2713', 'No borders', 'Delete table']);
+      assert.deepEqual(await inEditor(page, rows), ['Comment', 'Add a reaction', ...copyRows, 'Full page width \u2713', 'Fit to text', 'All borders', 'Row lines only \u2713', 'No borders', 'Delete table']);
       await clickInEditor(page, row('Full page width'));
       assert.ok(await until(async () => !/align='full'/.test(await saved()), 10000), `full page width was not taken off: ${await saved()}`);
       assert.ok(await said('Full page width removed'), 'taking full page width off was not said');
@@ -4240,7 +4265,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Suggesting"]')`, 5000), 'Suggesting did not come on');
       await openMenu();
       // Its columns now fill the text, so there is no alignment to choose.
-      assert.deepEqual((await inEditor(page, rows)).slice(2), ['Full page width — Switch to Editing to change table width.',
+      assert.deepEqual((await inEditor(page, rows)).slice(2), [...copyRows, 'Full page width \u2014 Switch to Editing to change table width.',
         'Fit to text \u2014 Switch to Editing to change table width.',
         'All borders — Switch to Editing to change table borders.', 'Row lines only ✓ — Switch to Editing to change table borders.', 'No borders — Switch to Editing to change table borders.', 'Delete table']);
       await page.press('Escape');

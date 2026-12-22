@@ -1,23 +1,30 @@
 /**
  * The handle left of the table under the pointer: dragged, it moves the whole table to where it is dropped (never into
- * a table); clicked, it opens the table's menu (comment on it, react to it, how it looks, delete it). Tables are the
+ * a table); clicked, it opens the table's menu (comment, react, copy, change its look, delete). Tables are the
  * only blocks with a handle, and only writers see it.
  */
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, Tip } from '@openartifactsai/editor-kit/react';
+import { toast } from '@openartifactsai/ui';
+import { Copy, Image } from 'lucide-react';
 import type { Node as PMNode } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import { CellSelection, TableMap } from 'prosemirror-tables';
 import type { EditorView } from 'prosemirror-view';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type SelectionActionKey, useSelectionActions } from '../app/selection-actions.ts';
+import { tablePicture } from '../comments/doc-picture.ts';
 import { followBlockDrag, startBlockDrag } from '../editor/block-drag.ts';
 import { useEditor } from '../editor/format.ts';
+import { leafLabel } from '../editor/node-views.ts';
 import { droppingTableInTable, isTable } from '../editor/schema.ts';
+import { copyText } from '../selbar/links.ts';
 import { suggestingNow } from '../suggest/mode.ts';
+import { canCopyImages, copyPng } from '../visuals/picture.ts';
 import type { TableControlProps } from './place.ts';
 import { AnchoredMenu } from './AnchoredMenu.tsx';
 import { type FindTable, type LookContext, tableLookRows } from './table-look.ts';
+import { tableMarkdown } from './table-markdown.ts';
 
 /** The handle's side, as tables.css draws it. */
 const HANDLE = 26;
@@ -105,6 +112,17 @@ function TableMenu({ view, find, at, onClose }: { view: EditorView; find: FindTa
     return action ? [{ key, action }] : [];
   });
   const rows = tableLookRows(table.node, find, lookContext(view, table), announce);
+  const copy = (format: 'markdown' | 'image') => {
+    const now = find(view);
+    if (now && format === 'markdown') {
+      const text = tableMarkdown(now.node, leafLabel);
+      if (text) return void copyText(text, 'Markdown copied');
+    } else if (now) {
+      const element = tableOf(view.nodeDOM(now.pos));
+      if (element) return void copyPng(tablePicture(element));
+    }
+    toast.add({ title: 'Couldn\u2019t copy the table.', type: 'error' });
+  };
   return (
     <AnchoredMenu left={at.left} top={at.top} open side="bottom" align="start" onClose={onClose}>
       {offered.map(({ key, action }) => {
@@ -124,6 +142,13 @@ function TableMenu({ view, find, at, onClose }: { view: EditorView; find: FindTa
           </ChromeMenuItem>
         );
       })}
+      {offered.length > 0 && <ChromeMenuSeparator />}
+      <ChromeMenuItem icon={<Copy className="size-4" />} onSelect={() => copy('markdown')}>
+        Copy as Markdown
+      </ChromeMenuItem>
+      <ChromeMenuItem icon={<Image className="size-4" />} disabled={!canCopyImages()} onSelect={() => copy('image')}>
+        Copy as image
+      </ChromeMenuItem>
       {rows.map(row => (
         <TableLookItem key={row.key} view={view} row={row} />
       ))}
