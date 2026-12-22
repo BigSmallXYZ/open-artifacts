@@ -100,6 +100,14 @@ export function agentAccessOf(value: unknown): AgentAccess {
   return value === 'sharing' || value === 'full' ? value : 'protected';
 }
 
+/** The languages Open Artifacts' own pages have words for: the ones a person may choose over their browser's. */
+export const UI_LANGUAGES = ['en', 'zh-CN', 'pt-BR'] as const;
+export type UiLanguage = (typeof UI_LANGUAGES)[number];
+
+export function uiLanguageOf(value: unknown): UiLanguage | undefined {
+  return UI_LANGUAGES.find((language) => language === value);
+}
+
 /** Settings. */
 export interface OpenArtifactsSettings {
   /** Where types are looked for. `~` is expanded. */
@@ -164,6 +172,11 @@ export interface OpenArtifactsSettings {
    * agent opens that would go to this computer's browser goes to the app instead. Off when unset.
    */
   openInDesktop?: boolean;
+  /**
+   * The language of the pages this computer's daemon serves (the home page, the toolbar around an artifact and the
+   * editors in it), over the browser's: chosen in Settings → Language or `config set language`. Unset: the browser's.
+   */
+  language?: UiLanguage;
   /**
    * Sharing to the web (the share service, `share.ts`): where, and whether at all. Read where {@link sharing} does
    * not set the same thing (`sharingOf`); a change is written to {@link sharing}.

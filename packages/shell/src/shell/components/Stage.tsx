@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, cn } from '@openartifactsai/ui';
 import { copyText } from '../../lib/format.ts';
 import { t } from '../../lib/i18n.ts';
+import { chosenLanguage, viewerLanguage } from '../../lib/language.ts';
 import { attachEmbedLayer, attachFrame, embedded, frameLoaded } from '../bridge.ts';
 import { ask, checkWritten, frameShown, markPhase, newSession, retryBoot, startBlank } from '../actions.ts';
 import { placeToastsOver } from '../frame-toasts.ts';
@@ -18,7 +19,6 @@ import { alignSpin } from '../preboot.ts';
 import { pageBehindDialog } from '../page-inert.ts';
 import { snapshotOf } from '../snapshot.ts';
 import { useBoot, useShell } from '../store.ts';
-import { viewerLanguage } from '../translate.ts';
 import { HandOverPicker, IdleApps, offersHandOver, useHandOverChoices, useHandOverDraft } from './HandOver.tsx';
 import { RestrictedNotice } from './RestrictedNotice.tsx';
 import { StartRequestText, useStartRequest } from './StartRequest.tsx';
@@ -64,7 +64,7 @@ export function PageFrame() {
   const behind = useShell(pageBehindDialog);
   const [covered, setCovered] = useState(true);
   // Computed once: the `comment` thread moves from the Shell's address to the page's.
-  const src = useMemo(() => pageAddress(boot, location.href, embedded, viewerLanguage()), [boot]);
+  const src = useMemo(() => pageAddress(boot, location.href, embedded, viewerLanguage(), chosenLanguage() !== null), [boot]);
   useEffect(() => {
     const rest = addressWithoutThread(location.href);
     if (rest) history.replaceState(history.state, '', rest);

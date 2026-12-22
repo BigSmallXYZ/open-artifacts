@@ -193,6 +193,8 @@ export const ICON = {
   /** A link with an arrow coming in: import from a link. */
   trash: 'M2.75 4.25h10.5M6.25 4.25V3a.75.75 0 0 1 .75-.75h2a.75.75 0 0 1 .75.75v1.25M4 4.25l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6M6.75 7v4M9.25 7v4',
   info: <><circle cx="8" cy="8" r="6" /><path d="M8 7.5v3.25M8 5.25h.01" /></>,
+  /** A letter and a character, one behind the other: the language settings. */
+  language: 'M2 4h6.5M5.25 2.5V4M7 4c-.6 2.6-2.3 4.6-4.75 5.75M3.75 6.25C4.600 7.750 6 9 7.750 9.750M8 13.500l2.750-7 2.750 7M9 11.250h3.500',
   chevron: 'm6 3.5 4.5 4.5L6 12.5',
   chevronBack: 'm10 3.5-4.5 4.5 4.5 4.5',
   tick: 'm3 8.5 3.25 3.25L13 4.75',

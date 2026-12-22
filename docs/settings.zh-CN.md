@@ -190,7 +190,7 @@ open-artifacts config set artifactsDir docs/artifacts --project   # 写进这个
 open-artifacts config unset artifactsLocation [--local | --project]
 ```
 
-- **键：**`artifactsLocation`、`artifactsDir`、`homeWorkspace`、`serverPort`、`agentAccess`、`sharing.enabled`、`sharing.defaultSite`、`sharing.autoShare`，旧的 `share.endpoint` 和 `share.enabled`（会写成取代它们的 `sharing` 键），以及 `orca.wakeIdleAgents` 和 `orca.wakeLine`。`--project` 和 `--local` 只接受前两个。`sharing` 各键见[把作品分享到网上](sharing.zh-CN.md#设置)，`orca` 各键见[叫醒 Orca 终端里的 agent](#你的文件)；它们只有你自己的文件里才有。
+- **键：**`artifactsLocation`、`artifactsDir`、`homeWorkspace`、`serverPort`、`agentAccess`、`sharing.enabled`、`sharing.defaultSite`、`sharing.autoShare`，旧的 `share.endpoint` 和 `share.enabled`（会写成取代它们的 `sharing` 键），`orca.wakeIdleAgents`、`orca.wakeLine`，以及 `language`（[界面语言](library.zh-CN.md)：`en`、`zh-CN` 或 `pt-BR`）。`--project` 和 `--local` 只接受前两个。`sharing` 各键见[把作品分享到网上](sharing.zh-CN.md#设置)，`orca` 各键见[叫醒 Orca 终端里的 agent](#你的文件)；它们只有你自己的文件里才有。
 - **哪个项目：**当前文件夹所在的项目；`--workspace <dir>` 指定另一个。`--harness <name>` 让 `list` 和 `get` 按那个
   应用的会话来回答（`--harness claude-code`）。
 - `list` 给每个值一个 `source`：`local`（你，对这个项目）、`project`（项目的文件）、`user`（你）、`environment`、
@@ -252,7 +252,7 @@ open-artifacts config set agentAccess protected
 或者用浏览器的后退，回到作品库。页面窄于 600 像素时没有标签页：点顶栏的设置按钮，设置在一条带 **‹** 的栏下面打开，点 **‹**
 回来（见[在侧边面板里](library.zh-CN.md#在侧边面板里)）。
 
-浏览器里的设置页跟随[作品库的界面语言](library.zh-CN.md)。浏览器设为葡萄牙语时，点 **Configurações**（设置），
+浏览器里的设置页跟随[作品库的界面语言](library.zh-CN.md)：浏览器的语言，或你在**语言**里选的那种。浏览器设为葡萄牙语时，点 **Configurações**（设置），
 即可选择 **Compartilhamento**（分享）、**Acesso e limites**（权限与限额）等分区。
 
 | 分区 | 在这里做什么 |
@@ -262,6 +262,7 @@ open-artifacts config set agentAccess protected
 | **权限与限额** | 本机作品库的 [Agent 权限](#agent-权限)和[远程访问](#通过-https-打开自己的作品库)；**页面调用模型**里的**以后都允许**和它用的来源、你按类型允许过的类型（每一项都能撤销）、每个作品每小时的调用次数、每次回答最多输出的 token。 |
 | **用量** | 每个作品今天、本月和累计的文本模型调用次数、token 和媒体用量。按**次数**排序时计入文本和媒体调用。**导出 JSON** 和 **导出 CSV** 会分开记录这两类用量。 |
 | **类型** | 类型从哪些文件夹找、**安装类型**、**新建类型**、启用或停用类型、更新或卸载安装的类型、信任项目里的类型（见[自己做类型](custom-types.zh-CN.md)）。你连接的网站上的类型在**模板库**里，这一节有去那里的链接。 |
+| **语言** | 首页、工具栏和编辑器的语言：**跟随浏览器**、English、简体中文或 Português (Brasil)（[哪些编辑器带哪些语言](library.zh-CN.md)）。选完页面重新加载。作品内容保持原文。 |
 | **关于** | 正在运行的版本、**检查更新**、更新方式（**自动更新**、**有更新时提醒**或**关闭**）、有新版本时的更新或**立即重启切换**按钮，以及更新日志。点击首页标题旁边的 `v…` 版本号也会在更新日志顶部打开同样的检查与更新选项。 |
 
 在 daemon 的页面上，地址跟着分区走，形如 `#settings/<分区>`：`http://127.0.0.1:<port>/#settings/types` 打开类型，浏览器
@@ -305,6 +306,7 @@ Skill 文件夹（装没装都列）和每个装了 Skill 的项目，各自显�
   Agent 可以通过[站点远程 MCP](connecting-agents.zh-CN.md#远程-mcp) 查询自己能用的类型。
 - **模型**、**权限与限额**和**用量**适用于站点允许查看者在本浏览器使用自己模型密钥的情况。
 - [**默认文件夹**](library.zh-CN.md#在站点上的文件夹)决定新作品存放在哪里。
+- **语言**让本站的页面和编辑器用你选的语言显示，由本浏览器记住。
 - [**成员会话**](hosting.zh-CN.md#成员会话)让站点管理员可以将成员从所有设备上登出。
 - **回收站**可以恢复作品，作品所有者还可以永久删除作品。
 

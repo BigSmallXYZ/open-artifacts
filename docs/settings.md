@@ -216,7 +216,7 @@ open-artifacts config unset artifactsLocation [--local | --project]
 
 - **Keys:** `artifactsLocation`, `artifactsDir`, `homeWorkspace`, `serverPort`, `agentAccess`, `sharing.enabled`,
   `sharing.defaultSite`, `sharing.autoShare`, the older `share.endpoint` and `share.enabled` (written as the
-  `sharing` keys that replaced them), `orca.wakeIdleAgents` and `orca.wakeLine`. `--project` and `--local` take the
+  `sharing` keys that replaced them), `orca.wakeIdleAgents`, `orca.wakeLine` and `language` (the [pages' language](library.md): `en`, `zh-CN` or `pt-BR`). `--project` and `--local` take the
   first two. The `sharing` keys are about [sharing an artifact to the web](sharing.md#settings), the `orca` keys about
   [waking agents in Orca's terminals](#your-file); only your own file has them.
 - **Which project:** the one the current folder is in; `--workspace <dir>` names another. `--harness <name>` makes
@@ -290,7 +290,8 @@ the page is narrow, as in a side panel). The Artifacts tab, or the browser's Bac
 pixels the page has no tabs: the settings button in its bar opens Settings under a bar whose **‹** comes back ([In a
 side panel](library.md#in-a-side-panel)).
 
-In the browser, Settings follows the [library's language](library.md). If your browser is set to Portuguese,
+In the browser, Settings follows the [library's language](library.md): the browser's, or the one you choose in
+**Language**. If your browser is set to Portuguese,
 open **Configurações** and choose a section such as **Compartilhamento** (Sharing) or **Acesso e limites** (Access & limits).
 
 | Section | What you do there |
@@ -300,6 +301,7 @@ open **Configurações** and choose a section such as **Compartilhamento** (Shar
 | **Access & limits** | [Agent permissions](#agent-permissions) and [Remote access](#open-your-library-over-https) for the local library, then, under **Model use by pages**, **Always allow** and the source it uses, the types you allowed as a whole (each can be taken back), the calls per artifact per hour and the output tokens per answer. |
 | **Usage** | Text model calls, tokens and media use for each artifact today, this month and in all. Sorting by **Calls** includes both text and media. **Export JSON** and **Export CSV** keep the counts separate. |
 | **Types** | Where types are found, **Install type**, **New type**, turning a type on or off, updating or uninstalling an installed type, trusting a project's types ([Your own types](custom-types.md)). The types on the sites you connected are in **Templates**, which this section links to. |
+| **Language** | The language of the home page, the toolbar and the editors: **Same as the browser**, English, 简体中文 or Português (Brasil) ([which editors have which](library.md)). The page loads again in it. Your content stays as written. |
 | **About** | The version running, **Check for updates**, the update mode (**Automatic**, **Notify me**, or **Off**), an update or **Restart now** when a newer version is offered or waiting, and the changelog. Clicking the `v…` badge next to the home page title opens the same update controls above the changelog. |
 
 On the daemon's page the address follows the section, `#settings/<section>`: `http://127.0.0.1:<port>/#settings/types`
@@ -363,6 +365,7 @@ the site and your role.
   [site's MCP server](connecting-agents.md#remote-mcp) lists the types an agent can use.
 - **Models**, **Access & limits** and **Usage** apply when the site lets viewers use their own model keys in this browser.
 - [**Default folder**](library.md#folders-on-a-site) sets where new artifacts go.
+- **Language** shows the site's pages and editors in the language you choose, remembered by this browser.
 - [**Member sessions**](hosting.md#member-sessions) lets a site admin sign a member out on all devices.
 - **Trash** lets you restore an artifact. Its owner can also delete it forever.
 

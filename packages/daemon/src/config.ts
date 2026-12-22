@@ -21,6 +21,8 @@ import {
   ORCA_WAKE_MODES,
   PROJECT_SETTINGS_FILE,
   PROJECT_SETTINGS_KEYS,
+  UI_LANGUAGES,
+  uiLanguageOf,
   type ArtifactsLocation,
   type OrcaWakeMode,
   type ConfigListResponse,
@@ -59,6 +61,10 @@ const KEYS: Record<string, { project: boolean; parse(value: string, scope: Confi
       const dir = value.trim();
       return dir.startsWith('~') || isAbsolute(dir) ? dir : fail('homeWorkspace is an absolute path (or ~/...).');
     },
+  },
+  language: {
+    project: false,
+    parse: (value) => uiLanguageOf(value) ?? fail(`language is ${UI_LANGUAGES.join(', ')}; config unset language follows the browser again.`),
   },
   agentAccess: {
     project: false,
@@ -294,6 +300,7 @@ export function configList(workspace: string | null, harness: string | null, har
       source: typeof saved.homeWorkspace === 'string' ? 'user' : process.env.OPEN_ARTIFACTS_HOME_WORKSPACE ? 'environment' : 'default',
     },
     agentAccess: { value: settings.agentAccess, source: from('agentAccess') },
+    language: { value: settings.language ?? 'browser', source: from('language') },
     serverPort: { value: settings.serverPort, source: process.env.OPEN_ARTIFACTS_PORT ? 'environment' : from('serverPort') },
     'share.endpoint': { value: snapshotEndpoint, source: endpointSet ? 'user' : 'default' },
     'share.enabled': { value: sharing.enabled, source: enabledSet ? 'user' : 'default' },

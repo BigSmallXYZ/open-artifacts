@@ -8,6 +8,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   agentAccessOf,
   ARTIFACTS_LOCATIONS,
+  uiLanguageOf,
   DEFAULT_SETTINGS,
   ORCA_WAKE_MODES,
   PROJECT_SETTINGS_FILE,
@@ -41,6 +42,8 @@ export function loadSettings(preset: Pick<CloudPreset, 'publish'> = {}): OpenArt
     ...DEFAULT_SETTINGS,
     ...saved,
     agentAccess: agentAccessOf(saved.agentAccess),
+    // Written on the pages the daemon serves: a value nothing knows is as if unset.
+    language: uiLanguageOf(saved.language),
     typeRoots: { ...DEFAULT_SETTINGS.typeRoots, ...(saved.typeRoots ?? {}) },
     wake: { ...DEFAULT_SETTINGS.wake, ...(saved.wake ?? {}) },
   };

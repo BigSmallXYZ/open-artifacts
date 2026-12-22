@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOK_CONTROLS, MOVEMENT_CONTROLS } from '@openartifactsai/motion-core';
 import { ANNOTATE_WORDS } from '@openartifactsai/editor-kit';
-import { builtInName, formatLabel, languageOf, uiText } from '../src/i18n/labels.ts';
+import { builtInName, editorLanguage, formatLabel, languageOf, uiText } from '../src/i18n/labels.ts';
 import { packages } from '../src/i18n/packs.ts';
 
 test('regional and script-specific editor languages follow the first supported preference', () => {
@@ -60,4 +60,12 @@ test('each editor language says the words of the annotation tools and the number
     const labels: Record<string, string> = (await load()).default;
     for (const word of Object.values(ANNOTATE_WORDS)) assert.ok(Object.hasOwn(labels, word), `${tag}: ${word}`);
   }
+});
+
+test('the address can name the editor’s language, over the browser’s', () => {
+  assert.equal(editorLanguage('?lang=ja-JP', ['zh-CN']), 'ja-JP');
+  assert.equal(editorLanguage('?lang=en', ['zh-CN']), 'en');
+  assert.equal(editorLanguage('?lang=zh-TW', ['en-US']), 'zh-Hant');
+  assert.equal(editorLanguage('?lang=xx', ['zh-CN']), 'en');
+  assert.equal(editorLanguage('', ['zh-CN']), 'zh-Hans');
 });

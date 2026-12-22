@@ -2042,6 +2042,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       return;
     }
     if (p.startsWith(UI_PATHS.shell)) return this.staticUnder(req, res, this.shellDir, p.slice(UI_PATHS.shell.length));
+    // The library page at its own address is the home page: it too carries the chosen language.
+    if (p === LIBRARY_PATH || p === `${LIBRARY_PATH}index.html`) return this.homePage(req, res);
     if (p.startsWith(UI_PATHS.home)) return this.staticUnder(req, res, this.homeDir, p.slice(UI_PATHS.home.length));
     const shell = /^\/a\/(art_[0-9a-z]+)\/?$/.exec(p);
     if (shell) return this.shellPage(req, res, shell[1]!);
@@ -2107,11 +2109,17 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       .pipe(res);
   }
 
+  /** A page of the Shell or the library with the person's `language` setting on `<html>`; with none, as built. */
+  private inChosenLanguage(html: string): string {
+    const { language } = loadSettings(this.preset);
+    return language ? html.replace(/<html\b([^>]*)>/i, `<html$1 data-ui-language="${language}">`) : html;
+  }
+
   /** `GET /`: the library page (the same as at `LIBRARY_PATH`), or a plain list when it is not built. */
   private homePage(req: IncomingMessage, res: ServerResponse): void {
     req.resume();
     try {
-      sendHtml(res, readFileSync(join(this.homeDir, 'library', 'index.html'), 'utf8'));
+      sendHtml(res, this.inChosenLanguage(readFileSync(join(this.homeDir, 'library', 'index.html'), 'utf8')));
       return;
     } catch {
       /* not built: the plain list */
@@ -2281,7 +2289,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const policy = restrictedStatic(this.typeOf(record))
       ? this.ownerRequests.has(req) ? `frame-src ${new URL(await this.ownerAccess.address(this.frameOrigin(id))).origin}` : `frame-src http://*.frame.localhost${port ? `:${port}` : ''}`
       : null;
-    sendHtml(res, (template ?? FALLBACK_SHELL).replace(BOOT_PLACEHOLDER, () => scriptJson(boot)), policy);
+    sendHtml(res, this.inChosenLanguage(template ?? FALLBACK_SHELL).replace(BOOT_PLACEHOLDER, () => scriptJson(boot)), policy);
   }
 
   // ---- library helpers ---------------------------------------------------------------------------------------------

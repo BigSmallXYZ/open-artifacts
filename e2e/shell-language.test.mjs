@@ -1,6 +1,7 @@
 // End-to-end test of the language the editors come up in, in Chrome: a real daemon (in this process, from source, in a
 // temporary home) with a design and a whiteboard. The Shell speaks the browser's language; the editors in its frame
-// have words of their own (35 languages), and the Shell says which to use.
+// have words of their own (35 languages), and the Shell says which to use. A language chosen in Settings → Language goes
+// over the browser's, on the home page too.
 //
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -64,14 +65,13 @@ describe('the editors’ language', { skip: skip() }, () => {
     removeTmp();
   });
 
-  /** Opens `id`'s Shell in a Chrome set to `lang`, and runs `check` on the tab. */
+  /** Opens `id`'s Shell (or, with `home`, the home page) in a Chrome set to `lang`, and runs `check` on the tab. */
   async function inBrowser(lang, check) {
     const browser = await launch({ width: 1200, height: 800, args: [`--lang=${lang}`, `--accept-lang=${lang}`] });
     try {
-      await check(async (id, query = '') => {
-        const page = await browser.load(`${ctx.daemon.origin}/a/${id}${query}`, { ready: "!!document.querySelector('iframe[name]')", ignore: IGNORE });
-        return page;
-      });
+      const open = (id, query = '') => browser.load(`${ctx.daemon.origin}/a/${id}${query}`, { ready: "!!document.querySelector('iframe[name]')", ignore: IGNORE });
+      const home = () => browser.load(`${ctx.daemon.origin}/#settings/language`, { ready: "!!document.querySelector('#oa-set-language')", ignore: IGNORE });
+      await check(open, home);
     } finally {
       await browser.close();
     }
@@ -100,5 +100,29 @@ describe('the editors’ language', { skip: skip() }, () => {
     const board = await open(ctx.board);
     assert.ok(await board.waitFor(EDITOR('whiteboard', 'en', 'Board tools'), 20000), 'the whiteboard editor is in English');
     assert.equal(await address(board), null);
+  }));
+
+  /** Chooses a language in Settings (`''`: the browser's) and waits for the page to come back in it. */
+  async function choose(page, language, shown) {
+    await page.evaluate(`(() => { const select = document.querySelector('#oa-set-language'); select.value = '${language}'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    assert.ok(await page.waitFor(`document.querySelector('#oa-set-language')?.value === '${language}' && document.documentElement.lang === '${shown}'`, 20000), `the home page is in ${shown}`);
+  }
+
+  it('speaks the language chosen in Settings, over the browser’s, until it is left to the browser again', T, () => inBrowser('en-US', async (open, home) => {
+    const settings = await home();
+    assert.equal(await settings.evaluate('document.documentElement.lang'), 'en');
+    await choose(settings, 'zh-CN', 'zh-CN');
+    assert.ok(await settings.evaluate("document.body.innerText.includes('界面语言')"));
+    assert.deepEqual(settings.problems, []);
+
+    const board = await open(ctx.board);
+    assert.equal(await board.evaluate('document.documentElement.lang'), 'zh-CN');
+    assert.ok(await board.waitFor(EDITOR('whiteboard', 'zh-Hans', '白板工具'), 20000), 'the whiteboard editor is in Chinese');
+    assert.equal(await address(board), 'zh-CN');
+
+    await choose(settings, '', 'en');
+    const again = await open(ctx.board);
+    assert.ok(await again.waitFor(EDITOR('whiteboard', 'en', 'Board tools'), 20000), 'the whiteboard editor is in English again');
+    assert.equal(await address(again), null);
   }));
 });

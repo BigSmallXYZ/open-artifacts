@@ -24,8 +24,14 @@ export function languageOf(preferences: readonly string[]): PageLanguage {
   return 'en';
 }
 
+/** `?lang` on the page's address (the toolbar around it passes the viewer's), else the browser's preferences. */
+export function editorLanguage(search: string, preferences: readonly string[]): PageLanguage {
+  const asked = new URLSearchParams(search).get('lang');
+  return languageOf(asked ? [asked] : preferences);
+}
+
 type Messages = Readonly<Record<string, string>>;
-const language = typeof document === 'undefined' ? 'en' : languageOf(navigator.languages ?? [navigator.language]);
+const language = typeof document === 'undefined' ? 'en' : editorLanguage(globalThis.location?.search ?? '', navigator.languages ?? [navigator.language]);
 
 async function loadMessages(): Promise<Messages> {
   if (language === 'en') return {};

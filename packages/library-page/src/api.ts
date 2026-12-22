@@ -4,7 +4,7 @@
  * ({@link ChangelogReader}) and a way to the daemon's settings routes ({@link SettingsApi}). How a session is opened or started and how a thumbnail is taken are the store's
  * `PageHost` (store.ts).
  */
-import type { FolderFollow, FolderSource } from '@openartifactsai/protocol';
+import type { FolderFollow, FolderSource, UiLanguage } from '@openartifactsai/protocol';
 import type { ChangelogAnswer } from './library/changelog.ts';
 import type { FolderRoute } from './library/folder-routes.ts';
 import type { ArtifactList, DeleteAnswer, FolderList, ImportedArtifact, OpenAnswer, PageArtifact, PageFolder } from './library/routes.ts';
@@ -143,6 +143,15 @@ export interface SettingsApi {
    * route with `as=json` and shows the `data:` URL it answers: the page never asks a marketplace's host itself.
    */
   imageUrl?(route: string): string;
+  /** The language of the pages, where the host keeps a choice (Settings → Language); without it there is no section. */
+  language?: LanguageControl;
+}
+
+export interface LanguageControl {
+  /** The person's choice; null: the browser's. */
+  current: UiLanguage | null;
+  /** Keeps a choice and shows the pages in it (the host loads itself again); rejects with why it was not kept. */
+  choose(language: UiLanguage | null): Promise<void>;
 }
 
 /** A store the host hands out (`useSyncExternalStore` shape). */

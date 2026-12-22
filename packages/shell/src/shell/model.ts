@@ -523,18 +523,18 @@ export function inlineView(boot: Pick<ShellBoot, 'type'>, shellHref: string, emb
   ));
 }
 
-/** The types whose editor has words of its own and takes them from `lang`. Motion reads the browser itself. */
-const EDITORS_TOLD_A_LANGUAGE: ReadonlySet<string> = new Set(['data', 'design', 'design-system', 'slides', 'whiteboard']);
+/** The types whose editor has words of its own and takes them from `lang`. */
+const EDITORS_TOLD_A_LANGUAGE: ReadonlySet<string> = new Set(['data', 'design', 'design-system', 'motion', 'slides', 'whiteboard']);
 
 /**
  * The page's address in the frame: the boot's page with `open_artifacts_shell`, `open_artifacts_id`
  * and the `comment` thread taken from the Shell's own address. `null` when
  * there is no page.
  *
- * An editor speaks the `lang` the Shell's address names, else `viewer`, the browser's language. English is every
- * editor's own default, so an English browser adds nothing.
+ * An editor speaks the `lang` the Shell's address names, else `viewer`, the language of the person's choice or the
+ * browser's. English is every editor's own default, so an English browser adds nothing; `chosen` English does.
  */
-export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<ShellBoot, 'type' | 'typeServer'>>, shellHref: string, embedded = false, viewer = ''): string | null {
+export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<ShellBoot, 'type' | 'typeServer'>>, shellHref: string, embedded = false, viewer = '', chosen = false): string | null {
   if (!boot.page) return null;
   const shell = new URL(shellHref);
   const thread = shell.searchParams.get(SHELL_PARAMS.comment);
@@ -545,7 +545,8 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
     // Under their names before the rename too: a type server's page on an older SDK or runtime finds its Shell by them.
     at.searchParams.set(LEGACY_SHELL_PARAMS.shell, shell.origin);
     at.searchParams.set(LEGACY_SHELL_PARAMS.id, boot.id);
-    const language = shell.searchParams.get('lang') ?? (baseLanguage(viewer) === 'en' ? null : viewer || null);
+    // A browser in English leaves the editor to its default; a language the person chose is said, English too.
+    const language = shell.searchParams.get('lang') ?? (!chosen && baseLanguage(viewer) === 'en' ? null : viewer || null);
     if (language !== null && boot.type !== undefined && EDITORS_TOLD_A_LANGUAGE.has(boot.type)) at.searchParams.set('lang', language);
     if (boot.type === 'slides') {
       const path = boot.typeServer ? shell.pathname : `/a/${encodeURIComponent(boot.id)}`;

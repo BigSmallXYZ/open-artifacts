@@ -655,6 +655,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - A real daemon, started in the test's own process from source in a temporary home, with a design and a whiteboard.
 - In a Chrome set to `zh-CN` the frame's address carries `lang=zh-CN`, and the design editor and the whiteboard show their tools' names in Simplified Chinese.
 - `?lang=ja-JP` on the artifact's address overrides the browser's language; in an English Chrome the frame's address has no `lang` and the editor stays English.
+- In an English Chrome, choosing 简体中文 in the home page's Settings → Language reloads it in Chinese, and a whiteboard then opens in Chinese with `lang=zh-CN`; choosing **Same as the browser** brings both back to English.
 
 **The Shell's comments button over a page that annotates** (`shell-comments-button.test.mjs`, Chrome only)
 

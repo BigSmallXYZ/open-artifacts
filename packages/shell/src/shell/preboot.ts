@@ -14,6 +14,7 @@
  */
 
 import type { ShellBoot } from '@openartifactsai/protocol';
+import { viewerLanguage } from '../lib/language.ts';
 
 /** Where the daemon (or a type server) puts the boot object. */
 export const BOOT_GLOBAL = '__OPEN_ARTIFACTS_BOOT__';
@@ -177,7 +178,7 @@ function showError(win: Window): void {
   const skeleton = doc.getElementById(PREBOOT_IDS.skeleton);
   const block = doc.getElementById(PREBOOT_IDS.error);
   if (!block) return;
-  const language = win.navigator?.language ?? '';
+  const language = viewerLanguage(win);
   const text = /^zh\b/i.test(language) ? ERROR_TEXT.zh : /^pt\b/i.test(language) ? ERROR_TEXT.pt : ERROR_TEXT.en;
   const message = block.querySelector('p');
   const button = block.querySelector('button');

@@ -239,6 +239,21 @@ describe('library page: daemon API', () => {
     ]);
   });
 
+  it('keeps the chosen language as the computer’s setting, then loads the page again in it', async () => {
+    const { fetcher, calls } = fakeFetch({ 'config.set': { ok: true } });
+    let loads = 0;
+    const settings = daemonSettings(fetcher, undefined, () => void loads++);
+    assert.equal(settings.language!.current, null);
+    await settings.language!.choose('zh-CN');
+    await settings.language!.choose(null);
+    assert.deepEqual(calls.map((c) => c.url), ['/api/open-artifacts.config.set', '/api/open-artifacts.config.set']);
+    assert.deepEqual(calls.map(bodyOf), [{ key: 'language', value: 'zh-CN' }, { key: 'language', value: null }]);
+    assert.equal(loads, 2);
+    // A choice that was not kept leaves the page as it is, with the reason.
+    await assert.rejects(daemonSettings(fakeFetch({}).fetcher, undefined, () => void loads++).language!.choose('pt-BR'), { message: 'no config.set' });
+    assert.equal(loads, 2);
+  });
+
   it("loads the gallery's pictures from the daemon's own origin: the route is the picture's address", () => {
     const settings = daemonSettings(fakeFetch({}).fetcher);
     assert.equal(settings.imageUrl!('marketplaces.image?name=team&slug=deck&path=preview%2F1.webp'), '/api/open-artifacts.marketplaces.image?name=team&slug=deck&path=preview%2F1.webp');

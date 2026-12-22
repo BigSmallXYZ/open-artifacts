@@ -50,6 +50,7 @@ import {
   type TypeView,
 } from '@openartifactsai/protocol';
 import { listenLibraryStream, type LibraryStreamOptions } from '../../lib/api.ts';
+import { chosenLanguage } from '../../lib/language.ts';
 import { syncFolderAddress, type FolderAddress, type FolderStore } from '../folder-address.ts';
 import { forHost } from '../model.ts';
 
@@ -189,8 +190,17 @@ function folderOf(answer: { folder?: FolderView }): PageFolder {
 export function daemonSettings(
   fetcher: typeof fetch = (...args) => fetch(...args),
   onRuntimeStatus?: (status: RuntimeStatus, checked: boolean) => void,
+  reload: () => void = () => location.reload(),
 ): SettingsApi {
   return {
+    // The daemon writes its `language` setting on the pages it serves: keep it there and load the page again.
+    language: {
+      current: chosenLanguage(),
+      async choose(language) {
+        await libraryCall(fetcher, LIBRARY_ROUTES.configSet, { body: { key: 'language', value: language } });
+        reload();
+      },
+    },
     async call<T>(route: SettingsRoute, init?: SettingsCall): Promise<T> {
       // The type keeps the view to the table; this keeps a caller that got around it there too.
       if (!settingsRouteOf(route)) throw new Error(`not a settings route: ${String(route)}`);

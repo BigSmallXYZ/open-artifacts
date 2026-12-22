@@ -934,7 +934,7 @@ export interface ArtifactsPageProps {
   cardActions?: readonly CardAction[];
   /**
    * The settings view's sections, in order: the shared ones by id and the host's own (default
-   * `['models', 'access', 'usage', 'types', 'about']`). The view is there only with `PageEnv.settings`.
+   * `['sharing', 'models', 'access', 'usage', 'types', 'language', 'about']`). The view is there only with `PageEnv.settings`.
    */
   settingsSections?: readonly SettingsSectionEntry[];
   /**

@@ -1,8 +1,9 @@
 /**
- * The Shell and library follow the browser language and share the settings dictionaries.
+ * The Shell and library follow the browser language, or the one the person chose, and share the settings dictionaries.
  * `t('key', { name: value })` fills `{name}` placeholders.
  */
 import { en, isKey, ptBR, SETTINGS_EN, SETTINGS_PT_BR, SETTINGS_ZH, zh } from '@openartifactsai/library-page/words';
+import { viewerLanguage } from './language.ts';
 import shellPtBR from './locales/pt-BR.json' with { type: 'json' };
 
 const EN = {
@@ -2267,8 +2268,8 @@ export function localeOf(language: string | undefined): Locale {
   return 'en';
 }
 
-/** The pages' locale, from `navigator.language`. */
-export const locale: Locale = localeOf(typeof navigator === 'undefined' ? undefined : navigator.language);
+/** The pages' locale: the language the person chose, else the browser's. */
+export const locale: Locale = localeOf(viewerLanguage());
 
 /** Fills `{name}` placeholders. */
 export function fill(template: string, vars?: Record<string, string | number>): string {

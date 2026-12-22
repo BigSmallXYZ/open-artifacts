@@ -14,6 +14,7 @@ import type { Key } from '@openartifactsai/library-page/words';
 import { LIBRARY_ROUTES, type ArtifactView, type FolderView, type HomeToHost, type LibraryEvent } from '@openartifactsai/protocol';
 import type { MediaDescribeRequest, MediaDescribeResult, MediaListResponse, MediaSetRequest, MediaTestRequest, MediaTestResult, UsageSummaryResponse } from '@openartifactsai/protocol';
 import { libraryText, type Locale, type MessageKey } from '../lib/i18n.ts';
+import { chosenLanguage, keepLanguage } from '../lib/language.ts';
 import type { ModelsApi } from '../lib/models-backend.ts';
 import type { HomeHost } from './host.ts';
 import { pathOfFolder } from './folder-address.ts';
@@ -218,6 +219,14 @@ export interface SiteMediaRoutes {
 export function siteSettings(models: SiteModelRoutes | null, endpoints?: readonly string[], media: SiteMediaRoutes | null = null): SettingsApi {
   const refuse = (route: string) => Promise.reject(new Error(`${route} is not offered on a site.`));
   return {
+    // The choice of language is this browser's: every page of the site reads it there.
+    language: {
+      current: chosenLanguage(),
+      async choose(language) {
+        keepLanguage(language);
+        location.reload();
+      },
+    },
     ...(models || media ? { browserKeys: endpoints?.length ? { endpoints } : {} } : {}),
     ...(media ? { browserMedia: models ? {} : { only: true } } : {}),
     call<T>(route: SettingsRoute, init?: { query?: Record<string, string>; body?: unknown }): Promise<T> {
@@ -284,11 +293,12 @@ export interface SiteFacts {
 }
 
 /** A section of a site's Settings: the shared ones on this browser's models, and the site's own (types, member sessions, trash). */
-export type SiteSection = 'types' | 'models' | 'access' | 'usage' | 'default-folder' | 'member-sessions' | 'trash';
+export type SiteSection = 'types' | 'models' | 'access' | 'usage' | 'default-folder' | 'member-sessions' | 'language' | 'trash';
 
 /**
  * A site's Settings sections, in order: Types (the published catalog or a read-only list), Models, Access & limits and Usage (a site whose
- * pages ask the viewer's own key), Default folder, Member sessions (admins only), and Trash. Visitors have no Settings.
+ * pages ask the viewer's own key), Default folder, Member sessions (admins only), Language (kept in this browser), and
+ * Trash. Visitors have no Settings.
  */
 export function siteSections(facts: SiteFacts): SiteSection[] {
   if (!facts.signedIn) return [];
@@ -298,7 +308,7 @@ export function siteSections(facts: SiteFacts): SiteSection[] {
   else if (facts.media) sections.push('models', 'usage');
   sections.push('default-folder');
   if (facts.siteAdmin) sections.push('member-sessions');
-  return [...sections, 'trash'];
+  return [...sections, 'language', 'trash'];
 }
 
 /**
