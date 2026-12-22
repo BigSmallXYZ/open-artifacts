@@ -14,6 +14,7 @@ import type { ArtifactView, DaemonState, HarnessStart, HarnessesResponse, Sessio
 import { readDaemon } from '../src/client.ts';
 import { startDaemon, type Daemon } from '../src/daemon.ts';
 import { addUserProfile, sanitizeAdapterProfile, shippedProfilesDir, startOf, validStart } from '../src/harness-profiles.ts';
+import { appHome, nudgeReady } from '../src/nudge.ts';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -151,6 +152,46 @@ test('profileStarters: an app is offered while its program is found and its app 
   assert.equal(profileStarterHarness('profile:fakeapp'), 'fakeapp');
   assert.equal(profileStarterHarness('profile:'), null);
   assert.equal(profileStarterHarness('c12'), null);
+});
+
+test('OPEN_ARTIFACTS_APP_HOME: an Antigravity running in the person\'s home is neither offered nor woken while the variable names a folder without it', () => {
+  // The person's home, where Antigravity runs: its command line, and the hub file of a live process.
+  const person = tempDir('open-artifacts-person-home-');
+  const antigravity = join(person, '.gemini', 'antigravity');
+  mkdirSync(join(antigravity, 'bin'), { recursive: true });
+  writeFileSync(join(antigravity, 'bin', 'agentapi'), '');
+  mkdirSync(join(antigravity, 'daemon'), { recursive: true });
+  writeFileSync(join(antigravity, 'daemon', 'hub_1.json'), JSON.stringify({ pid: process.pid, httpPort: 1, csrfToken: 'tok' }));
+  // What the tests point the variable at: a folder with no app in it.
+  const empty = tempDir('open-artifacts-app-home-');
+  const names = ['HOME', 'USERPROFILE', 'OPEN_ARTIFACTS_APP_HOME', 'OPEN_ARTIFACTS_ANTIGRAVITY_AGENTAPI', 'OPEN_ARTIFACTS_HARNESS_PROFILES'] as const;
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const offered = (): string[] => profileStarters(new Set(), { harnesses: () => ['antigravity'] }).map((s) => s.id);
+  try {
+    // os.homedir() reads HOME (USERPROFILE on Windows): this is the person's home now. The shipped profile.
+    process.env.HOME = process.env.USERPROFILE = person;
+    process.env.OPEN_ARTIFACTS_HARNESS_PROFILES = SHIPPED;
+    delete process.env.OPEN_ARTIFACTS_ANTIGRAVITY_AGENTAPI;
+    // Not set: `~/` is the person's home, so the running app is offered and its sessions can be woken.
+    delete process.env.OPEN_ARTIFACTS_APP_HOME;
+    assert.equal(appHome(), person);
+    assert.deepEqual(offered(), ['profile:antigravity']);
+    assert.equal(nudgeReady('antigravity'), true);
+    // Set: `~/` is that folder, and nothing of the person's home is looked at, wherever else the app is installed.
+    process.env.OPEN_ARTIFACTS_APP_HOME = empty;
+    assert.equal(appHome(), empty);
+    assert.deepEqual(offered(), []);
+    assert.equal(nudgeReady('antigravity'), false);
+    // A test that needs the app gives it a home of its own.
+    process.env.OPEN_ARTIFACTS_APP_HOME = person;
+    process.env.HOME = process.env.USERPROFILE = empty;
+    assert.deepEqual(offered(), ['profile:antigravity']);
+  } finally {
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  }
 });
 
 test('profileSessionModels: a profile without modelsFrom offers its own models', async () => {

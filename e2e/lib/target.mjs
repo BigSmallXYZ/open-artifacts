@@ -5,6 +5,11 @@
 // E2E_KEEP=1    keep the temporary folders (their paths are printed)
 // OPEN_ARTIFACTS_DOWNLOADS  set to `folder` here unless you set it: see below
 // OPEN_ARTIFACTS_GITHUB_API, OPEN_ARTIFACTS_GITHUB_RAW  set to a port nobody listens on unless you set them: see below
+// OPEN_ARTIFACTS_HOME_WORKSPACE, OPEN_ARTIFACTS_APP_HOME  empty temporary folders unless you set them: see below
+// OPEN_ARTIFACTS_PASEO, OPEN_ARTIFACTS_ORCA, OPEN_ARTIFACTS_RELEASE_NOTES  `off` unless you set them: see below
+//
+// These are set here, which every suite imports, rather than in run.mjs: a suite run by hand
+// (`node --test e2e/<suite>.test.mjs`) is kept from this computer's own folders, apps and the web as one run there is.
 //
 // Every type is copied out of the tree into a temporary folder before it runs, as someone who installs the skill
 // would have it: outside this repository, so nothing resolves from its node_modules. Each test file gets a server
@@ -36,6 +41,35 @@ process.env.OPEN_ARTIFACTS_DOWNLOADS ??= 'folder';
 // (lib/fake-github.mjs) and points these at it.
 process.env.OPEN_ARTIFACTS_GITHUB_API ??= 'http://127.0.0.1:9/api';
 process.env.OPEN_ARTIFACTS_GITHUB_RAW ??= 'http://127.0.0.1:9/raw';
+
+// Nor the release notes of a newer runtime on offer, which the library page would ask of the web: `off` asks nowhere.
+// The installed version's notes still come from the CHANGELOG.md the daemon carries.
+process.env.OPEN_ARTIFACTS_RELEASE_NOTES ??= 'off';
+
+/** Folders made for this file's whole process (processDir), removed as it exits: removeTmp in a suite's `after` leaves them. */
+const processDirs = [];
+
+/** Sets the variable `name` to a new empty temporary folder, unless it is set. */
+function processDir(name, prefix) {
+  if (process.env[name]) return;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  processDirs.push(dir);
+  process.env[name] = dir;
+}
+
+// The person's Open Artifacts folder (`homeWorkspace`), where a session's artifacts go when nothing says otherwise:
+// a temporary one, so no suite writes into the real ~/OpenArtifacts. A suite that tests where artifacts go names its own.
+processDir('OPEN_ARTIFACTS_HOME_WORKSPACE', 'open-artifacts-e2e-home-workspace-');
+
+// Nor does a test meet the agent apps of the computer it runs on: a daemon offers, starts and wakes sessions in the ones
+// it finds, and a running Antigravity would be offered as "New session in Antigravity" beside a suite's own app. A
+// profile's `nudge` and `start` look for an app's program and the files it writes while it runs under `~/`, which is
+// OPEN_ARTIFACTS_APP_HOME when it is set: here a folder with no app in it. Paseo's and Orca's command lines, apps that
+// host several agents, are not looked for at all. A suite that needs an app gives its daemon a stand-in: an app home of
+// its own, or the variable pointed at a script.
+processDir('OPEN_ARTIFACTS_APP_HOME', 'open-artifacts-e2e-app-home-');
+process.env.OPEN_ARTIFACTS_PASEO ??= 'off';
+process.env.OPEN_ARTIFACTS_ORCA ??= 'off';
 
 export const typePath = type => path.join(target, type);
 
@@ -98,8 +132,15 @@ export function removeTmp() {
 }
 
 // A test file that is signalled (Ctrl-C, `timeout`, node --test cancelling it) runs no `after` hook. SIGKILL can't be
-// caught: after one, `pgrep -fl open-artifacts-e2e` finds what is left.
-process.on('exit', removeTmp);
+// caught: after one, `pgrep -fl open-artifacts-e2e` finds what is left. The process's own folders go last, once nothing
+// started for the file runs any more.
+process.on('exit', () => {
+  removeTmp();
+  for (const dir of processDirs.splice(0)) {
+    if (keep) console.log(`# kept ${dir}`);
+    else fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
 // `on`, not `once`: node --test passes a signal on, and a second one must not end the process halfway through the clean-up.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(128 + os.constants.signals[signal]));
 

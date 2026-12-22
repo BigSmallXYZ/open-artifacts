@@ -183,22 +183,28 @@ CLI; a malformed one refused; in Chrome, the film played and the round trip thro
 the built Motion type.
 
 `npm test` preloads `scripts/test-env.mjs` (`node --import`), which points `OPEN_ARTIFACTS_HOME_WORKSPACE` at a temporary
-folder, and `e2e/run.mjs` does the same for the suites: a test that makes an artifact without naming a folder never
-writes into the real `~/OpenArtifacts`. Running one test file by hand, pass the same flag
-(`node --import ./scripts/test-env.mjs --test <file>`), or use `packages/daemon/test/helpers.ts`, which sets it too.
+folder, and `e2e/lib/target.mjs` does the same for the e2e suites (every suite imports it, so a suite run by hand with
+`node --test` is covered too; its folders are removed when the suite's process exits): a test that makes an artifact
+without naming a folder never writes into the real `~/OpenArtifacts`. Running one unit test file by hand, pass the
+same flag (`node --import ./scripts/test-env.mjs --test <file>`), or use `packages/daemon/test/helpers.ts`, which sets
+it too.
 
-Both also point `OPEN_ARTIFACTS_APP_HOME` at an empty temporary folder (unless it is set): the home folder `~/` stands
-for in a profile's `nudge` and `start` (`appHome` in `packages/daemon/src/nudge.ts`; default: the person's home), where
-agent apps keep their programs and the files they write while they run. A daemon under test therefore never offers,
-wakes or starts a session of an agent app it would find there, such as an Antigravity that happens to be running on the
-machine (its hub file is looked for under `~/.gemini`). A command a profile names by an absolute path or on `PATH`
-(Codex's `nudge`) is not looked for under it. `helpers.ts` does not set this one, so pass the preload when running a
-daemon test file by hand.
+`scripts/test-env.mjs` also points `OPEN_ARTIFACTS_APP_HOME` at an empty temporary folder (unless it is set), and so
+does `e2e/lib/target.mjs`, which every e2e suite imports (a suite run by hand with `node --test` included): the home
+folder `~/` stands for in a profile's `nudge` and `start` (`appHome` in `packages/daemon/src/nudge.ts`; default: the
+person's home), where agent apps keep their programs and the files they write while they run. A daemon under test
+therefore never offers, wakes or starts a session of an agent app it would find there, such as an Antigravity that
+happens to be running on the machine (its hub file is looked for under `~/.gemini`). A command a profile names by an
+absolute path or on `PATH` (Codex's `nudge`) is not looked for under it. `helpers.ts` does not set this one, so pass
+the preload when running a daemon test file by hand. `session-starter.test.ts` checks that the variable hides an app
+running in the person's home.
 
-Both also set `OPEN_ARTIFACTS_PASEO`, `OPEN_ARTIFACTS_ORCA` and `OPEN_ARTIFACTS_RELEASE_NOTES` to `off` unless they are set (`helpers.ts` always sets Paseo and Orca): a
+`scripts/test-env.mjs` also sets `OPEN_ARTIFACTS_PASEO`, `OPEN_ARTIFACTS_ORCA` and `OPEN_ARTIFACTS_RELEASE_NOTES` to
+`off` unless they are set, and so does `e2e/lib/target.mjs` (`helpers.ts` always sets Paseo and Orca): a
 daemon under test does not look for the command lines of Paseo and Orca, apps that host several agents, so it never
-offers or starts a session in one running on the machine (`hostProgram` in `packages/daemon/src/host-starters.ts`), nor does it fetch release notes from the web. A
-test that needs one gives the daemon a stand-in (`DaemonOptions.hostStarters`, or the variable pointed at a script).
+offers or starts a session in one running on the machine (`hostProgram` in `packages/daemon/src/host-starters.ts`), nor
+does it fetch release notes from the web. A test that needs one gives the daemon a stand-in
+(`DaemonOptions.hostStarters`, or the variable pointed at a script).
 
 CI and release workflows use `actions/checkout@v7` and `actions/setup-node@v7`, which run on Node 24.
 

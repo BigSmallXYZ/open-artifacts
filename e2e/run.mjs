@@ -24,9 +24,6 @@ const env = process.env;
 // process under test still reads them, so one would point a suite at this computer's own home or daemon. A suite that
 // tests them sets them itself.
 for (const name of Object.keys(env)) if (name.startsWith('OPEN_ARTIFACT_')) delete env[name];
-// The person's Open Artifacts folder (`homeWorkspace`), where a session's artifacts go when nothing says otherwise:
-// a temporary one, so no suite writes into the real ~/OpenArtifacts.
-env.OPEN_ARTIFACTS_HOME_WORKSPACE ??= fs.mkdtempSync(path.join(os.tmpdir(), 'open-artifacts-e2e-home-workspace-'));
 // The suites' `open-artifacts` commands stand for a person's own terminal. Run from inside an agent's session (these
 // variables), the command line would refuse publish and the remote changes (packages/daemon/src/agent-session.ts).
 const { agentVariables } = await import('../packages/daemon/src/agent-session.ts');
@@ -81,17 +78,8 @@ if (chosen.some(s => s.startsWith('cloudflare')) && fs.existsSync(path.join(depl
   if (built.status === 0) env.E2E_CLOUDFLARE_BUILT = '1';
   else console.log(`# e2e: building deploy/cloudflare failed; each Cloudflare suite builds for itself:\n${`${built.stdout}${built.stderr}`.replace(/^/gm, '#   ')}`);
 }
-// A daemon under test must not offer, wake or start a session of an agent app that happens to run on this computer:
-// a profile's `nudge` and `start` look for the app under this folder, which has none (every suite's process gets it).
-if (!process.env.OPEN_ARTIFACTS_APP_HOME) {
-  const appHome = fs.mkdtempSync(path.join(os.tmpdir(), 'open-artifacts-e2e-app-home-'));
-  process.env.OPEN_ARTIFACTS_APP_HOME = appHome;
-  process.on('exit', () => fs.rmSync(appHome, { recursive: true, force: true }));
-}
-// Nor start one in Paseo or Orca, apps that host several agents: their command lines are not looked for (a suite
-// that needs one points the variable at a stand-in).
-process.env.OPEN_ARTIFACTS_PASEO ??= 'off';
-process.env.OPEN_ARTIFACTS_ORCA ??= 'off';
+// The person's Open Artifacts folder, the agent apps running on this computer, GitHub and the web's release notes are
+// kept from the suites by lib/target.mjs, which every suite imports, run here or by hand.
 // run(), not `node --test`: that sorts the files by name, and these run in the order above.
 const stream = run({ files, concurrency });
 stream.on('test:fail', ({ todo }) => {
