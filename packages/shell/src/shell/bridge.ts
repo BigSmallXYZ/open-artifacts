@@ -477,7 +477,8 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
     case 'context_menu': {
       // The page waits to hear what became of its menu: one that cannot be shown is closed at once.
       const menu = frame ? readContextMenu(message, frame.getBoundingClientRect()) : null;
-      if (!menu || store.barHidden || !store.boot || store.boot.snapshot) command({ cmd: 'context_do', do: 'close' });
+      // With the bar hidden (`?toolbar=0`, a card in an app) the menu still shows: it is the page's, not the bar's.
+      if (!menu || !store.boot || store.boot.snapshot) command({ cmd: 'context_do', do: 'close' });
       else openContextMenu({ ...menu, comments: menu.comments && mayComment(roleOf(store.boot)) && showsComments(store.report) });
       break;
     }

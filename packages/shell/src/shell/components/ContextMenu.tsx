@@ -35,8 +35,10 @@ export function ContextMenu() {
   const agent = useAgentName();
   const mayAsk = useMayAsk();
   const role = useRole();
+  // The Ask pane is part of the bar: with the bar hidden, Ask is offered only through an app that holds the chat.
+  const barHidden = useShell((state) => state.barHidden);
   if (!menu) return null;
-  const rows = contextRows(menu, { mayComment: mayComment(role), hostAttach, mayAsk });
+  const rows = contextRows(menu, { mayComment: mayComment(role), hostAttach, mayAsk: mayAsk && !barHidden });
   return (
     <>
       {/* The page is another document: a press there reaches no menu, so this takes it and closes. */}

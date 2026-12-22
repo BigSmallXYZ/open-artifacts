@@ -267,6 +267,23 @@ describe('the menu of a right-click in a page', { skip: skip() }, () => {
     assert.ok(await ctx.page.waitFor(`!${button}`, 6000), 'the button stayed');
   });
 
+  it('with the bar hidden (a card in an app) the menu still opens, and Attach still reaches the app', T, async () => {
+    await ctx.page.close();
+    ctx.page = await ctx.browser.load(`${ctx.daemon.origin}/a/${ctx.id}?toolbar=0`, { ready: `${IN_PAGE} && !!document.getElementById('bug-142')`, ignore: [/favicon\.ico/] });
+    assert.equal(await ctx.page.evaluate("!!document.querySelector('header[aria-label]')"), false, 'the bar shows');
+    const before = ctx.chat.events.filter(e => e.type === 'view/attach').length;
+    // The inner shell hears what the Shell draws a moment after the page is ready: a click before that keeps the browser's menu.
+    assert.ok(await until(async () => {
+      await rightClickOn('#bug-142');
+      return ctx.page.waitFor(menuOpen, 1500);
+    }, 10000), 'no menu with the bar hidden');
+    assert.ok(await until(async () => (await rows()).includes('Attach to chat'), 6000), `no Attach: ${JSON.stringify(await rows())}`);
+    assert.ok((await rows()).includes('Ask Chat App about this') || (await rows()).some(r => r.startsWith('Ask ')), JSON.stringify(await rows()));
+    await pick('Attach to chat');
+    const event = await until(() => ctx.chat.events.filter(e => e.type === 'view/attach')[before], 6000);
+    assert.equal(event?.element?.id, 'bug-142');
+  });
+
   it('?at=#id opens the page scrolled to that thing, marked for a moment', T, async () => {
     await ctx.page.close();
     ctx.page = await ctx.browser.load(`${ctx.daemon.origin}/a/${ctx.id}?at=${encodeURIComponent('#bug-900')}`, { ready: `${IN_PAGE} && !!document.getElementById('bug-900')`, ignore: [/favicon\.ico/] });
