@@ -523,12 +523,18 @@ export function inlineView(boot: Pick<ShellBoot, 'type'>, shellHref: string, emb
   ));
 }
 
+/** The types whose editor has words of its own and takes them from `lang`. Motion reads the browser itself. */
+const EDITORS_TOLD_A_LANGUAGE: ReadonlySet<string> = new Set(['data', 'design', 'design-system', 'slides', 'whiteboard']);
+
 /**
  * The page's address in the frame: the boot's page with `open_artifacts_shell`, `open_artifacts_id`
  * and the `comment` thread taken from the Shell's own address. `null` when
  * there is no page.
+ *
+ * An editor speaks the `lang` the Shell's address names, else `viewer`, the browser's language. English is every
+ * editor's own default, so an English browser adds nothing.
  */
-export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<ShellBoot, 'type' | 'typeServer'>>, shellHref: string, embedded = false): string | null {
+export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<ShellBoot, 'type' | 'typeServer'>>, shellHref: string, embedded = false, viewer = ''): string | null {
   if (!boot.page) return null;
   const shell = new URL(shellHref);
   const thread = shell.searchParams.get(SHELL_PARAMS.comment);
@@ -539,9 +545,9 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
     // Under their names before the rename too: a type server's page on an older SDK or runtime finds its Shell by them.
     at.searchParams.set(LEGACY_SHELL_PARAMS.shell, shell.origin);
     at.searchParams.set(LEGACY_SHELL_PARAMS.id, boot.id);
+    const language = shell.searchParams.get('lang') ?? (baseLanguage(viewer) === 'en' ? null : viewer || null);
+    if (language !== null && boot.type !== undefined && EDITORS_TOLD_A_LANGUAGE.has(boot.type)) at.searchParams.set('lang', language);
     if (boot.type === 'slides') {
-      const language = shell.searchParams.get('lang');
-      if (language !== null) at.searchParams.set('lang', language);
       const path = boot.typeServer ? shell.pathname : `/a/${encodeURIComponent(boot.id)}`;
       at.searchParams.set('slide_link_base', shell.origin + path);
       if (embedded && shell.searchParams.get('open_artifacts_card') === 'edit') at.searchParams.set('open_artifacts_card', 'edit');
@@ -549,8 +555,6 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
     }
     if (boot.type !== undefined && inlineView({ type: boot.type }, shell.href, embedded)) at.hash = shell.hash;
     if (boot.type === 'data') {
-      const language = shell.searchParams.get('lang');
-      if (language !== null) at.searchParams.set('lang', language);
       if (isDashboardAnchor(shell.hash)) {
         at.hash = shell.hash;
         if (embedded) at.searchParams.set('dashboard_view', 'part');
@@ -562,14 +566,8 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
       if (tab) at.searchParams.set('tab', tab);
       at.hash = shell.hash;
     }
-    if (boot.type === 'design-system') {
-      const lang = shell.searchParams.get('lang');
-      if (lang !== null) at.searchParams.set('lang', lang);
-    }
     if (boot.type === 'sheets') at.hash = sheetPageFragment(shell.hash);
     if (boot.type === 'whiteboard') {
-      const language = shell.searchParams.get('lang');
-      if (language !== null) at.searchParams.set('lang', language);
       if (ELEMENT_FRAGMENT.test(shell.hash) || GROUP_FRAGMENT.test(shell.hash) || BOARD_PAGE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
     }
     if (embedded && shell.searchParams.get('open_artifacts_card') === 'read') at.searchParams.set('open_artifacts_card', 'read');
@@ -578,8 +576,6 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
     if (boot.type === 'page' && PAGE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
     if (boot.type === 'motion' && FILM_PLACE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
     if (boot.type === 'design') {
-      const language = shell.searchParams.get('lang');
-      if (language !== null) at.searchParams.set('lang', language);
       const hash = designPlaceFragment(shell.hash);
       if (hash) at.hash = hash;
       if (designPart(hash, embedded)) at.searchParams.set('design_view', 'part');

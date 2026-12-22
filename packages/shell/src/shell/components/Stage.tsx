@@ -18,6 +18,7 @@ import { alignSpin } from '../preboot.ts';
 import { pageBehindDialog } from '../page-inert.ts';
 import { snapshotOf } from '../snapshot.ts';
 import { useBoot, useShell } from '../store.ts';
+import { viewerLanguage } from '../translate.ts';
 import { HandOverPicker, IdleApps, offersHandOver, useHandOverChoices, useHandOverDraft } from './HandOver.tsx';
 import { RestrictedNotice } from './RestrictedNotice.tsx';
 import { StartRequestText, useStartRequest } from './StartRequest.tsx';
@@ -63,7 +64,7 @@ export function PageFrame() {
   const behind = useShell(pageBehindDialog);
   const [covered, setCovered] = useState(true);
   // Computed once: the `comment` thread moves from the Shell's address to the page's.
-  const src = useMemo(() => pageAddress(boot, location.href, embedded), [boot]);
+  const src = useMemo(() => pageAddress(boot, location.href, embedded, viewerLanguage()), [boot]);
   useEffect(() => {
     const rest = addressWithoutThread(location.href);
     if (rest) history.replaceState(history.state, '', rest);

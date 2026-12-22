@@ -13,7 +13,10 @@ side panel](#in-a-side-panel).
 
 In a browser, the library, Settings and the toolbar around each artifact follow the browser language.
 Portuguese (`pt`, including `pt-BR` and `pt-PT`) uses Brazilian Portuguese, Chinese (`zh`) uses Simplified Chinese,
-and other languages use English. Each editor handles its own interface language. Your content stays as written.
+and other languages use English. An editor opens in the browser's language too, when it has it: Slides, Design, Data,
+Whiteboard and Motion include Chinese, Portuguese and about thirty other languages; Design systems include ten, without
+Chinese; Docs and Sheets are in English. To choose another language for an editor, add `?lang=ja-JP` to the artifact's
+address (Motion follows the browser only). Your content stays as written.
 
 ## What a folder is
 

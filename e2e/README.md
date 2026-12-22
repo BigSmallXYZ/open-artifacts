@@ -650,6 +650,12 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - Following the link inside the page, with the real mouse, both ways: the new page shows and the Shell never covers it (a static page never reports, so nothing would lift a cover before `FRAME_READY_FALLBACK_MS`).
 - Refresh in the artifact options covers the page, and the cover goes on the page's `load`, well before the 1.5 s fallback.
 
+**The language an editor opens in** (`shell-language.test.mjs`, Chrome only)
+
+- A real daemon, started in the test's own process from source in a temporary home, with a design and a whiteboard.
+- In a Chrome set to `zh-CN` the frame's address carries `lang=zh-CN`, and the design editor and the whiteboard show their tools' names in Simplified Chinese.
+- `?lang=ja-JP` on the artifact's address overrides the browser's language; in an English Chrome the frame's address has no `lang` and the editor stays English.
+
 **The Shell's comments button over a page that annotates** (`shell-comments-button.test.mjs`, Chrome only)
 
 - A real daemon, started in the test's own process from source in a temporary home, with a user type `annotating`: a static page that sends the Shell a `chrome_report` with `comments.annotate: true` and three open comments, and keeps every `chrome_cmd` it gets.

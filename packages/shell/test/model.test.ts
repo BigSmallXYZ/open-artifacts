@@ -135,6 +135,22 @@ describe('shell model', () => {
     assert.equal(new URL(pageAddress({ ...boot, type: 'slides' }, address + '#element=e12')!).hash, '');
   });
 
+  it('tells each editor the viewer’s language, unless the address names one or the viewer reads English', () => {
+    const boot = { id: 'art', page: 'http://localhost:8000/' };
+    const address = 'http://localhost:8100/a/art';
+    const langOf = (type: string, viewer: string, query = '') => new URL(pageAddress({ ...boot, type }, address + query, false, viewer)!).searchParams.get('lang');
+    for (const type of ['data', 'design', 'design-system', 'slides', 'whiteboard']) {
+      assert.equal(langOf(type, 'zh-CN'), 'zh-CN', type);
+      assert.equal(langOf(type, 'zh-CN', '?lang=ja-JP'), 'ja-JP', `${type}: the address wins`);
+      assert.equal(langOf(type, 'zh-CN', '?lang=en'), 'en', `${type}: the address can ask for English`);
+      assert.equal(langOf(type, 'en-GB'), null, `${type}: English is the default`);
+      assert.equal(langOf(type, ''), null, type);
+    }
+    // A page is the person's own document: its address says nothing of the viewer.
+    assert.equal(langOf('page', 'zh-CN'), null);
+    assert.equal(langOf('page', 'zh-CN', '?lang=fr-CA'), null);
+  });
+
   it('tells an embedded page it is embedded, only when the framed Shell is an embed', () => {
     const boot = { id: 'art_b', page: 'http://127.0.0.1:4801/f/art_b/', type: 'page' };
     const address = 'http://127.0.0.1:4801/a/art_b?toolbar=0&ask=0&open_artifacts_embed=1&open_artifacts_card=read#totals';
