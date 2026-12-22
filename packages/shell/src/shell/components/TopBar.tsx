@@ -7,7 +7,7 @@
  */
 
 import { PanelLeft, CloudAlert, CloudOff, History, House, LoaderCircle, Lock, MessageSquare, RotateCw, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, IconButton, cn } from '@openartifactsai/ui';
 import { StatusDot } from '../../components/OwnerBadge.tsx';
 import { t } from '../../lib/i18n.ts';
@@ -16,7 +16,7 @@ import { command, runAction } from '../bridge.ts';
 import { closeShell, openSession, showAsk } from '../actions.ts';
 import { Account } from '../../components/Account.tsx';
 import { SiteBrand } from '../../components/SiteBrand.tsx';
-import { barSlots } from '../bar.ts';
+import { barSlots, closeLeftToApp } from '../bar.ts';
 import { useAgentName, useCanOpenSession, useCloud, useMayAsk, useOwner, useOwnerState, useTitle, useWorking } from '../hooks.ts';
 import { SAVING_SHOWN_AFTER_MS, saveIndicator } from '../model.ts';
 import { useBoot, useShell } from '../store.ts';
@@ -180,6 +180,15 @@ function keepTitleBarScale(bar: HTMLElement) {
 }
 
 /** The bar: its controls as {@link barSlots} gives them for the boot, the role and the host. */
+/** The tab's session storage, or `null` where the view gives none. */
+function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function TopBar() {
   const comments = useShell(s => s.report.comments ?? (s.pageReady ? undefined : s.rememberedChrome.comments));
   const commentsReady = useShell(s => s.pageReady && !!s.report.comments);
@@ -192,7 +201,9 @@ export function TopBar() {
   const cloud = useCloud();
   const snapshotRows = useSnapshot((state) => state.menu.length > 0);
   const portal = inPortal(boot.cloud);
-  const bar = barSlots(boot, { hosted, hostToolbar, hostHome, portal, canAsk, snapshotRows });
+  // Read once: the address and the tab's memory of it do not change while this Shell is up.
+  const appCloses = useMemo(() => closeLeftToApp(location.search, tabStorage()), []);
+  const bar = barSlots(boot, { hosted, hostToolbar, hostHome, appCloses, portal, canAsk, snapshotRows });
   const docs = bar.short;
   return (
     <header

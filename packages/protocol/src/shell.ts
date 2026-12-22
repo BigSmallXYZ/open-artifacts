@@ -64,6 +64,12 @@ export const SHELL_PARAMS = {
    * page.
    */
   embed: 'open_artifacts_embed',
+  /**
+   * `0`: the app that shows the Shell in a view of its own (a pane, a window) closes that view itself, so the bar has
+   * no close button. A host on the embed channel says the same with `caps.toolbar`; this is for a view with no channel.
+   * It holds for the tab: the Shell keeps it when the person switches artifact there.
+   */
+  close: 'close',
 } as const;
 
 /**

@@ -5,7 +5,7 @@
  * state, the AI mark, History) are "allowed" here and still hide themselves. Pure, for `node --test`.
  */
 
-import type { ShareCloudView, ShellBoot } from '@openartifactsai/protocol';
+import { SHELL_PARAMS, type ShareCloudView, type ShellBoot } from '@openartifactsai/protocol';
 import { mayAsk, mayComment, roleOf } from '../lib/cloud.ts';
 import { snapshotOf } from './snapshot.ts';
 
@@ -50,6 +50,8 @@ export interface BarContext {
   hostToolbar: boolean;
   /** The embedding host has a home to go back to (`caps.home`): a home button at the left, in place of Close. */
   hostHome?: boolean;
+  /** The app that shows the Shell closes its own view (`?close=0`, {@link closeLeftToApp}): no Close. */
+  appCloses?: boolean;
   /** A portal frames the site's artifact (`lib/portal.ts`): no Close, as the library cannot show there. */
   portal?: boolean;
   /** The artifact's sharing settings as the share view has them (newer than the boot's). */
@@ -57,6 +59,25 @@ export interface BarContext {
   canAsk?: boolean;
   /** The embedding page set rows for the snapshot view's title menu (`setSnapshotActions`). */
   snapshotRows?: boolean;
+}
+
+const APP_CLOSES_KEY = 'open-artifacts.app-closes';
+
+/**
+ * Whether the app that shows the Shell asked for no close button (`?close=0`). Asked once, it holds for the tab
+ * (`storage`, the tab's session storage), so an artifact the person switches to in the same view has none either; a
+ * later `?close=1` gives the button back. A tab that never had the parameter keeps its close button.
+ */
+export function closeLeftToApp(search: string, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null): boolean {
+  const asked = new URLSearchParams(search).get(SHELL_PARAMS.close);
+  try {
+    if (asked === '0') storage?.setItem(APP_CLOSES_KEY, '1');
+    else if (asked !== null) storage?.removeItem(APP_CLOSES_KEY);
+    return asked === '0' || (asked === null && storage?.getItem(APP_CLOSES_KEY) === '1');
+  } catch {
+    // Storage the view refuses (a private or sandboxed one): the address alone decides.
+    return asked === '0';
+  }
 }
 
 /** The bar for a boot. */
@@ -101,7 +122,7 @@ export function barSlots(boot: Pick<ShellBoot, 'type' | 'typeServer' | 'cloud' |
     comments: mayComment(role) ? 'write' : 'read',
     ask: !standalone && (context.canAsk ?? mayAsk(role, context.settings ?? boot.cloud?.settings)),
     account: !!boot.cloud,
-    close: !(context.hostToolbar || home || standalone || (boot.cloud && (!boot.cloud.user || context.portal) && !context.hosted)),
+    close: !(context.hostToolbar || context.appCloses || home || standalone || (boot.cloud && (!boot.cloud.user || context.portal) && !context.hosted)),
     snapshot: false,
     usageNotice: true,
     short,

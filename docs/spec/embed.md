@@ -33,7 +33,7 @@ artifact as `open-artifact://artifact/<id>`.
 | `goto` | `hash` | show this place; the Shell answers with `place` |
 
 `caps.sessions`: you can start and open sessions. `caps.toolbar`: you draw your own toolbar, so the Shell hides its
-close button. `caps.switcher`: your app lists and switches artifacts itself, so the Shell's title menu has no
+close button (a view with no channel to the Shell asks the same on the address, `?close=0`: [below](#a-view-that-closes-itself)). `caps.switcher`: your app lists and switches artifacts itself, so the Shell's title menu has no
 "Switch artifact" (with "All artifacts"). `caps.home`: your app has a home to go back to (its library), so the Shell's
 bar starts with a home button left of the title and has no close button at the right; the home button sends `close`,
 as the close button does (asking first when leaving loses work). It is ignored with `caps.toolbar`. `caps.browser`: you
@@ -43,6 +43,14 @@ artifact sends `open_artifact` instead of navigating.
 `library` (home page only): list only that harness's artifacts (by the owner session's harness), or that folder's: the
 owner session works in it, the artifact's folder is under it, or the artifact was made for a project the folder is in
 or holds (so an artifact kept in the person's Open Artifacts folder is still listed for its project).
+
+### A view that closes itself
+
+An app that shows `view_url` in a view of its own (a pane or a window with its own close control, loaded top-level, with
+no adapter ticket) adds `?close=0`: the bar keeps everything but its close button, which would otherwise leave the
+artifact for the library inside that view. The Shell remembers it for the tab (session storage), so an artifact the
+person switches to there has no close button either; `?close=1` gives it back. It changes nothing else: `?toolbar=0`
+is still what hides the whole bar. A browser tab opened without the parameter is not affected.
 
 ## Shell → host
 

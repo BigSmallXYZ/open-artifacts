@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ShellBoot, ShellCloud } from '@openartifactsai/protocol';
-import { barSlots, type BarSlots } from '../src/shell/bar.ts';
+import { barSlots, closeLeftToApp, type BarSlots } from '../src/shell/bar.ts';
 import {
   SNAPSHOT_IDLE,
   bootAsKept,
@@ -71,6 +71,28 @@ describe('what the bar shows, by role and host', () => {
 
   it('a host with its own toolbar: no Close', () => {
     assert.deepEqual(differs(barSlots(base, { hostToolbar: true }), owner), { close: false });
+  });
+
+  it('an app that closes its own view (?close=0): no Close, and nothing else changes', () => {
+    assert.deepEqual(differs(barSlots(base, { hostToolbar: false, appCloses: true }), owner), { close: false });
+    assert.equal(barSlots(base, { hostToolbar: false, appCloses: false }).close, true);
+  });
+
+  it('?close=0 holds for the tab until ?close=1, and a tab that never had it keeps Close', () => {
+    const kept = new Map<string, string>();
+    const tab = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    assert.equal(closeLeftToApp('', tab), false, 'a browser tab');
+    assert.equal(closeLeftToApp('?toolbar=0', tab), false);
+    assert.equal(closeLeftToApp('?close=0', tab), true);
+    assert.equal(closeLeftToApp('', tab), true, 'the next artifact in the same view');
+    assert.equal(closeLeftToApp('?panel=share', tab), true);
+    assert.equal(closeLeftToApp('?close=1', tab), false);
+    assert.equal(closeLeftToApp('', tab), false, 'given back for the tab');
+    assert.equal(closeLeftToApp('?close=0'), true, 'no storage: the address alone');
+    assert.equal(closeLeftToApp('?close=0', null), true);
+    const refuses = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); }, removeItem: () => { throw new Error('denied'); } };
+    assert.equal(closeLeftToApp('?close=0', refuses), true);
+    assert.equal(closeLeftToApp('', refuses), false);
   });
 
   it('a host with a home: the home button at the left, in place of Close; not with its own toolbar', () => {
