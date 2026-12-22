@@ -72,6 +72,9 @@ import {
   type WakeDeliverStatus,
   type WakePayload,
   type ViewAttachEvent,
+  artifactIdOf,
+  readArtifactLinks,
+  type ArtifactLink,
 } from '@openartifactsai/protocol';
 import type { Inbox } from './inbox.ts';
 import { files, readJson, samePath, writeJson } from './paths.ts';
@@ -597,7 +600,9 @@ function setStatus(session: LiveSession, status: SessionStatus): boolean {
  * Adapters, attached sessions, and routing to them. Emits `changed` when any of it changes, and `info` when what is
  * known of a session as its app shows it (title, model, effort) changed.
  */
-export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
+export class HarnessHub extends EventEmitter<{ changed: []; info: []; links: [id: string] }> {
+  /** Where each artifact is discussed, as the adapter that holds the chats last said (`artifact.links`), by artifact id. */
+  private readonly links = new Map<string, { conn: AdapterConnection; rows: ArtifactLink[] }>();
   /** Every open connection. */
   readonly connections = new Set<AdapterConnection>();
   /** Attached sessions by key. */
@@ -669,6 +674,12 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
     conn.close();
     this.connections.delete(conn);
     this.embed.dropConnection(conn);
+    // What it said of its chats goes with it.
+    for (const [id, kept] of this.links) {
+      if (kept.conn !== conn) continue;
+      this.links.delete(id);
+      this.emit('links', id);
+    }
     if (conn instanceof PollConnection) {
       for (const [key, c] of this.polls) if (c === conn) this.polls.delete(key);
       const key = [...conn.sessions.keys()][0];
@@ -1361,6 +1372,31 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
     }
   }
 
+  /** Where an artifact is discussed, newest first; none when no connected adapter said. */
+  linksOf(id: string): ArtifactLink[] {
+    return this.links.get(id)?.rows ?? [];
+  }
+
+  /** `artifact.links`: an adapter's whole list for one artifact. */
+  private setLinks(conn: AdapterConnection, raw: Record<string, unknown>): { ok: true; count: number } {
+    if (conn.caps.attach !== true) throw new OpenArtifactsError('not_granted', 'artifact.links is for an adapter that holds the chats (caps.attach).');
+    const id = artifactIdOf(String(raw.id ?? raw.url ?? ''));
+    if (!id) throw new OpenArtifactsError('invalid_argument', 'id: the artifact (art_… or open-artifacts://artifact/<id>).');
+    const rows = readArtifactLinks(raw.links);
+    if (rows.length) this.links.set(id, { conn, rows });
+    else if (this.links.get(id)?.conn === conn || !this.links.has(id)) this.links.delete(id);
+    this.emit('links', id);
+    return { ok: true, count: rows.length };
+  }
+
+  /** Tells the adapter that gave an artifact's list which row the person opened. False when it has no such row. */
+  sendLinkOpen(id: string, key: string): boolean {
+    const kept = this.links.get(id);
+    if (!kept || !kept.rows.some((row) => row.key === key) || !kept.conn.authed || !kept.conn.subscribed) return false;
+    kept.conn.notify('event', { type: 'view/link-open', id, key });
+    return true;
+  }
+
   /** Whether a connected, subscribed adapter takes `view/attach` (`caps.attach`). */
   takesAttach(): boolean {
     for (const conn of this.connections) if (conn.authed && conn.subscribed && conn.caps.attach === true) return true;
@@ -1517,6 +1553,8 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
       case 'subscribe':
         conn.subscribed = (raw as { on?: boolean }).on !== false;
         return { ok: true };
+      case 'artifact.links':
+        return this.setLinks(conn, raw as Record<string, unknown>);
       // Each answered by its own module (`harness-skill.ts`, `harness-embed.ts`, `harness-view.ts`), listed in features.
       case 'skill.get':
       case 'commands.list':

@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand';
-import type { ArtifactDetail, ArtifactUsageSummary, ArtifactView, ChromeExportItem, ChromeReport, GrantAskEvent, GrantsListResponse, MediaListResponse, ModelsListResponse, SampleUsedEvent, ShareFacts, ShareView, SharesView, ShellBoot, SiteProbe, SiteSignInStart, SyncMode, WebShareAccountView, WebShareFacts, WebShareSignInStart, WebShareStatusView } from '@openartifactsai/protocol';
+import type { ArtifactLink, ArtifactDetail, ArtifactUsageSummary, ArtifactView, ChromeExportItem, ChromeReport, GrantAskEvent, GrantsListResponse, MediaListResponse, ModelsListResponse, SampleUsedEvent, ShareFacts, ShareView, SharesView, ShellBoot, SiteProbe, SiteSignInStart, SyncMode, WebShareAccountView, WebShareFacts, WebShareSignInStart, WebShareStatusView } from '@openartifactsai/protocol';
 import type { DataPublishInfo } from '../lib/api.ts';
 import type { CloudInfo, ConnectStart, RemoteInfo } from '../lib/publish.ts';
 import type { FailureAction } from '../lib/share-targets.ts';
@@ -190,6 +190,8 @@ export interface ShellState {
   contextMenu: ContextMenuState | null;
   /** A connected app takes what is attached from the page (`boot.hostAttach`, read again when the menu opens). */
   hostAttach: boolean;
+  /** Where the artifact is discussed, as the app that holds the chats says (`artifacts.links`); empty for none. */
+  links: ArtifactLink[];
   /** Words for the Ask pane to start its message with, once: "Ask about this" of the page's menu. */
   askDraft: string | null;
   /** The Share panel is open. */
@@ -281,6 +283,7 @@ export interface ShellActions {
   setContextMenu(menu: ContextMenuState | null): void;
   setHostAttach(takes: boolean): void;
   setAskDraft(draft: string | null): void;
+  setLinks(links: ArtifactLink[]): void;
   /** A `grant/ask` came: kept when it is this artifact's and new (a second one waits behind the first, never stacked). */
   addGrantAsk(event: GrantAskEvent): void;
   /** Asks answered (here, in another tab, or dropped by the daemon) leave the list. */
@@ -318,6 +321,7 @@ export const useShell = create<ShellState & ShellActions>()((set, get) => ({
   contextMenu: null,
   hostAttach: false,
   askDraft: null,
+  links: [],
   shareOpen: false,
   shareTab: 'share',
   shareDetails: null,
@@ -415,6 +419,7 @@ export const useShell = create<ShellState & ShellActions>()((set, get) => ({
   setContextMenu: (contextMenu) => set({ contextMenu }),
   setHostAttach: (hostAttach) => set({ hostAttach }),
   setAskDraft: (askDraft) => set({ askDraft }),
+  setLinks: (links) => set({ links }),
   addGrantAsk: (event) => set((state) => {
     const grantAsks = state.boot ? withAsk(state.grantAsks, event, state.boot.id) : state.grantAsks;
     return grantAsks === state.grantAsks ? {} : { grantAsks };

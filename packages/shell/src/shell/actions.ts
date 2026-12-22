@@ -126,6 +126,7 @@ async function finishBoot(pending: ShellBoot, fresh: boolean): Promise<void> {
     // The record read while the boot was pending belongs to that boot and is dropped with it (`readDetail`): without
     // this read, the Ask pane says no session owns the artifact until something else changes.
     if (!boot.typeServer) void refreshArtifact();
+    void refreshLinks();
   } catch (error) {
     useShell.getState().setBoot(problemBoot(pending, t('bootFailed', { error: errorText(error) })), null, true);
   }
@@ -1276,6 +1277,9 @@ export function startEvents(): () => void {
     const boot = useShell.getState().boot;
     if (!boot) return;
     switch (event.type) {
+      case 'artifacts/links':
+        if (event.id === boot.id) void refreshLinks();
+        return;
       case 'artifacts/changed':
         useShell.getState().setLibrary(null);
         if (event.id !== boot.id) return;
@@ -1446,4 +1450,26 @@ export async function contextCopyLink(menu: ContextMenuState): Promise<void> {
   closeContextMenu();
   if (await copyText(placeLink(location.href, menu))) notify(t('linkCopied'));
   else errorToast(t('linkNotCopied'));
+}
+
+// ---- where the artifact is discussed (`artifacts.links`) -----------------------------------------------------------
+
+/** Reads the list again; a read that fails leaves none (the app that gave it may be gone). */
+export async function refreshLinks(): Promise<void> {
+  const boot = useShell.getState().boot;
+  if (!boot || boot.typeServer || boot.cloud || boot.snapshot) return;
+  const links = await api.links(boot.id).catch(() => []);
+  if (useShell.getState().boot?.id === boot.id) useShell.getState().setLinks(links);
+}
+
+/** The person opened a row: the app that listed it shows that chat or comment. */
+export async function openLink(key: string): Promise<void> {
+  const boot = useShell.getState().boot;
+  if (!boot) return;
+  try {
+    await api.viewLinkOpen(boot.id, key);
+  } catch {
+    errorToast(t('discussionGone'));
+    void refreshLinks();
+  }
 }

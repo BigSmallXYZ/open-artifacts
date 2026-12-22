@@ -8,6 +8,8 @@
 //  (d) With an adapter that says `caps.attach`, "Attach to chat" shows and sends `view/attach` with the card to it.
 //  (e) `?at=#id` opens the page scrolled to that thing, marked for a moment.
 //  (f) A page with a menu of its own keeps it: the Shell draws none.
+//  (g) Once that app says where the artifact is discussed, the bar lists it under "Discussion", and a row the person
+//      opens goes back to the app.
 //
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -129,7 +131,7 @@ describe('the menu of a right-click in a page', { skip: skip() }, () => {
     };
     assert.equal((await ask('hello', { harness, token: ctx.daemon.token, caps })).error, undefined);
     await ask('subscribe', { on: true });
-    return { events, close: () => ws.close() };
+    return { events, ask, close: () => ws.close() };
   };
 
   before(async () => {
@@ -236,6 +238,33 @@ describe('the menu of a right-click in a page', { skip: skip() }, () => {
     } finally {
       plain.close();
     }
+  });
+
+  it('Discussion lists where the app says the artifact is discussed, and a row opened goes back to the app', T, async () => {
+    const button = "document.querySelector('[data-discussion-button]')";
+    assert.equal(await ctx.page.evaluate(`!!${button}`), false, 'a Discussion button with nothing to list');
+    const set = await ctx.chat.ask('artifact.links', {
+      id: ctx.id,
+      links: [
+        { key: 'chat:windows', kind: 'chat', title: 'Windows build', detail: 'card "Webcam on Windows" · 2 messages', at: 200 },
+        { key: 'c_1', kind: 'comment', title: 'Bug Handler', detail: 'comment #1 · answered', at: 100 },
+      ],
+    });
+    assert.deepEqual(set.result, { ok: true, count: 2 });
+    assert.ok(await ctx.page.waitFor(`!!${button}`, 6000), 'no Discussion button');
+    assert.ok((await ctx.page.evaluate(`${button}.textContent`)).includes('2'), 'the button does not count the rows');
+    await ctx.page.evaluate(`(${button}.click(), 1)`);
+    const listed = "[...document.querySelectorAll('[data-discussion-list] [role=menuitem]')].map(e => e.textContent)";
+    assert.ok(await ctx.page.waitFor("document.querySelectorAll('[data-discussion-list] [role=menuitem]').length === 2", 6000), 'no rows');
+    const texts = await ctx.page.evaluate(listed);
+    assert.ok(texts[0].includes('Windows build') && texts[0].includes('2 messages'), texts[0]);
+    assert.ok(texts[1].includes('Bug Handler'), texts[1]);
+    await ctx.page.evaluate("(document.querySelector('[data-discussion-list] [role=menuitem]').click(), 1)");
+    const opened = await until(() => ctx.chat.events.find(e => e.type === 'view/link-open'), 6000);
+    assert.deepEqual(opened, { type: 'view/link-open', id: ctx.id, key: 'chat:windows' });
+    // The app takes its list back: the button goes.
+    await ctx.chat.ask('artifact.links', { id: ctx.id, links: [] });
+    assert.ok(await ctx.page.waitFor(`!${button}`, 6000), 'the button stayed');
   });
 
   it('?at=#id opens the page scrolled to that thing, marked for a moment', T, async () => {

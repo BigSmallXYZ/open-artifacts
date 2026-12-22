@@ -17,7 +17,7 @@
  */
 
 import type { OpenArtifactsErrorBody } from './errors.ts';
-import type { HarnessInfo, LibraryEvent, OwnerStatus } from './library.ts';
+import type { ArtifactLink, HarnessInfo, LibraryEvent, OwnerStatus } from './library.ts';
 import type { SessionRef } from './refs.ts';
 import type { AdapterSampleCaps, HarnessSampleCancel, HarnessSampleCreateParams, HarnessSampleCreateResult, HarnessSampleDelta, ModelEffort } from './sample.ts';
 import type { AdapterMediaCaps, HarnessMediaCancel, HarnessMediaCreateParams, HarnessMediaCreateResult, HarnessMediaProgress, MediaKind } from './media.ts';
@@ -98,6 +98,7 @@ export type HarnessFeature =
   | 'shell.event'
   | 'view.context'
   | 'view.attach'
+  | 'artifact.links'
   | 'session.may'
   | 'wake.drafted'
   | 'wake.session'
@@ -125,7 +126,7 @@ export type HarnessFeature =
  * the kit's fake daemon (`@openartifactsai/harness-kit/testing`) answers the same list. A name goes in when the code
  * that answers it lands, never before, so an adapter can trust every name it reads.
  */
-export const HARNESS_FEATURES: readonly HarnessFeature[] = Object.freeze(['hello.profile', 'embed.origins', 'shell.command', 'shell.event', 'view.context', 'wake.from', 'wake.drafted', 'wake.session', 'skill.get', 'commands.list', 'session.may', 'tools.actions', 'quickstart.steps', 'types.remote', 'hello.runtime', 'runtime.update', 'types.source', 'view.open', 'inbox.return', 'wake.request.parts', 'sample.create', 'mcp.proxy', 'wake.held', 'session.start', 'session.models', 'wake.comment.marks', 'wake.request.attachments', 'media.create', 'view.attach'] as const);
+export const HARNESS_FEATURES: readonly HarnessFeature[] = Object.freeze(['hello.profile', 'embed.origins', 'shell.command', 'shell.event', 'view.context', 'wake.from', 'wake.drafted', 'wake.session', 'skill.get', 'commands.list', 'session.may', 'tools.actions', 'quickstart.steps', 'types.remote', 'hello.runtime', 'runtime.update', 'types.source', 'view.open', 'inbox.return', 'wake.request.parts', 'sample.create', 'mcp.proxy', 'wake.held', 'session.start', 'session.models', 'wake.comment.marks', 'wake.request.attachments', 'media.create', 'view.attach', 'artifact.links'] as const);
 
 /** How a harness shows pages in its own UI: in a frame of its page, or in a top-level view (a webview). */
 export interface AdapterOpenCaps {
@@ -658,6 +659,11 @@ export interface AdapterToDaemon {
   'inbox.return': { params: SessionParams & CallerParams & { messages: InboxMessage[] }; result: { ok: true; returned: number } };
   /** Turns {@link HarnessEvent}s on or off. */
   subscribe: { params: { on: boolean }; result: { ok: true } };
+  /**
+   * Where an artifact is discussed in this app, the whole list, replacing the one before (feature `artifact.links`;
+   * an adapter with `caps.attach` only). `[]` takes it away. The list goes when the adapter does.
+   */
+  'artifact.links': { params: { id: string; links: ArtifactLink[] }; result: { ok: true; count: number } };
   /** The skill body, rendered for this harness (feature `skill.get`). */
   'skill.get': { params: SkillParams; result: SkillResult };
   /** One command entry per installed type, for the harness's command menu (feature `commands.list`). */

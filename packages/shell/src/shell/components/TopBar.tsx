@@ -23,6 +23,7 @@ import { useBoot, useShell } from '../store.ts';
 import { Peers } from './Peers.tsx';
 import { SharePanel } from './SharePanel.tsx';
 import { CommentsButton } from './CommentsButton.tsx';
+import { DiscussionButton } from './DiscussionButton.tsx';
 import { TitleMenu } from './TitleMenu.tsx';
 import { TranslateButton } from './TranslateButton.tsx';
 import { AiBadge } from './AiBadge.tsx';
@@ -237,6 +238,7 @@ export function TopBar() {
         {bar.share ? <SharePanel /> : null}
         {bar.history && docs ? <HistoryButton /> : null}
         {bar.comments ? <CommentsButton comments={comments} command={command} disabled={!commentsReady} readOnly={bar.comments === 'read'} /> : null}
+        {bar.share ? <DiscussionButton /> : null}
         {bar.ask ? <AskButton /> : null}
         {bar.account && cloud ? <Account cloud={cloud} /> : null}
         {bar.snapshot ? <SnapshotMain /> : null}

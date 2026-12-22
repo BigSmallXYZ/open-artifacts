@@ -66,6 +66,7 @@ import {
   type WebShareStatusView,
   type WebShareUser,
   WEB_SHARE_ROUTES,
+  type ArtifactLink,
   type ViewAttachEvent,
 } from '@openartifactsai/protocol';
 import { BOOT_TIMEOUT_MS } from '../shell/preboot.ts';
@@ -196,6 +197,10 @@ export interface LibraryApi {
   ask(request: AskRequest): Promise<AskResult>;
   /** `POST view.attach`: a thing of the page for the chat of the app that shows it (`unavailable`: no app takes it). */
   viewAttach(request: { id: string } & Omit<ViewAttachEvent, 'type' | 'id'>): Promise<{ ok: boolean }>;
+  /** `GET artifacts.links?id=`: where the artifact is discussed. */
+  links(id: string): Promise<ArtifactLink[]>;
+  /** `POST view.link-open`: the person opened a row of that list. */
+  viewLinkOpen(id: string, key: string): Promise<{ ok: boolean }>;
   /**
    * `POST artifacts.attach?id=&name=`: an image for a message of the Ask pane, its bytes; answers the id the message
    * names it by (`attachments` of {@link LibraryApi.ask} and {@link LibraryApi.start}).
@@ -464,6 +469,11 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
     purge: (id) => call<{ purged: string }>('artifacts.purge', { body: { id } }),
     ask: (request) => call<AskResult>(LIBRARY_ROUTES.ask, { body: request }),
     viewAttach: (request) => call<{ ok: boolean }>(LIBRARY_ROUTES.viewAttach, { body: request }),
+    async links(id) {
+      const out = await call<{ links?: ArtifactLink[] }>(LIBRARY_ROUTES.links, { query: { id } });
+      return Array.isArray(out.links) ? out.links : [];
+    },
+    viewLinkOpen: (id, key) => call<{ ok: boolean }>(LIBRARY_ROUTES.viewLinkOpen, { body: { id, key } }),
     async attach(id, file, name) {
       const response = await send(url(LIBRARY_ROUTES.attach, { id, name }), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
       return answerOf<AskAttachmentResult>(response);
@@ -569,7 +579,7 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-const EVENT_TYPES = new Set(['artifacts/changed', 'folders/changed', 'types/changed', 'harness/changed', 'wake/state', 'request/state', 'grant/ask', 'grant/answered', 'sample/used', 'media/used', 'mcp/ask', 'mcp/answered', 'mcp/used', 'webshare/progress', 'webshare/account']);
+const EVENT_TYPES = new Set(['artifacts/links', 'artifacts/changed', 'folders/changed', 'types/changed', 'harness/changed', 'wake/state', 'request/state', 'grant/ask', 'grant/answered', 'sample/used', 'media/used', 'mcp/ask', 'mcp/answered', 'mcp/used', 'webshare/progress', 'webshare/account']);
 
 /** One `data:` line of `/api/open-artifacts.events` → the event, or `null` when it is not one. */
 export function parseLibraryEvent(data: string): LibraryEvent | null {

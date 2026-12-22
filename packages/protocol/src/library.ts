@@ -525,6 +525,13 @@ export type LibraryEvent =
    * they take it (`caps.attach`), never to the others: `element` and `selection` are the page's words.
    */
   | ViewAttachEvent
+  /** The list of where an artifact is discussed changed (`artifacts.links` gives it): the Shell reads it again. */
+  | { type: 'artifacts/links'; id: string }
+  /**
+   * The person opened a row of that list. It goes only to the adapter that gave the list, which opens the chat or the
+   * comment `key` names.
+   */
+  | ViewLinkOpenEvent
   | { type: 'types/changed' }
   | { type: 'harness/changed' }
   | { type: 'wake/state'; artifactId: string; via: string; status?: string }
@@ -884,6 +891,60 @@ export interface ViewAttachEvent {
   selection?: string;
 }
 
+/** `view/link-open`: the person opened a row of the artifact's discussion list ({@link ArtifactLink}). */
+export interface ViewLinkOpenEvent {
+  type: 'view/link-open';
+  /** The artifact's id. */
+  id: string;
+  /** The row's `key`, as the app gave it. */
+  key: string;
+}
+
+/**
+ * One place an artifact is discussed, as the app that holds the chats says it (`artifact.links` of the Harness API):
+ * a chat it was attached to, a comment thread sent to an agent. The Shell lists them and tells the app which one the
+ * person opened; it reads nothing into `key`.
+ */
+export interface ArtifactLink {
+  key: string;
+  kind: 'chat' | 'comment';
+  /** The row's first line: the agent or chat. */
+  title: string;
+  /** Its second line: what it is about, when. */
+  detail?: string;
+  /** When it was last active, ms since the epoch: newest first. */
+  at?: number;
+}
+
+/** The most rows of an artifact's discussion list. */
+export const ARTIFACT_LINKS_MAX = 50;
+
+/** A discussion list as the daemon keeps it: bounded rows with a key and a title, newest first. */
+export function readArtifactLinks(value: unknown): ArtifactLink[] {
+  if (!Array.isArray(value)) return [];
+  const words = (text: unknown, max: number): string => (typeof text === 'string' ? Array.from(text.replace(/\s+/g, ' ').trim()).slice(0, max).join('') : '');
+  const out: ArtifactLink[] = [];
+  const seen = new Set<string>();
+  for (const row of value) {
+    if (!row || typeof row !== 'object') continue;
+    const from = row as Record<string, unknown>;
+    const key = typeof from.key === 'string' && from.key.length <= 256 ? from.key : '';
+    const title = words(from.title, 120);
+    if (!key || !title || seen.has(key)) continue;
+    seen.add(key);
+    const detail = words(from.detail, VIEW_ATTACH_TEXT_MAX);
+    out.push({
+      key,
+      kind: from.kind === 'comment' ? 'comment' : 'chat',
+      title,
+      ...(detail ? { detail } : {}),
+      ...(typeof from.at === 'number' && Number.isFinite(from.at) ? { at: from.at } : {}),
+    });
+    if (out.length === ARTIFACT_LINKS_MAX) break;
+  }
+  return out.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+}
+
 /** The most characters of an attached element's `text`, `label` and of a `selection`. */
 export const VIEW_ATTACH_TEXT_MAX = 200;
 
@@ -1051,6 +1112,10 @@ export const LIBRARY_ROUTES = {
    * `unavailable` when none does. Answers `{ ok: true }`.
    */
   viewAttach: 'view.attach',
+  /** `GET ?id=`: where the artifact is discussed, `{ links: ArtifactLink[] }` (empty when no app said). */
+  links: 'artifacts.links',
+  /** `POST { id, key }`: the person opened a row of that list; the app that gave it hears `view/link-open`. */
+  viewLinkOpen: 'view.link-open',
   /**
    * `POST ?id=&name=`, the bytes of an image (`Content-Type: application/octet-stream`): kept for a message of the Ask
    * pane, answered as {@link AskAttachmentResult}. From this daemon's own Shell only (or the CLI's token), never from

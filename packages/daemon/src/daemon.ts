@@ -1289,6 +1289,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       },
     });
     this.harnesses.on('changed', () => this.broadcast({ type: 'harness/changed' }));
+    // An app said anew where an artifact is discussed (or left): its page reads the list again.
+    this.harnesses.on('links', (id) => this.broadcast({ type: 'artifacts/links', id }));
     // A session's title, model or effort was read anew: the Shell and the pages show it.
     this.harnesses.on('info', () => this.broadcast({ type: 'harness/changed' }));
     // An app that connected with `caps.sample` stays listed once it goes (unavailable, "not connected").
@@ -5376,6 +5378,19 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (!attach) throw new OpenArtifactsError('invalid_argument', 'action: attach or ask.');
         if (!this.harnesses.sendAttach({ type: 'view/attach', id: record.id, ...attach })) {
           throw new OpenArtifactsError('unavailable', 'No connected app takes what is attached from a page.', { status: 409 });
+        }
+        return sendJson(res, 200, { ok: true });
+      }
+      case R.links: {
+        if (!get) throw new OpenArtifactsError('invalid_argument', `${R.links} is a read (GET).`);
+        const record = this.store.require(url.searchParams.get('id'));
+        return sendJson(res, 200, { links: this.harnesses.linksOf(record.id) });
+      }
+      case R.viewLinkOpen: {
+        const body = await readJsonBody<{ id?: string; url?: string; key?: string }>(req);
+        const record = this.store.require(body.id ?? body.url);
+        if (typeof body.key !== 'string' || !this.harnesses.sendLinkOpen(record.id, body.key)) {
+          throw new OpenArtifactsError('unavailable', 'The app that lists this discussion is not connected.', { status: 409 });
         }
         return sendJson(res, 200, { ok: true });
       }

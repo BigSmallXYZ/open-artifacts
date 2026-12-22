@@ -586,6 +586,58 @@ test('view.attach: a thing attached from a page goes to the apps that hold a cha
   }
 });
 
+test('artifact.links: the app that holds the chats says where an artifact is discussed; the page lists it and says which row was opened', async () => {
+  const workspace = tempDir('open-artifacts-ws-');
+  const read = async (id: string) => ((await (await fetch(`${state.url}/api/open-artifacts.artifacts.links?id=${id}`, { headers: { origin: state.url } })).json()) as { links: unknown[] }).links;
+  const open = async (id: string, key: string) => (await fetch(`${state.url}/api/open-artifacts.view.link-open`, { method: 'POST', headers: { 'content-type': 'application/json', origin: state.url }, body: JSON.stringify({ id, key }) })).status;
+  const plain = await adapter('links-plain');
+  const chat = await adapter('links-chat', { attach: true });
+  try {
+    const id = await create('neartype', { harness: 'links-chat', session: 'l1', workspace });
+    assert.deepEqual(await read(id), []);
+    // Only an adapter that holds the chats may say.
+    assert.equal((await plain.call('artifact.links', { id, links: [{ key: 'x', title: 'X' }] })).error?.data?.code, 'not_granted');
+    assert.equal((await chat.call('artifact.links', { id: 'nothing', links: [] })).error?.data?.code, 'invalid_argument');
+
+    const set = await chat.call('artifact.links', {
+      id,
+      links: [
+        { key: 'chat:1', kind: 'chat', title: 'Windows build', detail: 'card "Webcam"  2 messages', at: 100, extra: 'dropped' },
+        { key: 'c_3', kind: 'comment', title: 'Bug Handler', at: 300 },
+        { key: 'chat:1', title: 'a second row with the same key' },
+        { key: 'no-title' },
+        'not a row',
+      ],
+    });
+    assert.deepEqual(set.result, { ok: true, count: 2 });
+    // Newest first, bounded, with nothing the app did not name.
+    assert.deepEqual(await read(id), [
+      { key: 'c_3', kind: 'comment', title: 'Bug Handler', at: 300 },
+      { key: 'chat:1', kind: 'chat', title: 'Windows build', detail: 'card "Webcam" 2 messages', at: 100 },
+    ]);
+    await until(() => plain.events.some((e) => (e as { type: string; id?: string }).type === 'artifacts/links' && (e as { id?: string }).id === id), 3000);
+
+    // A row the person opens goes to the app that listed it, and to no other.
+    assert.equal(await open(id, 'chat:1'), 200);
+    const opened = await until(() => chat.events.find((e) => (e as { type: string }).type === 'view/link-open'), 3000);
+    assert.deepEqual(opened, { type: 'view/link-open', id, key: 'chat:1' });
+    assert.equal(plain.events.some((e) => (e as { type: string }).type === 'view/link-open'), false);
+    assert.equal(await open(id, 'not-listed'), 409);
+
+    // An empty list takes it away; the app leaving does too.
+    await chat.call('artifact.links', { id, links: [] });
+    assert.deepEqual(await read(id), []);
+    await chat.call('artifact.links', { id, links: [{ key: 'chat:1', title: 'Windows build' }] });
+    assert.equal((await read(id)).length, 1);
+    chat.close();
+    await until(async () => (await read(id)).length === 0, 3000);
+    assert.equal(await open(id, 'chat:1'), 409);
+  } finally {
+    plain.close();
+    chat.close();
+  }
+});
+
 test('top-level views over the daemon: host.open carries a ticket; the Shell claims it once; events and commands flow', async () => {
   const workspace = tempDir('open-artifacts-ws-');
   const host = await adapter('view-app', { open: { embed: 'view', origins: [] } });

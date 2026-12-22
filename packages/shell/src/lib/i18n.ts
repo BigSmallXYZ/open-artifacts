@@ -95,6 +95,12 @@ const EN = {
   openHarnessSession: 'Open the {harness} session',
   messageAgent: 'Message {agent} about this artifact',
 
+  // ---- where the artifact is discussed
+  discussion: "Discussion",
+  discussionCount: "Discussion · {count}",
+  discussionTitle: "Where this artifact is discussed",
+  discussionGone: "That chat cannot be opened: the app is not connected.",
+
   // ---- the menu of a right-click in the page
   contextComment: "Comment",
   contextCommentWhole: "Comment on this artifact",
