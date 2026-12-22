@@ -25,7 +25,9 @@ import {
   errorArgs,
   mcpText,
   projectDirOf,
+  promptIn,
   rowActions,
+  sendable,
   DANGER_ACTIONS,
   type McpFormat,
 } from '../../src/agent-contract.ts';
@@ -112,6 +114,9 @@ const busyWord = (t: Translate, action: string) => {
 /** How a badge looks: up to date, something to do, not working, not installed, or under way. */
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'busy';
 const TONES: Record<string, Tone> = { absent: 'neutral', current: 'success', outdated: 'warning', legacy: 'warning', newer: 'info', broken: 'danger', dev: 'neutral' };
+
+/** An app's state for its badge: `unknown` when nothing on this computer shows whether it has the plugin. */
+const badgeOf = (app: AgentAppView) => (app.plugin.state === 'absent' && app.notes.some((note) => note.code === 'detection-unknown') ? 'unknown' : app.plugin.state);
 
 /** Where an app or a copy is, in one or two words with its colour; what is under way on it instead, when something is. */
 function Badge({ t, state, busy }: WordsProps & { state: string; busy: string | null }) {
@@ -246,7 +251,15 @@ function ResultNote({
   onCopy,
   onDismiss,
   onSignIn,
-}: WordsProps & { result: AgentResultView; onCopy(index: number): Promise<boolean>; onDismiss?(): void; onSignIn?(): void }) {
+  onCopyMessage,
+}: WordsProps & {
+  result: AgentResultView;
+  onCopy(index: number): Promise<boolean>;
+  onDismiss?(): void;
+  onSignIn?(): void;
+  /** Copies the message an app was opened with (`send`), for when the app shows none. */
+  onCopyMessage?(): Promise<boolean>;
+}) {
   const failed = result.ok ? -1 : result.steps.findIndex((step) => step.code !== 0);
   // A sign-in the action asks for first (Doubao's): the code its page shows, the page, and what to press after.
   const signIn = result.error?.code === 'doubao_sign_in' ? errorArgs(ENGLISH.doubao_sign_in!, result.error.message) : null;
@@ -305,6 +318,11 @@ function ResultNote({
             </li>
           ))}
         </ul>
+      )}
+      {onCopyMessage && (
+        <div>
+          <CopyButton t={t} testId="agents-message-copy" variant="default" label={t('agents.send.copy')} onCopy={onCopyMessage} />
+        </div>
       )}
       {step && (
         <div className="agents-failed-step">
@@ -371,7 +389,7 @@ function AppRow({
       label={
         <>
           <span>{app.title}</span>
-          <Badge t={t} state={app.plugin.state} busy={busy} />
+          <Badge t={t} state={badgeOf(app)} busy={busy} />
         </>
       }
       hint={version && <span data-testid="agent-state">{version}</span>}
@@ -380,7 +398,7 @@ function AppRow({
           <div className="agents-notes">
             {app.notes.map((note, i) => (
               <SettingsNote key={i} tone={note.code.startsWith('broken') || note.code === 'cli-not-found' || note.code === 'opencode-needs-v2' ? 'warning' : 'info'} data-testid="agent-note" data-code={note.code}>
-                {agentSay(t, note)}
+                {note.code === 'guide-only' && sendable(app) ? t(`agents.send.note.${app.id}`) : agentSay(t, note)}
               </SettingsNote>
             ))}
           </div>
@@ -602,16 +620,17 @@ function ConfirmDialog({ t, confirm, onYes, onClose }: WordsProps & { confirm: A
 
 /** The prompt step of an app's guide (`guide-<app>-prompt`): a message for the app's own agent. */
 const isPrompt = (app: AgentAppView, step: { code: string }) => step.code === `guide-${app.id}-prompt`;
-/** The prompt in this app's words (the engine's English when it has none), running the step's command when it has one. */
-const promptSay = (t: Translate, app: AgentAppView, step: AgentGuideView['steps'][number]) => {
-  const key = `agents.prompt.${app.id}`;
-  const own = t(key, step.args.command ? { command: step.args.command } : {});
-  return own !== key && !own.includes('{command}') ? own : (step.command ?? '');
-};
+/** The step of an app's guide that gives the message this app opens it with (`guide-<app>-send`). */
+const isMessage = (app: AgentAppView, step: { code: string }) => step.code === `guide-${app.id}-send`;
+/** The prompt, or that message, in this app's words (the engine's English when it has none). */
+const promptSay = (t: Translate, app: AgentAppView, step: AgentGuideView['steps'][number]) =>
+  promptIn(t, isMessage(app, step) ? `${app.id}-send` : app.id, step.args) ?? step.command ?? '';
 
 /**
  * The Steps dialog of an app that installs its plugin itself: numbered steps, Copy and Show in Finder; Prepare. For an
- * app given a ZIP (Doubao Work, Grok Bot): Download the ZIP (made first when needed) and Copy the prompt, instead of Prepare.
+ * app given a ZIP (Doubao Work, Grok Bot): Download the ZIP (made first when needed) and Copy the prompt, instead of
+ * Prepare; for one opened with a message (Grok Bot) that comes first, and the ZIP is for when it does not work.
+ * `removing`: only how to remove the plugin.
  */
 function StepsDialog({
   t,
@@ -622,10 +641,13 @@ function StepsDialog({
   busy,
   result,
   saved,
+  removing,
   onPrepare,
+  onSend,
   onDownload,
   onShowZip,
   onCopyPrompt,
+  onCopyMessage,
   onCopy,
   onReveal,
   onClose,
@@ -639,27 +661,43 @@ function StepsDialog({
   result: ReactNode;
   /** Where Download the ZIP saved it last. */
   saved: string | null;
+  removing: boolean;
   onPrepare(): void;
+  onSend(): void;
   onDownload(): void;
   onShowZip(): void;
   onCopyPrompt(): Promise<boolean>;
+  onCopyMessage(): Promise<boolean>;
   onCopy(index: number): Promise<boolean>;
   onReveal(index: number): void;
   onClose(): void;
 }) {
-  const title = t('agents.steps.title', { title: app.title });
-  const zip = ZIP_APPS.has(app.id) && app.app.found && !!app.prepared?.zip;
+  const title = t(removing ? 'agents.steps.removeTitle' : 'agents.steps.title', { title: app.title });
+  const zip = !removing && ZIP_APPS.has(app.id) && app.app.found && !!app.prepared?.zip;
   const prompt = guide?.steps.some((step) => isPrompt(app, step)) ?? false;
+  // The guide leaves the message out when the app could not reach the ZIP: the ZIP is then the only way.
+  const send = zip && sendable(app) && (!guide || guide.steps.some((step) => isMessage(app, step)));
+  // A step is named by its place in the guide, shown or not.
+  const steps = (guide?.steps ?? []).map((step, index) => ({ step, index })).filter(({ step }) => !removing || step.code === `guide-${app.id}-remove`);
   return (
     <Dialog label={title} onClose={onClose} testId="agents-steps" wide>
       <h2>{title}</h2>
+      {send && (
+        <div className="oa-set-well agents-prepare" data-testid="agents-send">
+          <span className="oa-set-hint">{t(`agents.send.hint.${app.id}`)}</span>
+          <SettingsButton variant="primary" data-testid="agents-send-open" disabled={locked} onClick={onSend}>
+            {busy && <Spinner />}
+            {busy ? busyWord(t, 'send') : t('agents.send.open', { title: app.title })}
+          </SettingsButton>
+        </div>
+      )}
       {zip && (
         <div className="oa-set-well agents-prepare" data-testid="agents-zip">
           <span className="oa-set-hint">{t(`agents.zip.hint.${app.id}`)}</span>
           <div className="agents-zip-actions">
-            <SettingsButton variant="primary" data-testid="agents-zip-download" disabled={locked} onClick={onDownload}>
-              {busy && <Spinner />}
-              {busy ? busyWord(t, 'prepare') : t('agents.zip.download')}
+            <SettingsButton variant={send ? 'default' : 'primary'} data-testid="agents-zip-download" disabled={locked} onClick={onDownload}>
+              {busy && !send && <Spinner />}
+              {busy && !send ? busyWord(t, 'prepare') : t('agents.zip.download')}
             </SettingsButton>
             {prompt && <CopyButton t={t} testId="agents-prompt-copy" variant="default" label={t('agents.prompt.copy')} onCopy={onCopyPrompt} />}
           </div>
@@ -673,7 +711,7 @@ function StepsDialog({
           )}
         </div>
       )}
-      {!zip && app.actions.includes('prepare') && (
+      {!zip && !removing && app.actions.includes('prepare') && (
         <div className="oa-set-well agents-prepare">
           <span className="oa-set-hint">{t(ZIP_APPS.has(app.id) ? 'agents.prepareZipHint' : 'agents.prepareHint')}</span>
           <SettingsButton variant="primary" data-testid="agents-prepare" disabled={locked} onClick={onPrepare}>
@@ -690,18 +728,18 @@ function StepsDialog({
           {t('agents.steps.loading')}
         </p>
       )}
-      {guide && guide.steps.length === 0 && <p>{t('agents.steps.none')}</p>}
-      {guide && guide.steps.length > 0 && (
+      {guide && steps.length === 0 && <p>{t('agents.steps.none')}</p>}
+      {guide && steps.length > 0 && (
         <ol className="agents-steps">
-          {guide.steps.map((step, i) => (
+          {steps.map(({ step, index: i }) => (
             <li key={i} data-testid="agents-step" data-code={step.code}>
               <span>{agentSay(t, step)}</span>
-              {isPrompt(app, step) ? (
+              {isPrompt(app, step) || isMessage(app, step) ? (
                 <div className="agents-command agents-prompt">
                   <pre className="oa-set-pre" data-testid="agents-prompt">
                     {promptSay(t, app, step)}
                   </pre>
-                  <CopyButton t={t} testId="agents-guide-copy" onCopy={onCopyPrompt} />
+                  <CopyButton t={t} testId="agents-guide-copy" onCopy={isPrompt(app, step) ? onCopyPrompt : onCopyMessage} />
                 </div>
               ) : step.command && (
                 <div className="agents-command">
@@ -1016,7 +1054,8 @@ function AgentAppsList({ t, agents, windows, onDialog }: WordsProps & { agents: 
   const confirm = asking?.confirm ?? null;
   /** Results shown under another row than their own: an install asked from the MCP group is said there. */
   const [moved, setMoved] = useState<Record<number, string>>({});
-  const [steps, setSteps] = useState<{ id: string; guide: AgentGuideView | null; error: string } | null>(null);
+  /** The Steps dialog; `removing`: only how to remove the plugin. */
+  const [steps, setSteps] = useState<{ id: string; guide: AgentGuideView | null; error: string; removing: boolean } | null>(null);
   const [project, setProject] = useState(false);
   /** The requests refused, by the row each was asked from ('' : the page's). */
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -1066,9 +1105,9 @@ function AgentAppsList({ t, agents, windows, onDialog }: WordsProps & { agents: 
   const loadGuide = async (id: string) => {
     try {
       const answer = await agentsDo({ act: 'guide', id });
-      if (answer.kind === 'guide' && stepsRef.current?.id === id) setSteps({ id, guide: answer.guide, error: '' });
+      if (answer.kind === 'guide' && stepsRef.current?.id === id) setSteps({ ...stepsRef.current, guide: answer.guide, error: '' });
     } catch (failure) {
-      if (stepsRef.current?.id === id) setSteps({ id, guide: null, error: failureSay(t, failure) });
+      if (stepsRef.current?.id === id) setSteps({ ...stepsRef.current, guide: null, error: failureSay(t, failure) });
     }
   };
 
@@ -1092,9 +1131,13 @@ function AgentAppsList({ t, agents, windows, onDialog }: WordsProps & { agents: 
   const copied = async (request: AgentsRequest, row: string | null) => !!(await act(request, row));
 
   const runApp = (app: AgentAppView, action: string) => {
-    if (action === 'guide') {
-      setSteps({ id: app.id, guide: null, error: '' });
+    if (action === 'guide' || action === 'how-to-remove') {
+      setSteps({ id: app.id, guide: null, error: '', removing: action === 'how-to-remove' });
       void loadGuide(app.id);
+      return;
+    }
+    if (action === 'send') {
+      void act({ act: 'send', id: app.id }, `app:${app.id}`);
       return;
     }
     void act({ act: 'run', id: app.id, action }, `app:${app.id}`);
@@ -1159,8 +1202,18 @@ function AgentAppsList({ t, agents, windows, onDialog }: WordsProps & { agents: 
   /** The sign-in page an app's result asks for, opened by the main process (which checks it is Doubao's). */
   const signInFor = (result: AgentResultView) =>
     result.error?.code === 'doubao_sign_in' && result.row.startsWith('app:') ? () => void act({ act: 'link', to: 'sign-in', id: result.row.slice(4) }, result.row) : undefined;
+  /** Copies the message an app was opened with (the main process words it again). */
+  const messageFor = (result: AgentResultView) => (result.action === 'send' ? () => copied({ act: 'copy', what: 'message', id: result.row.slice(4) }, result.row) : undefined);
   const resultNote = (result: AgentResultView) => (
-    <ResultNote key={`r${result.id}`} t={t} result={result} onCopy={(index) => copyStep(result, index)} onDismiss={() => dismiss(result.id)} onSignIn={signInFor(result)} />
+    <ResultNote
+      key={`r${result.id}`}
+      t={t}
+      result={result}
+      onCopy={(index) => copyStep(result, index)}
+      onDismiss={() => dismiss(result.id)}
+      onSignIn={signInFor(result)}
+      onCopyMessage={messageFor(result)}
+    />
   );
   const errorNote = (row: string | null) =>
     errors[row ?? ''] !== undefined ? <RequestError key={`e${row ?? ''}`} t={t} message={errors[row ?? '']!} onDismiss={() => setError(row, null)} /> : null;
@@ -1198,9 +1251,9 @@ function AgentAppsList({ t, agents, windows, onDialog }: WordsProps & { agents: 
   const globalsHeading = headingNote('globals', 'globals:add', null);
   const projectsHeading = headingNote('projects', 'projects:', 'projects');
   const allHeading = headingNote(null, 'globals:update-all', 'update-all');
-  // Prepare (or Download the ZIP), and Install or Update while the Steps dialog is open: their result shows there.
+  // Prepare (or Download the ZIP), Open Grok Bot, and Install or Update while the Steps dialog is open: their result shows there.
   const stepsResult = stepsApp ? (byRow.get(`app:${stepsApp.id}`) ?? null) : null;
-  const shownSteps = stepsResult && ['prepare', 'install', 'update'].includes(stepsResult.action) ? stepsResult : null;
+  const shownSteps = stepsResult && !steps?.removing && ['prepare', 'install', 'update', 'send'].includes(stepsResult.action) ? stepsResult : null;
   const mcpInstalling = !!report?.skillTargets[0] && busyOn(busy, null, report.skillTargets[0].dir) === 'install';
 
   return (
@@ -1465,7 +1518,7 @@ function AgentAppsList({ t, agents, windows, onDialog }: WordsProps & { agents: 
             <MenuItem
               key={action}
               testId={`agent-menu-${action}`}
-              label={action === 'guide' ? t('agents.action.guide') : actionWord(t, action)}
+              label={action === 'guide' ? t('agents.action.guide') : actionWord(t, action, menuApp)}
               danger={DANGER.has(action)}
               onSelect={() => {
                 closeMenu();
@@ -1523,12 +1576,15 @@ function AgentAppsList({ t, agents, windows, onDialog }: WordsProps & { agents: 
           error={steps.error}
           locked={!!busyApp(busy, stepsApp.id)}
           busy={!!busyApp(busy, stepsApp.id)}
-          result={shownSteps ? <ResultNote t={t} result={shownSteps} onCopy={(index) => copyStep(shownSteps, index)} onSignIn={signInFor(shownSteps)} /> : null}
+          result={shownSteps ? <ResultNote t={t} result={shownSteps} onCopy={(index) => copyStep(shownSteps, index)} onSignIn={signInFor(shownSteps)} onCopyMessage={messageFor(shownSteps)} /> : null}
           saved={agents?.zips?.[stepsApp.id] ?? null}
+          removing={steps.removing}
+          onSend={() => void act({ act: 'send', id: stepsApp.id }, `app:${stepsApp.id}`)}
           onPrepare={() => void act({ act: 'run', id: stepsApp.id, action: 'prepare' }, `app:${stepsApp.id}`)}
           onDownload={() => void act({ act: 'zip', id: stepsApp.id }, `app:${stepsApp.id}`)}
           onShowZip={() => void act({ act: 'reveal', what: 'zip', id: stepsApp.id })}
           onCopyPrompt={() => copied({ act: 'copy', what: 'prompt', id: stepsApp.id }, null)}
+          onCopyMessage={() => copied({ act: 'copy', what: 'message', id: stepsApp.id }, null)}
           onCopy={(index) => copied({ act: 'copy', what: 'guide', id: stepsApp.id, index }, null)}
           onReveal={(index) => void act({ act: 'reveal', what: 'guide', id: stepsApp.id, index })}
           onClose={() => setSteps(null)}

@@ -98,7 +98,7 @@ prints the steps, and `open-artifacts agents prepare zcode` prepares the folder 
 `open-artifacts agents install doubao` uploads the plugin with Doubao's developer command line, signing in on Doubao's
 page the first time; `open-artifacts agents guide doubao` also gives a prompt to paste into a Doubao task, and the
 steps to upload the ZIP by hand. For Grok Bot, `open-artifacts agents prepare grok-bot` writes a ZIP and
-`open-artifacts agents guide grok-bot` gives the message to send a Bot with it. For Kimi Work (macOS), `open-artifacts agents install kimi` registers the plugin in
+`open-artifacts agents guide grok-bot` gives the message that has a Bot copy it and save the skill. For Kimi Work (macOS), `open-artifacts agents install kimi` registers the plugin in
 Kimi Work's Personal plugins with the command line inside the app, and you install it there with one click. The table below is the other way, from each plugin's
 own repository with the app's own commands. Keep to one way per computer;
 [Install and upgrade](plugins/README.md#install-and-upgrade) has the details, including what happens when you switch.
@@ -114,7 +114,7 @@ own repository with the app's own commands. Keep to one way per computer;
 | [GitHub Copilot](plugins/copilot/README.md) in VS Code | Run **Chat: Install Plugin from Source** and enter `https://github.com/openartifactsai/open-artifacts-copilot`. |
 | [Antigravity](plugins/antigravity/README.md) | Run `agy plugin install https://github.com/openartifactsai/open-artifacts-agy` (or copy the extracted `antigravity/` folder to `~/.gemini/config/plugins/open-artifacts`), then restart the app. |
 | [Grok Build](plugins/grok/README.md) | Run `grok plugin install openartifactsai/open-artifacts-grok --trust` (or `grok plugin install` the extracted `grok/` folder), then start a new `grok` session. |
-| [Grok Bot](plugins/grok-bot/README.md) (xAI's app with cloud Bots) | Attach `open-artifacts-grok-bot.zip` from a release's **Assets** to a message to one of your Bots, with the prompt `npx -y @openartifactsai/cli@latest agents guide grok-bot` prints (or **Steps** in Open Artifacts Desktop's **Agent plugins**), and it saves the skill for all your Bots. Allow it to run commands on your computer, which needs Node.js 22.18+: Open Artifacts runs there. |
+| [Grok Bot](plugins/grok-bot/README.md) (xAI's app with cloud Bots) | In Open Artifacts Desktop's **Agent plugins**, press **Install or Update** on Grok Bot's row, then Send in Grok Bot, and approve copying one file: the Bot saves the skill for all your Bots. Without Desktop, attach `open-artifacts-grok-bot.zip` from a release's **Assets** to a message to one of your Bots, with the prompt `npx -y @openartifactsai/cli@latest agents guide grok-bot` prints. Allow it to run commands on your computer, which needs Node.js 22.18+: Open Artifacts runs there. |
 | [ZCode](plugins/zcode/README.md) | Clone `https://github.com/openartifactsai/open-artifacts-zcode` to a permanent location, add that folder as a plugin marketplace in Plugin Marketplace, then install **Open Artifacts** from the listing. |
 | [Devin](plugins/devin/README.md) (CLI, Devin Desktop) | Run `devin plugins install openartifactsai/open-artifacts-devin`, then start a new session. |
 | [WorkBuddy](plugins/workbuddy/README.md) (WorkBuddy AI desktop app) | In WorkBuddy, add `openartifactsai/open-artifacts-workbuddy` as a plugin marketplace (or the extracted `open-artifacts-workbuddy` folder), install **Open Artifacts** from it, then start a new task. |
@@ -136,7 +136,7 @@ repositories. If you installed with `open-artifacts agents install`, run `open-a
 updating Open Artifacts instead. If you installed from the ZIP or a source checkout, the guide's Upgrade section says
 how to switch to the repository, or how to replace the extracted folder with the new ZIP's. For Doubao Work, run
 `open-artifacts agents update doubao` (or the install command again), or upload the new release's
-`open-artifacts-doubao.zip`. For Grok Bot, send a Bot the new `open-artifacts-grok-bot.zip` with the same message. For Kimi Work, run `open-artifacts agents update kimi` after updating Open Artifacts,
+`open-artifacts-doubao.zip`. For Grok Bot, press **Install or Update** in Desktop again, or send a Bot the new `open-artifacts-grok-bot.zip` with the same message. For Kimi Work, run `open-artifacts agents update kimi` after updating Open Artifacts,
 then click **Update** on **Open Artifacts** in Kimi Work's **Plugins**, the **Personal** tab. For MiniMax Code, run
 `open-artifacts agents update minimax` after updating Open Artifacts, then start a new session. For the Gemini app,
 run `open-artifacts agents update gemini` (Gemini's command stays the same), then quit and reopen Gemini.

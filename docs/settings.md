@@ -327,8 +327,11 @@ sign-in code with **Open the Sign-in Page**, and once you approve there you pres
 Its **Steps** (in the row's **⋯** menu when **Install** or **Update** is the row's button, or once the plugin is up to
 date: the row then has no button, as for the other apps) have **Download the ZIP**, which saves the plugin ZIP to your Downloads folder as
 `open-artifacts-doubao-<version>.zip` and shows it, and **Copy the Prompt**, a message in this app's language to paste
-into a 「本地电脑」 task so Doubao's agent installs it itself. For manual installation, upload the ZIP directly. On first use the launcher downloads the runtime if no compatible version is installed. Grok Bot's **Steps** have the same
-two buttons: attach the ZIP to a message to one of your Bots and send it with the prompt. Kimi Work's **Install** and **Update** register the plugin
+into a 「本地电脑」 task so Doubao's agent installs it itself. For manual installation, upload the ZIP directly. On first use the launcher downloads the runtime if no compatible version is installed. Grok Bot has one
+button, **Install or Update**: it writes the ZIP and opens Grok Bot with a message for your primary Bot. Confirm it, press Send
+and approve copying one file, and the Bot saves the skill. The page cannot see what comes of it, so the row's status is
+always **Status unknown**. The ⋯ menu has **How to Uninstall** (you delete the skill in Grok Bot) and **Steps**, with the same message
+to copy and the ZIP to attach instead when the Bot cannot copy it: it copies from your home folder only. Kimi Work's **Install** and **Update** register the plugin
 in Kimi Work's Personal plugins with the command line inside the app; the row's note then says what to click in Kimi
 Work (**Plugins**, the **Personal** tab: install it, or **Update**) until Kimi Work runs that version, and there is no
 **Uninstall**: remove it in Kimi Work. MiniMax Code's **Install**, **Update** and **Uninstall** copy the plugin

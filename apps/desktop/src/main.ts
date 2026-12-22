@@ -81,9 +81,10 @@ import {
 import { linkOf, opensOf } from './links.ts';
 import { blockedWhileOverlay, describeMenu, menuTemplate, templateCommands } from './menu.ts';
 import { moveArtifact } from './move.ts';
-import { openExternal as openExternalLink } from './external.ts';
+import { openAppLink, openExternal as openExternalLink } from './external.ts';
 import { OriginAllowlist } from './navigation.ts';
 import { AgentApps, agentsEnv, noticeDue } from './agent-apps.ts';
+import { promptIn } from './agent-contract.ts';
 import { Notice } from './notice.ts';
 import { blockOffline } from './offline.ts';
 import { bundleOfExecutable, daemonEnv, daemonOnDefaultPort, resolveProfile } from './profile.ts';
@@ -1288,12 +1289,10 @@ async function start() {
     openExternal,
     // Download the ZIP: the system's downloads folder; in test mode the throwaway HOME's.
     downloads: () => (profile.testMode ? downloadsFolder() : app.getPath('downloads')),
-    // Copy the prompt: in the window's language.
-    prompt: (id, command) => {
-      const key = `agents.prompt.${id}`;
-      const text = t(key, command ? { command } : {});
-      return text !== key && !text.includes('{command}') ? text : null;
-    },
+    // Install or Update of Grok Bot: its own link, with the message the person sends there.
+    openApp: (url) => openAppLink(url, log, { testMode: profile.testMode }),
+    // Copy the prompt, and that message: in the window's language.
+    prompt: (name, args) => promptIn(t, name, args),
     log,
     onChange: (view) => {
       if (!window.isDestroyed()) window.webContents.send('desktop:agents', view);

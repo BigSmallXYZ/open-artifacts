@@ -14,7 +14,7 @@ import { test } from 'node:test';
 import type { PersonAct } from '../src/agent-session.ts';
 import { shellWord } from '../src/paths.ts';
 import { agentsCommand } from '../src/agent-apps/cli.ts';
-import { agentText, GROK_BOT_PROMPT, type AgentAppStatus, type AgentGuide } from '../src/agent-apps/contract.ts';
+import { agentText, GROK_BOT_PATH_PROMPT, GROK_BOT_PROMPT, type AgentAppStatus, type AgentGuide } from '../src/agent-apps/contract.ts';
 import type { AgentsContext } from '../src/agent-apps/context.ts';
 import { guideFor, inspect, listAgents, runAgentAction, updateAllAgents } from '../src/agent-apps/engine.ts';
 import { readLedger } from '../src/agent-apps/ledger.ts';
@@ -917,13 +917,49 @@ test('grok-bot: found by its folder or .app; whether a Bot has the skill is neve
   assert.equal((await statusOf(bundle, 'grok-bot', withApps(bundle, 'Grok Bot.app'))).app.by, 'bundle');
   assert.equal((await statusOf(bundle, 'grok', withApps(bundle, 'Grok Bot.app'))).app.found, false, 'Grok Build is another app');
 
-  const steps = ['guide-grok-bot-attach', 'guide-grok-bot-prompt', 'guide-grok-bot-computer', 'guide-grok-bot-use', 'guide-grok-bot-comments', 'guide-grok-bot-update'];
+  // The Open Artifacts home of a test world is not in its home folder, which is all a Bot copies from: the ZIP is attached.
+  const steps = ['guide-grok-bot-attach', 'guide-grok-bot-prompt', 'guide-grok-bot-computer', 'guide-grok-bot-use', 'guide-grok-bot-comments', 'guide-grok-bot-update', 'guide-grok-bot-remove'];
   const before = await guideFor(w.ctx, 'grok-bot');
   assert.deepEqual(stepCodes(before), ['guide-prepare-zip', ...steps]);
   assert.deepEqual([before.steps[0]!.command, before.steps[1]!.path, before.steps[2]!.command], ['open-artifacts agents prepare grok-bot', zip, GROK_BOT_PROMPT]);
   assert.match(agentText(before.steps[1]!), /attach .*open-artifacts-grok-bot\.zip to a message, without extracting it\.$/);
   await runAgentAction(w.ctx, 'grok-bot', 'prepare');
   assert.deepEqual(stepCodes(await guideFor(w.ctx, 'grok-bot')), steps);
+  assert.match(agentText(before.steps.at(-1)!), /Private skills, and choose Delete skill/);
+});
+
+test('grok-bot: with the ZIP under the home folder, the guide first gives a message that names its path; not when a link leads out', async () => {
+  const w = world();
+  mkdirSync(join(w.userHome, '.grokbot'));
+  const home = join(w.userHome, '.agents', 'open-artifacts');
+  const zip = join(home, 'agent-plugins', 'grok-bot', GROK_BOT_ZIP_NAME);
+  const ctx = { ...w.ctx, home };
+  // Before the ZIP (or any folder of its) is there, and after.
+  const before = await guideFor(ctx, 'grok-bot');
+  assert.deepEqual(stepCodes(before).slice(0, 4), ['guide-prepare-zip', 'guide-grok-bot-send', 'guide-grok-bot-attach', 'guide-grok-bot-prompt']);
+  assert.equal((await runAgentAction(ctx, 'grok-bot', 'prepare')).ok, true);
+  const guide = await guideFor(ctx, 'grok-bot');
+  assert.deepEqual(stepCodes(guide).slice(0, 3), ['guide-grok-bot-send', 'guide-grok-bot-attach', 'guide-grok-bot-prompt']);
+  const [send] = guide.steps;
+  assert.deepEqual(send, before.steps[1]);
+  assert.equal(send!.command, GROK_BOT_PATH_PROMPT.replace('{path}', () => zip));
+  assert.ok(send!.command!.includes(`"${zip}"`));
+  assert.ok(agentText(send!).includes(zip));
+  // It goes in a link: one line, and room left in the 1,000 characters for the path.
+  assert.doesNotMatch(GROK_BOT_PATH_PROMPT, /[\p{Cc}\p{Cf}]/u);
+  assert.ok(GROK_BOT_PATH_PROMPT.length <= 800, String(GROK_BOT_PATH_PROMPT.length));
+  // On the command line the message is under its sentence, to copy.
+  const out: unknown[] = [];
+  assert.equal(await agentsCommand('guide', { args: ['grok-bot'], out: (value) => out.push(value), personOnly: () => undefined, context: () => ctx }), 0);
+  assert.ok(String(out[0]).includes(`\n   ${send!.command}\n`), String(out[0]));
+
+  if (!canSymlink) return;
+  // Linked from the home folder to one outside it: a Bot is refused the file.
+  const elsewhere = join(w.other, 'moved');
+  mkdirSync(elsewhere, { recursive: true });
+  const linked = join(w.userHome, 'linked');
+  symlinkSync(elsewhere, linked);
+  assert.ok(!stepCodes(await guideFor({ ...w.ctx, home: linked }, 'grok-bot')).includes('guide-grok-bot-send'));
 });
 
 test('grok-bot: prepare writes the ZIP a Bot is given, from the plugin carried here and only it; one that would not do is not written', async () => {

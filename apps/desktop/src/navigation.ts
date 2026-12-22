@@ -218,6 +218,31 @@ export function externalTarget(input: string): { href: string; log: string } | n
   return { href: url.href, log: `${url.origin}${url.pathname}` };
 }
 
+/** The longest link Grok Bot takes, and the longest message in one (its own limits, in 1.10.0). */
+const GROK_BOT_LINK_MAX = 2048;
+const GROK_BOT_TEXT_MAX = 1000;
+/** What Grok Bot refuses in a link's message: control characters (line breaks too), invisible ones, half a surrogate pair. */
+const GROK_BOT_REFUSED = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
+
+/**
+ * The link that opens Grok Bot with `text` in the message box of the person's primary Bot, for the person to send:
+ * `grokbot://app/v1/prompt?text=…`. `null` for a message Grok Bot would drop without a word.
+ */
+export function grokBotLink(text: string): string | null {
+  if (!text.trim() || text.length > GROK_BOT_TEXT_MAX || GROK_BOT_REFUSED.test(text)) return null;
+  const href = `grokbot://app/v1/prompt?text=${encodeURIComponent(text)}`;
+  return href.length <= GROK_BOT_LINK_MAX ? href : null;
+}
+
+/**
+ * The only link that opens another app: one exactly as {@link grokBotLink} writes it (this scheme, host and path, `text`
+ * and nothing else). `null` for any other. `log` leaves the message out.
+ */
+export function appLinkTarget(input: string): { href: string; log: string } | null {
+  const text = parse(input)?.searchParams.get('text');
+  return text && grokBotLink(text) === input ? { href: input, log: 'grokbot://app/v1/prompt' } : null;
+}
+
 /**
  * The video players a page may frame (a slide's hosted video: YouTube, Vimeo, Loom, Google Drive), as the editors
  * write their addresses: https, the provider's own host, its player's path.

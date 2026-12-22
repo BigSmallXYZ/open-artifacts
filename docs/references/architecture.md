@@ -174,8 +174,11 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
   exactly matches the launcher. Quit and reopen Gemini to see the change in **Customize → Connectors → Custom apps**.
   ZCode is the `guide` app, given steps only (it has no
   command line for plugins), detected and never reported. Grok Bot (`drivers/grok-bot.ts`) is one too: private skills are kept
-  with the person's account, so the plugin is never reported, and its guide gives the message to send a Bot with the ZIP
-  (`guide-grok-bot-prompt`, whose `command` is `GROK_BOT_PROMPT`; Desktop has its own words). Doubao Work (`drivers/doubao.ts`, macOS only,
+  with the person's account, so the plugin is never reported, and its guide gives the message to send a Bot:
+  `guide-grok-bot-send` (`GROK_BOT_PATH_PROMPT`, one line) names the ZIP, which the Bot copies, and is left out when the ZIP
+  is not really under the home folder, all a Bot copies from; `guide-grok-bot-prompt` (`GROK_BOT_PROMPT`) goes with the ZIP
+  attached. Desktop has its own words for both, and its Install or Update (`AgentApps.send`) runs `prepare` and opens
+  `grokbot://app/v1/prompt?text=<the first message>`, the one link to another app it opens (`appLinkTarget`). Doubao Work (`drivers/doubao.ts`, macOS only,
   `detection-other-system` elsewhere) is a `cli` app whose command line is not the app's own: `AgentDriver.tool` (`dbx`,
   Doubao's developer command line) is looked for only once the app is found, as `dbx` (`OPEN_ARTIFACTS_DBX_BIN`; one
   named and missing turns npx off too), else the `npx` beside a `node` of 22.13.0 or later (`node --version`, once per

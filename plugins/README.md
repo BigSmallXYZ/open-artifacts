@@ -225,8 +225,9 @@ Doubao Work, Grok Bot, Kimi Work, MiniMax Code and the Gemini app have no separa
 uploads Doubao Work's as a personal plugin with Doubao's developer command line (`dbx`), or a prompt pasted into a
 Doubao task has Doubao's agent run that command; by hand, you upload `open-artifacts-doubao.zip`, which each GitHub
 release has and `open-artifacts agents prepare doubao` writes ([its guide](doubao/README.md#install)).
-Grok Bot takes no upload: you attach `open-artifacts-grok-bot.zip` (from a release, or written by
-`open-artifacts agents prepare grok-bot`) to a message, and the Bot saves its skill as a private skill
+Grok Bot takes no upload: a Bot saves the skill in `open-artifacts-grok-bot.zip` as a private skill. You send it a message
+that names the ZIP `open-artifacts agents prepare grok-bot` wrote, and it copies the file from your computer (Desktop's
+**Install or Update** opens Grok Bot with that message), or you attach the ZIP, which each release has too
 ([its guide](grok-bot/README.md#install)).
 `open-artifacts agents install kimi` registers the folder it assembles in Kimi Work's Personal plugins with the
 command line inside the app, and you install it there with one click; Kimi Work reads that folder's version each time
@@ -285,7 +286,7 @@ and you run `update`.
 | Orca (macOS) | The app's own command line, `Orca.app/Contents/Resources/bin/orca plugin install openartifactsai/open-artifacts-orca@v<this version>`. Only the running Orca does it: when `orca status --json` says it is not running, `orca open --json` opens it first, in the background; one that cannot be opened is `app_not_running`. The first install stops with `needs_approval`, which names what the plugin may do and a fingerprint: run it again with `--approve <fingerprint>` (Desktop asks you). An update that asks for nothing new keeps the approval | Nothing |
 | ZCode | Only the steps by hand: `agents guide zcode`, and `agents prepare zcode` assembles the folder they add as a marketplace in `<home>/agent-plugins/zcode/`. ZCode has no command line for plugins, and where it keeps them is not known | Install it in ZCode's plugin store |
 | Doubao Work (macOS) | Uploaded as a personal plugin with Doubao's developer command line, `dbx` (`@doubao-dev/cli`): a `dbx` on PATH, else `npx -y @doubao-dev/cli@1` with Node.js 22.13.0+ (`OPEN_ARTIFACTS_DBX_BIN` names another). Signed out, it stops with `doubao_sign_in`, a link to `https://open.doubao.com/…` and a code: approve there, then run it again within 10 minutes. It finds your personal plugin named Open Artifacts (`dbx list`), pulls it and checks that it is this plugin, uploads the one carried here over it (`dbx upload`, in a temporary folder) and checks `dbx status`. `install` and `update` are the same, and there is no `uninstall`. `agents guide doubao` also gives a prompt to paste into a Doubao task, whose agent runs the install; and the steps by hand, with the ZIP `agents prepare doubao` writes, `<home>/agent-plugins/doubao/open-artifacts-doubao.zip` | A new 「本地电脑」 task: Doubao Work loads the plugin when a task starts. Then ask for Open Artifacts by name (「用 Open Artifacts 做……」) or pick it under 「技能」: a plain request goes to Doubao's own skills. To remove it: 「插件 · 技能」, 「插件」, 「管理」 |
-| Grok Bot | Only the steps by hand: `agents prepare grok-bot` writes `<home>/agent-plugins/grok-bot/open-artifacts-grok-bot.zip`, and `agents guide grok-bot` gives the message to send a Bot with it | The Bot says the version it saved |
+| Grok Bot | Only the steps by hand: `agents prepare grok-bot` writes `<home>/agent-plugins/grok-bot/open-artifacts-grok-bot.zip`, and `agents guide grok-bot` gives the message to send a Bot, which names that ZIP (or the one to send with it attached). Desktop's **Install or Update** does both and opens Grok Bot with the message; you press Send there | The Bot says the version it saved |
 
 ChatGPT on the web and GitHub Copilot in VS Code are not covered: use their guides.
 
@@ -354,7 +355,7 @@ States in the list:
 one. Nothing is offered for an app that is not found, whose command line is not found, or whose folder holds a plugin
 that is not Open Artifacts. Hermes, Devin, Pi, OMP, OpenCode, DeepSeek Harness, Orca, WorkBuddy, Kimi Work and Gemini also offer `guide` (Desktop: **Steps**)
 after these, even when nothing else can be done (their command line not found), and their guide starts with the
-command that does it for you when there is one (for OpenCode 1, the guide is only the note that OpenCode 2 is needed). ZCode and Grok Bot offer only `guide` (and `prepare`). Doubao Work offers `install` (absent),
+command that does it for you when there is one (for OpenCode 1, the guide is only the note that OpenCode 2 is needed). ZCode and Grok Bot offer only `guide` (and `prepare`); Desktop puts **Install or Update** on Grok Bot's row, which runs `prepare` and opens Grok Bot with the guide's message. Doubao Work offers `install` (absent),
 `update` (outdated) or `install` first (broken) when `dbx` is found, then `guide`; it has no `uninstall`, `repair` or
 `remove-legacy`, and after an upload that no task has loaded yet it offers `install` again after `guide`, to upload once
 more. Kimi Work offers `install` (absent, or broken) or `update` (outdated) when the command line inside its `.app` is
@@ -363,7 +364,7 @@ the version registered is not installed yet it offers `install` again after `gui
 (Desktop: **Prepare the Folder**) is offered for Hermes, Devin, ZCode, WorkBuddy and Kimi Work when the app is
 found, the plugin is not installed, and what was prepared (the folder) is missing, older than the plugin carried here,
 or broken; for Doubao Work and Grok Bot whenever the app is found and the ZIP is missing, older or broken, whatever the
-plugin's state (Desktop: **Download the ZIP** in its **Steps**).
+plugin's state (Desktop: **Download the ZIP** in its **Steps**, and Grok Bot's **Install or Update**).
 
 Things to know:
 
@@ -426,7 +427,7 @@ GitHub Releases provides one `open-artifacts-<app>.zip` per plugin, including th
 connector. Each ZIP includes its own marketplace catalog where applicable. Each guide has the
 ZIP steps. Doubao Work's plugin has no repository: `agents install doubao` uploads it, and `open-artifacts-doubao.zip`,
 a release asset of its own, is the file to upload in Doubao Work by hand. Grok Bot's has none either: `open-artifacts-grok-bot.zip` is the file to
-attach to a message to a Bot. Nor has Kimi Work's:
+attach to a message to a Bot (`agents prepare grok-bot` writes it for a message that names its path instead). Nor has Kimi Work's:
 `agents install kimi` registers it, and by hand you register the ZIP's `kimi/` folder. Nor has MiniMax Code's:
 `agents install minimax` copies it, and by hand you copy the ZIP's `minimax/` folder to
 `~/.minimax/plugins/open-artifacts`. The [quick start](../README.md#1-as-a-plugin-in-your-agent-app-recommended) covers installation from npm for

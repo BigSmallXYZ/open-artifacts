@@ -39,7 +39,7 @@ import {
   startsBlank,
 } from '../src/library.ts';
 import { SETTINGS_ROUTES, type SettingsRoute } from '@openartifactsai/library-page/library';
-import { OriginAllowlist, decide, decideServer, externalTarget, serverSubframeAllowed, shellArtifactId, siteSignIn, subframeAllowed } from '../src/navigation.ts';
+import { OriginAllowlist, appLinkTarget, decide, decideServer, externalTarget, grokBotLink, serverSubframeAllowed, shellArtifactId, siteSignIn, subframeAllowed } from '../src/navigation.ts';
 import { daemonEnv, daemonOnDefaultPort, resolveProfile } from '../src/profile.ts';
 import { Servers, serverHosts, serverHostsOf } from '../src/servers.ts';
 import { DEFAULTS, Settings, chromiumLang } from '../src/settings.ts';
@@ -396,6 +396,48 @@ describe('navigation: the sites this computer is connected to', () => {
     assert.deepEqual(externalTarget('https://example.com/x'), { href: 'https://example.com/x', log: 'https://example.com/x' });
     // Loopback is still a link the browser may open. Refusing it would change decide's external result.
     assert.equal(externalTarget('http://127.0.0.1:5002/')?.href, 'http://127.0.0.1:5002/');
+    assert.equal(externalTarget('grokbot://app/v1/prompt?text=hi'), null, 'an app link is no web link');
+  });
+
+  it('the only app link is Grok Bot’s, with a message and nothing else, exactly as it is written here', () => {
+    const text = '请复制 "/Users/me/a+b & c%20.zip"，100% #1';
+    const link = grokBotLink(text);
+    assert.equal(link, `grokbot://app/v1/prompt?text=${encodeURIComponent(text)}`);
+    assert.equal(new URL(link!).searchParams.get('text'), text, 'it is read back as it was');
+    assert.deepEqual(appLinkTarget(link!), { href: link, log: 'grokbot://app/v1/prompt' }, 'the log leaves the message out');
+    for (const other of [
+      'grokbot://app/v1/prompt',
+      'grokbot://app/v1/prompt?text=',
+      'grokbot://app/v1/prompt?text=%20',
+      'grokbot://app/v1/prompt?text=hi&id=bot_1',
+      'grokbot://app/v1/prompt?text=hi&text=ho',
+      'grokbot://app/v1/prompt?id=bot_1&text=hi',
+      'grokbot://app/v1/prompt?text=hi#x',
+      'grokbot://app/v1/prompt?text=a+b',
+      'grokbot://app/v1/prompt/?text=hi',
+      'grokbot://app/v1/other?text=hi',
+      'grokbot://app/v2/prompt?text=hi',
+      'grokbot://other/v1/prompt?text=hi',
+      'grokbot://me@app/v1/prompt?text=hi',
+      'grokbot://app:1/v1/prompt?text=hi',
+      'GROKBOT://app/v1/prompt?text=hi',
+      ' grokbot://app/v1/prompt?text=hi',
+      'grok://app/v1/prompt?text=hi',
+      'https://app/v1/prompt?text=hi',
+      'file:///app/v1/prompt?text=hi',
+      'not a link',
+      '',
+    ])
+      assert.equal(appLinkTarget(other), null, other);
+  });
+
+  it('a message Grok Bot would drop makes no link: a line break, an invisible character, too long as text or as a link', () => {
+    assert.ok(grokBotLink('a'.repeat(1000)));
+    assert.equal(grokBotLink('a'.repeat(1001)), null);
+    // A Chinese character is nine characters of a link: 2,048 in all.
+    assert.ok(grokBotLink('字'.repeat(224)));
+    assert.equal(grokBotLink('字'.repeat(225)), null);
+    for (const text of ['', '  ', 'a\nb', 'a\tb', 'a\u0000b', 'a\u200bb', 'a\u202eb', 'a\u2028b', 'a\ufe0fb', 'a\ud800b']) assert.equal(grokBotLink(text), null, JSON.stringify(text));
   });
 });
 

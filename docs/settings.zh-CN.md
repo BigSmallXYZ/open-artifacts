@@ -280,7 +280,7 @@ open-artifacts config set agentAccess protected
 （与 [`open-artifacts agents`](../plugins/README.md#install-and-upgrade) 相同）。豆包工作的插件在找得到豆包的开发者命令行（`dbx`）时用它上传：
 第一次会在那一行显示验证码和 **打开登录页**，在那里同意授权后再点一次 **安装**（或 **升级**）。它的 **查看步骤**（那一行的按钮是 **安装** 或 **升级** 时，或者插件已是最新、那一行和别的应用一样没有按钮时，在那一行的 **⋯** 菜单里）里有 **下载 ZIP 包**，
 把插件 ZIP 存到「下载」文件夹，文件名是 `open-artifacts-doubao-<版本>.zip`，并显示出来；还有 **复制提示词**，按这个应用的语言给出一段话，
-贴进「本地电脑」任务，让豆包的 agent 自己安装。手动安装时直接上传 ZIP，无需解压。首次使用时如果缺少兼容的运行时，启动器会自动下载。Grok Bot 的 **查看步骤** 里也有这两个按钮：把 ZIP 附到发给任意一个 Bot 的消息里，连同提示词一起发送。Kimi Work 的 **安装** 和 **升级** 用应用里自带的命令行把插件登记到 Kimi Work 的个人插件；之后那一行的提示会说明要在 Kimi Work 里点什么（「插件」→「个人」：安装，或者「更新」），直到 Kimi Work 用上这个版本；没有 **卸载**，要在 Kimi Work 里移除。MiniMax Code 的 **安装**、**升级** 和 **卸载** 和 Cursor 一样，把插件文件夹复制进它的插件文件夹，或者删掉；那里另有文件夹也装着 Open Artifacts 时，那一行的提示会说明，因为 MiniMax Code 不会同时加载两份。
+贴进「本地电脑」任务，让豆包的 agent 自己安装。手动安装时直接上传 ZIP，无需解压。首次使用时如果缺少兼容的运行时，启动器会自动下载。Grok Bot 只有一个按钮 **安装或升级**：它写出 ZIP，再打开 Grok Bot，把一条消息交给你的主 Bot；你点 Confirm、点发送，再批准复制一个文件，Bot 就会存好 skill。之后的结果在这个页面上看不到，所以那一行一直显示 **状态未知**。⋯ 菜单里有 **怎么卸载**（要在 Grok Bot 里删除这个 skill）和 **查看步骤**：里面有同一条消息可以复制；Bot 只能从你的主目录里复制文件，复制不了时，可以改为自己附上 ZIP。Kimi Work 的 **安装** 和 **升级** 用应用里自带的命令行把插件登记到 Kimi Work 的个人插件；之后那一行的提示会说明要在 Kimi Work 里点什么（「插件」→「个人」：安装，或者「更新」），直到 Kimi Work 用上这个版本；没有 **卸载**，要在 Kimi Work 里移除。MiniMax Code 的 **安装**、**升级** 和 **卸载** 和 Cursor 一样，把插件文件夹复制进它的插件文件夹，或者删掉；那里另有文件夹也装着 Open Artifacts 时，那一行的提示会说明，因为 MiniMax Code 不会同时加载两份。
 
 使用 [Gemini 应用](../plugins/gemini/README.zh-CN.md)时，请先打开一次 Gemini。
 点 **安装** 会把启动器放在 Open Artifacts 主文件夹的 `gemini/open-artifacts/` 下，

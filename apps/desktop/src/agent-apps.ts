@@ -39,11 +39,15 @@ import type { Log } from './types.ts';
  *   the prompt copies, in this app's words (`prompt`), the message its guide gives to paste into the app, which has the
  *   app's own agent install the plugin. A sign-in its install asks for (`doubao_sign_in`) is opened from the result,
  *   here, and only when its page is Doubao's (`https://open.doubao.com/…`).
+ * - Install or Update of an app that takes the plugin in a message (`sendable`: Grok Bot) opens that app with the message
+ *   its guide gives (`guide-<id>-send`), which names the ZIP `prepare` wrote; the person sends it there. Its result says
+ *   the message was handed over, never that the plugin is installed: nothing on this computer shows that.
  */
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
-import { AGENT_CODES, DEFAULT_PROJECT_DIR, errorArgs, MAX_PROJECT_LINKS, MCP_FORMATS, mcpText, projectDirOf, type McpFormat } from './agent-contract.ts';
+import { AGENT_CODES, DEFAULT_PROJECT_DIR, errorArgs, MAX_PROJECT_LINKS, MCP_FORMATS, mcpText, projectDirOf, sendable, type McpFormat } from './agent-contract.ts';
+import { grokBotLink } from './navigation.ts';
 import { errorLine, jsonOf, runCli } from './service.ts';
 
 /** The longest an action may take (an app's own command line may download), ms. */
@@ -232,12 +236,16 @@ export type AgentsRequest =
   | { act: 'reveal'; what: 'zip'; id: string }
   /** Download the ZIP: `prepare` when it is offered, then the ZIP copied to the downloads folder and shown. */
   | { act: 'zip'; id: string }
+  /** Install or Update of a `sendable` app: `prepare` when it is offered, then the app opened with the message to send. */
+  | { act: 'send'; id: string }
   /** `node`: the entry names Node by its full path (the one the list found). */
   | { act: 'copy'; what: 'mcp'; format?: McpFormat; node?: boolean }
   | { act: 'copy'; what: 'guide'; id: string; index: number }
   | { act: 'copy'; what: 'step'; result: number; index: number }
   /** The message to paste into the app, which has its own agent install the plugin, in this app's words. */
   | { act: 'copy'; what: 'prompt'; id: string }
+  /** The message `send` opens the app with, in this app's words. */
+  | { act: 'copy'; what: 'message'; id: string }
   | { act: 'link'; to: 'node' }
   | { act: 'link'; to: 'app'; id: string }
   /** The sign-in page the app's last result asks the person to open (`doubao_sign_in`). */
@@ -267,8 +275,10 @@ export interface AgentAppsOptions {
   openExternal?: (url: string) => boolean;
   /** The folder Download the ZIP saves into (the system's downloads folder; a test's own in test mode). */
   downloads?: () => string;
-  /** The prompt of app `id`'s guide in this app's words, running `command` when it has one (null: the guide's English). */
-  prompt?: (id: string, command: string | null) => string | null;
+  /** Opens another app by its own link; resolves to whether the system found one for it. */
+  openApp?: (url: string) => Promise<boolean>;
+  /** A message a guide gives, by its name (`doubao`, `grok-bot`, `grok-bot-send`), in this app's words with the step's arguments (null: the guide's English). */
+  prompt?: (name: string, args: Record<string, string>) => string | null;
   onChange?: (view: AgentsView) => void;
   log?: Log;
   now?: () => number;
@@ -277,7 +287,7 @@ export interface AgentAppsOptions {
 /** A refusal with a code the page has words for (`agents.error.<code>`). */
 export class AgentsRefusal extends Error {
   code: string;
-  constructor(code: 'unknown' | 'not-offered' | 'stale' | 'busy' | 'no-path' | 'no-ticket', message: string) {
+  constructor(code: 'unknown' | 'not-offered' | 'stale' | 'busy' | 'no-path' | 'no-ticket' | 'not-in-home' | 'no-link' | 'not-opened', message: string) {
     super(message);
     this.code = `agents_${code}`;
   }
@@ -507,6 +517,7 @@ export class AgentApps {
   reveal: NonNullable<AgentAppsOptions['reveal']>;
   copy: NonNullable<AgentAppsOptions['copy']>;
   openExternal: NonNullable<AgentAppsOptions['openExternal']>;
+  openApp: NonNullable<AgentAppsOptions['openApp']>;
   downloads: NonNullable<AgentAppsOptions['downloads']>;
   prompt: NonNullable<AgentAppsOptions['prompt']>;
   onChange: NonNullable<AgentAppsOptions['onChange']>;
@@ -544,6 +555,7 @@ export class AgentApps {
     reveal = () => false,
     copy = () => false,
     openExternal = () => false,
+    openApp = async () => false,
     downloads = () => join(env.HOME ?? '', 'Downloads'),
     prompt = () => null,
     onChange = () => {},
@@ -559,6 +571,7 @@ export class AgentApps {
     this.reveal = reveal;
     this.copy = copy;
     this.openExternal = openExternal;
+    this.openApp = openApp;
     this.downloads = downloads;
     this.prompt = prompt;
     this.onChange = onChange;
@@ -967,14 +980,58 @@ export class AgentApps {
 
   /** The prompt of an app's guide (its step `guide-<id>-prompt`), in this app's words when it has them. */
   async promptOf(app: AgentAppView): Promise<string | null> {
-    let guide = this.guides.get(app.id);
+    return (await this.messagesOf(app, 'prompt'))[0] ?? null;
+  }
+
+  /**
+   * A message an app's guide gives to paste or send (its step `guide-<id>-<kind>`): in this app's words when it has them,
+   * then in the guide's English (none: the guide has no such step). `fresh`: the guide is read again.
+   */
+  async messagesOf(app: AgentAppView, kind: 'prompt' | 'send', fresh = false): Promise<string[]> {
+    let guide = fresh ? undefined : this.guides.get(app.id);
     if (!guide) {
       const answer = await this.guide(app);
       guide = answer.kind === 'guide' ? answer.guide : undefined;
     }
-    const step = guide?.steps.find((s) => s.code === `guide-${app.id}-prompt`);
-    if (!step) return null;
-    return this.prompt(app.id, step.args.command ?? null) ?? step.command;
+    const step = guide?.steps.find((s) => s.code === `guide-${app.id}-${kind}`);
+    if (!step) return [];
+    return [this.prompt(kind === 'prompt' ? app.id : `${app.id}-${kind}`, step.args), step.command].filter((text): text is string => !!text);
+  }
+
+  /**
+   * Install or Update of an app that takes its plugin in a message: `prepare` when it is offered, then the app opened with
+   * the message its guide gives, which names the ZIP. The result is that the message was handed over: whether the person
+   * sends it, and whether the app's agent then saves the plugin, is not known here.
+   */
+  async send(app: AgentAppView): Promise<AgentsAnswer> {
+    if (!sendable(app)) throw new AgentsRefusal('not-offered', `${app.title} takes no message here`);
+    const job: One = { kind: 'app', app, action: 'send' };
+    this.free(job);
+    const run: Running = { busy: this.busyOf(job), keys: this.keysOf(job), skill: false, queue: false };
+    this.running.push(run);
+    this.changed();
+    const prepare = app.actions.includes('prepare');
+    try {
+      if (prepare) {
+        const made = await this.runOne({ kind: 'app', app, action: 'prepare' }, NO_FLAGS);
+        if (made.again) return this.ask({ kind: 'app', app, action: 'prepare' }, NO_FLAGS, [made.again], true);
+        if (!made.result?.ok) return { kind: 'done', result: made.result! };
+        // What the person asked for is said by this action's own result.
+        this.results.delete(`app:${app.id}`);
+      }
+      const messages = await this.messagesOf(app, 'send', true);
+      if (!messages.length) throw new AgentsRefusal('not-in-home', `${app.title} cannot copy the ZIP from where it is`);
+      // A Chinese character takes nine of a link's: with a long path, the English one may fit where this app's does not.
+      const link = messages.map(grokBotLink).find((href) => href !== null);
+      if (!link) throw new AgentsRefusal('no-link', 'the message does not fit in a link');
+      if (!(await this.openApp(link))) throw new AgentsRefusal('not-opened', `${app.title} did not open`);
+      const next = [{ code: `${app.id}-press-send` }, { code: `${app.id}-no-message` }];
+      return { kind: 'done', result: this.keep(job, { ok: true, steps: [], next }, { code: 0, stdout: '', stderr: '' }) };
+    } finally {
+      this.running = this.running.filter((other) => other !== run);
+      this.changed();
+      if (prepare) void this.refresh(true);
+    }
   }
 
   guideStep(id: unknown, index: unknown) {
@@ -1001,6 +1058,8 @@ export class AgentApps {
       }
       case 'zip':
         return this.zip(this.app(request.id));
+      case 'send':
+        return this.send(this.app(request.id));
       case 'confirm': {
         const pending = typeof request.ticket === 'string' ? this.pending.get(request.ticket) : undefined;
         if (!pending) throw new AgentsRefusal('no-ticket', 'nothing is waiting for that answer');
@@ -1090,6 +1149,7 @@ export class AgentApps {
         }
         else if (request.what === 'guide') text = this.guideStep(request.id, request.index).command;
         else if (request.what === 'prompt') text = await this.promptOf(this.app(request.id));
+        else if (request.what === 'message') text = (await this.messagesOf(this.app(request.id), 'send'))[0] ?? null;
         else if (request.what === 'step') {
           const result = [...this.results.values()].find((r) => r.id === request.result);
           text = Number.isInteger(request.index) ? (result?.steps[request.index as number]?.command ?? null) : null;

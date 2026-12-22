@@ -20,19 +20,43 @@
 
 ## 安装
 
-Grok Bot 没有上传 skill 的页面，所以要把 ZIP 交给一个 Bot，由它存成私有 skill。你的所有 Bot 共用你的私有 skill。
+Grok Bot 没有上传 skill 的页面，所以由 Bot 拿到插件的 ZIP，把里面的 skill 存成私有 skill。你所有的 Bot 共用你的私有 skill。
 
-1. 拿到 `open-artifacts-grok-bot.zip`：从 [GitHub Release](https://github.com/openartifactsai/open-artifacts/releases) 的
-   **Assets** 下载；或者运行 `open-artifacts agents prepare grok-bot`，它把这份 Open Artifacts 自带的插件写到
-   `<home>/agent-plugins/grok-bot/open-artifacts-grok-bot.zip`，不下载任何东西。在 Open Artifacts Desktop 里，打开侧边栏的
-   **Agent 插件**，在 Grok Bot 那一行点 **查看步骤**，再点 **下载 ZIP 包**，它会存到「下载」文件夹。
-2. 在 Grok Bot 里打开和任意一个 Bot 的对话，把 ZIP 附到消息里，不用解压。
-   ZIP 在你的主目录里时，也可以不附文件，在消息里写上它的完整路径：Bot 会自己从你的电脑复制过去，你批准一次即可。
-3. 附上 `open-artifacts agents guide grok-bot` 打印的那段话一起发送（Desktop：**复制提示词**）。它请 Bot 把
-   `skills/open-artifacts` 文件夹一字不差地存成名为 `open-artifacts` 的私有 skill，再读回来核对，并告诉你版本。
+### 用 Open Artifacts Desktop
+
+1. 打开侧边栏的 **Agent 插件**，在 Grok Bot 那一行点 **安装或升级**。Desktop 会写出它自带的 ZIP（不下载任何东西），再打开
+   Grok Bot，把一条消息交给你的主 Bot（primary Bot）。
+2. Grok Bot 询问要不要填入来自链接的消息时，点 **Confirm**，再把消息发出去。
+3. 批准复制：Bot 从你的电脑复制 ZIP，把 `skills/open-artifacts` 文件夹一字不差地存成名为 `open-artifacts` 的私有 skill，再读
+   回来核对，并告诉你版本。
 4. 允许 Bot 在你的电脑上运行命令：在它询问时允许，或者到 **Settings → Computer → Your computer → Execution on this
    computer** 里设置。选 **Ask every time**，每条命令、每次复制文件都要你批准，做一件作品要批准好几次；选 **Always
    allow**，你的 Bot 就能在这台电脑上运行任何命令，不只是 Open Artifacts 的。
+
+Desktop 只负责把消息交过去，看不到之后的结果。如果 Grok Bot 里没有出现消息，说明你还没有主 Bot，或者消息框里有没发出的草稿：点那一行
+下面的 **复制这条消息**，发给任意一个 Bot 就行。
+
+### 用命令行
+
+```bash
+open-artifacts agents prepare grok-bot
+open-artifacts agents guide grok-bot
+```
+
+第一条把 ZIP 写到 `<home>/agent-plugins/grok-bot/open-artifacts-grok-bot.zip`；第二条打印同样的消息，里面写着这个路径。把它发给任意
+一个 Bot，再从第 3 步接着做。
+
+### 自己附上 ZIP
+
+Bot 只能从你的主目录里复制文件，链接指向外面的也不行。如果你的 Open Artifacts home 在别处，或者复制不成功，就自己把 ZIP 交给它：
+
+1. 拿到 `open-artifacts-grok-bot.zip`：从 [GitHub Release](https://github.com/openartifactsai/open-artifacts/releases) 的
+   **Assets** 下载；或者运行 `open-artifacts agents prepare grok-bot`；或者在 Desktop 里打开那一行 ⋯ 菜单的 **查看步骤**，再点
+   **下载 ZIP 包**。
+2. 在 Grok Bot 里打开和任意一个 Bot 的对话，把 ZIP 附到消息里，不用解压。
+3. 附上 `open-artifacts agents guide grok-bot` 打印的、用于附件的那段话一起发送（Desktop：**复制提示词**），再从上面的第 4 步接着做。
+
+### 装好之后
 
 如果某个 Bot 不认识这个 skill，就为它打开：**Connect apps** → 标题旁的已连接数量 → **Private skills**。
 
@@ -51,13 +75,14 @@ Bot 在这个对话里下一次运行 Open Artifacts 命令。
 
 ## 升级
 
-更新 Open Artifacts 之后，把新的 ZIP 和同样的话再发给一个 Bot。skill 里写的是命令行的确切版本，所以没有替换的 skill 会一直运行
+更新 Open Artifacts 之后，照样再做一次：在 Desktop 里点 **安装或升级**，或者运行 `agents prepare grok-bot` 再发那条消息，Bot 会替换
+原来的 skill。skill 里写的是命令行的确切版本，所以没有替换的 skill 会一直运行
 它生成时的那个版本。
 
 ## 卸载
 
 在 Grok Bot 里打开 **Connect apps**，点标题旁的已连接数量，在 **Private skills** 下打开 `open-artifacts`，再点
-**Delete skill**。你的所有 Bot 都会失去这个 skill；作品和 Open Artifacts 本身仍留在你的电脑上。
+**Delete skill**。你的所有 Bot 都会失去这个 skill。（Desktop 那一行 ⋯ 菜单里的 **怎么卸载** 显示的就是这几步：Desktop 没法替你删除。）作品和 Open Artifacts 本身仍留在你的电脑上。
 
 ## 包含什么
 
@@ -109,6 +134,12 @@ Bot 也可以不用你的电脑，直接用你托管的站点：把 `https://<�
 
 - **保存 skill。** 用附件里的 ZIP 试过，也用 Bot 按路径从这台电脑复制过去的 ZIP 试过。Grok Bot 自己的保存会改动文件开头的
   front matter；Bot 读回核对时发现了，用原文件覆盖回去，再核对时和 ZIP 里的一致。
+- **链接。** 用 Desktop 生成的中文消息打开 `grokbot://app/v1/prompt?text=…`，会弹出一个询问框「Add message for Grok Bot?」，有 **Cancel**
+  和 **Confirm** 两个按钮。点 **Confirm** 之后，整条消息填进主 Bot 的消息框；点发送之前，什么都不会发出去。这次的链接是从命令行打开的，不是点
+  Desktop 的按钮。
+- **用这条消息替换 skill。** Bot 只询问了一次，框里只有那个 ZIP 的路径，它放在主目录下的隐藏文件夹里（`~/.agents/open-artifacts/`）；然后 Bot
+  替换了原有的 `open-artifacts` skill，并报出版本，前后大约两分钟。它说读回的三个文件和 ZIP 里的逐字节一致。这期间，同一个 Bot 的另一个任务
+  一直在等批准，没有影响。刚替换完时，Grok Bot 自己的 skill 页面显示的还是旧内容。
 - **做一份幻灯片。** 命令在主目录里启动，`PATH` 里有 `node`；`CURSOR_CONVERSATION_ID` 和 `SAND_LOCAL_EXEC_GENERATION` 都能传到
   命令里；同一个对话里先后两条消息的 ID 相同；启动 daemon 的命令结束后，daemon 继续运行；页面在浏览器里打开。
 - **从页面发请求。** 用 **Ask Grok Bot** 发出，说「看评论」之后 Bot 读到并改好，打开着的页面不用刷新就显示了改动。
@@ -119,4 +150,7 @@ Bot 也可以不用你的电脑，直接用你托管的站点：把 `https://<�
 的选项（`packages/daemon/test/leading-harness.test.ts`）；以及端到端套件 `grok-bot`：由 shell 在主目录里运行 skill 自己写的命令行，用真实
 的 npx 和一个假的 npm 注册表，检查下载、命令结束后仍在运行的 daemon、作品的文件夹和归属，以及被拒绝的操作。
 
-没有测：用已发布的版本运行这个 skill、把站点添加为连接器；以及 Windows，它的 shell 会去掉 skill 的 JSON 里的引号。
+只在应用的代码里读过、没有实际试过的：链接指到主目录之外的文件，Bot 复制不了；没有主 Bot，或者消息框里有草稿时，链接不会带出消息；链接超过 2,048 个字符，或者消息超过 1,000 个字符、
+带有换行时会被直接丢弃，所以 Desktop 不会生成这样的链接。
+
+没有测：在真应用里点 Desktop 的 **安装或升级** 按钮、用已发布的版本运行这个 skill、把站点添加为连接器；以及 Windows，它的 shell 会去掉 skill 的 JSON 里的引号。

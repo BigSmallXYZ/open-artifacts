@@ -8,7 +8,8 @@ import type { CliOptions, CliResult } from '../src/service.ts';
  * daemon runs from, or a plugin that replaces another install, is asked about once); a
  * project's skills folder and the folders linked to it, checked; the row each result is said under; the MCP entry in
  * each format; Doubao Work's ZIP downloaded (made first when needed) into the downloads folder and shown, its prompt
- * copied in this app's words, and the sign-in page its install asks for opened only when it is Doubao's.
+ * copied in this app's words, and the sign-in page its install asks for opened only when it is Doubao's; Grok Bot
+ * opened with the message that names its ZIP (made first when needed), never said to be installed.
  * Then the words: every code of the engine's has this app's words in both languages, with the same arguments.
  */
 import assert from 'node:assert/strict';
@@ -16,9 +17,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { describe, it } from 'node:test';
-import { AGENT_CODES, DOUBAO_PROMPT, GROK_BOT_PROMPT, agentText, errorArgs, mcpText, projectDirOf, rowActions } from '../src/agent-contract.ts';
+import { AGENT_CODES, DOUBAO_PROMPT, GROK_BOT_PATH_PROMPT, GROK_BOT_PROMPT, agentText, errorArgs, mcpText, projectDirOf, promptIn, rowActions } from '../src/agent-contract.ts';
 import { AgentApps, agentsEnv, appUpdates, noticeDue, reportOf, signInOf, skillUpdates, updatable, type AgentAppsOptions, type AgentsAnswer, type AgentsReportView } from '../src/agent-apps.ts';
 import { APP_WORDS, agentConfirmWord, wordsFor } from '../renderer/src/words.ts';
+import { grokBotLink } from '../src/navigation.ts';
 import { APP } from './lib/env.ts';
 
 const HOME = '/test-home';
@@ -73,7 +75,7 @@ const ok = (value: unknown): CliResult => ({ code: 0, stdout: JSON.stringify(val
 /** An AgentApps over a fake command line: `answer(args)` answers each run but the list's. */
 function fake(answer: (args: string[]) => CliResult | Promise<CliResult> = () => ok({ ok: true, steps: [] }), list: unknown = LIST, options: Partial<AgentAppsOptions> = {}) {
   const calls: CliOptions[] = [];
-  const shown: { reveal: string[]; copy: string[]; links: string[]; picks: string[] } = { reveal: [], copy: [], links: [], picks: [] };
+  const shown: { reveal: string[]; copy: string[]; links: string[]; apps: string[]; picks: string[] } = { reveal: [], copy: [], links: [], apps: [], picks: [] };
   let folder: string | null = '/projects/ferry';
   let now = 1_000_000;
   const agents = new AgentApps({
@@ -91,6 +93,7 @@ function fake(answer: (args: string[]) => CliResult | Promise<CliResult> = () =>
     reveal: (path) => !!shown.reveal.push(path),
     copy: (text) => !!shown.copy.push(text),
     openExternal: (url) => !!shown.links.push(url),
+    openApp: async (url) => !!shown.apps.push(url),
     now: () => now,
     ...options,
   });
@@ -1000,13 +1003,7 @@ describe('Agent plugins: Doubao Work’s ZIP, prompt and sign-in', () => {
   it('Copy the prompt copies the guide’s prompt in this app’s words, running the command it names', async () => {
     for (const locale of ['zh', 'en'] as const) {
       const t = wordsFor(locale);
-      const w = doubaoWorld('current', {
-        prompt: (id, command) => {
-          const key = `agents.prompt.${id}`;
-          const text = t(key, command ? { command } : {});
-          return text !== key ? text : null;
-        },
-      });
+      const w = doubaoWorld('current', { prompt: (name, args) => promptIn(t, name, args) });
       try {
         await w.agents.open();
         assert.equal((await w.agents.do({ act: 'copy', what: 'prompt', id: 'doubao' })).kind, 'ok');
@@ -1039,13 +1036,16 @@ describe('Agent plugins: Doubao Work’s ZIP, prompt and sign-in', () => {
     for (const locale of ['zh', 'en', null] as const) {
       const t = locale ? wordsFor(locale) : null;
       const guide = { id: 'grok-bot', title: 'Grok Bot', steps: [step] };
-      const { agents, shown } = fake((args) => ok(args[1] === 'guide' ? guide : { ok: true, steps: [] }), list, t ? { prompt: (id, command) => (command === null ? t(`agents.prompt.${id}`) : null) } : {});
+      const { agents, shown } = fake((args) => ok(args[1] === 'guide' ? guide : { ok: true, steps: [] }), list, t ? { prompt: (name, args) => promptIn(t, name, args) } : {});
       await agents.open();
       assert.equal((await agents.do({ act: 'copy', what: 'prompt', id: 'grok-bot' })).kind, 'ok');
       if (locale === 'zh') assert.match(shown.copy[0]!, /^请把附件里的 Open Artifacts 插件存成我的私有 skill/);
       else assert.deepEqual(shown.copy, [GROK_BOT_PROMPT]);
     }
     for (const words of [APP_WORDS.zh, APP_WORDS.en] as Array<Record<string, string>>) for (const id of ['doubao', 'grok-bot']) assert.ok(words[`agents.zip.hint.${id}`], id);
+    // A message that names something its step does not give is not half filled in: the guide's English goes instead.
+    assert.equal(promptIn(wordsFor('zh'), 'grok-bot-send', {}), null);
+    assert.equal(promptIn(wordsFor('zh'), 'no-such-app', {}), null);
   });
 
   it('the sign-in page an install asks for is opened from its result, and only when it is Doubao’s', async () => {
@@ -1069,6 +1069,122 @@ describe('Agent plugins: Doubao Work’s ZIP, prompt and sign-in', () => {
   });
 });
 
+describe('Agent plugins: Grok Bot, opened with the message to send', () => {
+  const ZIP = '/test-home/.agents/open-artifacts/agent-plugins/grok-bot/open-artifacts-grok-bot.zip';
+  const NOTES = [{ code: 'detection-unknown', args: { title: 'Grok Bot' } }, { code: 'guide-only' }];
+  /** Grok Bot found, its ZIP `state`; `guide`: the steps before the ones about the ZIP attached; `zip`: where the ZIP is. */
+  function grokWorld(state: 'missing' | 'current' | 'outdated', options: Partial<AgentAppsOptions> & { inHome?: boolean; zip?: string; prepare?: 'fails'; hold?: Promise<void> } = {}) {
+    const { inHome = true, zip = ZIP, prepare, hold, ...rest } = options;
+    const row = {
+      ...app('grok-bot', 'Grok Bot', 'absent', state === 'current' ? ['guide'] : ['guide', 'prepare'], NOTES, { method: 'guide' }),
+      prepared: { path: zip, state, version: state === 'missing' ? null : '0.25.0', zip: true },
+    };
+    const send = { code: 'guide-grok-bot-send', args: { path: zip }, command: GROK_BOT_PATH_PROMPT.replace('{path}', () => zip) };
+    const guide = { steps: [...(inHome ? [send] : []), { code: 'guide-grok-bot-attach', args: { path: zip }, path: zip }, { code: 'guide-grok-bot-prompt', command: GROK_BOT_PROMPT }, { code: 'guide-grok-bot-remove' }] };
+    return fake(
+      async (args) => {
+        await hold;
+        if (args[1] === 'guide') return ok(guide);
+        if (prepare === 'fails') return { code: 1, stdout: JSON.stringify({ ok: false, error: { code: 'step_failed', message: 'A step failed: Zip the plugin. (x).' }, steps: [] }), stderr: '' };
+        row.actions = ['guide'];
+        row.prepared = { path: zip, state: 'current', version: '0.25.0', zip: true };
+        return ok({ ok: true, steps: [{ label: 'step-zip', command: null, code: 0, tail: '' }], next: [], app: row });
+      },
+      { ...LIST, apps: [row, app('zcode', 'ZCode', 'absent', ['guide'], [], { method: 'guide' })] },
+      rest,
+    );
+  }
+  const textOf = (link: string | undefined) => new URL(link ?? '').searchParams.get('text');
+
+  it('the row: Install or Update whatever the ZIP’s state, then Steps and how to uninstall; none for an app not here', () => {
+    const row = (actions: string[], extra: Record<string, unknown> = {}) => rowActions({ ...app('grok-bot', 'Grok Bot', 'absent', actions), prepared: { zip: true }, ...extra });
+    assert.deepEqual(row(['guide', 'prepare']), { primary: 'send', rest: ['guide', 'prepare', 'how-to-remove'] });
+    assert.deepEqual(row(['guide']), { primary: 'send', rest: ['guide', 'how-to-remove'] });
+    assert.deepEqual(row(['guide'], { app: { found: false } }), { primary: 'guide', rest: [] });
+    assert.deepEqual(row(['guide'], { prepared: null }), { primary: 'guide', rest: [] });
+  });
+
+  it('Install or Update makes the ZIP, then opens Grok Bot with the message that names it, in this app’s words', async () => {
+    for (const locale of ['zh', 'en'] as const) {
+      const t = wordsFor(locale);
+      const { agents, shown, actions } = grokWorld('missing', { prompt: (name, args) => promptIn(t, name, args) });
+      await agents.open();
+      const result = resultOf(await agents.do({ act: 'send', id: 'grok-bot' }));
+      assert.deepEqual(actions(), ['agents prepare grok-bot --json', 'agents guide grok-bot --json']);
+      assert.equal(shown.apps.length, 1);
+      const text = textOf(shown.apps[0]);
+      assert.ok(text?.includes(`"${ZIP}"`), text ?? '');
+      if (locale === 'zh') assert.match(text!, /^请把我电脑上的 Open Artifacts 插件存成我的私有 skill/);
+      else assert.equal(text, GROK_BOT_PATH_PROMPT.replace('{path}', ZIP));
+      // It says the message was handed over, with what is left to do there: not that anything is installed.
+      assert.deepEqual([result.action, result.ok, result.version, result.next.map((note) => note.code)], ['send', true, null, ['grok-bot-press-send', 'grok-bot-no-message']]);
+      assert.deepEqual(agents.view().results.map((r) => r.action), ['send'], 'the ZIP’s own result is not left on the row');
+      assert.deepEqual(agents.view().busy, []);
+      // The same message to copy, for when Grok Bot shows none.
+      await agents.do({ act: 'copy', what: 'message', id: 'grok-bot' });
+      assert.deepEqual(shown.copy, [text]);
+      // The ZIP is there now: once more only opens Grok Bot.
+      await agents.refresh(true);
+      await agents.do({ act: 'send', id: 'grok-bot' });
+      assert.deepEqual(actions().slice(2), ['agents guide grok-bot --json']);
+      assert.equal(shown.apps.length, 2);
+    }
+    assert.equal((APP_WORDS.en as Record<string, string>)['agents.prompt.grok-bot-send'], GROK_BOT_PATH_PROMPT, 'this app’s English is the engine’s');
+  });
+
+  it('nothing is opened when the ZIP cannot be made, is not in the home folder, or its path does not fit; each says why', async () => {
+    const failing = grokWorld('missing', { prepare: 'fails' });
+    await failing.agents.open();
+    const result = resultOf(await failing.agents.do({ act: 'send', id: 'grok-bot' }));
+    assert.deepEqual([result.action, result.ok, result.error?.code], ['prepare', false, 'step_failed']);
+    const outside = grokWorld('current', { inHome: false });
+    await outside.agents.open();
+    await assert.rejects(outside.agents.do({ act: 'send', id: 'grok-bot' }), { code: 'agents_not-in-home' });
+    await assert.rejects(outside.agents.do({ act: 'copy', what: 'message', id: 'grok-bot' }), { code: 'agents_no-path' });
+    const long = grokWorld('current', { zip: `/test-home/${'a'.repeat(400)}/x.zip` });
+    await long.agents.open();
+    await assert.rejects(long.agents.do({ act: 'send', id: 'grok-bot' }), { code: 'agents_no-link' });
+    for (const { shown, agents } of [failing, outside, long]) {
+      assert.deepEqual(shown.apps, []);
+      assert.deepEqual(agents.view().busy, []);
+    }
+    // No app took the link: no result says it was handed over.
+    const closed = grokWorld('current', { openApp: async () => false });
+    await closed.agents.open();
+    await assert.rejects(closed.agents.do({ act: 'send', id: 'grok-bot' }), { code: 'agents_not-opened' });
+    assert.deepEqual(closed.agents.view().results, []);
+    // Another app takes no message.
+    await assert.rejects(closed.agents.do({ act: 'send', id: 'zcode' }), { code: 'agents_not-offered' });
+  });
+
+  it('a message too long for a link in Chinese goes in English; pressed twice, one link is opened', async () => {
+    const t = wordsFor('zh');
+    const prompt: AgentAppsOptions['prompt'] = (name, args) => promptIn(t, name, args);
+    // A folder whose name takes the Chinese message over the limit of a link, and not the English one.
+    const zip = `/test-home/${'文'.repeat(70)}/open-artifacts-grok-bot.zip`;
+    assert.equal(grokBotLink(promptIn(t, 'grok-bot-send', { path: zip })!), null);
+    const w = grokWorld('current', { zip, prompt });
+    await w.agents.open();
+    await w.agents.do({ act: 'send', id: 'grok-bot' });
+    assert.equal(textOf(w.shown.apps[0]), GROK_BOT_PATH_PROMPT.replace('{path}', zip));
+
+    let go = () => {};
+    const twice = grokWorld('missing', { prompt, hold: new Promise<void>((done) => (go = done)) });
+    await twice.agents.open();
+    const first = twice.agents.do({ act: 'send', id: 'grok-bot' });
+    await assert.rejects(twice.agents.do({ act: 'send', id: 'grok-bot' }), { code: 'agents_busy' });
+    assert.deepEqual(twice.agents.view().busy, [{ kind: 'app', id: 'grok-bot', action: 'send' }]);
+    go();
+    assert.equal(resultOf(await first).ok, true);
+    assert.equal(twice.shown.apps.length, 1);
+  });
+
+  it('with an ordinary home folder the message fits in a link in both languages, on macOS and Windows', () => {
+    const paths = [ZIP, '/Users/张三丰/.agents/open-artifacts/agent-plugins/grok-bot/open-artifacts-grok-bot.zip', 'C:\\Users\\A Longer Name\\.agents\\open-artifacts\\agent-plugins\\grok-bot\\open-artifacts-grok-bot.zip'];
+    for (const locale of ['zh', 'en']) for (const path of paths) assert.equal(textOf(grokBotLink(promptIn(wordsFor(locale), 'grok-bot-send', { path })!) ?? undefined)?.includes(path), true, `${locale} ${path}`);
+  });
+});
+
 describe('Agent plugins: the words', () => {
   const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -1087,7 +1203,8 @@ describe('Agent plugins: the words', () => {
   it('every word the page, the menu and the notice name is there in both languages, with the same arguments', () => {
     const source = ['renderer/src/AgentApps.tsx', 'renderer/src/Sidebar.tsx', 'src/main.ts', 'src/menu.ts'].map((file) => readFileSync(join(APP, file), 'utf8')).join('\n');
     const keys = new Set([...source.matchAll(/\bt\('((?:agents|menu\.agents|nav\.agents)[\w.-]*)'/g)].map((m) => m[1]));
-    for (const action of ['install', 'update', 'uninstall', 'migrate', 'repair', 'remove-legacy', 'prepare']) keys.add(`agents.action.${action}`);
+    for (const action of ['install', 'update', 'uninstall', 'migrate', 'repair', 'remove-legacy', 'prepare', 'send', 'how-to-remove']) keys.add(`agents.action.${action}`);
+    for (const key of ['done.send', 'send.note.grok-bot', 'send.hint.grok-bot', 'code.grok-bot-press-send', 'code.grok-bot-no-message']) keys.add(`agents.${key}`);
     for (const code of ['uninstall', 'migrate', 'remove-legacy', 'remove-skill', 'replace', 'restart', 'approve', 'approveGemini']) {
       keys.add(`agents.confirm.title.${code}`);
       keys.add(`agents.confirm.yes.${code}`);
@@ -1096,12 +1213,12 @@ describe('Agent plugins: the words', () => {
     for (const code of ['replace', 'restart']) keys.add(`agents.confirm.${code}Unknown`);
     keys.add('agents.confirm.replaceCopy');
     keys.add('agents.code.replaces-other-source.copy');
-    for (const code of ['unknown', 'not-offered', 'stale', 'busy', 'no-path', 'no-ticket']) keys.add(`agents.error.agents_${code}`);
+    for (const code of ['unknown', 'not-offered', 'stale', 'busy', 'no-path', 'no-ticket', 'not-in-home', 'no-link', 'not-opened']) keys.add(`agents.error.agents_${code}`);
     for (const kind of ['projects', 'update-all', 'update-apps']) keys.add(`agents.batch.${kind}`);
     for (const key of ['updateAll', 'updateAllTitle', 'toUpdate', 'upToDate', 'othersOnly']) keys.add(`agents.apps.${key}`);
     keys.add('agents.queue.apps');
-    for (const state of ['absent', 'current', 'outdated', 'legacy', 'newer', 'broken', 'dev']) keys.add(`agents.badge.${state}`);
-    for (const action of ['install', 'update', 'uninstall', 'migrate', 'repair', 'remove-legacy', 'prepare', 'other']) keys.add(`agents.busy.${action}`);
+    for (const state of ['absent', 'current', 'outdated', 'legacy', 'newer', 'broken', 'dev', 'unknown']) keys.add(`agents.badge.${state}`);
+    for (const action of ['install', 'update', 'uninstall', 'migrate', 'repair', 'remove-legacy', 'prepare', 'send', 'other']) keys.add(`agents.busy.${action}`);
     for (const format of ['json', 'vscode', 'toml', 'command']) {
       keys.add(`agents.mcp.format.${format}`);
       keys.add(`agents.mcp.where.${format}`);

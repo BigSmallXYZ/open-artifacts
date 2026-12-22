@@ -311,12 +311,14 @@ export const AGENT_CODES = {
   'guide-gemini-install': 'Open Gemini at least once. In Desktop, click Install or Repair on the Gemini row, or run {command}',
   'guide-gemini-connectors': 'Look for Open Artifacts under Customize → Connectors → Custom apps. Uninstall in Desktop removes this connector and its launcher.',
   'guide-gemini-access': 'If you trust Open Artifacts, approve full file and network access for the local MCP server. On the command line, repeat the command with --approve and the fingerprint it prints.',
-  'guide-grok-bot-attach': 'In Grok Bot, open a chat with one of your Bots and attach {path} to a message, without extracting it.',
+  'guide-grok-bot-send': 'To install the skill or update it, send this message to one of your Bots in Grok Bot, and approve the copy when it asks. The Bot copies {path} from this computer and saves the skill in it as a private skill, which all your Bots share:',
+  'guide-grok-bot-attach': 'To give a Bot the ZIP yourself, open a chat with it in Grok Bot and attach {path} to a message, without extracting it.',
   'guide-grok-bot-prompt': 'Send it with this message. The Bot saves the skill as a private skill, which all your Bots share:',
   'guide-grok-bot-computer': 'The Bot runs Open Artifacts on this computer. Allow that when it asks, or in Settings → Computer → Your computer → Execution on this computer. It needs Node.js 22.18 or newer here, and downloads Open Artifacts (about 40 MB) the first time.',
   'guide-grok-bot-use': 'Then ask any Bot, as in “make a deck with Open Artifacts”. If a Bot does not know the skill, turn it on for that Bot: Connect apps, the connected count next to the title, Private skills.',
   'guide-grok-bot-comments': 'Comments sent from a page are read when you go back to the Bot and say “check the comments”: Open Artifacts cannot wake a Bot.',
-  'guide-grok-bot-update': 'To update the skill after you update Open Artifacts, send the new ZIP ({path}) with the same message.',
+  'guide-grok-bot-update': 'To update the skill after you update Open Artifacts, do the same again with the new ZIP ({path}).',
+  'guide-grok-bot-remove': 'To remove it: in Grok Bot, open Connect apps, then the connected count next to the title, then open-artifacts under Private skills, and choose Delete skill. That removes it for all your Bots.',
   // ---- step labels
   'step-assemble': 'Assemble the plugin folder.',
   'step-zip': 'Zip the plugin.',
@@ -392,6 +394,14 @@ export type AgentCode = keyof typeof AGENT_CODES;
  */
 export const DOUBAO_PROMPT =
   'Please install or update the Open Artifacts plugin of Doubao Work on this computer. Run this command in the terminal here; it is meant to run inside this task:\n\n{command}\n\nIf it says to sign in to the Doubao open platform, send me the link and the code it prints, and wait until I tell you I have approved; then run the same command again. If it says install is not offered because the plugin is current, it is up to date already: just tell me so. When it says Done, tell me to start a new 本地电脑 (Local computer) task: Doubao Work loads the plugin when a task starts.';
+
+/**
+ * The message the step `guide-grok-bot-send` gives to send a Grok Bot with nothing attached, in English (its `command`):
+ * `{path}` is the ZIP on this computer, which the Bot copies to its own. It is one line, as a `grokbot://app/v1/prompt`
+ * link takes no line break and at most 1,000 characters. Desktop has it in its own words, from the step's `args.path`.
+ */
+export const GROK_BOT_PATH_PROMPT =
+  'Please save the Open Artifacts plugin on my computer as a private skill of mine, replacing the one I have. 1) With CopyToBox, copy this file from my computer to yours: "{path}" 2) Unzip it there. The skill is the folder skills/open-artifacts: SKILL.md and the reference folder. 3) Save that folder as a private skill named open-artifacts. Keep every file word for word: do not summarize, shorten or rewrite SKILL.md, and keep its description. 4) Read the saved SKILL.md back, check that it is the same as the one in the ZIP, and tell me its generated-by version. Except for that copy, do not run anything on my computer for this.';
 
 /**
  * The message the step `guide-grok-bot-prompt` gives to send a Grok Bot with the ZIP attached, in English (its

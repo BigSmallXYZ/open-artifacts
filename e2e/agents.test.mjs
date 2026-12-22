@@ -57,7 +57,8 @@
 //      used instead.
 //  (n) Grok Bot, found by its folder `~/.grokbot`: always `absent` with the note that it cannot be known, only Steps and
 //      `prepare`, which writes <home>/agent-plugins/grok-bot/open-artifacts-grok-bot.zip alone (the built plugin zipped),
-//      and the guide names it and gives the message for a Bot. Inside a Grok Bot shell `prepare` is refused.
+//      and the guide names it and gives the message for a Bot; with the Open Artifacts home in the home folder, first
+//      the message that names the ZIP's path. Inside a Grok Bot shell `prepare` is refused.
 //
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -65,7 +66,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { doubaoZipBytes, doubaoZipProblems } from '../packages/daemon/src/doubao-package.ts';
-import { GROK_BOT_PROMPT } from '../packages/daemon/src/agent-apps/contract.ts';
+import { GROK_BOT_PATH_PROMPT, GROK_BOT_PROMPT } from '../packages/daemon/src/agent-apps/contract.ts';
 import { GROK_BOT_ZIP_NAME, grokBotZipProblems, writeGrokBotZip } from '../packages/daemon/src/grok-bot-package.ts';
 import { miniMaxPluginProblems } from '../packages/daemon/src/minimax-package.ts';
 import { unpackEntrySync, zipEntries } from '../packages/server-sdk/src/zip.ts';
@@ -1019,9 +1020,22 @@ describe('open-artifacts agents', { skip }, () => {
     assert.deepEqual(appOf((await agents(['list', '--json'])).json, 'grok-bot').prepared, { path: zip, state: 'current', version, zip: true });
 
     const guide = (await agents(['guide', 'grok-bot', '--json'])).json;
-    assert.deepEqual(guide.steps.map(s => s.code), ['guide-grok-bot-attach', 'guide-grok-bot-prompt', 'guide-grok-bot-computer', 'guide-grok-bot-use', 'guide-grok-bot-comments', 'guide-grok-bot-update']);
+    assert.deepEqual(guide.steps.map(s => s.code), ['guide-grok-bot-attach', 'guide-grok-bot-prompt', 'guide-grok-bot-computer', 'guide-grok-bot-use', 'guide-grok-bot-comments', 'guide-grok-bot-update', 'guide-grok-bot-remove']);
     assert.deepEqual([guide.steps[0].path, guide.steps[1].command], [zip, GROK_BOT_PROMPT]);
     const text = (await agents(['guide', 'grok-bot'])).stdout;
     assert.ok(text.includes(GROK_BOT_PROMPT.split('\n')[0]), text);
+
+    // A Bot copies files from the home folder only: with the Open Artifacts home there, the message names the ZIP.
+    const inHome = path.join(home, '.agents', 'open-artifacts');
+    const there = path.join(inHome, 'agent-plugins', 'grok-bot', GROK_BOT_ZIP_NAME);
+    const env = { OPEN_ARTIFACTS_HOME: inHome };
+    const steps = (await agents(['guide', 'grok-bot', '--json'], env)).json.steps;
+    assert.deepEqual(steps.slice(0, 3).map(s => s.code), ['guide-prepare-zip', 'guide-grok-bot-send', 'guide-grok-bot-attach']);
+    assert.equal((await agents(['prepare', 'grok-bot', '--json'], env)).code, 0);
+    assert.deepEqual(grokBotZipProblems(fs.readFileSync(there)), []);
+    const message = GROK_BOT_PATH_PROMPT.replace('{path}', () => there);
+    const said = (await agents(['guide', 'grok-bot'], env)).stdout;
+    assert.ok(said.startsWith('1. To install the skill or update it, send this message to one of your Bots'), said);
+    assert.ok(said.includes(`\n   ${message}\n`), said);
   });
 });
