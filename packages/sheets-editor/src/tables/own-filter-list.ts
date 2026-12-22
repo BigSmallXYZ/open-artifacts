@@ -70,7 +70,7 @@ import {
 } from './own-filter-conditions.ts';
 import { operatorsForColumnKind } from '../format/conditional/conditions.ts';
 import { undoOwnFilterTry, tryOwnFilter } from './own-filter-tries.ts';
-import { readWordsAsFilter } from '../words/read-filter.ts';
+import { readTypedFilter } from '../words/read-typed-filter.ts';
 import { isColumnOfFewValues } from '../words/column-names.ts';
 import { numberTypedFor } from '../format/conditional/editor-edits.ts';
 import { textWordsOf, foldWordForMatch } from '../formulas/word-tokens.ts';
@@ -902,7 +902,7 @@ export function readFilterListWords(
       isOnItsWay: false,
       isRead: false,
     };
-  let wordsRead = readWordsAsFilter(words, ownFilterList.holds, viewerId, {
+  let wordsRead = readTypedFilter(words, ownFilterList.holds, viewerId, {
     only: ownFilterList.c,
     today: ownFilterList.today,
     signsOfNumbers: reads.signsOfNumbers,

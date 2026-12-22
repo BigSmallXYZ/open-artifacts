@@ -34,7 +34,7 @@ import { filterOfEntries, columnsOfFilterItem } from './filter-model.ts';
 import { layoutOfView } from '../grid/layout.ts';
 import { withNoEffects } from '../state/transitions.ts';
 import { sortOwnFilterTableForEveryone } from './own-filter-list.ts';
-import { readWordsAsFilter } from '../words/read-filter.ts';
+import { readTypedFilter } from '../words/read-typed-filter.ts';
 import { columnLetters, wholeAreaToA1AsStored } from '../model/a1-references.ts';
 import { rowsFromWordsPrompt, ROWS_FROM_WORDS_INSTRUCTIONS, readRowsAnswer, isNotAFilterOrSortAnswer } from './rows-from-words.ts';
 import { cleanTextForAgent } from '../agent/prompt-text.ts';
@@ -641,7 +641,7 @@ export function reuseHeldFilter(read: WordsReadAsFilter, filters: readonly (Filt
       };
 }
 export function readRowsAskWords(state: PageState, workbook: WorkbookReads, table: RowsAskTable, words: string, today: string): WordsReadAsFilter {
-  let read = readWordsAsFilter(words, table.holds, state.viewerId, {
+  let read = readTypedFilter(words, table.holds, state.viewerId, {
     today,
     signsOfNumbers: workbook.signsOfNumbers,
     isMonthFirst: workbook.locale === 'en-US',

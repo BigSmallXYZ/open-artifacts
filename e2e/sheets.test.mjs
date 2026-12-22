@@ -942,6 +942,30 @@ describe(TYPE, { skip: skip() }, () => {
     }
   });
 
+  it('the filter field takes a sentence in Chinese', { ...T, skip: browserOff }, async () => {
+    const root = path.join(tmpDir('sheets-filter-words'), 'book');
+    const opened = await ctx.cli.json(['open', root, '--type', 'sheets', '--json']);
+    await ctx.cli.json(['update', root, edits(1, [
+      { kind: 'writeCells', sheet: 'Sheet1', topLeft: 'A1', rows: [['城市', '金额'], ['北京', 10], ['北京', 25], ['上海', 30], ['广州', 20]] },
+      { kind: 'setCellTable', sheet: 'Sheet1', cellTable: { columns: 'A:B', headerRows: '1', footerRows: null } },
+    ])]);
+    const page = await openSheet(opened.url, cellWith('北京'));
+    try {
+      await clickOnSheet(page, cellWith('北京'), { right: true });
+      await pickFromFilterMenu(page, 'Custom filter');
+      assert.ok(await page.waitFor("document.activeElement?.tagName === 'INPUT' && !document.activeElement.classList.contains('sheet-cell-editor')", 5000), 'the filter card has no field');
+      await page.type('只看金额大于20的');
+      assert.ok(await page.waitFor(onGrid(`!${cellWith('广州')}`), 5000), 'the sentence did not filter the rows');
+      assert.ok(await page.waitFor(cellWith('上海'), 5000));
+      assert.ok(await page.waitFor(cellWith('北京'), 5000));
+      await page.press('Enter');
+      assert.ok(await page.waitFor(onGrid(`!${cellWith('广州')}`), 5000), 'Enter did not keep the filter');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
   it('updating a saved view whose sort the page could not use keeps that sort', { ...T, skip: browserOff }, async () => {
     const root = path.join(tmpDir('sheets-view-sort'), 'book');
     const opened = await ctx.cli.json(['open', root, '--type', 'sheets', '--json']);

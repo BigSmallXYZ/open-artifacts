@@ -2,11 +2,12 @@
  * A rule's words typed in Chinese, said again in the English the rule reader knows: `金额大于 100 的整行标红` reads as
  * `highlight whole row 金额 over 100 red`. Chinese puts no spaces between words, so the sentence is cut by the table's own
  * column names and values and by the phrases below. Every character must be one of those, a number or a filler word:
- * a sentence with anything else in it is left as typed, and nothing is guessed.
+ * a sentence with anything else in it is left as typed, and nothing is guessed. A filter's words are cut the same way,
+ * with the phrases of `chinese-filter-words.ts` over these.
  */
 import type { TableHolds } from '../state/initial-state.ts';
 
-type Part =
+export type Part =
   /** A number, a date or a Latin word, as the English says it. */
   | { kind: 'number' | 'date' | 'word'; text: string }
   /** A column of the table, or a value. */
@@ -19,15 +20,18 @@ type Part =
   | { kind: 'rank'; text: 'top' | 'bottom' }
   | { kind: 'days'; text: 'next' | 'last' | 'within' | 'ago' | 'unit' }
   | { kind: 'to' | 'between' | 'with' | 'starts' | 'ends' | 'rows' | 'scale' | 'filler' }
+  /** Said of a filter only: formatting asked for, rows left out, an order, a due date, nothing in a column. */
+  | { kind: 'mark' | 'exclude' | 'except' | 'by' | 'sort' | 'due' | 'without' }
+  | { kind: 'order'; text: 'ascending' | 'descending' }
   | { kind: 'color'; text: string }
   | { kind: 'paint'; text: 'text' | 'fill' }
   | { kind: 'style'; text: 'bold' | 'italic' | 'underline' | 'strikethrough' };
 
-const phrases = (part: Part, said: string): [string, Part][] => said.split('|').map((phrase) => [phrase, part]);
+export const phrases = (part: Part, said: string): [string, Part][] => said.split('|').map((phrase) => [phrase, part]);
 const test = (text: string, said: string) => phrases({ kind: 'test', text }, said);
 const color = (text: string, said: string) => phrases({ kind: 'color', text }, said);
 
-const PHRASES = new Map<string, Part>([
+export const PHRASES = new Map<string, Part>([
   ...test('at least', '大于等于|大于或等于|不小于|不少于|不低于|至少|最少|>=|≥'),
   ...test('at most', '小于等于|小于或等于|不大于|不超过|不多于|不高于|至多|最多|<=|≤'),
   ...test('over', '大于|超过|高于|多于|超出|>'),
@@ -100,14 +104,25 @@ const PHRASES = new Map<string, Part>([
   ),
 ]);
 
-const LONGEST_PHRASE = Math.max(...[...PHRASES.keys()].map((phrase) => phrase.length));
+/** The phrases a sentence is cut by. */
+export interface Lexicon {
+  phrases: ReadonlyMap<string, Part>;
+  longest: number;
+  /** Whether a cell value wins over this phrase of the same length. */
+  yieldsToValue?: (part: Part) => boolean;
+}
+export const lexiconOf = (said: ReadonlyMap<string, Part>): Lexicon => ({
+  phrases: said,
+  longest: Math.max(...[...said.keys()].map((phrase) => phrase.length)),
+});
+export const RULE_LEXICON = lexiconOf(PHRASES);
 /** The tests that take a value after them, which may be one no cell holds yet (`包含紧急`). */
-const TAKE_A_VALUE = new Set(['is', 'is not', 'contains', 'does not contain']);
+export const TAKE_A_VALUE = new Set(['is', 'is not', 'contains', 'does not contain']);
 const DIGITS: Record<string, number> = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const SCALES: Record<string, number> = { 千: 1e3, 万: 1e4, 亿: 1e8 };
 const SKIPPED = /^[\s,;:、。!?()[\]《》【】…·.]+/u;
 /** Counting words after a number, which English leaves out. */
-const UNITS = /^(?:块钱|元|块|分|个|名|项|条|位|次|人|件|岁)/u;
+const UNITS = /^(?:块钱|元|块|分|个|名|项|条|位|笔|次|人|件|岁)/u;
 
 /** `十五` as 15; only short counts are written out in a rule. */
 function countOf(said: string): number {
@@ -116,13 +131,13 @@ function countOf(said: string): number {
   return (tens ? (DIGITS[tens] ?? 0) : 1) * 10 + (ones ? (DIGITS[ones] ?? 0) : 0);
 }
 
-interface Name {
+export interface Name {
   said: string;
   part: Part;
 }
 
 /** The table's column names and the values its columns hold or offer, to cut the sentence by. */
-function namesOf(holds: TableHolds): Name[] {
+export function namesOf(holds: TableHolds): Name[] {
   const named = (kind: 'column' | 'value', text: string | null): Name[] =>
     text?.trim() ? [{ said: text.trim().normalize('NFKC').toLowerCase(), part: { kind, text: text.trim() } }] : [];
   return holds.columns.flatMap((column) => [
@@ -133,13 +148,13 @@ function namesOf(holds: TableHolds): Name[] {
 }
 
 /** The sentence cut into its parts, or `null` where some of it is none of them. */
-function partsOf(sentence: string, names: Name[]): Part[] | null {
+export function partsOf(sentence: string, names: Name[], lexicon: Lexicon = RULE_LEXICON): Part[] | null {
   const lowered = sentence.toLowerCase();
   const parts: Part[] = [];
   const last = () => parts.findLast((part) => part.kind !== 'filler');
   const phraseAt = (at: number): [number, Part] | null => {
-    for (let length = Math.min(LONGEST_PHRASE, lowered.length - at); length > 0; length -= 1) {
-      const part = PHRASES.get(lowered.slice(at, at + length));
+    for (let length = Math.min(lexicon.longest, lowered.length - at); length > 0; length -= 1) {
+      const part = lexicon.phrases.get(lowered.slice(at, at + length));
       if (part !== undefined) return [length, part];
     }
     return null;
@@ -180,12 +195,14 @@ function partsOf(sentence: string, names: Name[]): Part[] | null {
     // The longer of the two; of a name and a phrase as long, a column, or a value where a test just asked for one.
     const before = last();
     const isValueDue = before?.kind === 'test' && TAKE_A_VALUE.has(before.text);
-    if (name && (!phrase || name[0] > phrase[0] || (name[0] === phrase[0] && (name[1].kind === 'column' || isValueDue)))) {
+    const winsTie = name !== null && phrase !== null && (name[1].kind === 'column' || isValueDue || lexicon.yieldsToValue?.(phrase[1]) === true);
+    if (name && (!phrase || name[0] > phrase[0] || (name[0] === phrase[0] && winsTie))) {
       parts.push(name[1]);
       at += name[0];
       continue;
     }
-    const count = /^[一二两三四五六七八九十]{1,3}(?=\s?(?:个|名|项|条|位|天))/u.exec(rest);
+    // 三个, and 前三 with no counting word.
+    const count = (before?.kind === 'rank' ? /^[一二两三四五六七八九十]{1,3}/u : /^[一二两三四五六七八九十]{1,3}(?=\s?(?:个|名|项|条|位|笔|天))/u).exec(rest);
     if (count) {
       parts.push({ kind: 'number', text: String(countOf(count[0])) });
       at += count[0].length;
@@ -234,7 +251,7 @@ const isAmount = (part: Part | undefined): part is Amount => part?.kind === 'num
 const isThing = (part: Part | undefined): part is Thing => isAmount(part) || part?.kind === 'column' || part?.kind === 'value';
 
 /** The words of the tests, in English order. */
-function testWords(parts: Part[]): string[] {
+export function testWords(parts: Part[]): string[] {
   const words: string[] = [];
   for (let at = 0; at < parts.length; at += 1) {
     const [part, next, after, last] = [parts[at]!, parts[at + 1], parts[at + 2], parts[at + 3]];
