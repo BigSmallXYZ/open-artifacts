@@ -103,8 +103,11 @@ interface TriggerRule {
   pattern: RegExp;
 }
 
+// `/` starts the slash menu at the start of a line, after a space, or after Chinese or Japanese, which is written without
+// spaces; `／` is the same key on a full-width keyboard. A Chinese keyboard types `、` for that key, but `、` is also the
+// list comma, so it counts only at the start of a line, where no comma can be.
 const RULES: readonly TriggerRule[] = [
-  { kind: 'slash', pattern: /(?:^|\s)\/((?:[^\s/][^/\n]*)?)$/ },
+  { kind: 'slash', pattern: /(?:(?:^|[\s\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー\u3000-\u303f\uff01-\uff60])[/／]|^、)((?:[^\s/／][^/／\n]*)?)$/u },
   { kind: 'mention', pattern: /(?:^|[^A-Za-z0-9._%+\-])@((?:[^\s@][^@\n]*)?)$/ },
   { kind: 'emoji', pattern: /(?:^|[\s(]):([a-z][a-z0-9_+\-]+)$/i },
 ];

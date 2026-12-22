@@ -10,7 +10,7 @@ import { ANNOTATE_WORDS } from '@openartifactsai/editor-kit';
 import { dictionaryFor, matchLanguage } from '@openartifactsai/ui/language';
 import { FUNCTION_CATALOG } from '../src/formulas/function-catalog.ts';
 import { SHEETS_LANGUAGES } from '../src/i18n/locale.ts';
-import { setActiveSheetLocale, translateMessage } from '../src/i18n/messages.ts';
+import { functionArgumentNamesOf, setActiveSheetLocale, translateMessage } from '../src/i18n/messages.ts';
 
 const here = join(import.meta.dirname, '..');
 const pack = JSON.parse(readFileSync(join(here, 'public/locales/zh-Hans.json'), 'utf8')) as Record<string, string>;
@@ -24,7 +24,11 @@ function declared(): { messages: Map<string, string>; words: Set<string> } {
   const words = new Set<string>(Object.values(ANNOTATE_WORDS));
   for (const word of FUNCTION_CATALOG) {
     words.add(word.description);
-    for (const argument of word.arguments) words.add(argument.name);
+    for (const argument of word.arguments) {
+      words.add(argument.name);
+      // A name that means something else in this function (`rate|EXPON.DIST`).
+      if (`${argument.name}|${word.name}` in pack) words.add(`${argument.name}|${word.name}`);
+    }
   }
   const visit = (node: ts.Node): void => {
     if (ts.isObjectLiteralExpression(node)) {
@@ -106,6 +110,9 @@ it('says its messages in Chinese once the pack is in, and in English without it'
   try {
     assert.equal(translateMessage(message), pack['5oHo/izHhB']);
     assert.notEqual(translateMessage(message), 'Sheet');
+    // `rate` is an interest rate in the financial functions, and λ in the exponential distribution.
+    assert.equal(functionArgumentNamesOf('rate', 'PMT'), '利率');
+    assert.equal(functionArgumentNamesOf('rate', 'EXPON.DIST'), 'λ');
   } finally {
     setActiveSheetLocale(null);
   }

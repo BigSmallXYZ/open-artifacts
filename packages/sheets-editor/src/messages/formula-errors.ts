@@ -188,7 +188,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          argument: functionArgumentNamesOf(tell.argument),
+          argument: functionArgumentNamesOf(tell.argument, tell.name),
         },
       );
     case 'incompletePair':
@@ -199,8 +199,8 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          first: functionArgumentNamesOf(tell.first),
-          second: functionArgumentNamesOf(tell.second),
+          first: functionArgumentNamesOf(tell.first, tell.name),
+          second: functionArgumentNamesOf(tell.second, tell.name),
         },
       );
     case 'lookupFoundNothing':
@@ -303,7 +303,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
           },
           {
             name: tell.name,
-            argument: functionArgumentNamesOf(tell.argument),
+            argument: functionArgumentNamesOf(tell.argument, tell.name),
           },
         );
       return translateMessage(
@@ -313,7 +313,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          argument: functionArgumentNamesOf(tell.argument),
+          argument: functionArgumentNamesOf(tell.argument, tell.name),
         },
       );
     case 'includeOfAnotherSize':
@@ -325,8 +325,8 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
           },
           {
             name: tell.name,
-            include: functionArgumentNamesOf(tell.include),
-            range: functionArgumentNamesOf(tell.range),
+            include: functionArgumentNamesOf(tell.include, tell.name),
+            range: functionArgumentNamesOf(tell.range, tell.name),
           },
         );
       return translateMessage(
@@ -336,8 +336,8 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          include: functionArgumentNamesOf(tell.include),
-          range: functionArgumentNamesOf(tell.range),
+          include: functionArgumentNamesOf(tell.include, tell.name),
+          range: functionArgumentNamesOf(tell.range, tell.name),
         },
       );
     case 'conditionsOfAnotherSize':
@@ -349,7 +349,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
           },
           {
             name: tell.name,
-            range: functionArgumentNamesOf(tell.range),
+            range: functionArgumentNamesOf(tell.range, tell.name),
           },
         );
       return translateMessage(
@@ -359,7 +359,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          range: functionArgumentNamesOf(tell.range),
+          range: functionArgumentNamesOf(tell.range, tell.name),
         },
       );
     case 'severalCellsForOneValue':
@@ -370,7 +370,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          argument: functionArgumentNamesOf(tell.argument),
+          argument: functionArgumentNamesOf(tell.argument, tell.name),
         },
       );
     case 'rangesOfDifferentSizes':
@@ -433,7 +433,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          range: functionArgumentNamesOf(tell.range),
+          range: functionArgumentNamesOf(tell.range, tell.name),
           columns: tell.columns,
           column: tell.column,
         },
@@ -446,7 +446,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          order: functionArgumentNamesOf(tell.order),
+          order: functionArgumentNamesOf(tell.order, tell.name),
         },
       );
     case 'functionCodeSkipsHiddenRows':
@@ -490,7 +490,7 @@ export function errorTellExplanation(tell: ErrorTell, code: ErrorValue): string 
         },
         {
           name: tell.name,
-          argument: functionArgumentNamesOf(tell.argument),
+          argument: functionArgumentNamesOf(tell.argument, tell.name),
         },
       );
     case 'wrongKindOrSize':

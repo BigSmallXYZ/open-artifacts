@@ -39,6 +39,7 @@ import { MOST_CHARACTERS_OF_WORDS } from './vocabulary.ts';
 import { parseA1AreaAsSeen } from '../model/a1-references.ts';
 import { areasOfRuleRanges, describeRule } from '../format/conditional/descriptions.ts';
 import { readRuleFromWords, namesAColumn, columnsOfConditionClause } from './read-rule.ts';
+import { chineseRuleWords } from './chinese-words.ts';
 import { measureOfColumn, isPeopleColumn } from './column-holds.ts';
 import { suggestedRulesFor } from '../format/conditional/rule-edits.ts';
 import { formatsGivenIfWorkedOut } from '../format/conditional/agent-prompts.ts';
@@ -218,7 +219,7 @@ export function readConditionalFormatFromWords(reads: WorkbookReads, words: stri
   const targetArea = rangeAreaSaid ?? context.selected;
   let isOneCellOnly = rangeAreaSaid === null && context.isOneCellSelected;
   let wordsWithoutRange = rangeSaid === undefined ? words : words.replace(rangeSaid, ' ');
-  let wordsToRead = isQuoted ? wordsWithoutRange : wordsWithoutRange.replaceAll(wholeColumnInWordsPattern, 'column $1');
+  let wordsSaid = isQuoted ? wordsWithoutRange : wordsWithoutRange.replaceAll(wholeColumnInWordsPattern, 'column $1');
   let tableAt = tableAtCellCached(reads, inTable);
   if (tableAt === null || tableAt.table.header === null) return RULE_WORDS_NOT_READ;
   let { table } = tableAt;
@@ -257,6 +258,8 @@ export function readConditionalFormatFromWords(reads: WorkbookReads, words: stri
     : [];
   let holds = tableHoldsOf(reads, tableAt);
   if (isTooMuchToRead(holds)) return RULE_WORDS_NOT_READ;
+  // A rule typed in Chinese is read in the reader's English.
+  let wordsToRead = chineseRuleWords(wordsSaid, holds) ?? wordsSaid;
   let readContext: RuleWordsSituation = {
     today,
     signsOfNumbers: reads.signsOfNumbers,
@@ -302,7 +305,7 @@ export function readConditionalFormatFromWords(reads: WorkbookReads, words: stri
   let isPartOfColumn =
     !isOneCellOnly &&
     isTargetInTable &&
-    wordsToRead === wordsWithoutRange &&
+    wordsSaid === wordsWithoutRange &&
     firstRowIndex < endRowIndex &&
     (rangeAreaSaid !== null || firstRowIndex !== bodyArea.topRowIndex || endRowIndex !== recordsEndRow);
   let [firstRowId, lastRowId] = isPartOfColumn

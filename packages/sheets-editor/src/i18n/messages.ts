@@ -191,6 +191,9 @@ export const sheetLanguageTag = (): string | undefined => activeSheetLocale?.tag
 /** The `lang` of what the user types into: unset in English, empty (the user's own language) otherwise. */
 export const sheetLanguageMarker = (): '' | undefined => (activeSheetLocale === null ? undefined : '');
 export const translationWithId = (id: string): string | undefined => activeSheetLocale?.translations.get(id);
+/** A function argument's name; a function where it means something else has a key of its own (`rate|EXPON.DIST`). */
+export const functionArgumentNamesOf = (inEnglish: string, functionName: string): string =>
+  translationWithId(`${inEnglish}|${functionName}`) ?? translationWithId(inEnglish) ?? inEnglish;
 export const isTranslationRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 export const joinMessageParts = (parts: readonly MessagePart[]): string =>
   parts.map((part) => (typeof part === 'string' ? part : part.setApart)).join('');

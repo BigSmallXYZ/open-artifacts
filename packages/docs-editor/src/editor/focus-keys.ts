@@ -10,9 +10,12 @@ import { uiText } from '@openartifactsai/ui/language';
 /** The page's bars: the toolbar at its foot (or a phone's bar), else the cards at its top. */
 const PAGE_BARS = [`[role="toolbar"][aria-label="${uiText('Page')}"]`, '[data-doc-page-card]'];
 /** Bars over the text that keep Escape for themselves. */
-const COVERING_BARS = ['[data-selbar]', '[data-image-bar]', '[data-visual-bar]', '[role="toolbar"][aria-label="Cell actions"]'];
-/** A block's own bar sits beside it (a selected table of contents' dots): F6 reaches it, Escape still goes to the page's bar. */
-const CURSOR_BARS = [...COVERING_BARS, '[role="toolbar"][data-contents-bar]'];
+const COVERING_BARS = ['[data-selbar]', '[data-image-bar]', '[data-visual-bar]'];
+/**
+ * F6 also reaches the bar of selected cells and a block's own bar beside it (a selected table of contents' dots); Escape
+ * still goes to the page's bar from those.
+ */
+const CURSOR_BARS = [...COVERING_BARS, '[data-cell-bar]', '[role="toolbar"][data-contents-bar]'];
 const CONTROL = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function isBarKey(event: KeyboardEvent): boolean {

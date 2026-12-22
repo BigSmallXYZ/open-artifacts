@@ -4,7 +4,7 @@
  * Pure; the editor shows the message (a toast).
  */
 
-import { uiFormat, uiText } from './language.ts';
+import { uiFormat, uiLocale, uiText } from './language.ts';
 import { plainLabels, type MessageLabels } from './messages.ts';
 import type { AgentCapability, AgentSendResult, AgentSessionInfo, AgentStatus, SelectionSnapshot } from '@openartifactsai/runtime';
 
@@ -118,10 +118,15 @@ export function agentSessionLine(session: AgentSessionInfo | null | undefined, l
   return { text, tip };
 }
 
-/** Whether the page's language is Chinese (the Shell's rule: `zh*` → Simplified Chinese). */
+/**
+ * Whether the page is shown in Chinese (the Shell's rule: `zh*` → Simplified Chinese): the language of the words the
+ * editor loaded, else the one its address asks for (`?lang=`, which a chosen language is passed in), else the
+ * browser's.
+ */
 function chinese(): boolean {
   try {
-    return /^zh\b/i.test(globalThis.navigator?.language ?? '');
+    const tag = uiLocale('') || new URLSearchParams(globalThis.location?.search ?? '').get('lang') || globalThis.navigator?.language;
+    return /^zh\b/i.test(tag ?? '');
   } catch {
     return false;
   }
@@ -130,7 +135,7 @@ function chinese(): boolean {
 /**
  * The words for a request put in the agent's conversation for the person to send there (`drafted`), as the Shell
  * says them: `sent` after sending, `via` for a thread or request that went that way (`label`: the same, as a label
- * of its own). English, or Simplified Chinese when the page's language is Chinese.
+ * of its own). English, or Simplified Chinese when the page is shown in Chinese.
  */
 export function draftedText(agentName?: string | null, zh = chinese()): { sent: string; via: string; label: string } {
   const name = String(agentName ?? '').trim();
@@ -141,7 +146,7 @@ export function draftedText(agentName?: string | null, zh = chinese()): { sent: 
 
 /**
  * The words for a comment sent on an artifact that no agent session owns yet (`AgentStatus.unowned`): nothing is woken
- * until the person picks or starts a session in Ask Agent. English, or Simplified Chinese when the page's language is
+ * until the person picks or starts a session in Ask Agent. English, or Simplified Chinese when the page is shown in
  * Chinese (matching {@link draftedText}).
  */
 export function unownedText(zh = chinese()): { title: string; description: string; note: string } {

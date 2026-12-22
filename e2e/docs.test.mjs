@@ -6121,6 +6121,36 @@ describe(`${TYPE} in Chrome: a table of contents' bar, and what inserting says`,
     removeTmp();
   });
 
+  it('F6 reaches the bar of the selected cells and comes back to the text', T, async () => {
+    const root = path.join(tmpDir('docs-cell-bar'), 'roster');
+    const source = path.join(tmpDir('docs-cell-bar-src'), 'roster.md');
+    fs.writeFileSync(source, ['# Roster', '', '| Owner | Task |', '| --- | --- |', '| Ana | Design |', '| Ben | Build |', ''].join('\n'));
+    await ctx.cli.json(['create', root, '--markdown', source, '--name', 'Roster']);
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    try {
+      const page = await browser.load(url, { ready: textIn('Design'), settle: 1000, ignore: [/\/favicon\.ico$/] });
+      await clickInEditor(page, `[...document.querySelectorAll('.doc-text td')].find(cell => cell.textContent === 'Design')`);
+      // The editor takes the caret from the page's selection a moment after the click.
+      assert.ok(await page.waitFor(`document.activeElement?.matches('.ProseMirror') && getSelection()?.anchorNode?.textContent === 'Design'`, 8000), 'the caret is not in the cell');
+      await new Promise(done => setTimeout(done, 300));
+      await page.press('ArrowDown', { shift: true });
+      const bar = '[role="toolbar"][aria-label^="Cell actions, row"]';
+      assert.ok(await page.waitFor(`document.querySelector('${bar}')`, 8000), 'no bar over the selected cells');
+
+      await page.press('F6');
+      assert.ok(await page.waitFor(`!!document.activeElement?.closest('${bar}')`, 5000), 'F6 did not reach the cells’ bar');
+      await page.press('F6');
+      assert.ok(await page.waitFor(`!!document.activeElement?.closest('.ProseMirror')`, 5000), 'F6 did not come back to the text');
+      // Escape still leaves the selected cells for the page's bar.
+      await page.press('Escape');
+      assert.ok(await page.waitFor(`!!document.activeElement?.closest('[role="toolbar"][aria-label="Page"], [data-doc-page-card]')`, 5000), 'Escape did not leave the text');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+    }
+  });
+
   it('a selected table of contents says how to reach its links and its dots, F6 reaches the dots, and their menu takes it out', T, async () => {
     const root = path.join(tmpDir('docs-toc-bar'), 'handbook');
     const source = path.join(tmpDir('docs-toc-bar-src'), 'handbook.md');

@@ -54,6 +54,29 @@ describe('typeahead triggers', () => {
     assert.equal(trigger('a / '), null);
   });
 
+  it('opens the slash menu after Chinese or Japanese text, which puts no space before it', () => {
+    assert.deepEqual(trigger('本周进展/'), { kind: 'slash', from: 5, to: 6, query: '' });
+    assert.equal(trigger('见下表/表格')?.query, '表格');
+    for (const text of ['好的。/', '其中：/', '（一）/', '「结论」/', 'まとめ/', 'データ/', '𠮷/']) assert.equal(trigger(text)?.kind, 'slash', text);
+  });
+
+  it('keeps the slash shut inside English words, addresses and dates', () => {
+    for (const text of ['and/or', 'https://example.com/docs/', '2026/12/22', 'price (USD)/', '第 3/', 'km/h']) assert.equal(trigger(text), null, text);
+  });
+
+  it('takes the Chinese keyboard’s `、` as `/` only where it cannot be a list comma: at the start of a line', () => {
+    assert.deepEqual(trigger('、'), { kind: 'slash', from: 1, to: 2, query: '' });
+    assert.equal(trigger('、表格')?.query, '表格');
+    for (const text of ['苹果、', '苹果、香蕉', 'a 、', ' 、']) assert.equal(trigger(text), null, text);
+    const long = '、'.padEnd(60, '好');
+    assert.equal(trigger(long), null);
+  });
+
+  it('takes the full-width `／` as `/`', () => {
+    assert.equal(trigger('／')?.kind, 'slash');
+    assert.equal(trigger('本周进展／表格')?.query, '表格');
+  });
+
   it('takes a few spaced words, as in `/code py`', () => {
     assert.equal(trigger('/code py')?.query, 'code py');
     assert.equal(trigger('/a b c d e'), null);

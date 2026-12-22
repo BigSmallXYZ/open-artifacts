@@ -102,7 +102,7 @@ export function argumentPieces(
   let { arguments: allArguments } = signature;
   let shownArgs = allArguments.filter(({ isHidden }) => !isHidden);
   let pieces = shownArgs.map(({ name, isOptional, repeats }) => ({
-    text: isOptional ? `[${functionArgumentNamesOf(name)}]` : functionArgumentNamesOf(name),
+    text: isOptional ? `[${functionArgumentNamesOf(name, signature.name)}]` : functionArgumentNamesOf(name, signature.name),
     repeats,
   }));
   let repeatAt = pieces.findIndex(({ repeats }) => repeats);
@@ -274,7 +274,7 @@ export function argumentAnnouncement(call: FunctionGuideAtCall, withFunctionName
     functionName: withFunctionName ? call.name : null,
     number: call.argumentAt + 1,
     count: shownArgs.some(({ repeats }) => repeats) ? null : shownArgs.length,
-    argument: functionArgumentNamesOf(argument.name),
+    argument: functionArgumentNamesOf(argument.name, call.name),
     isOptional: argument.isOptional,
   });
 }

@@ -219,7 +219,7 @@ export function useFunctionWords(isWanted: boolean = true): FunctionWords | null
  * The language pack holds these by their English words.
  */
 export const functionDescriptionOf = (inEnglish: string): string => translationWithId(inEnglish) ?? inEnglish;
-export const functionArgumentNamesOf = (inEnglish: string): string => translationWithId(inEnglish) ?? inEnglish;
+export { functionArgumentNamesOf } from '../i18n/messages.ts';
 keyboardInset = 0;
 bottomSafeAreaInset = 0;
 isBottomSafeAreaTold = false;

@@ -3147,6 +3147,8 @@
   "raEm81yLRM": "无法将 Excel 文件拖放到此处。请改为选择文件。",
   "range": "区域",
   "rate": "利率",
+  "rate|EXPON.DIST": "λ",
+  "rate|EXPONDIST": "λ",
   "rate range": "利率区域",
   "rbrahOGMC3": "关闭",
   "rd4Z1G90p4": "此公式用到了 {cell}，它显示同样的错误。",
