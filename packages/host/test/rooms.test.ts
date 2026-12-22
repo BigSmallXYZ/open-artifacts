@@ -12,6 +12,7 @@ import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, 
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it, test } from 'node:test';
 import { artifactUrl, shellPath } from '@openartifactsai/protocol';
@@ -98,6 +99,8 @@ describe('rooms', () => {
   /** Ada's whiteboard (link access), Bob's design, Ada's public whiteboard. */
   let board: ArtifactRow, design: ArtifactRow, open: ArtifactRow;
   let guest: Principal;
+  /** Upgraded sockets (the page's events): `closeAllConnections` leaves them open, and `close` would wait on them. */
+  const upgraded = new Set<Duplex>();
 
   const userOf = (record: UserRecord): Principal => ({
     kind: 'user',
@@ -147,7 +150,11 @@ describe('rooms', () => {
     // The front server first: its port is in the deployment's origins.
     let route: ReturnType<typeof dispatchByHost> | null = null;
     front = createServer((req, res) => (route ? route.request(req, res) : res.writeHead(503).end()));
-    front.on('upgrade', (req, socket, head) => route?.upgrade(req, socket, head));
+    front.on('upgrade', (req, socket, head) => {
+      upgraded.add(socket);
+      socket.on('close', () => upgraded.delete(socket));
+      route?.upgrade(req, socket, head);
+    });
     await new Promise<void>((done) => front.listen(0, '127.0.0.1', done));
     const address = front.address();
     port = typeof address === 'object' && address ? address.port : 0;
@@ -191,6 +198,8 @@ describe('rooms', () => {
   });
 
   after(async () => {
+    // A test that failed before closing its page's socket leaves it open.
+    for (const socket of upgraded) socket.destroy();
     front.closeAllConnections();
     await new Promise<void>((done) => front.close(() => done()));
     await rooms.stop();
@@ -745,9 +754,10 @@ describe('rooms', () => {
     assert.equal(await copy(), '{"color":"newer"}');
     assert.deepEqual(json(await ask(bobs, 'status')).auto, { on: true, may: true, by: eve.name, pause: 'access' });
     assert.deepEqual(json(await ask(await pathFor(canvas, userOf(eve), 'editor'), 'status')).auto, { on: true, may: true });
-    // Nor when she can open it but no longer edits the canvas.
-    await share(brand.id, eve, 'viewer');
+    // Nor when she can open it but no longer edits the canvas. The canvas first: she never has both again, so no
+    // sync that is still waiting its turn may copy.
     await share(canvas.id, eve, 'viewer');
+    await share(brand.id, eve, 'viewer');
     await rooms.refresh(brand.id);
     await rooms.refresh(canvas.id);
     events.emit('artifact-touched', { id: brand.id, author: 'agent', paths: ['project/tokens.json'] });

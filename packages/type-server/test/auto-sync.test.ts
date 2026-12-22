@@ -39,6 +39,8 @@ describe('automatic sync of an installed design system', () => {
   let count = 0;
   let published = false;
   let opens = true;
+  /** Run once, when the system's next answer is settled and before whoever asked has it. */
+  let afterLook: (() => Promise<void>) | undefined;
   const secret = 'test-secret';
   const touched: Array<{ id: string; author: string; paths: string[] }> = [];
   const pages: AbortController[] = [];
@@ -52,8 +54,14 @@ describe('automatic sync of an installed design system', () => {
       return {};
     },
     async systemSource(_id: string, source: string) {
-      if (!opens || (source !== SYSTEM_URL && source !== OTHER_URL && source !== system)) return { found: false };
-      return { found: true, url: source === OTHER_URL ? OTHER_URL : SYSTEM_URL, title: 'Acme', root: system, view_url: 'http://127.0.0.1:1/system', ...(published ? { published } : {}) };
+      const answer =
+        !opens || (source !== SYSTEM_URL && source !== OTHER_URL && source !== system)
+          ? { found: false }
+          : { found: true, url: source === OTHER_URL ? OTHER_URL : SYSTEM_URL, title: 'Acme', root: system, view_url: 'http://127.0.0.1:1/system', ...(published ? { published } : {}) };
+      const then = afterLook;
+      afterLook = undefined;
+      await then?.();
+      return answer;
     },
   } as unknown as TypeApiLike;
 
@@ -70,7 +78,9 @@ describe('automatic sync of an installed design system', () => {
     guest(role: 'viewer' | 'editor'): Promise<string>;
   }
 
-  async function canvasOf(type: 'design' | 'slides' = 'design', artifact = SYSTEM_URL): Promise<Canvas> {
+  const serverOf = (systemSettleMs: number): TypeServer => createTypeServer({ assetsDir: join(dir, 'assets'), secret, idleMs: 0, viewerName: 'Ada', lanAddresses: () => [], isLocal: (req) => req.headers['x-test-guest'] === undefined, daemon, systemSettleMs });
+
+  async function canvasOf(type: 'design' | 'slides' = 'design', artifact = SYSTEM_URL, on = server): Promise<Canvas> {
     const name = `Canvas ${++count}`;
     const root = join(dir, name);
     const content = join(root, 'project');
@@ -80,7 +90,7 @@ describe('automatic sync of an installed design system', () => {
     data.designSystems = [{ title: 'Acme', namespace: 'acme', artifact, version: null, copiedAt: '2026-01-01T00:00:00Z' }];
     await writeFile(index, `${JSON.stringify(data, null, 2)}\n`);
     await writeFiles(content, { 'ds/acme/tokens.json': '{"color":"old"}', 'ds/acme/styles.css': '.a{}', 'ds/acme/README.md': 'Acme' });
-    const { url: page, id } = await server.open({ root, type, title: name });
+    const { url: page, id } = await on.open({ root, type, title: name });
     return {
       id,
       root,
@@ -115,13 +125,14 @@ describe('automatic sync of an installed design system', () => {
     const assets = join(dir, 'assets');
     for (const type of ['design', 'slides']) await writeFiles(join(assets, 'editors', type), { 'index.html': `<!doctype html><title>${type}</title>` });
     await writeFiles(assets, { 'support.js': '/* runtime */' });
-    server = createTypeServer({ assetsDir: assets, secret, idleMs: 0, viewerName: 'Ada', lanAddresses: () => [], isLocal: (req) => req.headers['x-test-guest'] === undefined, daemon, systemSettleMs: 60 });
+    server = serverOf(60);
     await server.listen();
   });
 
   beforeEach(async () => {
     published = false;
     opens = true;
+    afterLook = undefined;
     touched.length = 0;
     system = join(dir, `Acme ${++count}`);
     await writeFiles(system, { 'project/design-system.json': '{"v":1,"title":"Acme"}', 'project/tokens.json': '{"color":"new"}', 'project/styles.css': '.a{}', 'project/README.md': 'Acme' });
@@ -253,6 +264,30 @@ describe('automatic sync of an installed design system', () => {
     const other = await canvasOf();
     assert.equal((await other.ask('status')).body.auto, undefined);
     assert.equal((await other.ask('auto-on')).status, 409);
+  });
+
+  // Access was looked up as a sync began and the system read after: what was written once it was gone got copied.
+  it('copies nothing of a system that stops being openable while it is being synced', async () => {
+    // Looks at the system only when a page opens, so that look is the one the system is taken away after.
+    const lazy = serverOf(600_000);
+    await lazy.listen();
+    try {
+      const canvas = await canvasOf('design', SYSTEM_URL, lazy);
+      await canvas.ask('auto-on');
+      await writeFiles(system, { 'project/tokens.json': '{"color":"newer"}' });
+      afterLook = async () => {
+        opens = false;
+        await writeFiles(system, { 'project/tokens.json': '{"color":"secret"}' });
+      };
+      await canvas.open();
+      await until('the sync looked', async () => afterLook === undefined);
+      // Waits its turn behind the sync.
+      await canvas.ask('auto-off');
+      assert.equal(await canvas.copy(), '{"color":"new"}');
+    } finally {
+      closePages();
+      await lazy.stop();
+    }
   });
 
   it('does not follow a record that was pointed at another system', async () => {

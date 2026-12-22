@@ -826,6 +826,8 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     const found = recordArtifactId(record.artifact) ? null : await folderSource(artifact.root)(record);
     return found && !('reason' in found) ? { found } : { pause: 'access' };
   };
+  /** Asked again by a sync once it has read the system (`runAutoSync`): whether `by` may still copy it into the artifact. */
+  const autoSyncStillAllowed = (artifact: OpenArtifacts, record: SystemRecord, by: AutoSyncPerson) => async (): Promise<boolean> => !('pause' in (await autoSyncSource(artifact, record, by)));
   /**
    * The agent status as one viewer gets it: one who may not ask gets it as unavailable. The owner session's name, model
    * and effort (`session`) go only to the owner's pages on this computer, never to a guest or from a hosted server.
@@ -1256,7 +1258,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
             else artifact.due.set(namespace, due);
             return same;
           };
-          await tellSync(artifact, autoSyncAuthor(setting), hosting ? setting.name || 'Automatic sync' : 'owner', () => runAutoSync(artifact.root, artifact.type, record, setting, source.found, settled));
+          await tellSync(artifact, autoSyncAuthor(setting), hosting ? setting.name || 'Automatic sync' : 'owner', () => runAutoSync(artifact.root, artifact.type, record, setting, source.found, autoSyncStillAllowed(artifact, record, setting.by), settled));
         } catch (error) {
           log(`${artifact.id}: automatic sync of ds/${namespace}: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -1999,7 +2001,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
             if (!record || !found || 'reason' in found || !opens.has(namespace) || !person) throw new HttpError(403, 'not_granted', 'Only someone who can open the design system can have this copy synced automatically.');
             const source = await autoSyncSource(artifact, record, person);
             if ('pause' in source) throw new HttpError(409, 'not_granted', source.pause === 'site' ? 'This is published to a site: turn on automatic sync there.' : 'You cannot have this copy synced automatically.');
-            await tellSync(artifact, autoSyncAuthor(who), author, () => turnOnAutoSync(root, artifact.type, record, person, who.name, source.found));
+            await tellSync(artifact, autoSyncAuthor(who), author, () => turnOnAutoSync(root, artifact.type, record, person, who.name, source.found, autoSyncStillAllowed(artifact, record, person)));
           });
           followSystems(artifact);
         } else if (action === 'auto-off') {

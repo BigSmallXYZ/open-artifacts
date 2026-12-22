@@ -1092,9 +1092,10 @@ when its controller is released, another replaces it or the page reloads.
   It runs when a page's event stream opens, and while one is open once the system has not changed for ten seconds
   (`systemSettleMs`): a host calls `TypeServer.systemChanged(id)`, on this computer the systems are looked at. A pause
   (`edited`, `files`, `access`, `site`) is worked out each time, never kept. On a site `TypeServerHosting.personOf` and
-  `systemSourceFor` name the person and look their access up, to both the artifact and the system, at every sync; the
-  Node host calls `systemChanged` on every `artifact-touched`, and on Cloudflare a room says which systems it follows
-  (the hub's `POST /systems/follow`) and the hub calls it (`system-changed`) when one is touched. An artifact published
+  `systemSourceFor` name the person and look their access up, to both the artifact and the system, at every sync, and
+  again once the system's files are read and before any is written, so what is written after they lose it is never
+  copied; the Node host calls `systemChanged` on every `artifact-touched`, and on Cloudflare a room says which systems
+  it follows (the hub's `POST /systems/follow`) and the hub calls it (`system-changed`) when one is touched. An artifact published
   from this computer is synced by its site alone.
 - **Library folders on a site** (migration 14; `packages/host/src/core/catalog/folders.ts`, `authz/folders.ts`,
   `app/folders.ts`, `app/folder-share.ts`): the same route names and shapes, answered per signed-in person (`folderAsker`).

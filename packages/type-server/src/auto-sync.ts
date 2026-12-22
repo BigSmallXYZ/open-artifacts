@@ -6,7 +6,8 @@
  * one is open. An artifact nobody has open is left alone.
  *
  * It syncs as the person who turned it on: on a site their access to both the
- * artifact and the system is looked up again each time. It pauses, and never
+ * artifact and the system is looked up again each time, and once more when the
+ * system's files have been read, before any is written. It pauses, and never
  * writes, when that is gone, when someone changed the copy by hand, or when
  * the changed files name files the copy does not have. A pause is not kept: it
  * is worked out again each time, so it ends when its cause does.
@@ -20,7 +21,7 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
-import { SYSTEM_RECORD_INDEX, copyHashes, readRecords, recordArtifactId, syncSystems, type FoundSource, type SyncResult, type SystemRecord } from './ds-sync.ts';
+import { SYSTEM_RECORD_INDEX, copyHashes, readRecords, recordArtifactId, syncSystems, type FoundSource, type SourceFiles, type SyncResult, type SystemRecord } from './ds-sync.ts';
 import { writeAtomic } from './store.ts';
 import type { TypeName } from './types.ts';
 
@@ -160,12 +161,23 @@ export async function autoSyncPause(root: string, record: SystemRecord, setting:
   return 'pause' in source ? source.pause : (await plan(root, record.namespace, source.found, setting.files)).pause;
 }
 
+/** `files` as they read now: what is taken from the result later is what was there at this moment. */
+async function readNow(files: SourceFiles, paths: Iterable<string>): Promise<SourceFiles> {
+  const read = new Map<string, Uint8Array>();
+  for (const path of paths) {
+    const bytes = await files.read(path);
+    if (bytes) read.set(path, bytes);
+  }
+  return { hashes: (wanted) => files.hashes(wanted), read: async (path) => read.get(path) ?? null };
+}
+
 /**
  * Brings the copy of `record` up to date for `setting`, unless paused, and keeps in the setting how the copy stands.
- * `settled` is asked before copying, with what the copied files would be: false leaves it for later. Resolves to what
- * was copied, or null for nothing.
+ * `settled` is asked before copying, with what the copied files would be: false leaves it for later. `stillAllowed` is
+ * asked after the system's files are read and before any is written: whether whoever this runs for may still copy them.
+ * False copies nothing. Resolves to what was copied, or null for nothing.
  */
-export async function runAutoSync(root: string, type: TypeName, record: SystemRecord, setting: AutoSyncSetting, found: FoundSource, settled?: (due: string) => boolean): Promise<SyncResult[] | null> {
+export async function runAutoSync(root: string, type: TypeName, record: SystemRecord, setting: AutoSyncSetting, found: FoundSource, stillAllowed: () => Promise<boolean>, settled?: (due: string) => boolean): Promise<SyncResult[] | null> {
   const { namespace } = record;
   const { due, pause, files } = await plan(root, namespace, found, setting.files);
   if (pause) return null;
@@ -175,7 +187,10 @@ export async function runAutoSync(root: string, type: TypeName, record: SystemRe
     return null;
   }
   if (settled && !settled([...due].map(([rel, hash]) => `${rel}\n${hash}`).sort().join('\n'))) return null;
-  const results = await syncSystems(root, type, { namespace, resolve: async () => found, onlyOver: setting.files });
+  // Read, then ask: the access was looked up before the reading, and what was written after it was lost is not theirs.
+  const asRead = await readNow(found.files, due.keys());
+  if (!(await stillAllowed())) return null;
+  const results = await syncSystems(root, type, { namespace, resolve: async () => ({ ...found, files: asRead }), onlyOver: setting.files });
   await keepAutoSync(root, type, namespace, setting, found, results);
   return results;
 }
@@ -203,11 +218,11 @@ export async function keepAutoSync(root: string, type: TypeName, namespace: stri
  * Turns automatic sync on for `record`: the copy as it is now is what the first sync brings up to date, whoever
  * changed it before (as Sync does). Resolves to what was copied, or null for nothing.
  */
-export async function turnOnAutoSync(root: string, type: TypeName, record: SystemRecord, by: AutoSyncPerson, name: string, found: FoundSource): Promise<SyncResult[] | null> {
+export async function turnOnAutoSync(root: string, type: TypeName, record: SystemRecord, by: AutoSyncPerson, name: string, found: FoundSource, stillAllowed: () => Promise<boolean>): Promise<SyncResult[] | null> {
   const { files } = await plan(root, record.namespace, found, {});
   const setting: AutoSyncSetting = { source: sourceKey(record), by, name, files };
   await writeAutoSync(root, record.namespace, setting);
-  return runAutoSync(root, type, record, setting, found);
+  return runAutoSync(root, type, record, setting, found, stillAllowed);
 }
 
 function sameFiles(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
