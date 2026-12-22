@@ -1571,7 +1571,7 @@ describe('the menu bar', () => {
     assert.equal(items[0].label, wordsFor('en')('group.blank'));
     assert.equal(items[0].enabled, false);
     assert.equal(present(items.find((i) => i.id === 'new:docs')).label, wordsFor('en')('type.docs'));
-    assert.equal(present(items.find((i) => i.id === 'new:page')).label, 'Page');
+    assert.equal(present(items.find((i) => i.id === 'new:page')).label, wordsFor('en')('type.page'));
   });
 
   it("every item of the app's own is a named command; the rest are macOS roles", () => {
