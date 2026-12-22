@@ -36,7 +36,8 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { projectName, type ArtifactView } from '@openartifactsai/protocol';
 import { ConfirmDialog, Menu, MenuItem, MenuLabel, MenuSeparator, MenuSubmenu, TextInput, cn, isComposingKey } from '@openartifactsai/ui';
 import { ago, bytesText } from '../../lib/format.ts';
 import { goToSite } from '../../lib/portal.ts';
@@ -55,7 +56,8 @@ import {
 import { mayEdit, ownsOnSite, pageSiteName } from '../../lib/cloud.ts';
 import { useAgentName, useCanOpenSession, useCloud, useOwner, useRole, useTitle } from '../hooks.ts';
 import { actionLabel, whyText } from '../labels.ts';
-import { actionOf, hasExportTab, menuActions, offersBrowser, offersSwitch, switchPool } from '../model.ts';
+import { actionOf, byUpdate, hasExportTab, menuActions, offersBrowser, offersSwitch, projectPool, switchHref, switchPool } from '../model.ts';
+import { switchByProject } from '../bar.ts';
 import { exportAllowed, useBoot, useShell } from '../store.ts';
 import { modelsServed } from '../../lib/models-backend.ts';
 import { manageUrl } from '../../lib/web-share.ts';
@@ -135,29 +137,84 @@ function RenameField() {
   );
 }
 
-/** Switch artifact's submenu: the owner session's artifacts, or the most recent. */
+function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this view lists Switch artifact by project (`?switch=project`, kept for the tab). */
+function useSwitchByProject(): boolean {
+  return useMemo(() => switchByProject(location.search, tabStorage()), []);
+}
+
+function SwitchRow({ a }: { a: ArtifactView }) {
+  const boot = useBoot();
+  return (
+    <MenuItem
+      icon={a.id === boot.id ? <Check className="size-3.5 text-accent" /> : null}
+      shortcut={ago(a.contentAt || a.updatedAt)}
+      data={{ 'data-switch-to': a.id }}
+      onSelect={() => {
+        if (a.id !== boot.id) location.href = switchHref(a.id, location.search);
+      }}
+    >
+      <span className={cn('block max-w-56 truncate', a.id === boot.id && 'font-semibold')} title={`${a.title} · ${a.typeTitle}`}>
+        {a.title || a.id}
+      </span>
+    </MenuItem>
+  );
+}
+
+/**
+ * Switch artifact's submenu by project: the project's artifacts under its name, and "All artifacts" opens the whole
+ * list here (the view's app has no way back from the library page).
+ */
+function ProjectSwitchItems({ pool, library }: { pool: { project: string; list: ArtifactView[] }; library: ArtifactView[] }) {
+  const [all, setAll] = useState(false);
+  const name = projectName(pool.project);
+  const rows = all ? byUpdate(library) : pool.list;
+  return (
+    <>
+      <MenuLabel>
+        <span data-switch-scope={all ? 'all' : 'project'}>{all ? t('allArtifacts') : t('inProject', { project: name })}</span>
+      </MenuLabel>
+      <div className="max-h-[min(60vh,26rem)] overflow-y-auto">
+        {rows.map((a) => (
+          <SwitchRow key={a.id} a={a} />
+        ))}
+      </div>
+      <MenuSeparator />
+      <MenuItem
+        stays
+        icon={<LayoutGrid className="size-3.5" />}
+        shortcut={String(all ? pool.list.length : library.length)}
+        data={{ 'data-switch-all': all ? 'on' : 'off' }}
+        onSelect={() => setAll(!all)}
+      >
+        {all ? t('projectArtifacts', { project: name }) : t('allArtifacts')}
+      </MenuItem>
+    </>
+  );
+}
+
+/** Switch artifact's submenu: the owner session's artifacts, or the most recent; by project where the view asks. */
 function SwitchItems() {
   const boot = useBoot();
   const library = useShell((state) => state.library);
   const owner = useOwner();
+  const byProject = useSwitchByProject();
+  const pool = byProject && library ? projectPool(library, boot.id) : null;
+  if (pool && library) return <ProjectSwitchItems pool={pool} library={library} />;
   const { inSession, list } = switchPool(library ?? [], owner);
   return (
     <>
       <MenuLabel>{inSession ? t('inThisSession') : t('recent')}</MenuLabel>
       {library === null ? <MenuLabel>{t('loading')}</MenuLabel> : null}
       {list.slice(0, 12).map((a) => (
-        <MenuItem
-          key={a.id}
-          icon={a.id === boot.id ? <Check className="size-3.5 text-accent" /> : null}
-          shortcut={ago(a.contentAt || a.updatedAt)}
-          onSelect={() => {
-            if (a.id !== boot.id) location.href = `/a/${encodeURIComponent(a.id)}${location.search}`;
-          }}
-        >
-          <span className={cn('block max-w-56 truncate', a.id === boot.id && 'font-semibold')} title={`${a.title} · ${a.typeTitle}`}>
-            {a.title || a.id}
-          </span>
-        </MenuItem>
+        <SwitchRow key={a.id} a={a} />
       ))}
       <MenuSeparator />
       <MenuItem icon={<LayoutGrid className="size-3.5" />} shortcut={library ? String(library.length) : undefined} onSelect={() => goToSite('/', boot.cloud)}>
@@ -184,6 +241,7 @@ export function TitleMenu() {
   const switches = useShell((state) => offersSwitch(state.host) && (!boot.cloud || !!boot.cloud.user));
   // A host that opens pages in the computer's browser, whose view opens no tabs (`caps.browser`): Open in browser.
   const browser = useShell((state) => offersBrowser(state.host));
+  const byProject = useSwitchByProject();
   const owner = useOwner();
   const canOpen = useCanOpenSession();
   const agent = useAgentName();
@@ -272,7 +330,7 @@ export function TitleMenu() {
   );
 
   const updatedAt = artifact ? artifact.contentAt || artifact.updatedAt || artifact.createdAt : null;
-  const switchCount = switchPool(library ?? [], owner).list.length;
+  const switchCount = (byProject && library ? projectPool(library, boot.id) : null)?.list.length ?? switchPool(library ?? [], owner).list.length;
 
   return (
     <>

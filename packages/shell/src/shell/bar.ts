@@ -62,6 +62,23 @@ export interface BarContext {
 }
 
 const APP_CLOSES_KEY = 'open-artifacts.app-closes';
+const SWITCH_BY_PROJECT_KEY = 'open-artifacts.switch-by-project';
+
+/**
+ * Whether the app that shows the Shell asked for Switch artifact by project (`?switch=project`). Asked once, it holds
+ * for the tab (`storage`), so the artifact the person switches to lists its own project too; another value of the
+ * parameter gives the usual list back. A tab that never had the parameter keeps the usual list.
+ */
+export function switchByProject(search: string, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null): boolean {
+  const asked = new URLSearchParams(search).get(SHELL_PARAMS.switch);
+  try {
+    if (asked === 'project') storage?.setItem(SWITCH_BY_PROJECT_KEY, '1');
+    else if (asked !== null) storage?.removeItem(SWITCH_BY_PROJECT_KEY);
+    return asked === 'project' || (asked === null && storage?.getItem(SWITCH_BY_PROJECT_KEY) === '1');
+  } catch {
+    return asked === 'project';
+  }
+}
 
 /**
  * Whether the app that shows the Shell asked for no close button (`?close=0`). Asked once, it holds for the tab

@@ -98,6 +98,8 @@
   "contextAskDraft": "Sobre “{what}”: ",
   "switchArtifact": "Trocar de artefato",
   "inThisSession": "Nesta sessão",
+  "inProject": "Em {project}",
+  "projectArtifacts": "Voltar para {project}",
   "recent": "Recentes",
   "allArtifacts": "Todos os artefatos",
   "export": "Exportar",

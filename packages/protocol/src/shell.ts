@@ -77,6 +77,14 @@ export const SHELL_PARAMS = {
    * gave for it ("Copy link" of the page's menu writes it). A page that no longer has it opens as usual.
    */
   at: 'at',
+  /**
+   * `project`: the app that shows the Shell in a view of its own keeps one session for many projects, so "in this
+   * session" says nothing there. Switch artifact lists the artifacts of this artifact's project, the most recently
+   * updated first, under the project's name, and "All artifacts" opens the whole list in the menu instead of leaving
+   * for the library page, which that view has no way back from. It holds for the tab, as `close` does; any other
+   * value gives the usual list back.
+   */
+  switch: 'switch',
 } as const;
 
 /**

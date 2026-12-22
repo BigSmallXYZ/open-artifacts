@@ -26,6 +26,7 @@ import {
   parseSent,
   pendingBoot,
   sentAfterRequests,
+  switchHref,
   takenSent,
   type SentMessage,
   problemBoot,
@@ -345,7 +346,7 @@ export async function duplicate(): Promise<void> {
   try {
     const copy = await api.duplicate(bootOf().id);
     notify(t('duplicated'));
-    location.href = `/a/${encodeURIComponent(copy.id)}${location.search}`;
+    location.href = switchHref(copy.id, location.search);
   } catch (error) {
     notify(t('couldNotDuplicate', { error: errorText(error) }));
   }

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ShellBoot, ShellCloud } from '@openartifactsai/protocol';
-import { barSlots, closeLeftToApp, type BarSlots } from '../src/shell/bar.ts';
+import { barSlots, closeLeftToApp, switchByProject, type BarSlots } from '../src/shell/bar.ts';
 import {
   SNAPSHOT_IDLE,
   bootAsKept,
@@ -93,6 +93,22 @@ describe('what the bar shows, by role and host', () => {
     const refuses = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); }, removeItem: () => { throw new Error('denied'); } };
     assert.equal(closeLeftToApp('?close=0', refuses), true);
     assert.equal(closeLeftToApp('', refuses), false);
+  });
+
+  it('?switch=project holds for the tab until another value, and a tab that never had it keeps the usual list', () => {
+    const kept = new Map<string, string>();
+    const tab = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    assert.equal(switchByProject('', tab), false, 'a browser tab');
+    assert.equal(switchByProject('?close=0', tab), false, 'no close button alone does not ask');
+    assert.equal(switchByProject('?close=0&switch=project', tab), true);
+    assert.equal(switchByProject('?close=0', tab), true, 'the next artifact in the same view');
+    assert.equal(closeLeftToApp('', tab), false, 'kept apart from close');
+    assert.equal(switchByProject('?switch=session', tab), false);
+    assert.equal(switchByProject('', tab), false, 'given back for the tab');
+    assert.equal(switchByProject('?switch=project'), true, 'no storage: the address alone');
+    const refuses = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); }, removeItem: () => { throw new Error('denied'); } };
+    assert.equal(switchByProject('?switch=project', refuses), true);
+    assert.equal(switchByProject('', refuses), false);
   });
 
   it('a host with a home: the home button at the left, in place of Close; not with its own toolbar', () => {

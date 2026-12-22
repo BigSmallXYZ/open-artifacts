@@ -473,6 +473,37 @@ export function switchPool(library: ArtifactView[], owner: Owner | null | undefi
   return { inSession, list: [...pool].sort((a, b) => changedAt(b) - changedAt(a)) };
 }
 
+/** When an artifact's content last changed, for a list that says so beside each row. */
+export function updatedAt(a: Pick<ArtifactView, 'contentAt' | 'updatedAt' | 'createdAt'>): number {
+  return Date.parse(a.contentAt || a.updatedAt || a.createdAt || '') || 0;
+}
+
+/**
+ * Switch artifact's list by project (`?switch=project`): the artifacts of `current`'s project, the most recently
+ * updated first. `null` when the artifact has no project (or is not in the library yet): the usual list then.
+ */
+export function projectPool(library: ArtifactView[], current: string): { project: string; list: ArtifactView[] } | null {
+  const project = library.find((a) => a.id === current)?.project;
+  if (!project) return null;
+  return { project, list: library.filter((a) => a.project === project).sort((a, b) => updatedAt(b) - updatedAt(a)) };
+}
+
+/** Every artifact, the most recently updated first: what "All artifacts" lists in the menu by project. */
+export function byUpdate(library: ArtifactView[]): ArtifactView[] {
+  return [...library].sort((a, b) => updatedAt(b) - updatedAt(a));
+}
+
+/**
+ * The address Switch artifact goes to: the artifact's, with what the view was asked for (`toolbar`, `close`, …) and
+ * without what named a place in the artifact it leaves (`at`, `comment`, `panel`).
+ */
+export function switchHref(id: string, search: string): string {
+  const params = new URLSearchParams(search);
+  for (const gone of [SHELL_PARAMS.at, SHELL_PARAMS.comment, SHELL_PARAMS.panel]) params.delete(gone);
+  const kept = params.toString();
+  return `/a/${encodeURIComponent(id)}${kept ? `?${kept}` : ''}`;
+}
+
 /** A readable Design link to a page, an artboard or a running artboard; the editor resolves the name. */
 /** The shareable page of a Design canvas. Keep only its page id from the fragment. */
 export function designPageFragment(fragment: string): string {

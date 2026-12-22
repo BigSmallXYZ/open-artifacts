@@ -118,6 +118,8 @@ const EN = {
   // ---- the artifact menu
   switchArtifact: 'Switch artifact',
   inThisSession: 'In this session',
+  inProject: 'In {project}',
+  projectArtifacts: 'Back to {project}',
   recent: 'Recent',
   allArtifacts: 'All artifacts',
   export: 'Export',

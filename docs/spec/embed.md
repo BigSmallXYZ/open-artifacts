@@ -52,6 +52,18 @@ artifact for the library inside that view. The Shell remembers it for the tab (s
 person switches to there has no close button either; `?close=1` gives it back. It changes nothing else: `?toolbar=0`
 is still what hides the whole bar. A browser tab opened without the parameter is not affected.
 
+### A view of an app with one session for many projects
+
+An app whose agents all reach the daemon as one session (so every artifact it made, for any project, has the same
+owner session) adds `?switch=project` to the address of a view of its own. Switch artifact then lists the artifacts
+of the project the artifact in view was made for, the most recently updated first, under "In <project>", and the
+number beside Switch artifact counts that list. "All artifacts" opens the whole list in the menu, and the same row
+goes back to the project's: the view never leaves for the library page, which such a view has no way back from. An
+artifact with no project keeps the usual list. The Shell remembers it for the tab, as it does `close`; another value
+(`?switch=session`) gives the usual list back. A row of the list, and Duplicate, go to the other artifact with the
+view's parameters (`close`, `toolbar`, `switch`) and without the ones that named a place in the artifact left behind
+(`at`, `comment`, `panel`). A browser tab opened without the parameter is not affected.
+
 ## Shell → host
 
 | Message | Fields | Declared host only |

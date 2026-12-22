@@ -39,6 +39,9 @@ import {
   panelOf,
   parseSent,
   showsComments,
+  projectPool,
+  byUpdate,
+  switchHref,
   switchPool,
   type Owner,
 } from '../src/shell/model.ts';
@@ -300,6 +303,32 @@ describe('shell model', () => {
     const all = switchPool(library, null);
     assert.equal(all.inSession, false);
     assert.deepEqual(all.list.map((a) => a.id), ['c', 'b', 'a']);
+  });
+
+  it('lists Switch artifact by project: the project of the artifact in view, the most recently updated first', () => {
+    const library = [
+      artifact('a', { project: '/p/Bundle', owner: owner(), updatedAt: '2026-01-02T00:00:00Z' }),
+      artifact('b', { project: '/p/Bundle', owner: owner({ session: 's2' }), contentAt: '2026-01-05T00:00:00Z' }),
+      artifact('c', { project: '/p/Liberta', owner: owner(), updatedAt: '2026-01-09T00:00:00Z' }),
+      artifact('d', { project: '/p/Bundle', owner: owner(), updatedAt: '2026-01-03T00:00:00Z', openedAt: '2026-02-01T00:00:00Z' }),
+      artifact('e', { owner: owner(), updatedAt: '2026-01-04T00:00:00Z' }),
+    ];
+    assert.deepEqual(switchPool(library, owner()).list.map((a) => a.id), ['d', 'c', 'e', 'a'], 'the session mixes projects');
+    const pool = projectPool(library, 'a');
+    assert.equal(pool?.project, '/p/Bundle');
+    assert.deepEqual(pool?.list.map((a) => a.id), ['b', 'd', 'a'], 'another session of the project too; opening does not reorder');
+    assert.deepEqual(projectPool(library, 'c')?.list.map((a) => a.id), ['c']);
+    assert.equal(projectPool(library, 'e'), null, 'no project: the usual list');
+    assert.equal(projectPool(library, 'gone'), null);
+    assert.deepEqual(byUpdate(library).map((a) => a.id), ['c', 'b', 'e', 'd', 'a']);
+    assert.deepEqual(library.map((a) => a.id), ['a', 'b', 'c', 'd', 'e'], 'the library keeps its order');
+  });
+
+  it('switches to an artifact with what the view asked for and without the place in the one it leaves', () => {
+    assert.equal(switchHref('art_2', ''), '/a/art_2');
+    assert.equal(switchHref('art_2', '?close=0&switch=project'), '/a/art_2?close=0&switch=project');
+    assert.equal(switchHref('art_2', '?close=0&at=%23bug-142&comment=t9&panel=share&toolbar=0'), '/a/art_2?close=0&toolbar=0');
+    assert.equal(switchHref('a b', '?at=x'), '/a/a%20b');
   });
 
   it('builds the page address with open_artifacts_shell, open_artifacts_id and the comment thread', () => {
