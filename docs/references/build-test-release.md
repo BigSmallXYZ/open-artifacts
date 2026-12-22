@@ -90,7 +90,8 @@ Each release also includes `open-artifacts-gemini.zip`. The Gemini connector has
 
 After a full build, `sh deploy/docker/stage.sh <empty-directory>` prepares the host files the Dockerfile copies into
 the image. `packages/host/test/docker-stage.test.ts` compares the reference files remote MCP can read there with
-those in the checkout.
+those in the checkout. It also checks that the Dockerfile copies every file `scripts/build.mjs` imports at the top:
+the image is built from part of the repository, so import what only one `--only` target needs where that target runs.
 
 After a full build, `npm run build` in `deploy/cloudflare` (its own `npm ci` first) bundles the Cloudflare Workers.
 `OA_WORKER_ENTRY=<file>` replaces the entry of the site Worker, `dist/site/worker.js`, and of no other. A relative path

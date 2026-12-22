@@ -40,7 +40,6 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkGui } from '../plugins/opencode/scripts/check-gui.mjs';
 import { missingTypeServerFiles } from './vendor-types.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -276,7 +275,11 @@ if (only === 'shell') {
 }
 if (wants('frame')) await buildFrame();
 if (wants('dsh')) await buildDsh();
-if (wants('opencode')) checkGui(join(ROOT, 'plugins', 'opencode'));
+if (wants('opencode')) {
+  // Imported here: the Docker image builds other targets from a tree without plugins/opencode.
+  const { checkGui } = await import('../plugins/opencode/scripts/check-gui.mjs');
+  checkGui(join(ROOT, 'plugins', 'opencode'));
+}
 if (wants('media')) await buildMediaProviders();
 // The single executable (scripts/build-sea.mjs): only when asked, never part of the whole build; `--node <file>` passes on.
 if (only === 'sea') {
