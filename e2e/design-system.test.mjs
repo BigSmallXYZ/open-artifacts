@@ -1125,7 +1125,8 @@ editorSuite({
         ['de-AT', 'de-DE', 'Farben'], ['es-MX', 'es-419', 'Colores'], ['es-ES', 'es-ES', 'Colores'],
         ['fr', 'fr-FR', 'Couleurs'], ['hi-IN', 'hi-IN', '\u0930\u0902\u0917'], ['id', 'id-ID', 'Warna'],
         ['it', 'it-IT', 'Colori'], ['ja-JP', 'ja-JP', '\u30ab\u30e9\u30fc'], ['ko', 'ko-KR', '\uc0c9\uc0c1'],
-        ['pt-PT', 'pt-BR', 'Cores'], ['zz', 'en', 'Colors'], ['', 'en', 'Colors'],
+        ['pt-PT', 'pt-BR', 'Cores'], ['zh-CN', 'zh-Hans', '\u989c\u8272'], ['zh-HK', 'zh-Hant', '\u984f\u8272'],
+        ['zz', 'en', 'Colors'], ['', 'en', 'Colors'],
       ];
       for (const [query, lang, expected] of labels) {
         const page = await browser.load(`${url}?lang=${query}`, { ready: textIn('Warm paper surfaces'), settle: 80 });

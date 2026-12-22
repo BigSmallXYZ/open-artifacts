@@ -7,7 +7,8 @@ it('selects a supported language by exact tag, then by language and script only'
   assert.equal(matchLanguage('es-CO'), 'es-419');
   assert.equal(matchLanguage('ja'), 'ja-JP');
   assert.equal(matchLanguage('pt-PT'), 'pt-BR');
-  for (const bad of ['', '../es', 'zh-Hans', 'fr-Arab', 'en']) assert.equal(matchLanguage(bad), undefined);
+  for (const [tag, pack] of [['zh', 'zh-Hans'], ['zh-CN', 'zh-Hans'], ['zh-SG', 'zh-Hans'], ['zh-TW', 'zh-Hant'], ['zh-HK', 'zh-Hant']]) assert.equal(matchLanguage(tag!), pack, tag);
+  for (const bad of ['', '../es', 'fr-Arab', 'en']) assert.equal(matchLanguage(bad), undefined);
 });
 
 it('respects the host, explicit language and frame order', () => {

@@ -1,7 +1,7 @@
 /** Locale selection is scoped to this editor. The contents of the project, its
  * file names and data passed to the host never go through the dictionary. */
 export const languages = [
-  'de-DE', 'es-419', 'es-ES', 'fr-FR', 'hi-IN', 'id-ID', 'it-IT', 'ja-JP', 'ko-KR', 'pt-BR',
+  'de-DE', 'es-419', 'es-ES', 'fr-FR', 'hi-IN', 'id-ID', 'it-IT', 'ja-JP', 'ko-KR', 'pt-BR', 'zh-Hans', 'zh-Hant',
 ] as const;
 type Language = typeof languages[number];
 type Messages = Readonly<Record<string, string>>;
