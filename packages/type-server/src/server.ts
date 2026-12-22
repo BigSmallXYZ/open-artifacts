@@ -42,7 +42,7 @@ import { groupUploadRecord, prepareSystemUpload, systemUploadLimit } from './des
 import { keepMotionPicture, MotionPictures } from './motion-pictures.ts';
 import { MotionPreviews } from './motion-previews.ts';
 import type { StoredBlob } from './store.ts';
-import { SYSTEM_RECORD_INDEX, folderFiles, folderSource, recordArtifactId, syncSystems, type ResolveSource, type SourceFiles } from './ds-sync.ts';
+import { SYSTEM_RECORD_INDEX, folderFiles, folderSource, recordArtifactId, syncSystems, type ResolveSource, type SourceFiles, type SyncResult } from './ds-sync.ts';
 import { randomBytes } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
@@ -1833,7 +1833,28 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         const resolveSource = systemSources(artifact.id, artifact.root, who, opens);
         if (!resolveSource) throw unsupported('Comparing an installed design system');
         const sync = () => syncSystems(artifact.root, artifact.type as TypeName, { namespace, check: action === 'status', resolve: resolveSource });
-        const [diff] = action === 'sync' ? await artifact.run(sync) : await sync();
+        // A Sync is a change by whoever pressed it, as a page's own save is: in the history, and told to the pages and
+        // the daemon (the library, a linked computer, a site's plugins).
+        const synced = async (): Promise<SyncResult[]> => {
+          const record = `${PROJECT_DIR}/${index}`;
+          const recorded = (await artifact.store.hashOf(record))?.sha256;
+          const results = await sync();
+          const changes: Record<string, string | null> = {};
+          for (const path of [record, ...results.flatMap((r) => r.copied.map((rel) => `${PROJECT_DIR}/ds/${r.namespace}/${rel}`))]) {
+            const entry = await artifact.store.hashOf(path);
+            if (!entry || (path === record && entry.sha256 === recorded)) continue;
+            artifact.listing[path] = { sha256: entry.sha256, size: entry.size };
+            changes[path] = entry.sha256;
+          }
+          const paths = Object.keys(changes);
+          if (paths.length) {
+            await artifact.history?.recordFiles(paths, personOf(who));
+            emit(artifact, 'files', { changes, author });
+            void reportTouch(daemon, artifact.id, who.role === 'owner' ? 'owner' : who.name, paths);
+          }
+          return results;
+        };
+        const [diff] = action === 'sync' ? await artifact.run(synced) : await sync();
         const changed = (diff?.changed.length ?? 0) - (diff?.copied.length ?? 0);
         const removed = diff?.removed.length ?? 0;
         const state = !diff || diff.skipped ? 'unavailable' : diff.missing ? 'missing' : changed || removed ? 'behind' : 'current';

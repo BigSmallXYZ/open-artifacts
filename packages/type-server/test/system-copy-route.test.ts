@@ -28,12 +28,17 @@ describe('the system copy route', () => {
   let server: TypeServer;
   const secret = 'test-secret';
   const asked: string[] = [];
+  /** What the server told the daemon had changed. */
+  const touched: Array<{ id: string; author: string; paths: string[] }> = [];
 
   const daemon = {
     artifact: async () => ({ read_only: false }),
     wake: async () => ({ status: 'queued', via: 'inbox' }),
     presence: async () => ({ presence: 'none', canSend: false, canSendSession: false, busy: false, agentName: 'Agent' }),
-    touch: async () => ({}),
+    async touch(id: string, change: { author: string; paths: string[] }) {
+      touched.push({ id, author: change.author, paths: change.paths });
+      return {};
+    },
     async systemSource(_id: string, source: string) {
       asked.push(source);
       if (source !== SYSTEM_URL && source !== system) return { found: false };
@@ -108,6 +113,28 @@ describe('the system copy route', () => {
     assert.equal(sync.status, 200);
     assert.equal(((await sync.json()) as { state: string }).state, 'current');
     assert.equal(await readFile(join(root, 'project', 'ds', 'acme', 'tokens.json'), 'utf8'), '{"color":"new"}');
+  });
+
+  // A Sync wrote the files behind the server's back: with no page open nobody heard of it (the library, a linked
+  // computer, a site's plugins), and with one open the version history said the agent had made the change.
+  it('reports a Sync as a change by whoever pressed it, in the history too', async () => {
+    const { page } = await opened('Told Canvas', 'design', SYSTEM_URL);
+    const versions = async (): Promise<Array<{ author: { kind: string; name: string }; files: Array<{ path: string }> }>> => ((await (await fetch(new URL(API.history, page))).json()) as { versions: never[] }).versions;
+    assert.equal((await versions()).length, 1);
+    touched.length = 0;
+    assert.equal((await post(page, { namespace: 'acme', action: 'status' })).status, 200);
+    assert.deepEqual(touched, []);
+    assert.equal((await post(page, { namespace: 'acme', action: 'sync' })).status, 200);
+    const files = ['project/canvas.json', 'project/ds/acme/tokens.json'];
+    assert.deepEqual(touched.map(({ author, paths }) => ({ author, paths: [...paths].sort() })), [{ author: 'owner', paths: files }]);
+    const [latest] = await versions();
+    assert.equal(latest!.author.kind, 'person');
+    assert.equal(latest!.author.name, 'Ada');
+    assert.deepEqual(latest!.files.map((file) => file.path).sort(), files);
+    // A Sync with nothing to copy changes nothing.
+    touched.length = 0;
+    assert.equal((await post(page, { namespace: 'acme', action: 'sync' })).status, 200);
+    assert.deepEqual(touched, []);
   });
 
   it('finds an older record by its folder, and a Sync records the address', async () => {
