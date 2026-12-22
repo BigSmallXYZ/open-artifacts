@@ -5,6 +5,7 @@
  */
 import { watchAgentStatus } from '@openartifactsai/editor-kit';
 import type { Peer } from '@openartifactsai/runtime';
+import { uiText } from '@openartifactsai/ui/language';
 import { MessageSquarePlus, SmilePlus } from 'lucide-react';
 import { provideAction } from '../app/actions.ts';
 import { provideSelectionAction } from '../app/selection-actions.ts';
@@ -64,7 +65,7 @@ provideAction('toggleComments', () => {
 });
 
 provideSelectionAction('comment', {
-  label: 'Comment',
+  label: uiText('Comment'),
   shortcut: 'Mod-Alt-m',
   icon: MessageSquarePlus,
   available: () => selectionCommentable(useEditor.getState().state),
@@ -72,7 +73,7 @@ provideSelectionAction('comment', {
 });
 
 provideSelectionAction('react', {
-  label: 'Add a reaction',
+  label: uiText('Add a reaction'),
   icon: SmilePlus,
   available: () => selectionCommentable(useEditor.getState().state),
   run: anchor => {

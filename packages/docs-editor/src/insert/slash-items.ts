@@ -3,6 +3,7 @@
  * from A to Z, plus a code block in a named language and the dropdown templates when the query names them.
  */
 import { announce } from '@openartifactsai/editor-kit';
+import { uiFormat, uiLocale, uiText } from '@openartifactsai/ui/language';
 import { setBlockType } from 'prosemirror-commands';
 import type { EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -15,7 +16,7 @@ import { toggleBlockNumbered } from '../editor/text-styles.ts';
 import { clearRange, insertDate, insertDropdownChip } from './chips.ts';
 import { isoDate, today } from './dates.ts';
 import { dropdownFromTemplate } from './dropdown-calls.ts';
-import { DROPDOWN_TEMPLATES } from './dropdown-model.ts';
+import { DROPDOWN_TEMPLATES, type DropdownTemplate } from './dropdown-model.ts';
 import { askVideoLink, canPickImage, chooseImage } from './image.ts';
 import { languagesFor } from './languages.ts';
 import { type InsertIcon, type MenuOption, type Range, openPicker } from './plugin.ts';
@@ -37,6 +38,9 @@ export interface SlashPlace {
 
 export interface SlashItem extends MenuOption {
   icon: InsertIcon;
+  /** The English name, found by typing it too when the label is in the reader's language. */
+  name?: string;
+  /** Words that find it: the English ones, then the reader's. */
   keywords: string;
   /** Left out inside a table. */
   noTable?: boolean;
@@ -46,7 +50,7 @@ export interface SlashItem extends MenuOption {
 type Edit = (state: EditorState, dispatch: EditorView['dispatch'], view: EditorView) => boolean;
 
 /** What is said once an item went in: "Inserted Table", "Inserted Code block · Python". */
-export const insertedWords = (label: string): string => `Inserted ${label}`;
+export const insertedWords = (label: string): string => uiFormat`Inserted ${label}`;
 
 /** Says `words` when an edit changed the page (one Suggesting mode refuses leaves it as it was, and says so itself). */
 function sayIfChanged(view: EditorView, before: EditorState['doc'], words: string): void {
@@ -63,13 +67,20 @@ const after =
     view.focus();
   };
 
+const HEADING_WORDS = {
+  1: () => uiText('heading 1 h1 title #'),
+  2: () => uiText('heading 2 h2 title ##'),
+  3: () => uiText('heading 3 h3 title ###'),
+} as const;
+
 const heading = (level: 1 | 2 | 3): SlashItem => ({
   id: `h${level}`,
-  label: `Heading ${level}`,
+  label: uiFormat`Heading ${level}`,
+  name: `Heading ${level}`,
   icon: `h${level}`,
-  keywords: `heading ${level} h${level} title ${'#'.repeat(level)}`,
+  keywords: `heading ${level} h${level} title ${'#'.repeat(level)} ${HEADING_WORDS[level]()}`,
   noTable: true,
-  run: after(setBlockStyle(`h${level}` as BlockStyle), insertedWords(`Heading ${level}`)),
+  run: after(setBlockStyle(`h${level}` as BlockStyle), insertedWords(uiFormat`Heading ${level}`)),
 });
 
 /** A list of this kind around the caret's paragraph (left as it is when it already is one). */
@@ -100,17 +111,19 @@ const BASE_ITEMS: readonly SlashItem[] = [
   heading(3),
   {
     id: 'table',
-    label: 'Table',
+    label: uiText('Table'),
+    name: 'Table',
     icon: 'table',
-    keywords: 'table grid rows columns cells',
+    keywords: `table grid rows columns cells ${uiText('table grid rows columns cells')}`,
     noTable: true,
-    run: after(insertTable(3, 3), insertedWords('Table')),
+    run: after(insertTable(3, 3), insertedWords(uiText('Table'))),
   },
   {
     id: 'dropdown',
-    label: 'Dropdown',
+    label: uiText('Dropdown'),
+    name: 'Dropdown',
     icon: 'dropdown',
-    keywords: 'dropdown select status enum option choose pick',
+    keywords: `dropdown select status enum option choose pick ${uiText('dropdown select status enum option choose pick')}`,
     run(view, range) {
       clearRange(view, range);
       openPicker(view, 'insertDropdown', view.state.selection.from);
@@ -118,27 +131,30 @@ const BASE_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'divider',
-    label: 'Divider',
+    label: uiText('Divider'),
+    name: 'Divider',
     icon: 'divider',
-    keywords: 'divider horizontal rule line hr ---',
+    keywords: `divider horizontal rule line hr --- ${uiText('divider horizontal rule line hr ---')}`,
     noTable: true,
-    run: after(insertRule, insertedWords('Divider')),
+    run: after(insertRule, insertedWords(uiText('Divider'))),
   },
   {
     id: 'quote',
-    label: 'Quote',
+    label: uiText('Quote'),
+    name: 'Quote',
     icon: 'quote',
-    keywords: 'quote blockquote cite >',
+    keywords: `quote blockquote cite > ${uiText('quote blockquote cite >')}`,
     noTable: true,
     when: place => !place.inQuoteOrItem,
     // The item only makes a quote (it is left out where one can't be made), so it says the quote came on.
-    run: after((state, dispatch) => (inQuote(state) ? false : toggleQuote(state, dispatch)), 'Quote on'),
+    run: after((state, dispatch) => (inQuote(state) ? false : toggleQuote(state, dispatch)), uiText('Quote on')),
   },
   {
     id: 'image',
-    label: 'Image or video',
+    label: uiText('Image or video'),
+    name: 'Image or video',
     icon: 'image',
-    keywords: 'image picture photo img upload png jpg jpeg gif screenshot video mp4 webm movie clip',
+    keywords: `image picture photo img upload png jpg jpeg gif screenshot video mp4 webm movie clip ${uiText('image picture photo img upload png jpg jpeg gif screenshot video mp4 webm movie clip')}`,
     when: place => place.canPickImage,
     run(view, range) {
       clearRange(view, range);
@@ -147,9 +163,10 @@ const BASE_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'video-link',
-    label: 'Embed a video link',
+    label: uiText('Embed a video link'),
+    name: 'Embed a video link',
     icon: 'videoLink',
-    keywords: 'embed video link youtube youtu.be url',
+    keywords: `embed video link youtube youtu.be url ${uiText('embed video link youtube youtu.be url')}`,
     when: place => place.canPickImage,
     run(view, range) {
       clearRange(view, range);
@@ -158,54 +175,61 @@ const BASE_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'bullet-list',
-    label: 'Bulleted list',
+    label: uiText('Bulleted list'),
+    name: 'Bulleted list',
     icon: 'bullet',
-    keywords: 'bullet list ul unordered - *',
-    run: after(makeList('bullet'), insertedWords('Bulleted list')),
+    keywords: `bullet list ul unordered - * ${uiText('bullet list ul unordered - *')}`,
+    run: after(makeList('bullet'), insertedWords(uiText('Bulleted list'))),
   },
   {
     id: 'ordered-list',
-    label: 'Numbered list',
+    label: uiText('Numbered list'),
+    name: 'Numbered list',
     icon: 'ordered',
-    keywords: 'numbered list ol ordered 1.',
-    run: after(makeList('ordered'), insertedWords('Numbered list')),
+    keywords: `numbered list ol ordered 1. ${uiText('numbered list ol ordered 1.')}`,
+    run: after(makeList('ordered'), insertedWords(uiText('Numbered list'))),
   },
   {
     id: 'checkbox',
-    label: 'Checklist',
+    label: uiText('Checklist'),
+    name: 'Checklist',
     icon: 'check',
-    keywords: 'checkbox todo task check checklist [] box',
-    run: after(makeList('check'), insertedWords('Checklist')),
+    keywords: `checkbox todo task check checklist [] box ${uiText('checkbox todo task check checklist [] box')}`,
+    run: after(makeList('check'), insertedWords(uiText('Checklist'))),
   },
   {
     id: 'toggle',
-    label: 'Toggle list',
+    label: uiText('Toggle list'),
+    name: 'Toggle list',
     icon: 'toggle',
-    keywords: 'toggle list collapsible collapse fold expand details accordion',
+    keywords: `toggle list collapsible collapse fold expand details accordion ${uiText('toggle list collapsible collapse fold expand details accordion')}`,
     noTable: true,
     run: after(toggleToggleList, TOGGLE_WORDS.inserted),
   },
   {
     id: 'code',
-    label: 'Code block',
+    label: uiText('Code block'),
+    name: 'Code block',
     icon: 'code',
-    keywords: 'code codeblock snippet fence pre monospace block',
+    keywords: `code codeblock snippet fence pre monospace block ${uiText('code codeblock snippet fence pre monospace block')}`,
     noTable: true,
-    run: after(makeCode(null), insertedWords('Code block')),
+    run: after(makeCode(null), insertedWords(uiText('Code block'))),
   },
   {
     id: 'toc',
-    label: 'Table of contents',
+    label: uiText('Table of contents'),
+    name: 'Table of contents',
     icon: 'contents',
-    keywords: 'toc contents index',
+    keywords: `toc contents index ${uiText('toc contents index')}`,
     noTable: true,
-    run: after(insertContents, insertedWords('Table of contents')),
+    run: after(insertContents, insertedWords(uiText('Table of contents'))),
   },
   {
     id: 'footnote',
-    label: 'Footnote',
+    label: uiText('Footnote'),
+    name: 'Footnote',
     icon: 'footnote',
-    keywords: 'footnote note reference citation',
+    keywords: `footnote note reference citation ${uiText('footnote note reference citation')}`,
     when: place => place.canFootnote,
     run(view, range) {
       clearRange(view, range);
@@ -215,14 +239,15 @@ const BASE_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'date',
-    label: 'Date',
+    label: uiText('Date'),
+    name: 'Date',
     icon: 'date',
-    keywords: 'date calendar due day when',
+    keywords: `date calendar due day when ${uiText('date calendar due day when')}`,
     run(view, range) {
       const before = view.state.doc.content.size;
       insertDate(view, isoDate(today()), { range, open: true });
       // More changed than the `/query` going: the date went in.
-      if (view.state.doc.content.size !== before - (range.to - range.from)) announce(insertedWords('Date'));
+      if (view.state.doc.content.size !== before - (range.to - range.from)) announce(insertedWords(uiText('Date')));
     },
   },
 ];
@@ -233,7 +258,7 @@ const FEATURED = ['h1', 'h2', 'h3', 'table', 'dropdown'];
 /** The Media menu's own rows: each opens the picker for its own kind of file. */
 export const MEDIA_PICKS: readonly SlashItem[] = (['image', 'video'] as const).map(kind => ({
   id: kind,
-  label: kind === 'image' ? 'Image…' : 'Video…',
+  label: kind === 'image' ? uiText('Image…') : uiText('Video…'),
   icon: kind,
   keywords: '',
   when: place => place.canPickImage,
@@ -245,7 +270,7 @@ export const MEDIA_PICKS: readonly SlashItem[] = (['image', 'video'] as const).m
 
 export const ORDERED_ITEMS: readonly SlashItem[] = [
   ...FEATURED.map(id => BASE_ITEMS.find(item => item.id === id)!),
-  ...BASE_ITEMS.filter(item => !FEATURED.includes(item.id)).toSorted((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0)),
+  ...BASE_ITEMS.filter(item => !FEATURED.includes(item.id)).toSorted((a, b) => a.label.localeCompare(b.label, uiLocale())),
 ];
 
 /** How many items lead the menu, before the A–Z rest. */
@@ -254,11 +279,14 @@ export const FEATURED_COUNT = FEATURED.length;
 /** The item belongs at a caret in this place. */
 export const fitsPlace = (item: SlashItem, place: SlashPlace): boolean => (!item.when || item.when(place)) && !(item.noTable && place.inTable);
 
+/** A template is asked for by three letters of its English name, or two characters of the reader's name for it. */
+const namesTemplate = ({ name, english = name }: DropdownTemplate, query: string) =>
+  (query.length >= 3 && english.toLowerCase().startsWith(query)) || (name !== english && query.length >= 2 && name.toLowerCase().startsWith(query));
+
 function templateItems(query: string): SlashItem[] {
-  if (query.length < 3) return [];
-  return DROPDOWN_TEMPLATES.filter(template => template.name.toLowerCase().startsWith(query)).map(template => ({
-    id: `dropdown-${template.name.toLowerCase()}`,
-    label: `Dropdown · ${template.name}`,
+  return DROPDOWN_TEMPLATES.filter(template => namesTemplate(template, query)).map(template => ({
+    id: `dropdown-${(template.english ?? template.name).toLowerCase()}`,
+    label: uiFormat`Dropdown · ${template.name}`,
     icon: 'dropdown',
     keywords: '',
     run(view: EditorView, range: Range) {
@@ -279,11 +307,11 @@ function templateItems(query: string): SlashItem[] {
 function languageItems(query: string): SlashItem[] {
   return languagesFor(query).map(language => ({
     id: `code-${language.key}`,
-    label: `Code block · ${language.label}`,
+    label: uiFormat`Code block · ${language.label}`,
     icon: 'code',
     keywords: '',
     noTable: true,
-    run: after(makeCode(language.key), insertedWords(`Code block · ${language.label}`)),
+    run: after(makeCode(language.key), insertedWords(uiFormat`Code block · ${language.label}`)),
   }));
 }
 
@@ -295,38 +323,42 @@ function headingNumberItems(place: SlashPlace): SlashItem[] {
     return [
       {
         id: 'remove-heading-number',
-        label: 'Remove heading number',
+        label: uiText('Remove heading number'),
+        name: 'Remove heading number',
         icon: 'ordered',
-        keywords: 'remove heading number unnumber section heading',
-        run: after(toggleBlockNumbered, 'Heading number removed'),
+        keywords: `remove heading number unnumber section heading ${uiText('remove heading number unnumber section heading')}`,
+        run: after(toggleBlockNumbered, uiText('Heading number removed')),
       },
     ];
   }
   return [
     {
       id: 'number-heading',
-      label: 'Number heading',
+      label: uiText('Number heading'),
+      name: 'Number heading',
       icon: 'ordered',
-      keywords: 'number heading section numbered 1.1',
-      run: after(toggleBlockNumbered, 'Heading numbered'),
+      keywords: `number heading section numbered 1.1 ${uiText('number heading section numbered 1.1')}`,
+      run: after(toggleBlockNumbered, uiText('Heading numbered')),
     },
   ];
 }
 
 function blankItems(query: string): SlashItem[] {
   if (query.length < 2) return [];
-  if (!('blank'.startsWith(query) || 'placeholder'.startsWith(query))) return [];
+  const said = uiText('blank placeholder fill');
+  if (!('blank'.startsWith(query) || 'placeholder'.startsWith(query) || (said !== 'blank placeholder fill' && ` ${said}`.includes(` ${query}`)))) return [];
   return [
     {
       id: 'blank',
-      label: 'Blank',
+      label: uiText('Blank'),
+      name: 'Blank',
       icon: 'dropdown',
-      keywords: 'blank placeholder fill',
+      keywords: `blank placeholder fill ${said}`,
       run(view: EditorView, range: Range) {
         clearRange(view, range);
         const pos = view.state.selection.from;
         view.dispatch(view.state.tr.insertText('[blank]', pos, pos));
-        announce(insertedWords('Blank'));
+        announce(insertedWords(uiText('Blank')));
         view.focus();
       },
     },
@@ -337,9 +369,10 @@ function blankItems(query: string): SlashItem[] {
 export function slashItems(rawQuery: string, place: SlashPlace): SlashItem[] {
   const query = rawQuery.toLowerCase();
   const fitting = [...ORDERED_ITEMS.filter(item => fitsPlace(item, place)), ...headingNumberItems(place)];
-  const named = (item: SlashItem) => !query || item.label.toLowerCase().startsWith(query) || ` ${item.keywords}`.includes(` ${query}`);
+  const named = (item: SlashItem) =>
+    !query || item.label.toLowerCase().startsWith(query) || !!item.name?.toLowerCase().startsWith(query) || ` ${item.keywords}`.includes(` ${query}`);
   const direct = [...templateItems(query).filter(item => fitsPlace(item, place)), ...blankItems(query), ...fitting.filter(named)];
-  const codeQuery = /^code\s+(\S+)$/.exec(query)?.[1];
+  const codeQuery = new RegExp(`^(?:code|${uiText('code')})\\s+(\\S+)$`).exec(query)?.[1];
   const languages = languageItems(codeQuery ?? query).filter(item => fitsPlace(item, place) && !direct.some(other => other.id === item.id));
   return [...direct, ...languages].slice(0, Math.max(MAX_ITEMS, direct.length));
 }

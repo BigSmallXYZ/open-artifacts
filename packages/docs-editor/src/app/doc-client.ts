@@ -13,6 +13,7 @@ import { type OwnRun, type PutBack, ownRuns, putBackOps, takenRuns } from '../sy
 import { learnNames } from './people.ts';
 import { getDocs, orderedTabs, setDocs, useDocs } from './store.ts';
 import { markTabChanged } from '../tabs/changed.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 type Json = Record<string, unknown>;
 
@@ -195,7 +196,7 @@ export class DocClient {
       writable: this.writable,
       events: {
         failed() {
-          const line = 'That isn’t supported yet, so it wasn’t saved.';
+          const line = uiText('That isn’t supported yet, so it wasn’t saved.');
           showNotice(line);
           announce(line);
         },

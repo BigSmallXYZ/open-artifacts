@@ -1,9 +1,11 @@
 /** What `@` finds: people, the agent, dates, the doc's tabs and its dropdowns. */
 import type { DocEnum, DocFile } from '@openartifactsai/runtime/doc-api';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import type { EditorView } from 'prosemirror-view';
 import { orderedTabs } from '../app/store.ts';
+import { dateLocale } from '../i18n/dates.ts';
 import { insertDate, insertDropdownChip, insertMention } from './chips.ts';
-import { addDays, dateFromWords, isoDate, parseIsoDate, today } from './dates.ts';
+import { addDays, dateFromWords, isoDate, parseIsoDate, relativeDay, today } from './dates.ts';
 import type { MenuOption } from './plugin.ts';
 
 export interface Person {
@@ -22,7 +24,15 @@ export interface MentionWorld {
   askAgent?: (view: EditorView, at: number) => void;
 }
 
-const DATE_WORDS = 'date calendar due day when pick specific today tomorrow yesterday';
+const DATE_WORDS = `date calendar due day when pick specific today tomorrow yesterday ${uiText('date calendar due day today tomorrow yesterday')}`;
+
+/** What each date row is found by: its English name, then the reader's words. */
+const DATE_ROW_WORDS: Readonly<Record<string, string>> = {
+  date: `Date ${uiText('date')}`,
+  'date-today': `Today's date ${uiText('today date')}`,
+  'date-tomorrow': `Tomorrow's date ${uiText('tomorrow date')}`,
+  'date-yesterday': `Yesterday's date ${uiText('yesterday date')}`,
+};
 
 const wordsStart = (text: string, query: string) =>
   text
@@ -39,14 +49,14 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
   const found = (name: string) => !query || name.toLowerCase().startsWith(query) || wordsStart(name, query);
   const out: MenuOption[] = [];
   const agent = world.agentName || 'Agent';
-  const agentFound = found(agent) || 'agent'.startsWith(query) || wordsStart('ask agent', query);
+  const agentFound = found(agent) || 'agent'.startsWith(query) || wordsStart(`ask agent ${uiText('ask agent')}`, query);
   const askAgent = world.askAgent;
 
   if (agentFound && askAgent)
     out.push({
       id: 'ask-agent',
-      label: `Ask ${agent}`,
-      detail: 'Write or edit here',
+      label: uiFormat`Ask ${agent}`,
+      detail: uiText('Write or edit here'),
       section: 'Agent',
       icon: 'agent',
       run: (view, range) => {
@@ -59,7 +69,7 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
     out.push({
       id: `person-${person.id}`,
       label: person.name,
-      section: 'People',
+      section: uiText('People'),
       icon: 'person',
       run: (view, range) => insertMention(view, { principal: person.id, name: person.name }, range),
     });
@@ -75,22 +85,22 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
 
   const named = dateFromWords(query, day);
   const dates: MenuOption[] = [
-    { id: 'date', label: 'Date', section: 'Dates', icon: 'date', run: (view, range) => insertDate(view, isoDate(day), { range, open: true }) },
-    { id: 'date-today', label: "Today's date", section: 'Dates', icon: 'date', run: (view, range) => insertDate(view, isoDate(day), { range }) },
-    { id: 'date-tomorrow', label: "Tomorrow's date", section: 'Dates', icon: 'date', run: (view, range) => insertDate(view, isoDate(addDays(day, 1)), { range }) },
-    { id: 'date-yesterday', label: "Yesterday's date", section: 'Dates', icon: 'date', run: (view, range) => insertDate(view, isoDate(addDays(day, -1)), { range }) },
+    { id: 'date', label: uiText('Date'), section: uiText('Dates'), icon: 'date', run: (view, range) => insertDate(view, isoDate(day), { range, open: true }) },
+    { id: 'date-today', label: uiText("Today's date"), section: uiText('Dates'), icon: 'date', run: (view, range) => insertDate(view, isoDate(day), { range }) },
+    { id: 'date-tomorrow', label: uiText("Tomorrow's date"), section: uiText('Dates'), icon: 'date', run: (view, range) => insertDate(view, isoDate(addDays(day, 1)), { range }) },
+    { id: 'date-yesterday', label: uiText("Yesterday's date"), section: uiText('Dates'), icon: 'date', run: (view, range) => insertDate(view, isoDate(addDays(day, -1)), { range }) },
   ];
-  if (named && query !== 'today' && query !== 'tomorrow' && query !== 'yesterday') {
+  if (named && relativeDay(query) === null) {
     const date = parseIsoDate(named)!;
     out.push({
       id: `date-${named}`,
-      label: date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
-      section: 'Dates',
+      label: date.toLocaleDateString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
+      section: uiText('Dates'),
       icon: 'date',
       run: (view, range) => insertDate(view, named, { range }),
     });
   } else if (!query || wordsStart(DATE_WORDS, query) || 'date'.startsWith(query)) {
-    const matching = dates.filter(option => query !== '' && wordsStart(option.label, query));
+    const matching = dates.filter(option => query !== '' && wordsStart(DATE_ROW_WORDS[option.id]!, query));
     out.push(...(matching.length ? matching : dates));
   }
 
@@ -98,7 +108,7 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
     out.push({
       id: `tab-${file.id}`,
       label: file.name,
-      section: 'Tabs',
+      section: uiText('Tabs'),
       icon: 'tab',
       run: (view, range) => insertMention(view, { principal: null, ref: file.id, label: null }, range),
     });
@@ -108,7 +118,7 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
       out.push({
         id: `dropdown-${list.id}`,
         label: list.name,
-        section: 'Dropdowns',
+        section: uiText('Dropdowns'),
         icon: 'dropdown',
         run: (view, range) => {
           view.focus();
@@ -120,7 +130,7 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
     const literal = `@${rawQuery.trim()}`;
     out.push({
       id: 'keep-text',
-      label: `Keep \u201c${literal}\u201d as text`,
+      label: uiFormat`Keep \u201c${literal}\u201d as text`,
       run: view => {
         view.focus();
       },

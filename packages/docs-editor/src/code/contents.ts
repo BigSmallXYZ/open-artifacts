@@ -3,29 +3,29 @@
  * tab. The rules for which headings and how far in are the files' rules too (docs-core).
  */
 import { CONTENTS_LANGUAGE, contentsGrouped, contentsLines, isContentsLanguage } from '@openartifactsai/docs-core';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode } from 'prosemirror-model';
 import { type Command, type EditorState, NodeSelection, TextSelection } from 'prosemirror-state';
 import { insertBlocks } from '../editor/commands.ts';
 import { schema } from '../editor/schema.ts';
 import { headingHref, headingWords } from '../selbar/fragments.ts';
 
-export const CONTENTS_NAME = 'Table of contents';
-export const CONTENTS_EMPTY = 'No headings to list yet';
-export const CONTENTS_DELETED = `${CONTENTS_NAME} deleted`;
+export const CONTENTS_NAME = uiText('Table of contents');
+export const CONTENTS_EMPTY = uiText('No headings to list yet');
+export const CONTENTS_DELETED = uiText('Table of contents deleted');
 /** The menu of the dots beside a table of contents (the bar keys reach them when it is selected), and its last row. */
-export const CONTENTS_ACTIONS = `${CONTENTS_NAME} actions`;
-export const CONTENTS_DELETE = 'Delete table of contents';
+export const CONTENTS_ACTIONS = uiText('Table of contents actions');
+export const CONTENTS_DELETE = uiText('Delete table of contents');
 
 /**
  * What is said when a table of contents is selected: how to reach its links (when it has any) and its bar (when
  * there is one, by `keys`).
  */
 export function contentsSelected(links: boolean, keys: string | null): string {
-  const said = `${CONTENTS_NAME} selected`;
-  if (links && keys) return `${said}, press Enter to reach its links, or ${keys} to reach its actions`;
-  if (links) return `${said}, press Enter to reach its links`;
-  if (keys) return `${said}, press ${keys} to reach its actions`;
-  return said;
+  if (links && keys) return uiFormat`Table of contents selected, press Enter to reach its links, or ${keys} to reach its actions`;
+  if (links) return uiText('Table of contents selected, press Enter to reach its links');
+  if (keys) return uiFormat`Table of contents selected, press ${keys} to reach its actions`;
+  return uiText('Table of contents selected');
 }
 
 /** The two ways on from a selected table of contents a selection can name: Enter to its links, F6 to its bar. */

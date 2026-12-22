@@ -1,14 +1,15 @@
 /** The note that offers back words of the person's that an agent's write took out. */
 import { toast } from '@openartifactsai/ui';
 import { type OwnRun, type PutBack, quoteOf } from '../sync/kept-text.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 export const KEPT_WORDS = {
-  removed: 'Agent’s edit removed text you added',
-  restore: 'Restore your text',
-  laid: 'Your text is restored',
-  back: 'Your text is already in the Doc',
-  again: 'Couldn’t restore your text yet. Try again in a moment.',
-  failed: 'Couldn’t restore your text. Look for it in version history.',
+  removed: uiText('Agent’s edit removed text you added'),
+  restore: uiText('Restore your text'),
+  laid: uiText('Your text is restored'),
+  back: uiText('Your text is already in the Doc'),
+  again: uiText('Couldn’t restore your text yet. Try again in a moment.'),
+  failed: uiText('Couldn’t restore your text. Look for it in version history.'),
 } as const;
 
 /** How long the offer stays, in ms. */

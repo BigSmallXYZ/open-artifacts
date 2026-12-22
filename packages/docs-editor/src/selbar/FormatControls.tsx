@@ -5,6 +5,7 @@ import type { Command } from 'prosemirror-state';
 import { themeSwatches } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
 import { type ReactElement, type ReactNode, useRef } from 'react';
+import { uiText } from '@openartifactsai/ui/language';
 import {
   type ListKind,
   indent,
@@ -33,15 +34,15 @@ import { useResolvedDocTheme } from '../theme/store.ts';
 const ICON = { className: 'size-[18px]', strokeWidth: 1.5 } as const;
 
 const MARKS = {
-  bold: { label: 'Bold', chord: 'Mod-b', icon: <ToolbarIcon name="bold" />, command: toggleBold },
-  italic: { label: 'Italic', chord: 'Mod-i', icon: <ToolbarIcon name="italic" />, command: toggleItalic },
-  code: { label: 'Code', chord: 'Mod-e', icon: <Braces {...ICON} />, command: toggleCode },
+  bold: { label: uiText('Bold'), chord: 'Mod-b', icon: <ToolbarIcon name="bold" />, command: toggleBold },
+  italic: { label: uiText('Italic'), chord: 'Mod-i', icon: <ToolbarIcon name="italic" />, command: toggleItalic },
+  code: { label: uiText('Code'), chord: 'Mod-e', icon: <Braces {...ICON} />, command: toggleCode },
 };
 
 const LISTS: ReadonlyArray<{ kind: ListKind; label: string; chord: string; Icon: typeof List }> = [
-  { kind: 'bullet', label: 'Bulleted list', chord: 'Mod-Shift-8', Icon: List },
-  { kind: 'ordered', label: 'Numbered list', chord: 'Mod-Shift-7', Icon: ListOrdered },
-  { kind: 'check', label: 'Checklist', chord: 'Mod-Shift-9', Icon: ListTodo },
+  { kind: 'bullet', label: uiText('Bulleted list'), chord: 'Mod-Shift-8', Icon: List },
+  { kind: 'ordered', label: uiText('Numbered list'), chord: 'Mod-Shift-7', Icon: ListOrdered },
+  { kind: 'check', label: uiText('Checklist'), chord: 'Mod-Shift-9', Icon: ListTodo },
 ];
 
 /** Which of the bar's menus is open, so the bar stays while the editor has lost the focus to it. */
@@ -113,7 +114,7 @@ function CellColors(): ReactNode {
   if (!model) return null;
   return (
     <>
-      <ChromeMenuLabel>Cell</ChromeMenuLabel>
+      <ChromeMenuLabel>{uiText('Cell')}</ChromeMenuLabel>
       <ColorItems
         current={model.color.current}
         onPick={value => {
@@ -131,7 +132,7 @@ function CellColors(): ReactNode {
 }
 
 function TextColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }): ReactNode {
-  const label = 'Text color';
+  const label = uiText('Text color');
   const theme = useResolvedDocTheme();
   const swatches = themeSwatches(theme.colors);
   return (
@@ -145,15 +146,15 @@ function TextColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }
       }
     >
       <div data-kit="color-selector">
-        <ChromeMenuLabel>Theme</ChromeMenuLabel>
-        <div className="mb-1 flex items-center gap-1 px-2 py-1" role="group" aria-label="Theme text colors">
+        <ChromeMenuLabel>{uiText('Theme')}</ChromeMenuLabel>
+        <div className="mb-1 flex items-center gap-1 px-2 py-1" role="group" aria-label={uiText('Theme text colors')}>
           {(
             [
-              { label: 'Text', key: null },
-              { label: 'Muted text', key: 'theme-muted' },
-              { label: 'Accent (Light)', key: 'theme-accent-light' },
-              { label: 'Accent', key: 'theme-accent' },
-              { label: 'Accent (Dark)', key: 'theme-accent-dark' },
+              { label: uiText('Text'), said: uiText('Text color text'), key: null },
+              { label: uiText('Muted text'), said: uiText('Text color muted text'), key: 'theme-muted' },
+              { label: uiText('Accent (Light)'), said: uiText('Text color accent (light)'), key: 'theme-accent-light' },
+              { label: uiText('Accent'), said: uiText('Text color accent'), key: 'theme-accent' },
+              { label: uiText('Accent (Dark)'), said: uiText('Text color accent (dark)'), key: 'theme-accent-dark' },
             ] as const
           ).map(swatch => (
             <button
@@ -162,14 +163,14 @@ function TextColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }
               title={swatch.label}
               aria-label={swatch.label}
               aria-pressed={format.textColor === swatch.key}
-              onClick={choose(setTextColor(swatch.key), `Text color ${swatch.label.toLowerCase()}`, format.textColor === swatch.key)}
+              onClick={choose(setTextColor(swatch.key), swatch.said, format.textColor === swatch.key)}
               className="size-5 rounded-full border border-chrome-line transition-transform hover:scale-110"
               style={{ background: swatch.key ? swatches[swatch.key] : theme.colors.text }}
             />
           ))}
         </div>
         <ChromeMenuSeparator />
-        <ChromeMenuLabel>Text</ChromeMenuLabel>
+        <ChromeMenuLabel>{uiText('Text')}</ChromeMenuLabel>
         <ChromeMenuItem
           icon={<ColorSwatch color={null} />}
           checked={format.textColor === null}
@@ -188,7 +189,7 @@ function TextColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }
 }
 
 function FillColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }): ReactNode {
-  const label = 'Fill color';
+  const label = uiText('Fill color');
   const off = format.highlightColor === null;
   const swatches = themeSwatches(useResolvedDocTheme().colors);
   return (
@@ -203,13 +204,13 @@ function FillColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }
     >
       <div data-kit="color-selector">
         {format.inTable ? <CellColors /> : null}
-        <ChromeMenuLabel>Theme</ChromeMenuLabel>
-        <div className="mb-1 flex items-center gap-1 px-2 py-1" role="group" aria-label="Theme fill colors">
+        <ChromeMenuLabel>{uiText('Theme')}</ChromeMenuLabel>
+        <div className="mb-1 flex items-center gap-1 px-2 py-1" role="group" aria-label={uiText('Theme fill colors')}>
           {(
             [
-              { label: 'Surface', key: 'theme-surface' },
-              { label: 'Table header', key: 'theme-header' },
-              { label: 'Accent tint', key: 'theme-accent-tint' },
+              { label: uiText('Surface'), said: uiText('Highlight surface'), key: 'theme-surface' },
+              { label: uiText('Table header'), said: uiText('Highlight table header'), key: 'theme-header' },
+              { label: uiText('Accent tint'), said: uiText('Highlight accent tint'), key: 'theme-accent-tint' },
             ] as const
           ).map(swatch => (
             <button
@@ -218,16 +219,16 @@ function FillColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }
               title={swatch.label}
               aria-label={swatch.label}
               aria-pressed={format.highlightColor === swatch.key}
-              onClick={choose(setHighlight(swatch.key), `Highlight ${swatch.label.toLowerCase()}`, format.highlightColor === swatch.key)}
+              onClick={choose(setHighlight(swatch.key), swatch.said, format.highlightColor === swatch.key)}
               className="size-5 rounded-[4px] border border-chrome-line transition-transform hover:scale-110"
               style={{ background: swatches[swatch.key] }}
             />
           ))}
         </div>
         <ChromeMenuSeparator />
-        <ChromeMenuLabel>Highlight</ChromeMenuLabel>
+        <ChromeMenuLabel>{uiText('Highlight')}</ChromeMenuLabel>
         <ChromeMenuItem icon={<HighlightSwatch color={null} />} checked={off} onSelect={choose(setHighlight(null), HIGHLIGHT_OFF, off)}>
-          No highlight
+          {uiText('No highlight')}
         </ChromeMenuItem>
         {HIGHLIGHT_ROWS.map(row => (
           <ChromeMenuItem
@@ -248,10 +249,10 @@ function ListMenu({ format, hold }: { format: FormatState; hold: MenuHold }): Re
   const Icon = LISTS.find(item => item.kind === format.list)?.Icon ?? List;
   return (
     <ChromeMenu
-      tip={{ label: 'List', side: hold.side }}
+      tip={{ label: uiText('List'), side: hold.side }}
       onOpenChange={open => hold.onMenu('list', open)}
       trigger={
-        <ChromeButton aria-label="List" pressed={format.list !== null} className="w-10 !gap-0 !px-0">
+        <ChromeButton aria-label={uiText('List')} pressed={format.list !== null} className="w-10 !gap-0 !px-0">
           {Icon === List ? <ToolbarIcon name="list" /> : <Icon {...ICON} />}
           <Chevron />
         </ChromeButton>
@@ -313,10 +314,10 @@ function LinkControls({ format, hold }: { format: FormatState; hold: MenuHold })
   const tab = useEditor(state => state.tab);
   // The link box opens once the menu has closed: the menu would take the focus back from it.
   const openBox = useRef(false);
-  const label = 'Link options';
+  const label = uiText('Link options');
   return (
     <span className="inline-flex shrink-0 items-center gap-0.5">
-      <ToolButton size="md" tipSide={hold.side} label="Link" shortcut={formatChord('Mod-k')} className="[&_svg]:!size-4" icon={<Link strokeWidth={1.5} />} pressed={format.link !== null} onClick={() => void startLinkEdit()} />
+      <ToolButton size="md" tipSide={hold.side} label={uiText('Link')} shortcut={formatChord('Mod-k')} className="[&_svg]:!size-4" icon={<Link strokeWidth={1.5} />} pressed={format.link !== null} onClick={() => void startLinkEdit()} />
       <ChromeMenu
         tip={{ label, side: hold.side }}
         onOpenChange={open => {
@@ -341,10 +342,10 @@ function LinkControls({ format, hold }: { format: FormatState; hold: MenuHold })
             openBox.current = true;
           }}
         >
-          {format.link !== null ? 'Edit link' : 'Add link'}
+          {format.link !== null ? uiText('Edit link') : uiText('Add link')}
         </ChromeMenuItem>
         <ChromeMenuItem icon={<Link {...ICON} />} shortcut={formatChord('Mod-Alt-l')} disabled={!tab} onSelect={() => void copyPlaceLink()}>
-          Copy link to selection
+          {uiText('Copy link to selection')}
         </ChromeMenuItem>
       </ChromeMenu>
     </span>

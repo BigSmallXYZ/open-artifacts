@@ -6,6 +6,7 @@
  * with a hint to copy and paste instead.
  */
 import { isComposingKey, toast } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { Plugin } from 'prosemirror-state';
 import { createElement, type ReactNode, useEffect, useState } from 'react';
 import { getDocs } from '../app/store.ts';
@@ -13,7 +14,7 @@ import { addImageFiles, filesOf } from '../images/upload.ts';
 import { stepOpenTab } from './actions.ts';
 import { importFiles, isImportable } from './import-file.ts';
 
-export const WEB_DROP_WORDS = 'Text from a web page can\u2019t be dropped here. Copy and paste it instead.';
+export const WEB_DROP_WORDS = uiText('Text from a web page can\u2019t be dropped here. Copy and paste it instead.');
 
 const canImport = (): boolean => getDocs().writable;
 
@@ -69,8 +70,8 @@ function handleDroppedFiles(event: DragEvent): void {
   else if (files.length)
     toast.add({
       title: files.every(file => file.type.startsWith('image/'))
-        ? 'To add a picture, drop it on the text.'
-        : 'A doc imports Markdown (.md), text (.txt), Word (.docx) or PDF (.pdf) files.',
+        ? uiText('To add a picture, drop it on the text.')
+        : uiText('A doc imports Markdown (.md), text (.txt), Word (.docx) or PDF (.pdf) files.'),
     });
 }
 
@@ -133,7 +134,7 @@ export function DropImportTarget(): ReactNode {
     {
       'data-drop-zone': '',
       role: 'region',
-      'aria-label': 'Drop into a document',
+      'aria-label': uiText('Drop into a document'),
       className: 'pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-ground/70 p-6 backdrop-blur-[1px]',
     },
     createElement(
@@ -141,7 +142,7 @@ export function DropImportTarget(): ReactNode {
       {
         className: 'rounded-2xl border-2 border-dashed border-chrome-accent bg-chrome/95 px-6 py-4 text-sm font-medium text-chrome-fg shadow-chrome',
       },
-      'Drop files to import into this document',
+      uiText('Drop files to import into this document'),
     ),
   );
 }

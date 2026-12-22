@@ -13,6 +13,7 @@ import { ASK_PLACEHOLDER, ASK_STARTERS, type AskEntry } from './ask.ts';
 import { canAskInText, closeAsk, sendAsk } from './actions.ts';
 import { askSpotOf } from './spot.ts';
 import { setDraft, useAsk } from './store.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 export function useAskOffered(): boolean {
   useCommentUi(state => state.agent);
@@ -47,13 +48,13 @@ function AskField({ entry, field, onEscape }: { entry: AskEntry; field: RefObjec
         className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-chrome-muted"
       />
       {onEscape ? (
-        <ChromeButton square aria-label="Close" disabled={sending} className="h-6 w-6 text-chrome-muted" onClick={onEscape}>
+        <ChromeButton square aria-label={uiText('Close')} disabled={sending} className="h-6 w-6 text-chrome-muted" onClick={onEscape}>
           <X className="size-3.5" />
         </ChromeButton>
       ) : null}
       <ChromeButton
         square
-        aria-label="Send to Agent"
+        aria-label={uiText('Send to Agent')}
         disabled={!text.trim() || sending}
         onMouseDown={event => event.preventDefault()}
         onClick={() => void sendAsk(entry)}

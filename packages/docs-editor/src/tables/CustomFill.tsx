@@ -1,6 +1,7 @@
 /** The Custom tab of the cell colour menus: a fill of one's own, and whether the cell's text still reads on it. */
 import { ChromeButton, ChromePopover } from '@openartifactsai/editor-kit/react';
 import { ColorPickerPanel } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import type { EditorView } from 'prosemirror-view';
 import { type ReactNode, useEffect, useState } from 'react';
 import { askCustomFill, closeCustomFill, fillHex, readableFill, readsWell, useCustomFill } from './custom-fill.ts';
@@ -55,16 +56,16 @@ export function CustomFillPanel(): ReactNode {
       anchor={ask.anchor}
       side="bottom"
       align="start"
-      label="Fill color"
+      label={uiText('Fill color')}
       mark="data-custom-fill"
       className="w-64 p-3"
     >
-      <div role="tablist" aria-label="Source" className="mb-2 flex gap-1">
+      <div role="tablist" aria-label={uiText('Source')} className="mb-2 flex gap-1">
         <button type="button" role="tab" aria-selected="false" className={`${TAB} text-chrome-muted hover:bg-chrome-hover`} onClick={closeCustomFill}>
-          Colors
+          {uiText('Colors')}
         </button>
         <button type="button" role="tab" aria-selected="true" className={`${TAB} bg-chrome-hover`}>
-          Custom
+          {uiText('Custom')}
         </button>
       </div>
       <ColorPickerPanel value={value} fallback={ask.current ?? SEED} onChange={setValue} onCommit={take} alpha={false} format="hex" recent={false} />
@@ -74,7 +75,7 @@ export function CustomFillPanel(): ReactNode {
             <span aria-hidden="true" className="inline-flex size-4 items-center justify-center rounded-[4px] font-medium leading-none ring-1 ring-inset ring-chrome-line" style={{ background: shown, color: ask.ground }}>
               A
             </span>
-            {good ? 'Good contrast' : 'Poor contrast'}
+            {good ? uiText('Good contrast') : uiText('Poor contrast')}
           </span>
           {good ? null : (
             <ChromeButton
@@ -84,7 +85,7 @@ export function CustomFillPanel(): ReactNode {
                 if (shade) take(shade);
               }}
             >
-              Use a readable shade
+              {uiText('Use a readable shade')}
             </ChromeButton>
           )}
         </div>

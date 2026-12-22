@@ -1,4 +1,5 @@
 /** The languages a code block offers, how they read in the bar, and which grammar highlights each. */
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { CODE_LANGUAGES, type CodeLanguage } from '../insert/languages.ts';
 
 export type { CodeLanguage };
@@ -55,7 +56,7 @@ export function grammarLabel(grammar: string): string {
 
 /** What the language button reads: the language's name, or `auto` with what was detected. */
 export function languageLabel(name: string | null | undefined, detected?: string | null): string {
-  if (!name) return detected ? `auto (${grammarLabel(detected)})` : 'auto';
+  if (!name) return detected ? uiFormat`auto (${grammarLabel(detected)})` : uiText('auto');
   return findLanguage(name)?.label ?? name;
 }
 
@@ -65,6 +66,10 @@ export function filterLanguages(query: string): CodeLanguage[] {
   const listed = CODE_LANGUAGES.filter(language => !language.unlisted);
   if (!wanted) return listed;
   return listed.filter(
-    language => language.key.includes(wanted) || language.label.toLowerCase().includes(wanted) || language.aliases.some(alias => alias.includes(wanted)),
+    language =>
+      language.key.includes(wanted) ||
+      language.label.toLowerCase().includes(wanted) ||
+      !!language.name?.toLowerCase().includes(wanted) ||
+      language.aliases.some(alias => alias.includes(wanted)),
   );
 }

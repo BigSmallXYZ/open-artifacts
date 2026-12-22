@@ -5,6 +5,7 @@
  */
 import { TipButton } from '@openartifactsai/editor-kit/react';
 import { cn } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import type { DocState } from '@openartifactsai/docs-core';
 import { X } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -22,9 +23,9 @@ const GUESS_HEIGHT = 72;
 
 const HELP_ID = 'version-cards-keys';
 const SHEET_HELP_ID = 'version-cards-sheet-keys';
-const KEYS_HELP = 'The Up and Down arrows move between suggestions. Enter shows this one in the version, and Escape goes back to the list of versions.';
+const KEYS_HELP = uiText('The Up and Down arrows move between suggestions. Enter shows this one in the version, and Escape goes back to the list of versions.');
 /** In the sheet Escape closes the sheet, not the preview. */
-const SHEET_KEYS_HELP = 'The Up and Down arrows move between suggestions, and Enter shows this one in the version.';
+const SHEET_KEYS_HELP = uiText('The Up and Down arrows move between suggestions, and Enter shows this one in the version.');
 
 function stopUndo(event: KeyboardEvent): void {
   if (!isUndoKey(event)) return;
@@ -233,16 +234,16 @@ function CardSheet({ cards, picked, onPick }: CardListProps): ReactNode {
           <div
             ref={sheet}
             role="dialog"
-            aria-label="Suggestions"
+            aria-label={uiText('Suggestions')}
             tabIndex={-1}
             className="fixed inset-x-0 bottom-0 z-50 flex max-h-[70vh] flex-col rounded-t-2xl bg-chrome pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-chrome-popup outline-none"
             onKeyDownCapture={stopUndo}
             data-testid="version-suggestions-sheet"
           >
             <div className="flex items-center gap-2 px-3 pb-1 pt-3">
-              <h2 className="flex-1 text-[14px] font-medium text-chrome-fg">Suggestions</h2>
+              <h2 className="flex-1 text-[14px] font-medium text-chrome-fg">{uiText('Suggestions')}</h2>
               <span className="text-[12px] tabular-nums text-chrome-muted">{cards.length}</span>
-              <TipButton square tip="Close suggestions" aria-label="Close suggestions" onClick={close}>
+              <TipButton square tip={uiText('Close suggestions')} aria-label={uiText('Close suggestions')} onClick={close}>
                 <X className="size-4" strokeWidth={1.75} />
               </TipButton>
             </div>
@@ -299,7 +300,7 @@ const VersionCard = forwardRef<HTMLDivElement, VersionCardProps>(function Versio
       ref={ref}
       tabIndex={0}
       role="group"
-      aria-label={`Suggestion ${index + 1} of ${cards.length}: ${sentenceText(card.sentence)}`}
+      aria-label={uiFormat`Suggestion ${index + 1} of ${cards.length}: ${sentenceText(card.sentence)}`}
       aria-current={picked ? 'true' : undefined}
       aria-describedby={help}
       data-version-suggestion={card.id}

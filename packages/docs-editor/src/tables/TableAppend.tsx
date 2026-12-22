@@ -1,6 +1,7 @@
 /** The two plus buttons add at the end of the table, with the caret level with the button. */
 import { announce } from '@openartifactsai/editor-kit';
 import { Tip } from '@openartifactsai/editor-kit/react';
+import { uiText } from '@openartifactsai/ui/language';
 import { Plus } from 'lucide-react';
 import { TableMap } from 'prosemirror-tables';
 import type { EditorView } from 'prosemirror-view';
@@ -41,7 +42,7 @@ export function TableAppend({ view, target, frame }: TableControlProps): ReactNo
 
   const button = (kind: 'row' | 'col') => {
     const col = kind === 'col';
-    const label = col ? 'Add column' : 'Add row';
+    const label = col ? uiText('Add column') : uiText('Add row');
     // Keep the + beside the visible part of a tall table. Narrow margins use a smaller gap first.
     const gap = Math.max(2, Math.min(8, frame.endRoom - 24));
     const width = gap + Math.max(16, Math.min(24, frame.endRoom - 2));

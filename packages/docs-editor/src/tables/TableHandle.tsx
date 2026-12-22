@@ -6,6 +6,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, Tip } from '@openartifactsai/editor-kit/react';
 import { toast } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { Copy, Image } from 'lucide-react';
 import type { Node as PMNode } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
@@ -57,7 +58,7 @@ function selectTable(view: EditorView, table: { node: PMNode; pos: number }): vo
   const start = table.pos + 1;
   view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, start + map.map[0]!, start + map.map[map.map.length - 1]!)));
   view.focus();
-  announce('Whole table selected');
+  announce(uiText('Whole table selected'));
 }
 
 /** A table dropped into a table is refused (the schema keeps the drop cursor out of tables too). */
@@ -116,12 +117,12 @@ function TableMenu({ view, find, at, onClose }: { view: EditorView; find: FindTa
     const now = find(view);
     if (now && format === 'markdown') {
       const text = tableMarkdown(now.node, leafLabel);
-      if (text) return void copyText(text, 'Markdown copied');
+      if (text) return void copyText(text, uiText('Markdown copied'));
     } else if (now) {
       const element = tableOf(view.nodeDOM(now.pos));
       if (element) return void copyPng(tablePicture(element));
     }
-    toast.add({ title: 'Couldn\u2019t copy the table.', type: 'error' });
+    toast.add({ title: uiText('Couldn’t copy the table.'), type: 'error' });
   };
   return (
     <AnchoredMenu left={at.left} top={at.top} open side="bottom" align="start" onClose={onClose}>
@@ -144,10 +145,10 @@ function TableMenu({ view, find, at, onClose }: { view: EditorView; find: FindTa
       })}
       {offered.length > 0 && <ChromeMenuSeparator />}
       <ChromeMenuItem icon={<Copy className="size-4" />} onSelect={() => copy('markdown')}>
-        Copy as Markdown
+        {uiText('Copy as Markdown')}
       </ChromeMenuItem>
       <ChromeMenuItem icon={<Image className="size-4" />} disabled={!canCopyImages()} onSelect={() => copy('image')}>
-        Copy as image
+        {uiText('Copy as image')}
       </ChromeMenuItem>
       {rows.map(row => (
         <TableLookItem key={row.key} view={view} row={row} />
@@ -160,10 +161,10 @@ function TableMenu({ view, find, at, onClose }: { view: EditorView; find: FindTa
           if (!now) return;
           view.dispatch(view.state.tr.delete(now.pos, now.pos + now.node.nodeSize).scrollIntoView());
           view.focus();
-          announce('Table deleted');
+          announce(uiText('Table deleted'));
         }}
       >
-        Delete table
+        {uiText('Delete table')}
       </ChromeMenuItem>
     </AnchoredMenu>
   );
@@ -200,12 +201,12 @@ export function TableHandle({ view, target, frame, visible, hold }: TableControl
   };
   return (
     <div className="absolute z-20" style={{ left, top }} data-table-handle="">
-      <Tip label="More actions" side="left" disabled={dragging || !!menu}>
+      <Tip label={uiText('More actions')} side="left" disabled={dragging || !!menu}>
         <button
           type="button"
           tabIndex={-1}
           draggable
-          aria-label="More actions"
+          aria-label={uiText('More actions')}
           aria-haspopup="menu"
           aria-expanded={!!menu}
           className="table-handle"

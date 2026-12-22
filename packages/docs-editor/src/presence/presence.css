@@ -63,7 +63,7 @@
 }
 
 .doc-text .doc-peer-label.is-working::after {
-  content: " · working";
+  content: " · " attr(data-working);
   opacity: 0.85;
 }
 

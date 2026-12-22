@@ -2,12 +2,12 @@
  * The person's own suggested words, to tell when a change made elsewhere took some of them out while the rest of the
  * suggestion stays open.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { type DocState, isAtom, walk } from '@openartifactsai/docs-core';
 
-export const OWN_PART_GONE = 'Part of the document was removed, along with some of your suggested text. The rest of your suggestion is still pending.';
+export const OWN_PART_GONE = uiText('Part of the document was removed, along with some of your suggested text. The rest of your suggestion is still pending.');
 
-export const OWN_WORDS_SAVED =
-  'Text you suggested is now part of the document, because the deletion around it is no longer pending. To remove it, suggest deleting it.';
+export const OWN_WORDS_SAVED = uiText('Text you suggested is now part of the document, because the deletion around it is no longer pending. To remove it, suggest deleting it.');
 
 /** The characters each of the person's open suggestions adds, by suggestion. */
 export function ownAdded(doc: DocState, mine: (id: string) => boolean): Map<string, Set<string>> {

@@ -1,6 +1,7 @@
 /** Reading a tab's versions, previewing one, restoring it and copying it to a new tab. */
 import { committed, type DiskDoc, docFromDisk, proposalIds } from '@openartifactsai/docs-core';
 import { toast } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { docClient } from '../app/doc-client.ts';
 import { session } from '../app/session.ts';
 import { showTab } from '../app/start.ts';
@@ -123,12 +124,12 @@ export async function restorePreview(): Promise<void> {
     const answer = await session().doc.restore({ tab: preview.tab, rev: preview.rev });
     if (answer.restored) {
       setHistory({ preview: null });
-      toast.add({ title: 'Version restored', description: 'Your previous version stays in the history.' });
+      toast.add({ title: uiText('Version restored'), description: uiText('Your previous version stays in the history.') });
     } else {
-      toast.add({ title: 'Nothing to restore', description: 'This version already matches the current one.' });
+      toast.add({ title: uiText('Nothing to restore'), description: uiText('This version already matches the current one.') });
     }
   } catch (error) {
-    toast.add({ title: 'Couldn’t restore this version', description: messageOf(error) });
+    toast.add({ title: uiText('Couldn’t restore this version'), description: messageOf(error) });
   } finally {
     setHistory({ busy: null });
     void loadHistory(preview.tab);
@@ -144,7 +145,7 @@ export async function copyPreview(): Promise<void> {
   try {
     await loadVersion(preview.tab, preview.rev);
     const doc = getHistory().docs[versionKey(preview.tab, preview.rev)];
-    if (!doc) throw new Error(getHistory().docErrors[versionKey(preview.tab, preview.rev)] ?? 'This version could not be read.');
+    if (!doc) throw new Error(getHistory().docErrors[versionKey(preview.tab, preview.rev)] ?? uiText('This version could not be read.'));
     const answer = await docClient().call({ batch: copyMembers(copyName(file.name, preview.at), doc) });
     const tab = mintedTab(answer);
     const listed = tab ? await tabListed(tab) : false;
@@ -156,10 +157,10 @@ export async function copyPreview(): Promise<void> {
       toast.add({ title: next.title });
     } else {
       const made = afterCopy(preview, null);
-      toast.add({ title: made.title, ...(tab ? { actionProps: { children: 'Open', onClick: () => void openCopy(tab) } } : {}) });
+      toast.add({ title: made.title, ...(tab ? { actionProps: { children: uiText('Open'), onClick: () => void openCopy(tab) } } : {}) });
     }
   } catch (error) {
-    toast.add({ title: 'Couldn’t make a copy of this version. Try again.', description: messageOf(error) });
+    toast.add({ title: uiText('Couldn’t make a copy of this version. Try again.'), description: messageOf(error) });
   } finally {
     setHistory({ busy: null });
   }

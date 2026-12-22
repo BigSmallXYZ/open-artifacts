@@ -5,11 +5,13 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeButton, Tip } from '@openartifactsai/editor-kit/react';
 import { Button, Dialog, cn, toast } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { Braces, FileIcon, FileText, ImageIcon, Sheet, Trash2, Video } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { CallDenied, docClient } from '../app/doc-client.ts';
 import { usePeopleNames } from '../app/people.ts';
 import { useDocs } from '../app/store.ts';
+import { joinSentences } from '../suggest/summary.ts';
 import {
   type BinState,
   type DeleteTally,
@@ -195,7 +197,7 @@ export function FilesList(): ReactNode {
         </p>
         {shown.here ? (
           <Button size="sm" onClick={() => void read()}>
-            Try again
+            {uiText('Try again')}
           </Button>
         ) : null}
       </div>
@@ -203,7 +205,7 @@ export function FilesList(): ReactNode {
   } else if (shown.files.length === 0) {
     body = (
       <div data-testid="files-empty" className="px-2 py-1.5">
-        <p className="text-[13px] font-medium text-chrome-fg">No files</p>
+        <p className="text-[13px] font-medium text-chrome-fg">{uiText('No files')}</p>
         <p className="mt-1 text-xs text-chrome-muted">{FILES_WORDS.empty}</p>
       </div>
     );
@@ -248,10 +250,10 @@ export function FilesList(): ReactNode {
   const question = () => {
     if (!asking || shown.at !== 'ready') return null;
     if (asking.length === 1) return mayFeedChart(asking[0]!, shown) ? FILES_WORDS.explainData : FILES_WORDS.explainOne;
-    return bulkChoice(shown).skippedData ? FILES_WORDS.explainMany + ' ' + FILES_WORDS.exceptData : FILES_WORDS.explainMany;
+    return bulkChoice(shown).skippedData ? joinSentences(FILES_WORDS.explainMany, FILES_WORDS.exceptData) : FILES_WORDS.explainMany;
   };
   return (
-    <div ref={list} role="group" aria-label="Files" className="min-h-0 flex-1 overflow-y-auto px-2 pt-4 pb-3" data-testid="files-list">
+    <div ref={list} role="group" aria-label={uiText('Files')} className="min-h-0 flex-1 overflow-y-auto px-2 pt-4 pb-3" data-testid="files-list">
       {body}
       {asking ? (
         <Dialog
@@ -265,7 +267,7 @@ export function FilesList(): ReactNode {
           footer={
             <>
               <Button ref={cancel} onClick={() => setAsking(null)}>
-                Cancel
+                {uiText('Cancel')}
               </Button>
               <Button
                 variant="danger"
@@ -331,9 +333,9 @@ function FileWords({ file, id }: { file: DocFile; id?: string }): ReactNode {
   return (
     <span id={id} className="flex min-w-0 flex-1 flex-col">
       <span className="truncate text-[13px] text-chrome-fg">{fileLine(file)}</span>
-      {added ? <span className="sr-only">, </span> : null}
+      {added ? <span className="sr-only">{uiText(', ')}</span> : null}
       {added ? <span className="mt-0.5 text-xs text-chrome-muted">{added}</span> : null}
-      {file.use === 'deleted-tab' ? <span className="sr-only">, </span> : null}
+      {file.use === 'deleted-tab' ? <span className="sr-only">{uiText(', ')}</span> : null}
       {file.use === 'deleted-tab' ? <span className="mt-0.5 text-xs text-chrome-muted">{FILES_WORDS.inDeletedTab}</span> : null}
     </span>
   );

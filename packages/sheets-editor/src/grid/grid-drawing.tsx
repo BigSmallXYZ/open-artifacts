@@ -76,6 +76,7 @@ import { updateReaderColumn, announceColumnChange } from './headings-for-readers
 import { interactiveInputsOf } from '../agent/turn-of-agent.ts';
 import { useBounceAtEdges } from '../ui/overscroll-bounce.ts';
 import type { ReaderColumn } from './headings-for-readers.ts';
+import { uiText } from '@openartifactsai/ui/language';
 /** Where the grid's body starts: right of the row numbers and under the column letters. */
 export type BodyOrigin = Pick<PaneRect, 'left' | 'top'>;
 /** A checkbox drawn in a cell: whether it is checked, where its middle is, and whether it can be changed. */
@@ -1857,7 +1858,7 @@ export const CHANGED_FROM_DEFAULT_ID = 'changed-from-default';
 export const COMMENT_SHORTCUT = IS_APPLE_PLATFORM ? 'Meta+Alt+M' : 'Control+Alt+M';
 export const COMMENT_CORNER_ATTR = 'data-comment-corner';
 /** What the mark of a comment set aside says under the mouse. */
-const PARKED_DRAFT_TITLE = 'Your draft comment';
+const PARKED_DRAFT_TITLE = uiText('Your draft comment');
 export const COMMENT_LAYER_ATTR = 'data-comment-layer';
 export const boxInBody = (box: PaneRect, body: BodyOrigin): PaneRect => ({
   left: body.left + box.left,

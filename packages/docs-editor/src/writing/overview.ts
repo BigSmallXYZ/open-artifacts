@@ -1,6 +1,7 @@
 /** Pure aggregator and preferences for the Overview / What's new panel. */
 import type { CommentThread } from '@openartifactsai/runtime';
 import type { DocVersion } from '@openartifactsai/runtime/doc-api';
+import { uiText } from '@openartifactsai/ui/language';
 import { turnOf } from './activity.ts';
 
 const AUTO_OPEN_KEY = 'oa-docs.overview.auto-open';
@@ -102,11 +103,11 @@ export function summarizeOverview(
     let item: OverviewThreadItem | null = null;
     if (assignedToMe) {
       assignedCount++;
-      item = { thread, kind: 'assigned', label: 'Assigned to you', tab };
+      item = { thread, kind: 'assigned', label: uiText('Assigned to you'), tab };
     } else if (mentionedMe) {
-      item = { thread, kind: 'mention', label: 'Mentioned you', tab };
+      item = { thread, kind: 'mention', label: uiText('Mentioned you'), tab };
     } else if (repliedToMe) {
-      item = { thread, kind: 'reply', label: 'Replied to you', tab };
+      item = { thread, kind: 'reply', label: uiText('Replied to you'), tab };
     }
 
     if (item) {
@@ -118,7 +119,7 @@ export function summarizeOverview(
   const byAuthor = new Map<string, ContributorSummary>();
   for (const ver of versions) {
     if (sinceAt && Date.parse(ver.at) <= sinceAt) continue;
-    const name = ver.name || (ver.by === 'agent' ? 'Agent' : 'Unknown');
+    const name = ver.name || (ver.by === 'agent' ? uiText('Agent') : uiText('Unknown'));
     const existing = byAuthor.get(name);
     if (existing) {
       existing.edits++;

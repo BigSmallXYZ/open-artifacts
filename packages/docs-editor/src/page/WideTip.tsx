@@ -12,6 +12,7 @@ import { displayOf, getDocs, useDisplay } from '../app/store.ts';
 import { writeDisplay } from './display.ts';
 import { GREW, TRIES, WAIT, type WideTipTrigger, wideTipDue } from './wide-tip.ts';
 import { useZoom } from './zoom.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 const DONE = 'open-artifacts.docs.wide-tip-done';
 function shownBefore(): boolean {
@@ -93,16 +94,16 @@ export function WideTip({ editable }: { editable: boolean }): ReactNode {
       anchor={zoomButton()}
       side="bottom"
       align="end"
-      label="Need more room?"
+      label={uiText('Need more room?')}
       initialFocus={false}
       className="max-w-72 p-3"
     >
       <div className="flex items-start gap-2" data-testid="wide-tip">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium">Need more room?</p>
-          <p className="mt-1 text-[13px] text-chrome-muted">Make the page wide from the zoom menu. Everyone sees the wider page.</p>
+          <p className="text-[13px] font-medium">{uiText('Need more room?')}</p>
+          <p className="mt-1 text-[13px] text-chrome-muted">{uiText('Make the page wide from the zoom menu. Everyone sees the wider page.')}</p>
         </div>
-        <button type="button" aria-label="Close" className="rounded p-0.5 text-chrome-muted hover:bg-chrome-hover" onClick={() => setOpen(false)}>
+        <button type="button" aria-label={uiText('Close')} className="rounded p-0.5 text-chrome-muted hover:bg-chrome-hover" onClick={() => setOpen(false)}>
           <X className="size-4" strokeWidth={1.75} />
         </button>
       </div>
@@ -113,11 +114,11 @@ export function WideTip({ editable }: { editable: boolean }): ReactNode {
           data-testid="wide-tip-action"
           onClick={() => {
             setOpen(false);
-            announce('Page is wide');
+            announce(uiText('Page is wide'));
             void writeDisplay('pageWidth', 'wide');
           }}
         >
-          Make page wide
+          {uiText('Make page wide')}
         </Button>
       </div>
     </ChromePopover>

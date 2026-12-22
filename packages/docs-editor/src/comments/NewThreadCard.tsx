@@ -2,9 +2,11 @@
 import { annotateWord } from '@openartifactsai/editor-kit';
 import { ChromeButton } from '@openartifactsai/editor-kit/react';
 import { ConfirmDialog } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { PenLine } from 'lucide-react';
 import { type ReactNode, type Ref, useState } from 'react';
 import { assignableIn, cancelComposer, createThread, mentionsAgent } from './actions.ts';
+import { shownLabel } from './anchor.ts';
 import { Composer, EDITORS_ONLY_SEND_BOX, type SendBoxSpec, useAssignBox } from './Composer.tsx';
 import { annotate, keepMarking, marksWaiting, postWithMarks } from './marks.ts';
 import { agentNeedsEditAccess, canAskAgent, rememberSend, rememberedSend, setCommentUi, useCommentUi } from './store.ts';
@@ -87,19 +89,19 @@ export function NewThreadCard({ cardRef, flat = false }: { cardRef?: Ref<HTMLDiv
       className={flat ? 'bg-chrome-hover p-3 text-chrome-fg' : 'pointer-events-auto rounded-[12px] bg-chrome p-3 text-chrome-fg shadow-chrome-popup ring-1 ring-chrome-accent/50'}
       data-comment-card="new"
     >
-      {composer.clamped ? <div className="mb-2 text-[12px] text-chrome-muted">Long selection — your comment will attach to the beginning of it.</div> : null}
+      {composer.clamped ? <div className="mb-2 text-[12px] text-chrome-muted">{uiText('Long selection — your comment will attach to the beginning of it.')}</div> : null}
       {composer.anchor.kind === 'cells' || annotate.ready() ? (
         <div className="mb-2 flex min-w-0 items-center justify-between gap-2" data-comment-header="">
-          {composer.anchor.kind === 'cells' ? <div className="min-w-0 truncate border-l-2 border-[rgb(255_196_0/0.8)] pl-2 text-[12px] text-chrome-muted">{composer.label}</div> : <span />}
+          {composer.anchor.kind === 'cells' ? <div className="min-w-0 truncate border-l-2 border-[rgb(255_196_0/0.8)] pl-2 text-[12px] text-chrome-muted">{shownLabel(composer.anchor, composer.label)}</div> : <span />}
           <MarkButton />
         </div>
       ) : null}
       <Composer
         key={opened}
         autoFocus
-        label="Add a comment"
-        placeholder={canAskAgent() ? 'Comment, or @ to mention someone or the agent' : 'Comment, or @ to mention someone'}
-        submitLabel="Comment"
+        label={uiText('Add a comment')}
+        placeholder={canAskAgent() ? uiText('Comment, or @ to mention someone or the agent') : uiText('Comment, or @ to mention someone')}
+        submitLabel={uiText('Comment')}
         value={composer.text}
         onChange={setText}
         busy={busy || picturing}
@@ -120,9 +122,9 @@ export function NewThreadCard({ cardRef, flat = false }: { cardRef?: Ref<HTMLDiv
       <ConfirmDialog
         open={discard}
         onOpenChange={setDiscard}
-        title="Discard comment?"
-        description="Your unsent comment will be lost."
-        confirmLabel="Discard"
+        title={uiText('Discard comment?')}
+        description={uiText('Your unsent comment will be lost.')}
+        confirmLabel={uiText('Discard')}
         danger
         onConfirm={cancelComposer}
       />

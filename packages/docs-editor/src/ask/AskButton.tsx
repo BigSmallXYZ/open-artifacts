@@ -9,6 +9,7 @@ import { buttonSpot } from './ask.ts';
 import { closeAsk, openAsk } from './actions.ts';
 import { useAskOffered } from './AskCard.tsx';
 import { useAsk } from './store.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 /** An empty doc has its own ask box at the foot of the page: the button gives it the keyboard. */
 function focusEmptyDocAsk(): boolean {
@@ -27,7 +28,7 @@ function ask(): void {
   if (bodyIsEmpty(view.state.doc) && focusEmptyDocAsk()) return;
   const spot = buttonSpot(view.state);
   if (spot === null) {
-    toast.add({ title: 'The agent can’t be asked from here', description: 'Put the caret in a paragraph, heading or list item.' });
+    toast.add({ title: uiText('The agent can’t be asked from here'), description: uiText('Put the caret in a paragraph, heading or list item.') });
     return;
   }
   openAsk(view, spot);
@@ -43,7 +44,7 @@ export function AskFootButton(): ReactNode {
   return (
     <>
       <ChromeDivider />
-      <Tip label={busy ? `${name} is working on the doc` : `Ask ${name} to write or edit here`} side="top">
+      <Tip label={busy ? uiFormat`${name} is working on the doc` : uiFormat`Ask ${name} to write or edit here`} side="top">
         <ChromeButton
           pressed={open}
           disabled={!ready}
@@ -54,7 +55,7 @@ export function AskFootButton(): ReactNode {
           onClick={ask}
         >
           {busy ? <span aria-hidden="true" className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" /> : null}
-          {`Ask ${name}`}
+          {uiFormat`Ask ${name}`}
         </ChromeButton>
       </Tip>
     </>

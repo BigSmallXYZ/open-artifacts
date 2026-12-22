@@ -1,4 +1,5 @@
 import type { DocState } from '@openartifactsai/docs-core';
+import { uiText } from '@openartifactsai/ui/language';
 import { create } from 'zustand';
 import { docClient } from '../app/doc-client.ts';
 import { publication, proposedVisuals, type Publication } from './model.ts';
@@ -47,10 +48,10 @@ export async function checkReview(review: Review): Promise<void> {
       return old.code !== code || old.pub !== pub || old.description !== description;
     });
     if (checked && !changed) return review.finish(true);
-    const error = changed ? 'Its code has changed. Press Accept to load the new version.' : null;
+    const error = changed ? uiText('Its code has changed. Press Accept to load the new version.') : null;
     useReview.setState({ current: { ...review, items: changed ? [] : items, checking: false, error } });
   } catch {
     if (useReview.getState().current !== checking) return;
-    useReview.setState({ current: { ...review, items: [], checking: false, error: 'Its code couldn’t be read, so it can’t be accepted yet. Press Accept to try again.' } });
+    useReview.setState({ current: { ...review, items: [], checking: false, error: uiText('Its code couldn’t be read, so it can’t be accepted yet. Press Accept to try again.') } });
   }
 }

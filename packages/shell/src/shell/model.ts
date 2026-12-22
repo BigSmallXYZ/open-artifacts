@@ -524,7 +524,7 @@ export function inlineView(boot: Pick<ShellBoot, 'type'>, shellHref: string, emb
 }
 
 /** The types whose editor has words of its own and takes them from `lang`. */
-const EDITORS_TOLD_A_LANGUAGE: ReadonlySet<string> = new Set(['data', 'design', 'design-system', 'motion', 'slides', 'whiteboard']);
+const EDITORS_TOLD_A_LANGUAGE: ReadonlySet<string> = new Set(['data', 'design', 'design-system', 'docs', 'motion', 'sheets', 'slides', 'whiteboard']);
 
 /**
  * The page's address in the frame: the boot's page with `open_artifacts_shell`, `open_artifacts_id`

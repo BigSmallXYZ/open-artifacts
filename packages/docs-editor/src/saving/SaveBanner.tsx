@@ -17,6 +17,7 @@ import { KeptWordsTray } from './KeptWordsTray.tsx';
 import { ReloadNotice } from './ReloadNotice.tsx';
 import { openRescue } from './rescue.ts';
 import { BANNER_WORDS, bannerFor, LOCK_MENU_WORDS, LOCKED_WORDS, lockedByWords, READ_ONLY_WORDS, RELOAD_WORDS, SAVE_DOCUMENT, STOPPED_SAVABLE_WORDS } from './words.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 /** The open tab's text on the clipboard, as rich text and plain text. */
 async function copyPage(): Promise<void> {
@@ -30,9 +31,9 @@ async function copyPage(): Promise<void> {
         new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) }),
       ]);
     } else await navigator.clipboard.writeText(text);
-    toast.add({ title: 'Copied this tab' });
+    toast.add({ title: uiText('Copied this tab') });
   } catch {
-    toast.add({ title: 'Couldn’t copy', description: 'Select the text and copy it with ⌘C or Ctrl+C.' });
+    toast.add({ title: uiText('Couldn’t copy'), description: uiText('Select the text and copy it with ⌘C or Ctrl+C.') });
   }
 }
 
@@ -111,13 +112,13 @@ function SaveStateBanner(): ReactNode {
           {kind === 'outdated' ? (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="primary" onClick={() => void reloadPage()}>
-                Reload
+                {uiText('Reload')}
               </Button>
             </div>
           ) : stopped ? (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => void copyPage()}>
-                Copy this tab
+                {uiText('Copy this tab')}
               </Button>
               {savable && halted ? (
                 <Button size="sm" onClick={() => openRescue(halted)}>
@@ -125,7 +126,7 @@ function SaveStateBanner(): ReactNode {
                 </Button>
               ) : null}
               <Button size="sm" variant="primary" onClick={() => setReloading(true)}>
-                Reload
+                {uiText('Reload')}
               </Button>
             </div>
           ) : null}
@@ -140,10 +141,10 @@ function SaveStateBanner(): ReactNode {
           footer={
             <>
               <Button autoFocus onClick={() => setReloading(false)}>
-                Cancel
+                {uiText('Cancel')}
               </Button>
               <Button variant="primary" onClick={() => void reloadPage()}>
-                Reload
+                {uiText('Reload')}
               </Button>
             </>
           }

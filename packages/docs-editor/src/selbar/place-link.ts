@@ -6,6 +6,7 @@
 import type { DocState } from '@openartifactsai/docs-core';
 import { toast } from '@openartifactsai/ui';
 import { docClient } from '../app/doc-client.ts';
+import { uiText } from '@openartifactsai/ui/language';
 import { useEditor } from '../editor/format.ts';
 import { blockPlaceHref } from './fragments.ts';
 import { copyText } from './links.ts';
@@ -19,9 +20,9 @@ const shadowOf = (tab: string): DocState | null => docClient().openTabOf(tab)?.b
 async function copyTabInstead(url: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(url);
-    toast.add({ title: 'Copied a link to this tab instead', description: 'To link to this part of the doc, try again in a moment.' });
+    toast.add({ title: uiText('Copied a link to this tab instead'), description: uiText('To link to this part of the doc, try again in a moment.') });
   } catch {
-    toast.add({ title: "Couldn't copy to the clipboard" });
+    toast.add({ title: uiText("Couldn't copy to the clipboard") });
   }
 }
 

@@ -18,6 +18,7 @@ import { OtherTabsRow, useOtherTabs } from './OtherTabs.tsx';
 import { findState } from './plugin.ts';
 import { CHIP_MATCH_WORDS, MAX_QUERY, ONLY_CHIPS_WORDS, foldCase, isFrozen, outcomeWords } from './search.ts';
 import { getFindBar, setFindBar, useFindBar } from './store.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 const FIELD =
   'h-7 w-full min-w-0 rounded-[8px] bg-chrome-field px-2 text-[13px] text-chrome-fg outline-none ring-1 ring-chrome-line placeholder:text-chrome-muted focus:ring-2 focus:ring-chrome-ring';
@@ -35,10 +36,10 @@ function Why({ why, children }: { why: string | null; children: ReactElement<Rec
 function Steps({ count }: { count: number }): ReactNode {
   return (
     <>
-      <TipButton square tip="Previous match" shortcut="⇧↵" aria-label="Previous match" disabled={count === 0} onClick={() => step(-1)}>
+      <TipButton square tip={uiText('Previous match')} shortcut="⇧↵" aria-label={uiText('Previous match')} disabled={count === 0} onClick={() => step(-1)}>
         <ChevronUp className="size-4" strokeWidth={1.5} />
       </TipButton>
-      <TipButton square tip="Next match" shortcut="↵" aria-label="Next match" disabled={count === 0} onClick={() => step(1)}>
+      <TipButton square tip={uiText('Next match')} shortcut="↵" aria-label={uiText('Next match')} disabled={count === 0} onClick={() => step(1)}>
         <ChevronDown className="size-4" strokeWidth={1.5} />
       </TipButton>
     </>
@@ -91,9 +92,9 @@ function FindCard(): ReactNode {
     field?.select();
   }, [summons, summoned, replaceOpen]);
 
-  const status = !query ? '' : count === 0 ? 'No matches' : `${found.current + 1} of ${count}`;
-  const offAll = !query ? 'Type to search' : count === 0 ? 'No matches' : onlyChips ? ONLY_CHIPS_WORDS : null;
-  const offOne = offAll ?? (shown?.chip ? CHIP_MATCH_WORDS : frozen ? (suggesting ? 'This match can\u2019t be replaced as a suggestion.' : 'This match can\u2019t be replaced yet') : null);
+  const status = !query ? '' : count === 0 ? uiText('No matches') : uiFormat`${found.current + 1} of ${count}`;
+  const offAll = !query ? uiText('Type to search') : count === 0 ? uiText('No matches') : onlyChips ? ONLY_CHIPS_WORDS : null;
+  const offOne = offAll ?? (shown?.chip ? CHIP_MATCH_WORDS : frozen ? (suggesting ? uiText('This match can\u2019t be replaced as a suggestion.') : uiText('This match can\u2019t be replaced yet')) : null);
   const words = outcomeWords(outcome) ?? (writable && onlyChips ? ONLY_CHIPS_WORDS : null);
 
   // Keys and clicks in the bar itself: a portaled menu's events also pass through here, and keep their own meaning.
@@ -147,7 +148,7 @@ function FindCard(): ReactNode {
         ref={card}
         role="search"
         data-testid="find-in-doc-seat"
-        aria-label={writable ? 'Find and replace' : 'Find'}
+        aria-label={writable ? uiText('Find and replace') : uiText('Find')}
         className="absolute right-4 top-3 z-30 flex max-h-[calc(100%-1.5rem)] w-[min(24rem,calc(100vw-2rem))] flex-col items-stretch gap-1.5 overflow-y-auto p-2"
         onKeyDown={onKeyDown}
         onMouseDown={onMouseDown}
@@ -163,8 +164,8 @@ function FindCard(): ReactNode {
               autoComplete="off"
               maxLength={MAX_QUERY}
               value={query}
-              placeholder="Find in document"
-              aria-label="Find in document"
+              placeholder={uiText('Find in document')}
+              aria-label={uiText('Find in document')}
               className={`${FIELD} ${status ? 'pr-16' : ''}`}
               onChange={event => setQuery(event.target.value)}
               onKeyDown={event => {
@@ -180,8 +181,8 @@ function FindCard(): ReactNode {
           <TipButton
             square
             pressed={caseSensitive}
-            tip="Match case"
-            aria-label="Match case"
+            tip={uiText('Match case')}
+            aria-label={uiText('Match case')}
             onClick={() => setCaseSensitive(!caseSensitive)}
           >
             <CaseSensitive className="size-4" strokeWidth={1.5} />
@@ -191,15 +192,15 @@ function FindCard(): ReactNode {
             <TipButton
               square
               pressed={replaceOpen}
-              tip={replaceOpen ? 'Hide replace' : 'Replace'}
-              aria-label="Replace"
+              tip={replaceOpen ? uiText('Hide replace') : uiText('Replace')}
+              aria-label={uiText('Replace')}
               aria-expanded={replaceOpen}
               onClick={toggleReplace}
             >
               <Replace className="size-4" strokeWidth={1.5} />
             </TipButton>
           ) : null}
-          <TipButton square tip="Close" shortcut="Esc" aria-label="Close find bar" onClick={() => closeFind(true)}>
+          <TipButton square tip={uiText('Close')} shortcut="Esc" aria-label={uiText('Close find bar')} onClick={() => closeFind(true)}>
             <X className="size-4" strokeWidth={1.5} />
           </TipButton>
         </div>
@@ -213,8 +214,8 @@ function FindCard(): ReactNode {
               spellCheck={false}
               autoComplete="off"
               value={replacement}
-              placeholder="Replace with"
-              aria-label="Replace with"
+              placeholder={uiText('Replace with')}
+              aria-label={uiText('Replace with')}
               className={`${FIELD} flex-1`}
               onChange={event => setReplacement(event.target.value)}
               onKeyDown={event => {
@@ -224,13 +225,13 @@ function FindCard(): ReactNode {
               }}
             />
             <Why why={offOne}>
-              <Button size="sm" variant="primary" aria-label="Replace current match" disabled={!!offOne} onClick={() => replaceFromBar(false)}>
-                Replace
+              <Button size="sm" variant="primary" aria-label={uiText('Replace current match')} disabled={!!offOne} onClick={() => replaceFromBar(false)}>
+                {uiText('Replace')}
               </Button>
             </Why>
             <Why why={offAll}>
-              <Button size="sm" variant="secondary" aria-label="Replace all" disabled={!!offAll} onClick={() => replaceFromBar(true)}>
-                Replace all
+              <Button size="sm" variant="secondary" aria-label={uiText('Replace all')} disabled={!!offAll} onClick={() => replaceFromBar(true)}>
+                {uiText('Replace all')}
               </Button>
             </Why>
           </div>
@@ -238,7 +239,7 @@ function FindCard(): ReactNode {
 
         {showElsewhere ? (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-chrome-line pt-1.5 text-[12px]">
-            <span className="text-chrome-muted">Also found in</span>
+            <span className="text-chrome-muted">{uiText('Also found in')}</span>
             {others.shown ? <OtherTabsRow view={others} findField={findField} /> : null}
             {commentHits > 0 ? (
               <button
@@ -248,7 +249,7 @@ function FindCard(): ReactNode {
                 onClick={() => setDocs({ comments: 'all' })}
               >
                 <MessageSquare className="size-3.5 text-chrome-muted" strokeWidth={1.5} />
-                {`${commentHits} in comments`}
+                {uiFormat`${commentHits} in comments`}
               </button>
             ) : null}
           </div>
@@ -258,7 +259,7 @@ function FindCard(): ReactNode {
           {words ?? ''}
         </p>
         <p aria-live="polite" className="sr-only">
-          {others.rows.length ? `Found in ${others.rows.length} other ${others.rows.length === 1 ? 'tab' : 'tabs'}` : ''}
+          {!others.rows.length ? '' : others.rows.length === 1 ? uiText('Found in 1 other tab') : uiFormat`Found in ${others.rows.length} other tabs`}
         </p>
       </Card>
     </TipGroup>

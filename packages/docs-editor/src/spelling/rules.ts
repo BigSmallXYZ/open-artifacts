@@ -1,6 +1,7 @@
 /** Pure client-side spelling and mechanical quick-fix rules. */
 import type { Node as PMNode } from 'prosemirror-model';
 import { isSuggestionMark } from '../editor/schema.ts';
+import { uiText } from '@openartifactsai/ui/language';
 import { COMMON_JOINED, COMMON_TYPOS, preserveCase } from './dictionary.ts';
 
 export type IssueKind = 'spelling' | 'grammar';
@@ -85,13 +86,13 @@ export function analyzeText(
   // 1. Double period (not ellipsis "...")
   for (const match of text.matchAll(/(?<!\.)\.\.(?!\.)/g)) {
     const start = match.index!;
-    push('double-period', 'grammar', 'Double period', start, start + 2, ['.']);
+    push('double-period', 'grammar', uiText('Double period'), start, start + 2, ['.']);
   }
 
   // 2. Double comma
   for (const match of text.matchAll(/,{2,}/g)) {
     const start = match.index!;
-    push('double-comma', 'grammar', 'Double comma', start, start + match[0].length, [',']);
+    push('double-comma', 'grammar', uiText('Double comma'), start, start + match[0].length, [',']);
   }
 
   // 3. Extra punctuation (repeated ?? / !! / ;; or mixed ., / ,.)
@@ -99,19 +100,19 @@ export function analyzeText(
     const start = match.index!;
     const raw = match[0];
     const fix = raw[0] === ',' && raw[1] === '.' ? '.' : raw[0]!;
-    push('extra-punctuation', 'grammar', 'Extra punctuation', start, start + raw.length, [fix]);
+    push('extra-punctuation', 'grammar', uiText('Extra punctuation'), start, start + raw.length, [fix]);
   }
 
   // 4. Double space between words
   for (const match of text.matchAll(/(?<=\S) {2,}(?=\S)/g)) {
     const start = match.index!;
-    push('double-space', 'grammar', 'Double space', start, start + match[0].length, [' ']);
+    push('double-space', 'grammar', uiText('Double space'), start, start + match[0].length, [' ']);
   }
 
   // 5. Extra space before punctuation
   for (const match of text.matchAll(/(?<=\S) +([,.;:?!])(?=\s|$)/g)) {
     const start = match.index!;
-    push('extra-space', 'grammar', 'Extra space', start, start + match[0].length, [match[1]!]);
+    push('extra-space', 'grammar', uiText('Extra space'), start, start + match[0].length, [match[1]!]);
   }
 
   // 6. Missing space after punctuation (skipping decimals, file extensions, abbreviations, initials)
@@ -130,14 +131,14 @@ export function analyzeText(
     }
     if (punct === ':' && /^\d/.test(text.slice(start + 1))) continue;
     if (punct === ',' && /\d$/.test(text.slice(0, start)) && /^\d/.test(text.slice(start + 1))) continue;
-    push('missing-space', 'grammar', 'Missing space', start, start + 2, [`${punct} ${nextChar}`]);
+    push('missing-space', 'grammar', uiText('Missing space'), start, start + 2, [`${punct} ${nextChar}`]);
   }
 
   // 7. Repeated word ("the the")
   for (const match of text.matchAll(/\b([A-Za-z]{2,})\s+\1\b/gi)) {
     const start = match.index!;
     const first = match[1]!;
-    push('repeated-word', 'grammar', 'Repeated word', start, start + match[0].length, [first]);
+    push('repeated-word', 'grammar', uiText('Repeated word'), start, start + match[0].length, [first]);
   }
 
   // 8. "A" or "an" article mismatch
@@ -149,9 +150,9 @@ export function analyzeText(
     const startsVowel = /^[aeiou]/i.test(next);
     const wantsAn = (startsVowel && !CONSONANT_SOUND_VOWELS.test(next)) || VOWEL_SOUND_CONSONANTS.test(next);
     if (lowerArticle === 'a' && wantsAn) {
-      push('article', 'grammar', '\u201cA\u201d or \u201can\u201d', start, start + article.length, [preserveCase(article, 'an')]);
+      push('article', 'grammar', uiText('\u201cA\u201d or \u201can\u201d'), start, start + article.length, [preserveCase(article, 'an')]);
     } else if (lowerArticle === 'an' && !wantsAn) {
-      push('article', 'grammar', '\u201cA\u201d or \u201can\u201d', start, start + article.length, [preserveCase(article, 'a')]);
+      push('article', 'grammar', uiText('\u201cA\u201d or \u201can\u201d'), start, start + article.length, [preserveCase(article, 'a')]);
     }
   }
 
@@ -162,7 +163,7 @@ export function analyzeText(
     const wordStart = punctIdx + match[0].length - (1 + match[3]!.length);
     const wordEnd = punctIdx + match[0].length;
     const rawWord = match[2]! + match[3]!;
-    push('needs-capital', 'grammar', 'Needs a capital', wordStart, wordEnd, [rawWord[0]!.toUpperCase() + rawWord.slice(1)]);
+    push('needs-capital', 'grammar', uiText('Needs a capital'), wordStart, wordEnd, [rawWord[0]!.toUpperCase() + rawWord.slice(1)]);
   }
 
   // 10. Joined words & common misspellings
@@ -173,12 +174,12 @@ export function analyzeText(
     const lower = raw.toLowerCase();
     if (Object.hasOwn(COMMON_JOINED, lower)) {
       const joined = COMMON_JOINED[lower]!;
-      push('joined-words', 'grammar', 'Joined words', start, end, [preserveCase(raw, joined)], true);
+      push('joined-words', 'grammar', uiText('Joined words'), start, end, [preserveCase(raw, joined)], true);
       continue;
     }
     if (Object.hasOwn(COMMON_TYPOS, lower)) {
       const fixes = COMMON_TYPOS[lower]!.map(s => preserveCase(raw, s));
-      push('misspelling', 'spelling', 'Spelling', start, end, fixes, true);
+      push('misspelling', 'spelling', uiText('Spelling'), start, end, fixes, true);
     }
   }
 

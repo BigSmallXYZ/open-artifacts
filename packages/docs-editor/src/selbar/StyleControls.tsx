@@ -11,6 +11,7 @@ import {
   ChromeSubmenu,
   ToolButton,
 } from '@openartifactsai/editor-kit/react';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { type DocFont, DOC_FONTS } from '@openartifactsai/docs-core';
 import {
   ALargeSmall,
@@ -76,10 +77,10 @@ const run = (command: Command) => () => void runOnEditor(command);
 const sizeText = (size: number) => (Number.isInteger(size) ? String(size) : size.toFixed(1));
 
 const STYLES: ReadonlyArray<{ style: BlockStyle; label: string; chord: string; className: string }> = [
-  { style: 'paragraph', label: 'Body', chord: 'Mod-Alt-0', className: '' },
-  { style: 'h1', label: 'Heading 1', chord: 'Mod-Alt-1', className: 'text-[17px] font-semibold' },
-  { style: 'h2', label: 'Heading 2', chord: 'Mod-Alt-2', className: 'text-[15px] font-semibold' },
-  { style: 'h3', label: 'Heading 3', chord: 'Mod-Alt-3', className: 'font-semibold' },
+  { style: 'paragraph', label: uiText('Body'), chord: 'Mod-Alt-0', className: '' },
+  { style: 'h1', label: uiText('Heading 1'), chord: 'Mod-Alt-1', className: 'text-[17px] font-semibold' },
+  { style: 'h2', label: uiText('Heading 2'), chord: 'Mod-Alt-2', className: 'text-[15px] font-semibold' },
+  { style: 'h3', label: uiText('Heading 3'), chord: 'Mod-Alt-3', className: 'font-semibold' },
 ];
 
 export const Chevron = () => <ChevronDown className="size-2.5 shrink-0 text-chrome-muted" strokeWidth={3} />;
@@ -92,18 +93,18 @@ export function StyleMenu({ format, hold }: { format: FormatState; hold: MenuHol
   const [tab, setTab] = useState<'styles' | 'custom'>('styles');
   const [open, setOpen] = useState(false);
   const current = STYLES.find(item => item.style === format.block);
-  const shown = current?.label ?? (format.block?.startsWith('h') ? `Heading ${format.block.slice(1)}` : 'Body');
+  const shown = current?.label ?? (format.block?.startsWith('h') ? uiFormat`Heading ${format.block.slice(1)}` : uiText('Body'));
   const size = view ? shownSize(view) : BODY_POINTS;
   return (
     <ChromeMenu
-      tip={{ label: 'Text style', side: hold.side }}
+      tip={{ label: uiText('Text style'), side: hold.side }}
       open={open}
       onOpenChange={next => {
         setOpen(next);
         hold.onMenu('style', next);
       }}
       trigger={
-        <ChromeButton aria-label={`${shown}, ${sizeText(size)} point, text style`} className="!gap-0.5 !pl-2 !pr-1 !font-normal" data-testid="selbar-style">
+        <ChromeButton aria-label={uiFormat`${shown}, ${sizeText(size)} point, text style`} className="!gap-0.5 !pl-2 !pr-1 !font-normal" data-testid="selbar-style">
           {format.block?.startsWith('h') ? (
             <>
               <span className="max-[680px]:hidden">{shown}</span>
@@ -116,11 +117,11 @@ export function StyleMenu({ format, hold }: { format: FormatState; hold: MenuHol
       }
     >
       <ChromeMenuSegments
-        label="Text style"
+        label={uiText('Text style')}
         value={tab}
         options={[
-          { value: 'styles', label: 'Styles' },
-          { value: 'custom', label: 'Custom' },
+          { value: 'styles', label: uiText('Styles') },
+          { value: 'custom', label: uiText('Custom') },
         ]}
         onChange={setTab}
       />
@@ -160,12 +161,12 @@ function CustomStyle({ format, size, suggesting, onDone }: { format: FormatState
   const fontReason = suggesting
     ? WHILE_SUGGESTING.font
     : format.inCode
-      ? 'Code keeps its own font.'
+      ? uiText('Code keeps its own font.')
       : format.empty
-        ? 'Select some text to change the font'
+        ? uiText('Select some text to change the font')
         : undefined;
   const sizeReason = suggesting ? WHILE_SUGGESTING.size : undefined;
-  const hint = `Type a size from ${SIZE_RANGE[0]} to ${SIZE_RANGE[1]}`;
+  const hint = uiFormat`Type a size from ${SIZE_RANGE[0]} to ${SIZE_RANGE[1]}`;
   const commit = () => {
     const value = typedSize(draft);
     if (value === null) {
@@ -191,9 +192,9 @@ function CustomStyle({ format, size, suggesting, onDone }: { format: FormatState
   };
   return (
     <>
-      <ChromeSubmenu chevronDown label={fontName(shownFont)} triggerLabel={`Font, ${fontName(shownFont)}`} disabled={!!fontReason}>
+      <ChromeSubmenu chevronDown label={fontName(shownFont)} triggerLabel={uiFormat`Font, ${fontName(shownFont)}`} disabled={!!fontReason}>
         <ChromeMenuItem checked={font === null} checkAt="end" onSelect={run(setValueMark(schema.marks.fontFamily!, null))}>
-          Default
+          {uiText('Default')}
         </ChromeMenuItem>
         {DOC_FONTS.map(each => (
           <ChromeMenuItem key={each} checked={font === each} checkAt="end" onSelect={run(setValueMark(schema.marks.fontFamily!, { font: each }))}>
@@ -205,7 +206,7 @@ function CustomStyle({ format, size, suggesting, onDone }: { format: FormatState
       <div className="mx-1 mt-1 flex h-8 items-center gap-1.5 rounded-[6px] bg-chrome-hover pl-2" title={sizeReason}>
         <ALargeSmall className="size-3.5 shrink-0 text-chrome-muted" strokeWidth={1.75} aria-hidden="true" />
         <input
-          aria-label="Size"
+          aria-label={uiText('Size')}
           aria-invalid={wrong || undefined}
           title={wrong ? hint : sizeReason}
           disabled={!!sizeReason}
@@ -220,7 +221,7 @@ function CustomStyle({ format, size, suggesting, onDone }: { format: FormatState
           onFocus={event => event.currentTarget.select()}
           onBlur={() => (typedSize(draft) === null ? setDraft(sizeText(size)) : undefined)}
         />
-        <ChromeSubmenu compact label="pt" triggerLabel="Sizes" disabled={!!sizeReason}>
+        <ChromeSubmenu compact label={uiText('pt')} triggerLabel={uiText('Sizes')} disabled={!!sizeReason}>
           {SIZE_STEPS.map(step => (
             <ChromeMenuItem
               key={step}
@@ -255,13 +256,13 @@ export function UnderlineControls({ format, hold }: { format: FormatState; hold:
   const suggesting = useProposedEdits();
   const shift = state ? shiftAt(state) : null;
   const shiftReason = suggesting ? WHILE_SUGGESTING.shift : state && shiftRefused(state) ? SHIFT_IN_CODE : undefined;
-  const label = 'Strikethrough, superscript, and subscript';
+  const label = uiText('Strikethrough, superscript, and subscript');
   return (
     <span className="inline-flex shrink-0 items-center gap-0.5">
       <ToolButton
         size="md"
         tipSide={hold.side}
-        label="Underline"
+        label={uiText('Underline')}
         shortcut={formatChord('Mod-u')}
         icon={<ToolbarIcon name="underline" />}
         pressed={format.underline}
@@ -277,7 +278,7 @@ export function UnderlineControls({ format, hold }: { format: FormatState; hold:
         }
       >
         <ChromeMenuItem icon={<Underline {...ICON} />} checked={format.underline} checkAt="end" shortcut={formatChord('Mod-u')} onSelect={run(toggleUnderline)}>
-          Underline
+          {uiText('Underline')}
         </ChromeMenuItem>
         <ChromeMenuItem
           icon={<Strikethrough {...ICON} />}
@@ -286,7 +287,7 @@ export function UnderlineControls({ format, hold }: { format: FormatState; hold:
           shortcut={formatChord('Mod-Shift-x')}
           onSelect={run(toggleStrike)}
         >
-          Strikethrough
+          {uiText('Strikethrough')}
         </ChromeMenuItem>
         {(['super', 'sub'] as const).map(each => (
           <ChromeMenuItem
@@ -316,10 +317,10 @@ export function SpacingMenu({ hold }: { hold: MenuHold }): ReactNode {
   const spacing = state ? lineSpacingAt(state) : null;
   return (
     <ChromeMenu
-      tip={{ label: reason ?? 'Line spacing', side: hold.side }}
+      tip={{ label: reason ?? uiText('Line spacing'), side: hold.side }}
       onOpenChange={open => hold.onMenu('spacing', open)}
       trigger={
-        <ChromeButton aria-label="Line spacing" className="w-10 !gap-0 !px-0" data-testid="selbar-spacing">
+        <ChromeButton aria-label={uiText('Line spacing')} className="w-10 !gap-0 !px-0" data-testid="selbar-spacing">
           <ToolbarIcon name="spacing" />
           <Chevron />
         </ChromeButton>
@@ -376,10 +377,10 @@ export function AlignMenu({
   const indentReason = suggesting && !inList ? WHILE_SUGGESTING.indent : undefined;
   return (
     <ChromeMenu
-      tip={{ label: 'Align', side: hold.side }}
+      tip={{ label: uiText('Align'), side: hold.side }}
       onOpenChange={open => hold.onMenu('align', open)}
       trigger={
-        <ChromeButton aria-label="Align" className="w-10 !gap-0 !px-0" data-testid="selbar-align">
+        <ChromeButton aria-label={uiText('Align')} className="w-10 !gap-0 !px-0" data-testid="selbar-align">
           {align === 'left' ? <ToolbarIcon name="left" /> : <Icon className="size-[18px]" strokeWidth={1.5} />}
           <Chevron />
         </ChromeButton>
@@ -410,7 +411,7 @@ export function AlignMenu({
         shortcut={formatChord('Tab')}
         onSelect={run(inList ? listIndent : paragraphIndentCommand(1))}
       >
-        Increase indent
+        {uiText('Increase indent')}
       </ChromeMenuItem>
       <ChromeMenuItem
         icon={<IndentDecrease {...ICON} />}
@@ -419,7 +420,7 @@ export function AlignMenu({
         shortcut={formatChord('Shift-Tab')}
         onSelect={run(inList ? listOutdent : paragraphIndentCommand(-1))}
       >
-        Decrease indent
+        {uiText('Decrease indent')}
       </ChromeMenuItem>
     </ChromeMenu>
   );

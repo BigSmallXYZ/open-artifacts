@@ -13,6 +13,8 @@
  * it. A block both versions hold in another order is a move.
  */
 import { type Block, type DocState, type Inline, type Marks, isAtom, isContents, isContentsLanguage, isText } from '@openartifactsai/docs-core';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
+import { clauses, valueWord } from '../suggest/summary.ts';
 
 export type ChangeOp = 'ins' | 'del';
 
@@ -61,7 +63,7 @@ export function compareVersions(before: DocState, after: DocState): Comparison {
 export const hasChanges = (comparison: Comparison): boolean => comparison.changes.length > 0;
 
 /** "1 change", "3 changes". */
-export const changeCountLabel = (count: number): string => (count === 1 ? '1 change' : `${count} changes`);
+export const changeCountLabel = (count: number): string => (count === 1 ? uiText('1 change') : uiFormat`${count} changes`);
 
 /** The next change to show, stepping `dir` from `active` (-1: none shown yet), wrapping at either end. */
 export function stepChange(active: number, count: number, dir: 1 | -1): number {
@@ -71,6 +73,10 @@ export function stepChange(active: number, count: number, dir: 1 | -1): number {
 }
 
 // ---- collecting changes --------------------------------------------------------------------------------------------
+
+const MOVED = uiText('Moved');
+/** Changes one after another in one summary. */
+const several = (items: readonly string[]): string => items.reduce((line, next) => uiFormat`${line}; ${next}`);
 
 class Changes {
   readonly list: VersionChange[] = [];
@@ -102,7 +108,7 @@ class Changes {
     const known = this.moves.get(blockId);
     if (known) return known.id;
     const before = this.list.length;
-    const id = this.change('move', 'Moved');
+    const id = this.change('move', MOVED);
     this.moves.set(blockId, { id, own: this.list.length > before ? this.list[this.list.length - 1]! : null });
     return id;
   }
@@ -117,8 +123,8 @@ class Changes {
     } finally {
       this.within.pop();
       const own = this.moves.get(blockId)?.own;
-      const inner = [...new Set(frame.summaries)].filter(summary => summary !== 'Moved');
-      if (own && inner.length) own.summary = `Moved; ${inner.join('; ')}`;
+      const inner = [...new Set(frame.summaries)].filter(summary => summary !== MOVED);
+      if (own && inner.length) own.summary = uiFormat`Moved; ${several(inner)}`;
     }
   }
 }
@@ -245,16 +251,24 @@ function blockWords(block: Block): string {
   return [own, ...(block.children ?? []).map(blockWords)].join(' ').replace(/\s+/g, ' ').trim();
 }
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+/** A replaced block's kind, named inside a sentence. */
+function blockNoun(block: Block): string {
+  if (block.type === 'list') return isToggleList(block) ? uiText('toggle list') : (LIST_NOUNS[typeof block.attrs?.kind === 'string' ? block.attrs.kind : 'bullet']?.() ?? uiText('list'));
+  if (block.type === 'codeBlock') return isContentsLanguage(block.attrs?.language) ? uiText('table of contents') : uiText('code block');
+  if (block.type === 'table') return uiText('table');
+  if (block.type === 'blockquote') return uiText('quote');
+  if (block.type === 'embed') return uiText('embed');
+  return uiText('block');
+}
 
 /** One of a replaced pair: the change says what replaced what; the dropped one points to the one that replaced it. */
 function replacedBlock(block: Block, op: ChangeOp, pair: ReplacedPair, changes: Changes): Block {
-  const now = lowerFirst(nodeLabel(pair.fresh));
-  const summary = `${nodeLabel(pair.old)} replaced with ${now}`;
+  const now = blockNoun(pair.fresh);
+  const summary = uiFormat`${nodeLabel(pair.old)} replaced with ${now}`;
   // The first of the two drawn makes the change: the dropped one drawn first has the new one below it.
   const below = pair.id === undefined;
   pair.id ??= changes.change('replace', summary);
-  const words = op === 'del' ? `Replaced by the ${now} ${below ? 'below' : 'above'}` : summary;
+  const words = op === 'del' ? (below ? uiFormat`Replaced by the ${now} below` : uiFormat`Replaced by the ${now} above`) : summary;
   return marked(block, op, changes.part(pair.id, op, words, op === 'del'));
 }
 
@@ -264,13 +278,13 @@ function movedBlock(old: Block, fresh: Block, changes: Changes): Block {
   return { ...block!, suggest: { id: changes.part(id, 'move', summaryOf(changes, id)), op: 'ins' } };
 }
 
-const summaryOf = (changes: Changes, id: string) => changes.list.find(change => change.id === id)?.summary ?? 'Moved';
+const summaryOf = (changes: Changes, id: string) => changes.list.find(change => change.id === id)?.summary ?? MOVED;
 
 /** Where a moved block was: a short note pointing to where it went (rows and cells keep their shape, struck through). */
 function ghostOf(old: Block, id: string, down: boolean, changes: Changes): Block {
-  const key = changes.part(id, 'moved', 'Moved');
+  const key = changes.part(id, 'moved', MOVED);
   if (old.type === 'tableRow' || old.type === 'cell') return marked(old, 'del', key);
-  const text = `Moved ${down ? '↓' : '↑'}`;
+  const text = uiFormat`Moved ${down ? '↓' : '↑'}`;
   const note: Block = { id: `${old.id}~moved`, type: 'paragraph', inline: Array.from(text).map((ch, index) => ({ id: `${old.id}~moved.${index}`, ch })) };
   if (old.type === 'listItem') return { id: `${old.id}~item`, type: 'listItem', suggest: { id: key, op: 'del' }, children: [note] };
   return { ...note, suggest: { id: key, op: 'del' } };
@@ -297,18 +311,18 @@ function blockChange(old: Block, fresh: Block, changes: Changes): string | null 
 }
 
 function droppedBlock(block: Block, changes: Changes): Block {
-  const summary = `${nodeLabel(block)} deleted`;
+  const summary = uiFormat`${nodeLabel(block)} deleted`;
   const id = changes.change('del', summary);
   // A table of contents has no words of its own to strike through: the preview draws a card that says it was taken out.
   if (isContents(block)) return marked(block, 'del', changes.part(id, 'del', CONTENTS_REMOVED));
   return marked(block, 'del', changes.part(id, 'del', summary));
 }
 
-export const CONTENTS_REMOVED = 'Table of contents removed';
-export const CONTENTS_TEXT_CHANGED = 'Text inside the table of contents changed — edits below';
+export const CONTENTS_REMOVED = uiText('Table of contents removed');
+export const CONTENTS_TEXT_CHANGED = uiText('Text inside the table of contents changed — edits below');
 
 function addedBlock(block: Block, changes: Changes): Block {
-  const summary = `${nodeLabel(block)} added`;
+  const summary = uiFormat`${nodeLabel(block)} added`;
   return marked(block, 'ins', changes.part(changes.change('ins', summary), 'ins', summary));
 }
 
@@ -388,11 +402,11 @@ function mergeText(old: Block, fresh: Block, similar: boolean, changes: Changes)
 
 /** "Text added", "Text replaced", "Mention deleted", "Image replaced", "Content added". */
 export function textSummary(kind: ChangeKind, items: readonly Inline[]): string {
-  const verb = kind === 'replace' ? 'replaced' : kind === 'ins' ? 'added' : 'deleted';
-  if (items.some(item => !isAtom(item)) || !items.length) return `Text ${verb}`;
+  if (items.some(item => !isAtom(item)) || !items.length) return kind === 'replace' ? uiText('Text replaced') : kind === 'ins' ? uiText('Text added') : uiText('Text deleted');
   const atoms = items.filter(isAtom);
   const one = atoms.every(item => item.atom === atoms[0]!.atom) && atoms.length === (kind === 'replace' ? 2 : 1);
-  return `${one ? (ATOM_LABELS[atoms[atoms.length - 1]!.atom] ?? 'Content') : 'Content'} ${verb}`;
+  const what = (one ? ATOM_LABELS[atoms[atoms.length - 1]!.atom]?.() : undefined) ?? uiText('Content');
+  return kind === 'replace' ? uiFormat`${what} replaced` : kind === 'ins' ? uiFormat`${what} added` : uiFormat`${what} deleted`;
 }
 
 /** Words (letters and digits), each CJK character, each other character and each atom: what text is compared by. */
@@ -457,52 +471,66 @@ function itemSteps(a: readonly Inline[], b: readonly Inline[]): ItemStep[] {
 
 // ---- words for changes ---------------------------------------------------------------------------------------------
 
-const ATOM_LABELS: Record<string, string> = { hardBreak: 'Line break', mention: 'Mention', media: 'Image', date: 'Date', dropdown: 'Dropdown', footnote: 'Footnote' };
-
-const BLOCK_LABELS: Record<string, string> = {
-  listItem: 'List item',
-  codeBlock: 'Code block',
-  horizontalRule: 'Divider',
-  embed: 'Embed',
-  table: 'Table',
-  tableRow: 'Row',
-  cell: 'Cell',
-  pending: 'Placeholder',
-  figure: 'Captioned block',
-  blockquote: 'Quote',
+const ATOM_LABELS: Record<string, () => string> = {
+  hardBreak: () => uiText('Line break'),
+  mention: () => uiText('Mention'),
+  media: () => uiText('Image'),
+  date: () => uiText('Date'),
+  dropdown: () => uiText('Dropdown'),
+  footnote: () => uiText('Footnote'),
 };
 
-const LIST_LABELS: Record<string, string> = { bullet: 'Bulleted list', ordered: 'Numbered list', check: 'Checklist' };
+const BLOCK_LABELS: Record<string, () => string> = {
+  listItem: () => uiText('List item'),
+  codeBlock: () => uiText('Code block'),
+  horizontalRule: () => uiText('Divider'),
+  embed: () => uiText('Embed'),
+  table: () => uiText('Table'),
+  tableRow: () => uiText('Row'),
+  cell: () => uiText('Cell'),
+  pending: () => uiText('Placeholder'),
+  figure: () => uiText('Captioned block'),
+  blockquote: () => uiText('Quote'),
+};
+
+const LIST_LABELS: Record<string, () => string> = { bullet: () => uiText('Bulleted list'), ordered: () => uiText('Numbered list'), check: () => uiText('Checklist') };
+const LIST_NOUNS: Record<string, () => string> = { bullet: () => uiText('bulleted list'), ordered: () => uiText('numbered list'), check: () => uiText('checklist') };
 
 const isToggleList = (block: Pick<Block, 'attrs'> & { children?: Block[] }) =>
   (block.attrs?.kind ?? 'bullet') === 'bullet' && !!block.children?.length && block.children.every(item => item.attrs?.toggle === true);
 
-const headingLabel = (heading: unknown) => (typeof heading === 'number' && heading > 0 ? `Heading ${heading}` : 'Paragraph');
-const listLabel = (kind: unknown) => LIST_LABELS[typeof kind === 'string' ? kind : 'bullet'] ?? 'List';
+const headingLabel = (heading: unknown) => (typeof heading === 'number' && heading > 0 ? uiFormat`Heading ${heading}` : uiText('Paragraph'));
+const listLabel = (kind: unknown) => LIST_LABELS[typeof kind === 'string' ? kind : 'bullet']?.() ?? uiText('List');
 
 /** "Paragraph", "Heading 2", "Numbered list", "Code block"… */
 export function nodeLabel(block: Pick<Block, 'type' | 'attrs'> & { children?: Block[] }): string {
   if (block.type === 'paragraph') return headingLabel(block.attrs?.heading);
-  if (block.type === 'list') return isToggleList(block) ? 'Toggle list' : listLabel(block.attrs?.kind);
-  if (block.type === 'codeBlock' && isContentsLanguage(block.attrs?.language)) return 'Table of contents';
-  return BLOCK_LABELS[block.type] ?? 'Block';
+  if (block.type === 'list') return isToggleList(block) ? uiText('Toggle list') : listLabel(block.attrs?.kind);
+  if (block.type === 'codeBlock' && isContentsLanguage(block.attrs?.language)) return uiText('Table of contents');
+  return BLOCK_LABELS[block.type]?.() ?? uiText('Block');
 }
 
 const valueKey = (value: unknown) => JSON.stringify(value ?? null);
 const orText = (fallback: string) => (value: unknown) => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : fallback);
 
-const alignWord = (value: unknown) => (value === 'justify' ? 'justified' : typeof value === 'string' && value !== '' ? value : 'none');
+const alignWord = (value: unknown) => valueWord(value === 'justify' ? 'justified' : typeof value === 'string' && value !== '' ? value : 'none');
 
 const SPACING_KEYS = ['indent', 'lineSpacing', 'spaceBefore', 'spaceAfter'] as const;
 type SpacingKey = (typeof SPACING_KEYS)[number];
-const pointsWord = (value: number | null) => (value === null ? 'default' : `${value} pt`);
+const inPoints = (value: number) => uiFormat`${value} pt`;
+const pointsWord = (value: number | null) => (value === null ? uiText('default') : inPoints(value));
+/** A setting's change: what it was and what it is, after the setting's name. */
+type SaidChange = (was: string, now: string) => string;
 /** A paragraph's spacing as a change says it; `word` takes the value as stored, `null` for none. */
-const SPACING: Record<SpacingKey, { lead: string; word: (value: number | null) => string }> = {
+const SPACING: Record<SpacingKey, { said: SaidChange; word: (value: number | null) => string }> = {
   // An indent counts in steps of half an inch (36 pt).
-  indent: { lead: 'Indent', word: value => (value === null ? 'none' : value % 36 === 0 ? String(value / 36) : `${value} pt`) },
-  lineSpacing: { lead: 'Line spacing', word: value => (value === null ? 'default' : value === 100 ? 'single' : value === 200 ? 'double' : String(value / 100)) },
-  spaceBefore: { lead: 'Space before', word: pointsWord },
-  spaceAfter: { lead: 'Space after', word: pointsWord },
+  indent: { said: (a, b) => uiFormat`Indent: ${a} → ${b}`, word: value => (value === null ? uiText('none') : value % 36 === 0 ? String(value / 36) : inPoints(value)) },
+  lineSpacing: {
+    said: (a, b) => uiFormat`Line spacing: ${a} → ${b}`,
+    word: value => (value === null ? uiText('default') : value === 100 ? uiText('single') : value === 200 ? uiText('double') : String(value / 100)),
+  },
+  spaceBefore: { said: (a, b) => uiFormat`Space before: ${a} → ${b}`, word: pointsWord },
+  spaceAfter: { said: (a, b) => uiFormat`Space after: ${a} → ${b}`, word: pointsWord },
 };
 /** A stored spacing: a whole number, 0 counting as none but for line spacing; anything else `null`. */
 function spacingValue(key: SpacingKey, value: unknown): number | null {
@@ -510,13 +538,17 @@ function spacingValue(key: SpacingKey, value: unknown): number | null {
   return value === 0 && key !== 'lineSpacing' ? null : value;
 }
 
-const TABLE_LOOK = {
-  align: { lead: 'Table alignment', unset: 'none', words: { left: 'left', center: 'center', right: 'right', full: 'full page width' } as Record<string, string> },
-  borders: { lead: 'Table borders', unset: 'all', words: { none: 'none', horizontal: 'row lines only' } as Record<string, string> },
+const TABLE_LOOK: Record<'align' | 'borders', { said: SaidChange; unset: () => string; words: Record<string, () => string> }> = {
+  align: {
+    said: (a, b) => uiFormat`Table alignment: ${a} → ${b}`,
+    unset: () => uiText('none'),
+    words: { left: () => uiText('left'), center: () => uiText('center'), right: () => uiText('right'), full: () => uiText('full page width') },
+  },
+  borders: { said: (a, b) => uiFormat`Table borders: ${a} → ${b}`, unset: () => uiText('all'), words: { none: () => uiText('none'), horizontal: () => uiText('row lines only') } },
 };
 function tableWord(key: keyof typeof TABLE_LOOK, value: unknown): string | null {
-  if (value === null || value === undefined) return TABLE_LOOK[key].unset;
-  return typeof value === 'string' && Object.hasOwn(TABLE_LOOK[key].words, value) ? TABLE_LOOK[key].words[value]! : null;
+  if (value === null || value === undefined) return TABLE_LOOK[key].unset();
+  return typeof value === 'string' && Object.hasOwn(TABLE_LOOK[key].words, value) ? TABLE_LOOK[key].words[value]!() : null;
 }
 
 /** What changed in a kept block's settings ("Paragraph → Heading 2", "Code language: plain → js"); `null`: nothing. */
@@ -527,53 +559,85 @@ export function attrsSummary(old: Pick<Block, 'type' | 'attrs'>, fresh: Pick<Blo
   if (!keys.length) return null;
   const has = (key: string) => keys.includes(key);
   const items: string[] = [];
-  const from = (prefix: string, word: (value: unknown) => string, key: string) => {
-    if (has(key) && word(a[key]) !== word(b[key])) items.push(`${prefix}${word(a[key])} → ${word(b[key])}`);
+  const from = (said: SaidChange, word: (value: unknown) => string, key: string) => {
+    if (has(key) && word(a[key]) !== word(b[key])) items.push(said(word(a[key]), word(b[key])));
   };
+  const bare: SaidChange = (was, now) => `${was} → ${now}`;
   switch (fresh.type) {
     case 'paragraph':
-      from('', headingLabel, 'heading');
-      from('Text alignment: ', alignWord, 'align');
-      for (const key of SPACING_KEYS) from(`${SPACING[key].lead}: `, value => SPACING[key].word(spacingValue(key, value)) ?? '', key);
+      from(bare, headingLabel, 'heading');
+      from((was, now) => uiFormat`Text alignment: ${was} → ${now}`, alignWord, 'align');
+      for (const key of SPACING_KEYS) from(SPACING[key].said, value => SPACING[key].word(spacingValue(key, value)) ?? '', key);
       break;
     case 'table':
       for (const key of ['align', 'borders'] as const) {
         const before = tableWord(key, a[key]);
         const after = tableWord(key, b[key]);
-        if (before !== null && after !== null && before !== after) items.push(`${TABLE_LOOK[key].lead}: ${before} → ${after}`);
+        if (before !== null && after !== null && before !== after) items.push(TABLE_LOOK[key].said(before, after));
       }
       break;
     case 'list':
-      from('', listLabel, 'kind');
-      from('Numbering: ', orText('1'), 'numbering');
-      from('Start: ', orText('1'), 'start');
+      from(bare, listLabel, 'kind');
+      from((was, now) => uiFormat`Numbering: ${was} → ${now}`, orText('1'), 'numbering');
+      from((was, now) => uiFormat`Start: ${was} → ${now}`, orText('1'), 'start');
       break;
     case 'listItem':
-      if (has('checked')) items.push(b.checked === true ? 'Checked' : b.checked === false ? 'Unchecked' : 'Checkbox removed');
-      if (has('toggle') && (a.toggle === true) !== (b.toggle === true)) items.push(b.toggle === true ? 'Made toggle' : 'Made bullet');
+      if (has('checked')) items.push(b.checked === true ? uiText('Checked') : b.checked === false ? uiText('Unchecked') : uiText('Checkbox removed'));
+      if (has('toggle') && (a.toggle === true) !== (b.toggle === true)) items.push(b.toggle === true ? uiText('Made toggle') : uiText('Made bullet'));
       break;
     case 'cell': {
-      if (has('header')) items.push(b.header === true ? 'Made header cell' : 'Made body cell');
+      if (has('header')) items.push(b.header === true ? uiText('Made header cell') : uiText('Made body cell'));
       const area = (attrs: Record<string, unknown>) => (Number(attrs.colspan) || 1) * (Number(attrs.rowspan) || 1);
-      if (has('colspan') || has('rowspan')) items.push(area(b) > area(a) ? 'Merged cells' : 'Split cells');
-      from('Cell background: ', orText('none'), 'background');
-      from('Cell alignment: ', orText('left'), 'align');
-      if (has('colwidth')) items.push('Column resized');
+      if (has('colspan') || has('rowspan')) items.push(area(b) > area(a) ? uiText('Merged cells') : uiText('Split cells'));
+      from((was, now) => uiFormat`Cell background: ${was} → ${now}`, value => valueWord(orText('none')(value)), 'background');
+      from((was, now) => uiFormat`Cell alignment: ${was} → ${now}`, value => valueWord(orText('left')(value)), 'align');
+      if (has('colwidth')) items.push(uiText('Column resized'));
       break;
     }
     case 'codeBlock':
       // A table of contents is no language of code: the block became one, or stopped being one.
       if (nodeLabel(old) !== nodeLabel(fresh)) items.push(`${nodeLabel(old)} → ${nodeLabel(fresh)}`);
-      else from('Code language: ', orText('plain'), 'language');
+      else from((was, now) => uiFormat`Code language: ${was} → ${now}`, value => (typeof value === 'string' && value !== '' ? value : uiText('plain')), 'language');
       break;
   }
-  return items.length ? items.join('; ') : `${nodeLabel(fresh)} changed`;
+  return items.length ? several(items) : uiFormat`${nodeLabel(fresh)} changed`;
 }
 
-const MARK_LABELS: Record<string, string> = { bold: 'Bold', italic: 'Italic', underline: 'Underline', strike: 'Strikethrough', code: 'Code', link: 'Link', highlight: 'Highlight', fontSize: 'Font size', fontFamily: 'Font', baseline: 'Superscript or subscript' };
+const MARK_LABELS: Record<string, () => string> = {
+  bold: () => uiText('Bold'),
+  italic: () => uiText('Italic'),
+  underline: () => uiText('Underline'),
+  strike: () => uiText('Strikethrough'),
+  code: () => uiText('Code'),
+  link: () => uiText('Link'),
+  highlight: () => uiText('Highlight'),
+  fontSize: () => uiText('Font size'),
+  fontFamily: () => uiText('Font'),
+  baseline: () => uiText('Superscript or subscript'),
+};
+/** A colour's name where it starts a change's words. */
+const COLOR_NAMES: Record<string, () => string> = {
+  grey: () => uiText('Grey'),
+  red: () => uiText('Red'),
+  orange: () => uiText('Orange'),
+  yellow: () => uiText('Yellow'),
+  green: () => uiText('Green'),
+  teal: () => uiText('Teal'),
+  blue: () => uiText('Blue'),
+  purple: () => uiText('Purple'),
+  pink: () => uiText('Pink'),
+  'theme-muted': () => uiText('Theme-muted'),
+  'theme-accent-light': () => uiText('Theme-accent-light'),
+  'theme-accent': () => uiText('Theme-accent'),
+  'theme-accent-dark': () => uiText('Theme-accent-dark'),
+  'theme-surface': () => uiText('Theme-surface'),
+  'theme-header': () => uiText('Theme-header'),
+  'theme-accent-tint': () => uiText('Theme-accent-tint'),
+};
 const SUMMARY_ORDER = ['bold', 'italic', 'underline', 'strike', 'code', 'link', 'highlight', 'textColor', 'fontSize', 'fontFamily', 'baseline'] as const;
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const colorName = (color: string) => (Object.hasOwn(COLOR_NAMES, color) ? COLOR_NAMES[color]!() : capital(color));
 const highlightColor = (value: unknown) => (typeof value === 'string' && value !== '' ? value : 'yellow');
 const textColor = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
 
@@ -594,9 +658,9 @@ export function shortLink(href: unknown): string | null {
 }
 
 const FONT_WORDS: Record<string, string> = {
-  sans: 'Sans',
-  serif: 'Serif',
-  mono: 'Mono',
+  sans: uiText('Sans'),
+  serif: uiText('Serif'),
+  mono: uiText('Mono'),
   arial: 'Arial',
   courier: 'Courier New',
   georgia: 'Georgia',
@@ -604,7 +668,7 @@ const FONT_WORDS: Record<string, string> = {
   times: 'Times New Roman',
   verdana: 'Verdana',
 };
-const BASELINE_WORDS: Record<string, string> = { super: 'Superscript', sub: 'Subscript' };
+const BASELINE_WORDS: Record<string, string> = { super: uiText('Superscript'), sub: uiText('Subscript') };
 
 /** A size in points as the change says it ("10.5"): whole or half points from 1 to 400; else `null`. */
 function sizeWord(value: unknown): string | null {
@@ -615,17 +679,25 @@ function sizeWord(value: unknown): string | null {
 
 /** How a size, font or baseline reads in a change: its own words, or `null` when it has none. */
 const TEXT_STYLE_WORDS = {
-  fontSize: { noun: 'Font size', word: sizeWord, worn: (word: string) => `Font size ${word}`, swapped: (a: string, b: string) => `Font size ${a} → ${b}` },
+  fontSize: {
+    noun: () => uiText('Font size'),
+    word: sizeWord,
+    added: (word: string) => uiFormat`Font size ${word} added`,
+    removed: (word: string) => uiFormat`Font size ${word} removed`,
+    swapped: (a: string, b: string) => uiFormat`Font size ${a} → ${b}`,
+  },
   fontFamily: {
-    noun: 'Font',
+    noun: () => uiText('Font'),
     word: (value: unknown) => (typeof value === 'string' ? (FONT_WORDS[value] ?? null) : null),
-    worn: (word: string) => `${word} font`,
-    swapped: (a: string, b: string) => `Font ${a} → ${b}`,
+    added: (word: string) => uiFormat`${word} font added`,
+    removed: (word: string) => uiFormat`${word} font removed`,
+    swapped: (a: string, b: string) => uiFormat`Font ${a} → ${b}`,
   },
   baseline: {
-    noun: 'Superscript or subscript',
+    noun: () => uiText('Superscript or subscript'),
     word: (value: unknown) => (typeof value === 'string' ? (BASELINE_WORDS[value] ?? null) : null),
-    worn: (word: string) => word,
+    added: (word: string) => uiFormat`${word} added`,
+    removed: (word: string) => uiFormat`${word} removed`,
     swapped: (a: string, b: string) => `${a} → ${b}`,
   },
 } as const;
@@ -634,9 +706,9 @@ function textStyleChange(name: keyof typeof TEXT_STYLE_WORDS, was: unknown, now:
   const words = TEXT_STYLE_WORDS[name];
   const before = words.word(was);
   const after = words.word(now);
-  if (was === undefined) return `${after === null ? words.noun : words.worn(after)} added`;
-  if (now === undefined) return `${before === null ? words.noun : words.worn(before)} removed`;
-  return before === null || after === null || before === after ? `${words.noun} changed` : words.swapped(before, after);
+  if (was === undefined) return after === null ? uiFormat`${words.noun()} added` : words.added(after);
+  if (now === undefined) return before === null ? uiFormat`${words.noun()} removed` : words.removed(before);
+  return before === null || after === null || before === after ? uiFormat`${words.noun()} changed` : words.swapped(before, after);
 }
 
 /** What changed in a run's formatting ("Bold added", "Link added: https://a.com", "Highlight yellow → green"); `null`: none. */
@@ -646,30 +718,30 @@ export function marksSummary(before: Marks | undefined, after: Marks | undefined
     const was = before?.[name];
     const now = after?.[name];
     if ((was ?? undefined) === (now ?? undefined)) continue;
-    const label = MARK_LABELS[name] ?? capital(name);
+    const label = MARK_LABELS[name]?.() ?? capital(name);
     if (name === 'fontSize' || name === 'fontFamily' || name === 'baseline') {
       items.push(textStyleChange(name, was, now));
       continue;
     }
     if (was === undefined) {
-      if (name === 'highlight') items.push(`${capital(highlightColor(now))} highlight added`);
-      else if (name === 'textColor') items.push(textColor(now) ? `${capital(textColor(now)!)} text color added` : 'Text color added');
-      else if (name === 'link') items.push(shortLink(now) ? `Link added: ${shortLink(now)}` : 'Link added');
-      else items.push(`${label} added`);
+      if (name === 'highlight') items.push(uiFormat`${colorName(highlightColor(now))} highlight added`);
+      else if (name === 'textColor') items.push(textColor(now) ? uiFormat`${colorName(textColor(now)!)} text color added` : uiText('Text color added'));
+      else if (name === 'link') items.push(shortLink(now) ? uiFormat`Link added: ${shortLink(now)}` : uiText('Link added'));
+      else items.push(uiFormat`${label} added`);
     } else if (now === undefined) {
-      if (name === 'highlight') items.push(`${capital(highlightColor(was))} highlight removed`);
-      else if (name === 'textColor') items.push(textColor(was) ? `${capital(textColor(was)!)} text color removed` : 'Text color removed');
-      else if (name === 'link') items.push(shortLink(was) ? `Link removed: ${shortLink(was)}` : 'Link removed');
-      else items.push(`${label} removed`);
-    } else if (name === 'highlight') items.push(`Highlight ${highlightColor(was)} → ${highlightColor(now)}`);
-    else if (name === 'textColor') items.push(textColor(was) && textColor(now) ? `Text color ${textColor(was)} → ${textColor(now)}` : 'Text color changed');
+      if (name === 'highlight') items.push(uiFormat`${colorName(highlightColor(was))} highlight removed`);
+      else if (name === 'textColor') items.push(textColor(was) ? uiFormat`${colorName(textColor(was)!)} text color removed` : uiText('Text color removed'));
+      else if (name === 'link') items.push(shortLink(was) ? uiFormat`Link removed: ${shortLink(was)}` : uiText('Link removed'));
+      else items.push(uiFormat`${label} removed`);
+    } else if (name === 'highlight') items.push(uiFormat`Highlight ${valueWord(highlightColor(was))} → ${valueWord(highlightColor(now))}`);
+    else if (name === 'textColor') items.push(textColor(was) && textColor(now) ? uiFormat`Text color ${valueWord(textColor(was)!)} → ${valueWord(textColor(now)!)}` : uiText('Text color changed'));
     else if (name === 'link') {
       const x = shortLink(was);
       const y = shortLink(now);
-      items.push(x !== null && y !== null && x !== y ? `Link changed: ${x} → ${y}` : 'Link changed');
-    } else items.push(`${label} changed`);
+      items.push(x !== null && y !== null && x !== y ? uiFormat`Link changed: ${x} → ${y}` : uiText('Link changed'));
+    } else items.push(uiFormat`${label} changed`);
   }
-  return items.length ? items.join(', ') : null;
+  return items.length ? clauses(items) : null;
 }
 
 // ---- sequences -----------------------------------------------------------------------------------------------------

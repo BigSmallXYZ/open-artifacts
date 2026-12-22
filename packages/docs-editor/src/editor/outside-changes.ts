@@ -6,6 +6,7 @@
  * fighting it and lets its changes through.
  */
 import type { Mark, Node as PMNode } from 'prosemirror-model';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 /** What one read off the page changed, against the document before it. */
 export interface ReadShape {
@@ -149,13 +150,13 @@ export function readIsDropped(shape: ReadShape, read: ReadContext): boolean {
 export const MADE_HERE = 'docMadeHere';
 
 export const OUTSIDE_WORDS = {
-  dropped: 'Something on this page, such as a browser extension, changed this document. That change wasn\u2019t saved.',
-  rewriter: 'Something on this page, likely a browser extension, changed this document. Those changes weren\u2019t saved. If you don\u2019t need it, turn it off for this site and reload.',
-  rewritten: 'Something on this page, likely a browser extension, is changing this document. Its changes may now be saved. If you don\u2019t need it, turn it off for this site and reload.',
-  toolPaused: 'A browser extension made several changes to this document in quick succession, and the last one was not kept. If you asked for it, ask again in a minute.',
-  formatting: 'Something on this page added formatting. It shows only on your screen and wasn\u2019t saved.',
-  notKept: 'A change made by other software on this page was not kept',
-  moreNotKept: (count: number) => `${count} more changes by other software on this page were not kept`,
+  dropped: uiText('Something on this page, such as a browser extension, changed this document. That change wasn\u2019t saved.'),
+  rewriter: uiText('Something on this page, likely a browser extension, changed this document. Those changes weren\u2019t saved. If you don\u2019t need it, turn it off for this site and reload.'),
+  rewritten: uiText('Something on this page, likely a browser extension, is changing this document. Its changes may now be saved. If you don\u2019t need it, turn it off for this site and reload.'),
+  toolPaused: uiText('A browser extension made several changes to this document in quick succession, and the last one was not kept. If you asked for it, ask again in a minute.'),
+  formatting: uiText('Something on this page added formatting. It shows only on your screen and wasn\u2019t saved.'),
+  notKept: uiText('A change made by other software on this page was not kept'),
+  moreNotKept: (count: number) => uiFormat`${count} more changes by other software on this page were not kept`,
 };
 
 export type OutsideSaid = keyof Omit<typeof OUTSIDE_WORDS, 'moreNotKept'>;

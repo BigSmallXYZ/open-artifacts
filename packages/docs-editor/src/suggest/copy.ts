@@ -6,6 +6,7 @@
  * leave suggested words where they are and take the rest. What a copy held is remembered, so pasting it back over the
  * same suggestion, or after a suggestion in it has been decided, is refused.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { Fragment, type Mark, type Node as PMNode, Slice } from 'prosemirror-model';
 import { type EditorState, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
 import { dropPoint } from 'prosemirror-transform';
@@ -16,19 +17,19 @@ import { suggestingNow } from './mode.ts';
 import { showNotice } from './store.ts';
 
 export const CLIPBOARD_WORDS = {
-  leftOut: 'Some suggested text in what you copied was left out.',
-  onlySuggested: 'Nothing was copied: what you selected can\u2019t be copied until the suggestion is accepted.',
-  notMade: 'Couldn\u2019t copy. Try again.',
-  cutLeft: 'Some suggested text in what you cut stayed where it was.',
-  pasteOver: 'Nothing was pasted: the place you pasted into holds a pending suggestion. Paste it somewhere else.',
-  pasteOfRejected: 'Nothing was pasted: a suggestion in what you copied has changed since you copied it. Copy the text again.',
-  dragLeft: 'Some suggested text in what you dragged stayed where it was; the rest moved.',
-  dragCopyLeft: 'The suggested additions in what you dragged were not copied; the rest was.',
-  dragCopyOnly: 'Nothing was copied: all the text you dragged is still only suggested, and can be copied once it is accepted.',
-  dragMoveNotMade: 'That move was not made, so nothing changed; select it again and try once more.',
-  dragCopyNotMade: 'That copy was not made, so nothing changed; select it again and try once more.',
-  dragGone: 'Nothing changed: what you were dragging was removed while you were dragging it.',
-  crossesPending: 'That change would move something into or out of a pending suggestion, so nothing changed; accept or reject that suggestion, then try again.',
+  leftOut: uiText('Some suggested text in what you copied was left out.'),
+  onlySuggested: uiText('Nothing was copied: what you selected can\u2019t be copied until the suggestion is accepted.'),
+  notMade: uiText('Couldn\u2019t copy. Try again.'),
+  cutLeft: uiText('Some suggested text in what you cut stayed where it was.'),
+  pasteOver: uiText('Nothing was pasted: the place you pasted into holds a pending suggestion. Paste it somewhere else.'),
+  pasteOfRejected: uiText('Nothing was pasted: a suggestion in what you copied has changed since you copied it. Copy the text again.'),
+  dragLeft: uiText('Some suggested text in what you dragged stayed where it was; the rest moved.'),
+  dragCopyLeft: uiText('The suggested additions in what you dragged were not copied; the rest was.'),
+  dragCopyOnly: uiText('Nothing was copied: all the text you dragged is still only suggested, and can be copied once it is accepted.'),
+  dragMoveNotMade: uiText('That move was not made, so nothing changed; select it again and try once more.'),
+  dragCopyNotMade: uiText('That copy was not made, so nothing changed; select it again and try once more.'),
+  dragGone: uiText('Nothing changed: what you were dragging was removed while you were dragging it.'),
+  crossesPending: uiText('That change would move something into or out of a pending suggestion, so nothing changed; accept or reject that suggestion, then try again.'),
 };
 
 /** Shown at the foot of the page and read out. */

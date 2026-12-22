@@ -1,13 +1,14 @@
 /** The dialog that adds a YouTube video by its link, or changes the link of one in the doc. */
 import { youtubeLinkOf } from '@openartifactsai/docs-core';
 import { Button, cn, Dialog, isComposingKey, TextInput } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { currentView } from '../editor/format.ts';
 import { getImages, setImages, useImages } from './store.ts';
 import { addVideoLink, changeVideoLink, LINK_WORDS, refusalWords } from './video-link.ts';
 import { lookUpVideo } from './video-title.ts';
 
-const HINT = 'Paste a link from YouTube. The video has to be open to anyone with the link.';
+const HINT = uiText('Paste a link from YouTube. The video has to be open to anyone with the link.');
 
 export function VideoLinkDialog(): ReactNode {
   const open = useImages(state => state.link);
@@ -64,12 +65,12 @@ export function VideoLinkDialog(): ReactNode {
     <Dialog
       open={!!open}
       onOpenChange={next => (next ? undefined : close())}
-      title={changing ? 'Change video link' : 'Embed a video'}
+      title={changing ? uiText('Change video link') : uiText('Embed a video')}
       footer={
         <>
-          <Button onClick={close}>Cancel</Button>
+          <Button onClick={close}>{uiText('Cancel')}</Button>
           <Button variant="primary" disabled={busy || !text.trim()} onClick={() => void submit()}>
-            {changing ? 'Change link' : 'Add video'}
+            {changing ? uiText('Change link') : uiText('Add video')}
           </Button>
         </>
       }
@@ -81,7 +82,7 @@ export function VideoLinkDialog(): ReactNode {
         inputMode="url"
         value={text}
         placeholder="https://…"
-        aria-label="Video link"
+        aria-label={uiText('Video link')}
         aria-invalid={!!problem}
         aria-describedby="doc-video-link-hint"
         className={cn('h-8', problem && 'border-danger focus:border-danger')}

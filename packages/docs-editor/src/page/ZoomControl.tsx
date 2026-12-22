@@ -22,6 +22,7 @@ import { writeDisplay } from './display.ts';
 import { WideTip } from './WideTip.tsx';
 import { toggleShortcuts } from '../topbar/ShortcutsDialog.tsx';
 import { type Zoom, setZoom, setZoomKeysLeft, useZoom, zoomBy, zoomKeyOf, zoomLabel, zoomPercent, zoomStep } from './zoom.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 const coarse = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches === true;
 
@@ -61,7 +62,7 @@ function ZoomRow(): ReactNode {
     const next = zoomStep(percent, direction);
     return (
       <ChromeMenuIconItem
-        label={direction === 'in' ? 'Zoom in' : 'Zoom out'}
+        label={direction === 'in' ? uiText('Zoom in') : uiText('Zoom out')}
         shortcut={keys ? `${MOD}${direction === 'in' ? '+' : '−'}` : undefined}
         keyShortcuts={keys ? (direction === 'in' ? 'Meta+= Control+=' : 'Meta+- Control+-') : undefined}
         describedBy={readoutId}
@@ -79,7 +80,7 @@ function ZoomRow(): ReactNode {
   };
   return (
     <div className="flex h-8 items-center justify-between gap-4 ps-2.5">
-      <span id={labelId}>Zoom</span>
+      <span id={labelId}>{uiText('Zoom')}</span>
       <div role="group" aria-labelledby={labelId} className="flex items-center">
         {step('out')}
         <span id={readoutId} className="inline-flex min-w-[4ch] justify-center px-1 tabular-nums" data-testid="doc-zoom-now">
@@ -100,13 +101,13 @@ function PageWidthRow(): ReactNode {
       <ChromeMenuItem
         checked={wide}
         checkAt="end"
-        description="Changes it for everyone"
+        description={uiText('Changes it for everyone')}
         onSelect={() => {
-          announce(wide ? 'Page is at default width' : 'Page is wide');
+          announce(wide ? uiText('Page is at default width') : uiText('Page is wide'));
           void writeDisplay('pageWidth', wide ? 'default' : 'wide');
         }}
       >
-        Make page wide
+        {uiText('Make page wide')}
       </ChromeMenuItem>
     </>
   );
@@ -128,14 +129,14 @@ function UndoRows(): ReactNode {
       <ChromeMenuSeparator />
       <ChromeMenuItem
         disabled={!canUndo}
-        reason={canUndo ? undefined : 'Nothing to undo yet'}
+        reason={canUndo ? undefined : uiText('Nothing to undo yet')}
         shortcut={`${MOD}Z`}
         onSelect={() => replay(false)}
       >
-        Undo
+        {uiText('Undo')}
       </ChromeMenuItem>
-      <ChromeMenuItem disabled={!canRedo} reason={canRedo ? undefined : 'Nothing to redo'} shortcut={`${SHIFT}${MOD}Z`} onSelect={() => replay(true)}>
-        Redo
+      <ChromeMenuItem disabled={!canRedo} reason={canRedo ? undefined : uiText('Nothing to redo')} shortcut={`${SHIFT}${MOD}Z`} onSelect={() => replay(true)}>
+        {uiText('Redo')}
       </ChromeMenuItem>
     </>
   );
@@ -154,7 +155,7 @@ export function ZoomControl(): ReactNode {
   if (!ready) return null;
   const label = zoomLabel(zoom, fit);
   const trigger = (
-    <ChromeButton aria-label={`Zoom, ${label}`} className="gap-1 px-2 tabular-nums data-[popup-open]:bg-chrome-hover" data-testid="doc-zoom">
+    <ChromeButton aria-label={uiFormat`Zoom, ${label}`} className="gap-1 px-2 tabular-nums data-[popup-open]:bg-chrome-hover" data-testid="doc-zoom">
       <span>{label}</span>
       <ChevronDown className="size-3.5 opacity-60" strokeWidth={1.75} />
     </ChromeButton>
@@ -162,26 +163,26 @@ export function ZoomControl(): ReactNode {
   return (
     <>
       <WideTip editable={canEdit} />
-      <ChromeMenu trigger={trigger} tip={{ label: 'Zoom' }} align="end">
+      <ChromeMenu trigger={trigger} tip={{ label: uiText('Zoom') }} align="end">
         <ZoomRow />
         <ChromeMenuSeparator />
-        <ChromeMenuItem onSelect={() => pick('fit')}>Fit to width</ChromeMenuItem>
+        <ChromeMenuItem onSelect={() => pick('fit')}>{uiText('Fit to width')}</ChromeMenuItem>
         <ChromeMenuItem checked={zoom === 100} checkAt="end" shortcut={keysLeft || coarse() ? undefined : `${MOD}0`} onSelect={() => pick(100)}>
           100%
         </ChromeMenuItem>
         <ChromeMenuSeparator />
         <ChromeMenuItem checked={keysLeft} checkAt="end" onSelect={() => setZoomKeysLeft(!keysLeft)}>
-          Zoom shortcuts enlarge everything
+          {uiText('Zoom shortcuts enlarge everything')}
         </ChromeMenuItem>
         {canEdit ? <PageWidthRow /> : null}
         {editing ? <UndoRows /> : null}
         <ChromeMenuSeparator />
         <ChromeMenuItem shortcut={`${MOD}F`} onSelect={() => setTimeout(() => openFind('replace'), 0)}>
-          Find and replace
+          {uiText('Find and replace')}
         </ChromeMenuItem>
         {coarse() ? null : (
           <ChromeMenuItem shortcut={`${MOD}/`} onSelect={() => setTimeout(toggleShortcuts, 0)}>
-            Keyboard shortcuts
+            {uiText('Keyboard shortcuts')}
           </ChromeMenuItem>
         )}
         {!foot || !hasView ? <Slot name="more" /> : null}

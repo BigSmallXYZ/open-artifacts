@@ -6,6 +6,7 @@ import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { suggestingNow } from '../suggest/mode.ts';
 import { analyzeDoc, type SpellingIssue } from './rules.ts';
 import { closeFixCard, openFixCard, setBatchCount, useSpelling } from './store.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 export const SPELLING_REFRESH = 'spelling:refresh';
 
@@ -43,7 +44,7 @@ export function applySpellingFix(view: EditorView, issue: SpellingIssue, replace
   const tr = closeHistory(view.state.tr).insertText(replacement, issue.from, issue.to);
   view.dispatch(tr);
   closeFixCard();
-  announce(`Changed to ${replacement}`);
+  announce(uiFormat`Changed to ${replacement}`);
   view.focus();
   return true;
 }
@@ -52,7 +53,7 @@ export function applyAllQuickFixes(view: EditorView): number {
   if (view.isDestroyed || !view.editable || suggestingNow()) return 0;
   const issues = spellingIssuesOf(view);
   if (!issues.length) {
-    announce('Nothing to fix');
+    announce(uiText('Nothing to fix'));
     return 0;
   }
   const tr = closeHistory(view.state.tr);
@@ -71,7 +72,7 @@ export function applyAllQuickFixes(view: EditorView): number {
   closeFixCard();
   view.dispatch(closeHistory(view.state.tr));
   setBatchCount(count);
-  announce(count === 1 ? '1 quick fix made' : `${count} quick fixes made`);
+  announce(count === 1 ? uiText('1 quick fix made') : uiFormat`${count} quick fixes made`);
   view.focus();
   return count;
 }

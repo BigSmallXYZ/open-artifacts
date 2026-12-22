@@ -16,6 +16,7 @@ import type {
   Viewer,
 } from '@openartifactsai/runtime';
 import { connectHost, sessionSlot, type RoleAbilities } from '@openartifactsai/editor-kit';
+import { uiText } from '@openartifactsai/ui/language';
 
 export interface Session extends RoleAbilities {
   doc: DocCapability;
@@ -40,7 +41,7 @@ export const maybeSession = slot.maybeSession;
 export async function startSession(): Promise<Session> {
   const { caps, viewer, abilities, shell } = await connectHost(['doc', 'comments', 'assets', 'agent', 'room', 'downloads', 'sample', 'media']);
   const { doc, comments, assets, agent, room, downloads } = caps;
-  if (!doc) throw new Error('This page could not reach its doc. Open it again from your agent.');
+  if (!doc) throw new Error(uiText('This page could not reach its doc. Open it again from your agent.'));
   const peerId = (await room?.self().catch(() => null)) ?? viewer.id;
   return slot.set({ doc, comments, assets, agent, room, sample: viewer.role === 'owner' ? caps.sample : null, media: viewer.role === 'owner' ? caps.media : null, downloads: abilities.canSaveToHost ? downloads : null, viewer, peerId, ...abilities, shell });
 }

@@ -10,6 +10,7 @@ import {
 } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { displayOf, getDocs, setDocs, useDisplay, useDocs } from '../app/store.ts';
@@ -51,7 +52,7 @@ function persistCustomThemes(list: SavedCustomTheme[]): boolean {
   try {
     localStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(list));
   } catch {
-    toast.add({ title: 'Couldn\u2019t change your themes. Try again.', type: 'error' });
+    toast.add({ title: uiText('Couldn\u2019t change your themes. Try again.'), type: 'error' });
     return false;
   }
   useThemeUi.setState({ customThemes: list });
@@ -77,7 +78,7 @@ function persistDefaultThemeId(id: string | null): boolean {
     }
     return true;
   } catch {
-    toast.add({ title: 'Couldn\u2019t save the default theme. Try again.', type: 'error' });
+    toast.add({ title: uiText('Couldn\u2019t save the default theme. Try again.'), type: 'error' });
     return false;
   }
 }
@@ -97,6 +98,27 @@ export const useThemeUi = create<ThemeUiState>(() => ({
   undoStack: [],
   redoStack: [],
 }));
+
+/** The built-in themes' names as they are shown; a document keeps the English one. */
+const BUILT_IN_NAMES: Record<string, () => string> = {
+  original: () => uiText('Original'),
+  modern: () => uiText('Modern'),
+  warm: () => uiText('Warm'),
+  classic: () => uiText('Classic'),
+  editorial: () => uiText('Editorial'),
+  academic: () => uiText('Academic'),
+  business: () => uiText('Business'),
+  technical: () => uiText('Technical'),
+  bold: () => uiText('Bold'),
+  soft: () => uiText('Soft'),
+};
+
+/** What a theme is called on screen: a built-in one in the reader's language, any other by its own name. */
+export function themeName(theme: { id?: string; name?: string }): string {
+  const builtIn = BUILT_IN_THEME_MAP.get(theme.id ?? '');
+  if (builtIn && builtIn.name === theme.name) return BUILT_IN_NAMES[builtIn.id]?.() ?? builtIn.name;
+  return theme.name ?? '';
+}
 
 export function openRightPanel(mode: 'theme' | 'format'): void {
   // Close mutually exclusive right-hand panels (history, comments list).
@@ -156,7 +178,7 @@ export async function applyDocTheme(next: DocTheme | null, note?: string): Promi
     undoStack: [...state.undoStack.slice(-24), before],
     redoStack: [],
   }));
-  announce(note ?? (cleaned?.name ? `Theme changed to ${cleaned.name}` : 'Theme reset to Original'));
+  announce(note ?? (cleaned?.name ? uiFormat`Theme changed to ${themeName(cleaned)}` : uiText('Theme reset to Original')));
   return true;
 }
 
@@ -171,7 +193,7 @@ export async function undoThemeChange(): Promise<boolean> {
     undoStack: undoStack.slice(0, -1),
     redoStack: [...redoStack.slice(-24), current],
   });
-  announce('Theme undone');
+  announce(uiText('Theme undone'));
   return true;
 }
 
@@ -186,7 +208,7 @@ export async function redoThemeChange(): Promise<boolean> {
     undoStack: [...undoStack.slice(-24), current],
     redoStack: redoStack.slice(0, -1),
   });
-  announce('Theme redone');
+  announce(uiText('Theme redone'));
   return true;
 }
 
@@ -195,7 +217,7 @@ export function saveCustomTheme(name: string, source: DocTheme): SavedCustomThem
   if (!trimmed) return null;
   const current = useThemeUi.getState().customThemes;
   if (current.length >= MAX_CUSTOM_THEMES) {
-    toast.add({ title: `You can save up to ${MAX_CUSTOM_THEMES} custom themes. Delete one to add another.`, type: 'error' });
+    toast.add({ title: uiFormat`You can save up to ${MAX_CUSTOM_THEMES} custom themes. Delete one to add another.`, type: 'error' });
     return null;
   }
   const id = `custom-${Date.now().toString(36)}`;
@@ -203,7 +225,7 @@ export function saveCustomTheme(name: string, source: DocTheme): SavedCustomThem
   if (!cleaned) return null;
   const saved: SavedCustomTheme = { ...cleaned, id, name: trimmed };
   if (!persistCustomThemes([...current, saved])) return null;
-  toast.add({ title: `Saved theme \u201c${trimmed}\u201d`, type: 'success' });
+  toast.add({ title: uiFormat`Saved theme \u201c${trimmed}\u201d`, type: 'success' });
   return saved;
 }
 
@@ -214,7 +236,7 @@ export function updateCustomTheme(theme: DocTheme): void {
   if (!saved || !clean) return;
   const updated = { ...clean, id: saved.id, name: saved.name };
   if (persistCustomThemes(customThemes.map(item => item === saved ? updated : item)))
-    toast.add({ title: `Updated theme \u201c${saved.name}\u201d`, type: 'success' });
+    toast.add({ title: uiFormat`Updated theme \u201c${saved.name}\u201d`, type: 'success' });
 }
 
 export function deleteCustomTheme(id: string): void {
@@ -224,13 +246,13 @@ export function deleteCustomTheme(id: string): void {
   const next = state.customThemes.filter(item => item.id !== id);
   if (!persistCustomThemes(next)) return;
   if (state.defaultThemeId === id) setDefaultNewDocTheme(null);
-  toast.add({ title: `Deleted theme \u201c${target.name}\u201d` });
+  toast.add({ title: uiFormat`Deleted theme \u201c${target.name}\u201d` });
 }
 
 export function setDefaultNewDocTheme(id: string | null): void {
   if (!persistDefaultThemeId(id)) return;
   useThemeUi.setState({ defaultThemeId: id });
-  announce(id ? 'Theme set for new Docs' : 'Cleared default theme for new Docs');
+  announce(id ? uiText('Theme set for new Docs') : uiText('Cleared default theme for new Docs'));
 }
 
 /** Tracks whether the page currently renders in dark mode (`data-theme="dark"` or system dark scheme). */

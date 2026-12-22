@@ -5,7 +5,9 @@
  */
 import { FIRST_REV, MAX_VERSIONS } from '@openartifactsai/docs-core';
 import type { DocVersion } from '@openartifactsai/runtime/doc-api';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { nameOfPerson } from '../app/people.ts';
+import { dateLocale } from '../i18n/dates.ts';
 
 export type RowKind = 'current' | 'single' | 'restore' | 'group';
 
@@ -75,15 +77,15 @@ export interface Person {
 
 /** Who made a version: a person by name, the agent, or auto-save for what the tab held before its history began. */
 export function whoOf(version: DocVersion, me: Person | null): string {
-  if (version.by === 'agent') return 'Agent';
-  if (version.by === 'system') return 'auto-save';
-  if (!version.user) return 'Someone';
+  if (version.by === 'agent') return uiText('Agent');
+  if (version.by === 'system') return uiText('auto-save');
+  if (!version.user) return uiText('Someone');
   if (me && me.id === version.user) return me.name;
   // An id that is an address still says who; an opaque one (a guest's) doesn't.
-  return version.name || nameOfPerson(version.user) || (version.user.includes('@') ? version.user : 'Someone');
+  return version.name || nameOfPerson(version.user) || (version.user.includes('@') ? version.user : uiText('Someone'));
 }
 
-export const versionsLabel = (count: number) => `${count} ${count === 1 ? 'version' : 'versions'}`;
+export const versionsLabel = (count: number) => (count === 1 ? uiFormat`${count} version` : uiFormat`${count} versions`);
 
 /** The local calendar day of a time, as a key. */
 export function dayKey(at: string): string {
@@ -94,38 +96,38 @@ export function dayKey(at: string): string {
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
 /** A day by name: Today, Yesterday, a weekday within the week, else its date (with the year when not this one). */
-export function dayLabel(at: string, now: Date = new Date(), locale?: string): string {
+export function dayLabel(at: string, now: Date = new Date(), locale: string | undefined = dateLocale()): string {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return '';
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
+  if (days <= 0) return uiText('Today');
+  if (days === 1) return uiText('Yesterday');
   if (days < 7) return date.toLocaleDateString(locale, { weekday: 'long' });
   if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString(locale, { month: 'long', day: 'numeric' });
   return date.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-export function timeLabel(at: string, locale?: string): string {
+export function timeLabel(at: string, locale: string | undefined = dateLocale()): string {
   const date = new Date(at);
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 }
 
 /** "Today at 3:04 PM", "Monday at 9:12 AM", "March 5 at 10:00 AM". */
-export function whenLabel(at: string, now: Date = new Date(), locale?: string): string {
+export function whenLabel(at: string, now: Date = new Date(), locale: string | undefined = dateLocale()): string {
   const day = dayLabel(at, now, locale);
   const time = timeLabel(at, locale);
-  return day && time ? `${day} at ${time}` : time;
+  return day && time ? uiFormat`${day} at ${time}` : time;
 }
 
 /** The full date and time, for a tooltip. */
-export function fullTime(at: string, locale?: string): string {
+export function fullTime(at: string, locale: string | undefined = dateLocale()): string {
   const date = new Date(at);
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(locale);
 }
 
 /** What a restore row says it brought back: the version's time when it is in the list, else its rev. */
-export function restoredLabel(version: DocVersion, versions: readonly DocVersion[], now: Date = new Date(), locale?: string): string | null {
+export function restoredLabel(version: DocVersion, versions: readonly DocVersion[], now: Date = new Date(), locale: string | undefined = dateLocale()): string | null {
   if (version.restoredFrom === undefined) return null;
   const source = versions.find(item => item.rev === version.restoredFrom);
-  return source ? `Restored from ${whenLabel(source.at, now, locale)}` : `Restored from rev ${version.restoredFrom}`;
+  return source ? uiFormat`Restored from ${whenLabel(source.at, now, locale)}` : uiFormat`Restored from rev ${version.restoredFrom}`;
 }

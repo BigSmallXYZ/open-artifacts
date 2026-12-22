@@ -50,6 +50,7 @@ import { outsideChangesPlugin } from './outside-plugin.ts';
 import { struckTypingPlugin } from '../suggest/struck-typing.ts';
 import { typedGonePlugin } from '../suggest/typed-gone.ts';
 import { typedOverPlugin } from '../suggest/typed-over-plugin.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 const { nodes } = schema;
 
@@ -119,7 +120,7 @@ function emptyLineHint(text: string): Plugin {
         const doc = state.doc;
         const only = doc.childCount === 1;
         const draft = maybeSession()?.sample && !suggestingNow() && !$from.parent.attrs.suggestId;
-        const label = draft ? '/ to insert, Space to draft' : only ? 'Start writing, or type / for more' : text;
+        const label = draft ? uiText('/ to insert, Space to draft') : only ? uiText('Start writing, or type / for more') : text;
         return DecorationSet.create(doc, [Decoration.node($from.before(), $from.after(), { class: 'doc-empty-hint', 'data-hint': label })]);
       },
     },
@@ -198,7 +199,7 @@ export function docPlugins(actions: EditorActions, options: { writable: boolean 
     plugins.unshift(fullTableResizePlugin());
     // A change no one typed is refused before any other plugin sees it.
     plugins.unshift(outsideChangesPlugin());
-    plugins.push(emptyLineHint('Type / for more'));
+    plugins.push(emptyLineHint(uiText('Type / for more')));
     plugins.push(captionsPlugin());
     plugins.push(typedGonePlugin(), struckTypingPlugin());
     plugins.unshift(typedOverPlugin());

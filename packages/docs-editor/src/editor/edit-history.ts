@@ -3,16 +3,17 @@ import { history, isHistoryTransaction, redo as redoStep, undo as undoStep } fro
 import type { Node } from 'prosemirror-model';
 import { type Command, type EditorState, Plugin, PluginKey, type Transaction } from 'prosemirror-state';
 import { ReplaceStep, type Step, type StepMap } from 'prosemirror-transform';
+import { uiText } from '@openartifactsai/ui/language';
 
 export const HISTORY_WORDS = {
-  rewritten: 'Nothing more to undo here because the text changed after you edited it.',
-  skipped: 'Undo skipped one or more edits because the text changed after you made them.',
-  gone: 'Nothing more to undo here \u2014 the earlier steps no longer match the document.',
-  passed: 'Undo passed over a step that no longer matches the document.',
-  redo: 'That can\u2019t be redone anymore, so this redo didn\u2019t change anything.',
-  partial: 'Only part of that undo or redo could be made because the document has changed there since, so the page shows what\u2019s saved.',
-  agentBusy: 'Can\u2019t undo Agent\u2019s edit until it\u2019s done.',
-  undidYoursNotAgent: 'Undid your edit, not Agent\u2019s. Ask Agent to take back its edit.',
+  rewritten: uiText('Nothing more to undo here because the text changed after you edited it.'),
+  skipped: uiText('Undo skipped one or more edits because the text changed after you made them.'),
+  gone: uiText('Nothing more to undo here \u2014 the earlier steps no longer match the document.'),
+  passed: uiText('Undo passed over a step that no longer matches the document.'),
+  redo: uiText('That can\u2019t be redone anymore, so this redo didn\u2019t change anything.'),
+  partial: uiText('Only part of that undo or redo could be made because the document has changed there since, so the page shows what\u2019s saved.'),
+  agentBusy: uiText('Can\u2019t undo Agent\u2019s edit until it\u2019s done.'),
+  undidYoursNotAgent: uiText('Undid your edit, not Agent\u2019s. Ask Agent to take back its edit.'),
 } as const;
 
 // The history plugin supplies the inverse steps, grouped by selection bookmarks. Its public

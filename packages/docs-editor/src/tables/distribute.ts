@@ -1,13 +1,14 @@
 /** Distribute columns: every column of a table gets the same share of the width they take up together. */
 
 import { readSettingChanges } from '@openartifactsai/docs-core';
+import { uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode } from 'prosemirror-model';
 import { TableMap } from 'prosemirror-tables';
 
 /** A column width proposed in the table and still open (not the person's own, in Suggesting). */
-export const DISTRIBUTE_PENDING = 'A column width suggested in this table is still waiting for an answer, so the columns were not changed. Accept or reject that suggestion, then try again.';
+export const DISTRIBUTE_PENDING = uiText('A column width suggested in this table is still waiting for an answer, so the columns were not changed. Accept or reject that suggestion, then try again.');
 /** In Suggesting, rows or columns proposed in the table leave too few columns to even out. */
-export const DISTRIBUTE_PARTLY = 'A row or column suggested in this table is still waiting for an answer, so the columns were not changed. Accept or reject that suggestion, then try again.';
+export const DISTRIBUTE_PARTLY = uiText('A row or column suggested in this table is still waiting for an answer, so the columns were not changed. Accept or reject that suggestion, then try again.');
 
 const opOf = (node: PMNode | null | undefined): string | null => (node && typeof node.attrs.suggestOp === 'string' && node.attrs.suggestId ? node.attrs.suggestOp : null);
 

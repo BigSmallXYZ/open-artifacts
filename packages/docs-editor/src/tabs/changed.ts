@@ -1,11 +1,12 @@
 /** Tabs the agent wrote to while the person was on another one: marked in the tab list until they are opened. */
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { create } from 'zustand';
 import { getDocs, useDocs } from '../app/store.ts';
 
 export const TAB_CHANGED_WORDS = {
-  row: (name: string) => `${name}, changed`,
-  some: 'A tab has changed',
-  elsewhere: (name: string) => `${name}, changes elsewhere`,
+  row: (name: string) => uiFormat`${name}, changed`,
+  some: uiText('A tab has changed'),
+  elsewhere: (name: string) => uiFormat`${name}, changes elsewhere`,
 } as const;
 
 export const useChangedTabs = create<{ tabs: ReadonlySet<string> }>(() => ({ tabs: new Set<string>() }));

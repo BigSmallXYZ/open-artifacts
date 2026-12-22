@@ -1,5 +1,6 @@
 /** A version's text, drawn read-only in the page's schema, with what it changed highlighted when asked. */
 import type { DocState } from '@openartifactsai/docs-core';
+import { uiText } from '@openartifactsai/ui/language';
 import { EditorState } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
@@ -21,7 +22,7 @@ interface VersionTextProps {
   missWords?: string;
 }
 
-export const VERSION_IMAGE_MISS = 'Image isn’t available for this version';
+export const VERSION_IMAGE_MISS = uiText('Image isn’t available for this version');
 
 export function VersionText({ doc, base = null, active = null, missWords = VERSION_IMAGE_MISS }: VersionTextProps): ReactNode {
   const host = useRef<HTMLDivElement>(null);
@@ -42,7 +43,7 @@ export function VersionText({ doc, base = null, active = null, missWords = VERSI
       nodeViews: editorNodeViews(),
       clipboardTextSerializer: clipboardWords,
       editable: () => false,
-      attributes: state => ({ class: 'doc-text doc-version-text', 'aria-readonly': 'true', 'aria-label': 'Version preview', ...scriptAttributes(state.doc) }),
+      attributes: state => ({ class: 'doc-text doc-version-text', 'aria-readonly': 'true', 'aria-label': uiText('Version preview'), ...scriptAttributes(state.doc) }),
       dispatchTransaction: () => undefined,
     });
     view.current = editor;

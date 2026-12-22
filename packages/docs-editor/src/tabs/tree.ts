@@ -3,6 +3,7 @@
  * the doc's tab entries (`['tabs', id]`) the page sends.
  */
 import type { DocFile } from '@openartifactsai/runtime/doc-api';
+import { uiFormat } from '@openartifactsai/ui/language';
 import { keyAfterAll, keyAmong } from './order-key.ts';
 
 export interface TabNode {
@@ -101,27 +102,34 @@ export function displayNames(nodes: readonly TabNode[]): Map<string, string> {
   let index = 0;
   for (const { node } of flatten(nodes)) {
     index += 1;
-    names.set(node.id, isUntitled(node.file.name) ? `Tab ${index}` : node.file.name);
+    names.set(node.id, isUntitled(node.file.name) ? uiFormat`Tab ${index}` : node.file.name);
   }
   return names;
 }
 
 const NUMBERED = /^Tab ([1-9][0-9]*)$/;
 
+/** The number of a name that reads "Tab <n>", in English or as the viewer's language says it; else 0. */
+function tabNumber(name: string): number {
+  const [before, after] = uiFormat`Tab ${'\n'}`.split('\n') as [string, string];
+  const said = name.startsWith(before) && name.endsWith(after) ? name.slice(before.length, name.length - after.length) : '';
+  return Number(NUMBERED.exec(name)?.[1] ?? (/^[1-9][0-9]*$/.test(said) ? said : 0));
+}
+
 /** The name of a new tab: "Tab <n>", one past the highest such name (or the tab count, when some tab is unnamed). */
 export function newTabName(files: readonly DocFile[], parent?: string): string {
   let highest = 0;
   let unnamed = false;
   for (const file of files) {
-    const match = NUMBERED.exec((file.name ?? '').trim());
-    if (match && Number(match[1]) > highest) highest = Number(match[1]);
+    const number = tabNumber((file.name ?? '').trim());
+    if (number > highest) highest = number;
     if (isUntitled(file.name)) unnamed = true;
   }
   // A subtab of the last tab in the list is shown last; anywhere else it takes a place before the end.
   const placedLast = parent === undefined || isLastInList(tabTree(files), parent);
   const count = files.length + (parent !== undefined && !placedLast ? 1 : 0);
   if (unnamed && count > highest) highest = count;
-  return `Tab ${highest + 1}`;
+  return uiFormat`Tab ${highest + 1}`;
 }
 
 function isLastInList(nodes: readonly TabNode[], id: string): boolean {

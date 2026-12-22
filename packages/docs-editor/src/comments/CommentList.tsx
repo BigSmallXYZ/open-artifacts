@@ -5,6 +5,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeButton, ChromeMenu, ChromeMenuCheckboxItem, ChromeMenuItem, ChromeMenuSeparator, PanelEdge, usePanelWidth } from '@openartifactsai/editor-kit/react';
 import type { CommentThread } from '@openartifactsai/runtime';
+import { uiText } from '@openartifactsai/ui/language';
 import { ListFilter, X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { PHONE_QUERY, useMedia } from '../app/media.ts';
@@ -19,17 +20,18 @@ import { lookedAt, useNewestOnTab } from './reads.ts';
 import { type CommentFilter, type CommentScope, docComments, myName, setCommentUi, useCommentUi, useThreads } from './store.ts';
 import { ReactionChip, ThreadCard } from './ThreadCard.tsx';
 import { byRecent, EMPTY_FILTER, filterSaid, inFilter, isReactionThread, listCount } from './threads.ts';
+import { uiSense } from '../i18n/sense.ts';
 
 const FILTERS: ReadonlyArray<{ value: CommentFilter; label: string }> = [
-  { value: 'open', label: 'Open' },
-  { value: 'mine', label: 'Involving you' },
-  { value: 'resolved', label: 'Resolved' },
-  { value: 'all', label: 'All' },
+  { value: 'open', label: uiSense('Open', 'threads') },
+  { value: 'mine', label: uiText('Involving you') },
+  { value: 'resolved', label: uiText('Resolved') },
+  { value: 'all', label: uiText('All') },
 ];
 
 const SCOPES: ReadonlyArray<{ value: CommentScope; label: string }> = [
-  { value: 'tab', label: 'This tab' },
-  { value: 'all', label: 'All tabs' },
+  { value: 'tab', label: uiText('This tab') },
+  { value: 'all', label: uiText('All tabs') },
 ];
 
 interface TabGroup {
@@ -132,13 +134,13 @@ export function CommentList(): ReactNode {
     <aside
       className="relative flex max-w-[max(20rem,calc(100vw-24rem))] flex-none flex-col border-l border-chrome-line bg-chrome text-chrome-fg"
       style={phone ? { width: '100%', maxWidth: 'none' } : { width: panel.width }}
-      aria-label="Comments"
+      aria-label={uiText('Comments')}
       onKeyDownCapture={weighEscape}
       onKeyDown={escape}
     >
       <div className="flex h-11 flex-none items-center gap-2 border-b border-chrome-line pr-2 pl-4">
         <div className="min-w-0 flex-1 truncate text-[13px] font-semibold">
-          Comments
+          {uiText('Comments')}
           {count.n > 0 ? (
             <span className={`ml-1.5 font-normal ${count.shown === undefined ? 'text-chrome-muted' : 'text-chrome-fg/70'}`} data-testid="comments-count">
               {count.shown ?? (
@@ -151,9 +153,9 @@ export function CommentList(): ReactNode {
         </div>
         <ChromeMenu
           align="end"
-          tip={{ label: 'Filter' }}
+          tip={{ label: uiText('Filter') }}
           trigger={
-            <ChromeButton square aria-label="Filter comments" pressed={filter === 'mine' || filter === 'resolved' || allTabs ? true : undefined} data-testid="comments-filter">
+            <ChromeButton square aria-label={uiText('Filter comments')} pressed={filter === 'mine' || filter === 'resolved' || allTabs ? true : undefined} data-testid="comments-filter">
               <ListFilter className="size-4" strokeWidth={1.75} />
             </ChromeButton>
           }
@@ -184,14 +186,14 @@ export function CommentList(): ReactNode {
             <>
               <ChromeMenuSeparator />
               <ChromeMenuCheckboxItem checked={cardsShown} onCheckedChange={shown => setSuggest({ cardsShown: shown })}>
-                Show suggestion cards
+                {uiText('Show suggestion cards')}
               </ChromeMenuCheckboxItem>
             </>
           ) : null}
         </ChromeMenu>
         <button
           type="button"
-          aria-label="Close comments"
+          aria-label={uiText('Close comments')}
           onClick={closeCommentList}
           className="grid size-7 place-items-center rounded-md text-chrome-muted hover:bg-chrome-hover"
         >
@@ -207,7 +209,7 @@ export function CommentList(): ReactNode {
           <div className="py-10 text-center text-[13px] text-chrome-muted">{EMPTY_FILTER[filter]}</div>
         ) : (
           groups.map(group => (
-            <section key={group.tab ?? ''} className="flex flex-col divide-y divide-chrome-line" aria-label={group.name ?? 'Doc'}>
+            <section key={group.tab ?? ''} className="flex flex-col divide-y divide-chrome-line" aria-label={group.name ?? uiText('Doc')}>
               {several && group.name ? <h3 className="px-4 pt-3 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-chrome-muted">{group.name}</h3> : null}
               {group.threads.map(thread => {
                 const open = thread.id === active;
@@ -234,7 +236,7 @@ export function CommentList(): ReactNode {
           ))
         )}
       </div>
-      <PanelEdge label="Resize comments" side="left" width={panel.width} min={LIST_MIN} max={LIST_MAX} onResize={panel.resize} onReset={panel.reset} />
+      <PanelEdge label={uiText('Resize comments')} side="left" width={panel.width} min={LIST_MIN} max={LIST_MAX} onResize={panel.resize} onReset={panel.reset} />
     </aside>
   );
 }

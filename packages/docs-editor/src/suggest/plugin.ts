@@ -3,6 +3,7 @@
  * block given a sign. It also
  * follows the caret and the pointer into suggestions, and lets the undo keys take back a decision made right before.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { type Block, findBlock } from '@openartifactsai/docs-core';
 import { keymap } from 'prosemirror-keymap';
 import type { Node as PMNode } from 'prosemirror-model';
@@ -40,11 +41,14 @@ interface SuggestPluginState extends SuggestUi {
 const SUGGEST_MARKS = new Set([schema.marks.suggestIns, schema.marks.suggestDel, schema.marks.suggestFormat, schema.marks.suggestSetting]);
 
 /** Said when an edit (or a paste) of the person's own took out whole suggestions their undo can bring back. */
-export const ERASE_TOOK = { one: 'Your edit also removed a pending suggestion. Undoing that edit brings it back.', several: 'Your edit also removed pending suggestions. Undoing that edit brings them back.' };
-export const PASTE_TOOK = { one: 'Your paste replaced a pending suggestion. Undo to bring it back.', several: 'Your paste replaced pending suggestions. Undo to bring them back.' };
+export const ERASE_TOOK = {
+  one: uiText('Your edit also removed a pending suggestion. Undoing that edit brings it back.'),
+  several: uiText('Your edit also removed pending suggestions. Undoing that edit brings them back.'),
+};
+export const PASTE_TOOK = { one: uiText('Your paste replaced a pending suggestion. Undo to bring it back.'), several: uiText('Your paste replaced pending suggestions. Undo to bring them back.') };
 
 /** Said when an undo or redo put back words whose suggestion the doc no longer has. */
-export const UNDO_LEFT_SUGGESTED = 'Undo restored the saved text, but not the suggested text.';
+export const UNDO_LEFT_SUGGESTED = uiText('Undo restored the saved text, but not the suggested text.');
 
 const isHistory = (tr: Transaction): boolean => !!tr.getMeta('history$');
 

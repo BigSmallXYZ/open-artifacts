@@ -43,6 +43,7 @@ import { cellsOfCommentAnchor, commentAnchorOfCells } from './anchors.ts';
 import { lineAt, lineEnd, linesCovered, lineStart, type Axis } from './annotate-lines.ts';
 import { commentSheetNumberDetail } from './agent-ai-comments.ts';
 import type { CommentAnchor } from './page-comments.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 /** The space's kind: the agent reads `sheet pixels`. */
 export const SHEET_SPACE_KIND = 'sheet';
@@ -359,7 +360,7 @@ export const sheetAnnotate: AnnotateSurface<CommentAnchor> = {
   },
   anchorOf(box) {
     const drawn = drawnNow();
-    if (drawn === null) return { anchor: '', label: 'Whole artifact' };
+    if (drawn === null) return { anchor: '', label: uiText('Whole artifact') };
     // Marks all on a chart: the comment is on the chart, kept on the cells under it.
     const chart = chartHolding(drawn, box);
     if (chart !== undefined) {
@@ -369,7 +370,7 @@ export const sheetAnnotate: AnnotateSurface<CommentAnchor> = {
     const area = areaOfBox(drawn, box);
     // Rows a filter hides, or rows the person's own sort put apart, make no range: the cell at the marks' middle does.
     const kept = isWholeInStoredOrder(drawn, area) ? area : areaAt(drawn, box.x + box.w / 2, box.y + box.h / 2);
-    return anchorOfArea(drawn, kept) ?? anchorOfArea(drawn, areaAt(drawn, box.x + box.w / 2, box.y + box.h / 2)) ?? { anchor: '', label: 'Whole artifact' };
+    return anchorOfArea(drawn, kept) ?? anchorOfArea(drawn, areaAt(drawn, box.x + box.w / 2, box.y + box.h / 2)) ?? { anchor: '', label: uiText('Whole artifact') };
   },
   boxOf(anchor) {
     const drawn = drawnNow();

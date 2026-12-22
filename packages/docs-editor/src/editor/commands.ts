@@ -7,6 +7,7 @@ import { liftListItem, sinkListItem, wrapInList } from 'prosemirror-schema-list'
 import { type Command, type EditorState, NodeSelection, Selection, TextSelection, type Transaction } from 'prosemirror-state';
 import { CellSelection, selectedRect } from 'prosemirror-tables';
 import { type HighlightColor, isSuggestionMark, schema, type TextColor } from './schema.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 const { nodes, marks } = schema;
 
@@ -263,7 +264,7 @@ export const indent: Command = (state, dispatch) =>
 export const outdent: Command = liftListItem(nodes.listItem!);
 
 /** Said when Shift-Tab can't lift a list item out of its list. */
-export const CANT_OUTDENT = 'Can’t move out one level: another list comes right after this list. Move that list out first.';
+export const CANT_OUTDENT = uiText('Can’t move out one level: another list comes right after this list. Move that list out first.');
 
 /** In a list nested in an item, with another list after it in the same item: lifting can't keep the two lists apart. */
 function listFollows($from: ResolvedPos): boolean {

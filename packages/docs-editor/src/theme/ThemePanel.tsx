@@ -18,6 +18,7 @@ import {
   resolveDocTheme,
 } from '@openartifactsai/docs-core';
 import { Button, cn, isComposingKey } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useDisplay } from '../app/store.ts';
@@ -31,6 +32,7 @@ import {
   deleteCustomTheme,
   saveCustomTheme,
   setDefaultNewDocTheme,
+  themeName,
   updateCustomTheme,
   useDarkMode,
   useThemeUi,
@@ -39,42 +41,73 @@ import {
 type ThemeSection = 'presets' | 'colors' | 'styles';
 
 const COLOR_ROWS: ReadonlyArray<{ key: ThemeColorKey; label: string }> = [
-  { key: 'text', label: 'Text' },
-  { key: 'muted', label: 'Muted text' },
-  { key: 'accent', label: 'Accent' },
-  { key: 'header', label: 'Table header' },
-  { key: 'lines', label: 'Lines' },
-  { key: 'surface', label: 'Surface' },
+  { key: 'text', label: uiText('Text') },
+  { key: 'muted', label: uiText('Muted text') },
+  { key: 'accent', label: uiText('Accent') },
+  { key: 'header', label: uiText('Table header') },
+  { key: 'lines', label: uiText('Lines') },
+  { key: 'surface', label: uiText('Surface') },
 ];
 
+/** What is said once a colour of the theme is set. */
+const COLOR_SAID: Record<ThemeColorKey, () => string> = {
+  text: () => uiText('Theme text color updated'),
+  muted: () => uiText('Theme muted color updated'),
+  accent: () => uiText('Theme accent color updated'),
+  header: () => uiText('Theme header color updated'),
+  lines: () => uiText('Theme lines color updated'),
+  background: () => uiText('Theme background color updated'),
+  surface: () => uiText('Theme surface color updated'),
+};
+
+/** The page backgrounds' names, by id. */
+const BACKGROUND_NAMES: Record<string, () => string> = {
+  white: () => uiText('White'),
+  ivory: () => uiText('Ivory'),
+  sand: () => uiText('Sand'),
+  blush: () => uiText('Blush'),
+  lilac: () => uiText('Lilac'),
+  mist: () => uiText('Mist'),
+  sage: () => uiText('Sage'),
+};
+
+/** A web font's category, as the font list writes it after the name. */
+const CATEGORY_WORDS: Record<(typeof WEB_FONTS)[number]['category'], () => string> = {
+  serif: () => uiText('serif'),
+  sans: () => uiText('sans'),
+  display: () => uiText('display'),
+  handwriting: () => uiText('handwriting'),
+  mono: () => uiText('mono'),
+};
+
 const STYLE_LABELS: Record<ThemeStyleKey, string> = {
-  title: 'Title',
-  subtitle: 'Subtitle',
-  h1: 'Heading 1',
-  h2: 'Heading 2',
-  h3: 'Heading 3',
-  h4: 'Heading 4',
-  h5: 'Heading 5',
-  h6: 'Heading 6',
-  body: 'Body',
-  quote: 'Quote',
-  caption: 'Caption',
-  code: 'Code',
+  title: uiText('Title'),
+  subtitle: uiText('Subtitle'),
+  h1: uiText('Heading 1'),
+  h2: uiText('Heading 2'),
+  h3: uiText('Heading 3'),
+  h4: uiText('Heading 4'),
+  h5: uiText('Heading 5'),
+  h6: uiText('Heading 6'),
+  body: uiText('Body'),
+  quote: uiText('Quote'),
+  caption: uiText('Caption'),
+  code: uiText('Code'),
 };
 
 const WEIGHT_OPTIONS: ReadonlyArray<{ value: ThemeWeight; label: string }> = [
-  { value: 400, label: 'Regular' },
-  { value: 500, label: 'Medium' },
-  { value: 600, label: 'Semibold' },
-  { value: 700, label: 'Bold' },
+  { value: 400, label: uiText('Regular') },
+  { value: 500, label: uiText('Medium') },
+  { value: 600, label: uiText('Semibold') },
+  { value: 700, label: uiText('Bold') },
 ];
 
 const FONT_OPTIONS: ReadonlyArray<{ value: DocFont; label: string }> = [
-  { value: 'serif', label: 'Serif (Default)' },
-  { value: 'sans', label: 'Sans (Default)' },
-  { value: 'mono', label: 'Mono (Default)' },
+  { value: 'serif', label: uiText('Serif (Default)') },
+  { value: 'sans', label: uiText('Sans (Default)') },
+  { value: 'mono', label: uiText('Mono (Default)') },
   ...DEVICE_FONT_KEYS.map(key => ({ value: key as DocFont, label: fontName(key) })),
-  ...WEB_FONTS.map(font => ({ value: font.slug as DocFont, label: `${font.name} (${font.category})` })),
+  ...WEB_FONTS.map(font => ({ value: font.slug as DocFont, label: uiFormat`${font.name} (${CATEGORY_WORDS[font.category]()})` })),
 ];
 
 function StyleNumber({ label, value, min, max, step, onCommit }: {
@@ -133,32 +166,32 @@ export function ThemePanel(): ReactNode {
 
   const pickBuiltIn = (preset: BuiltInTheme) => {
     if (preset.id === 'original') {
-      void applyDocTheme(null, 'Theme changed to Original');
+      void applyDocTheme(null, uiFormat`Theme changed to ${themeName(preset)}`);
       return;
     }
     ensureWebFontLoaded(preset.headingFont);
     ensureWebFontLoaded(preset.textFont);
-    void applyDocTheme({ id: preset.id, name: preset.name }, `Theme changed to ${preset.name}`);
+    void applyDocTheme({ id: preset.id, name: preset.name }, uiFormat`Theme changed to ${themeName(preset)}`);
   };
 
   const updateColor = (key: ThemeColorKey, value: string) => {
     const base: DocTheme = rawTheme ? { ...rawTheme } : { id: resolved.id, name: resolved.name };
     const slot = dark ? 'dark' : 'colors';
-    void applyDocTheme({ ...base, [slot]: { ...(base[slot] ?? {}), [key]: value } }, `Theme ${key} color updated`);
+    void applyDocTheme({ ...base, [slot]: { ...(base[slot] ?? {}), [key]: value } }, COLOR_SAID[key]());
   };
 
   const updateStyle = (key: ThemeStyleKey, patch: Partial<ThemeStyleSpec>) => {
     if (patch.font) ensureWebFontLoaded(patch.font);
     const base: DocTheme = rawTheme ? { ...rawTheme } : { id: resolved.id, name: resolved.name };
     const nextSpec: ThemeStyleSpec = { ...(base.styles?.[key] ?? {}), ...patch };
-    void applyDocTheme({ ...base, styles: { ...(base.styles ?? {}), [key]: nextSpec } }, `${STYLE_LABELS[key]} style updated`);
+    void applyDocTheme({ ...base, styles: { ...(base.styles ?? {}), [key]: nextSpec } }, uiFormat`${STYLE_LABELS[key]} style updated`);
   };
 
   const resetStyle = (key: ThemeStyleKey) => {
     if (!rawTheme?.styles?.[key]) return;
     const rest = { ...rawTheme.styles };
     delete rest[key];
-    void applyDocTheme({ ...rawTheme, styles: Object.keys(rest).length ? rest : undefined }, `Reset to ${STYLE_LABELS[key]}`);
+    void applyDocTheme({ ...rawTheme, styles: Object.keys(rest).length ? rest : undefined }, uiFormat`Reset to ${STYLE_LABELS[key]}`);
   };
 
   const updateStyleToMatchSelection = (key: ThemeStyleKey) => {
@@ -194,11 +227,11 @@ export function ThemePanel(): ReactNode {
   const resetColors = () => {
     if (!rawTheme) return;
     const { colors: _c, dark: _d, ...rest } = rawTheme;
-    void applyDocTheme(rest.id === 'original' && !rest.styles ? null : rest, 'Theme colors reset');
+    void applyDocTheme(rest.id === 'original' && !rest.styles ? null : rest, uiText('Theme colors reset'));
   };
 
   const handleSaveCustom = () => {
-    const saved = saveCustomTheme(savingName || `${resolved.name} copy`, rawTheme ?? { id: resolved.id });
+    const saved = saveCustomTheme(savingName || uiFormat`${themeName(resolved)} copy`, rawTheme ?? { id: resolved.id });
     if (saved) {
       void applyDocTheme(saved);
       setSavingName('');
@@ -212,11 +245,11 @@ export function ThemePanel(): ReactNode {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 text-[13px]" data-testid="doc-theme-panel">
-      <div className="flex gap-1 rounded-[10px] bg-chrome-hover p-0.5" role="tablist" aria-label="Theme sections">
+      <div className="flex gap-1 rounded-[10px] bg-chrome-hover p-0.5" role="tablist" aria-label={uiText('Theme sections')}>
         {([
-          ['presets', 'Themes'],
-          ['colors', 'Colors'],
-          ['styles', 'Typography'],
+          ['presets', uiText('Themes')],
+          ['colors', uiText('Colors')],
+          ['styles', uiText('Typography')],
         ] as const).map(([key, label]) => (
           <button
             key={key}
@@ -236,7 +269,7 @@ export function ThemePanel(): ReactNode {
 
       {section === 'presets' ? (
         <>
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Built-in themes">
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={uiText('Built-in themes')}>
             {BUILT_IN_THEMES.map(preset => {
               const selected = resolved.id === preset.id;
               const palette = dark ? preset.dark : preset.colors;
@@ -264,7 +297,7 @@ export function ThemePanel(): ReactNode {
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="truncate text-[12px] font-medium">{preset.name}</span>
+                    <span className="truncate text-[12px] font-medium">{themeName(preset)}</span>
                     {selected ? <Check className="size-3.5 shrink-0" style={{ color: palette.accent }} /> : null}
                   </div>
                 </button>
@@ -273,19 +306,19 @@ export function ThemePanel(): ReactNode {
           </div>
 
           {!savedTheme && !preset ? (
-            <span className="text-xs text-chrome-muted">{resolved.name} &middot; Not in your themes</span>
+            <span className="text-xs text-chrome-muted">{uiFormat`${themeName(resolved)} \u00b7 Not in your themes`}</span>
           ) : edited ? (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-chrome-line pt-2.5">
-              <span className="w-full truncate text-xs text-chrome-muted">{resolved.name} &middot; Edited in this Doc</span>
+              <span className="w-full truncate text-xs text-chrome-muted">{uiFormat`${themeName(resolved)} \u00b7 Edited in this Doc`}</span>
               <Button size="sm" variant="secondary" onClick={() => {
                 if (savedTheme) void applyDocTheme(savedTheme);
                 else if (preset) pickBuiltIn(preset);
               }}>
-                Undo this Doc&rsquo;s edits
+                {uiText('Undo this Doc\u2019s edits')}
               </Button>
               {savedTheme && rawTheme && (
                 <Button size="sm" variant="secondary" onClick={() => updateCustomTheme(rawTheme)}>
-                  Update from this Doc
+                  {uiText('Update from this Doc')}
                 </Button>
               )}
             </div>
@@ -300,11 +333,11 @@ export function ThemePanel(): ReactNode {
                 onChange={event => setDefaultNewDocTheme(event.target.checked ? resolved.id : null)}
                 className="size-3.5 accent-[var(--doc-accent)]"
               />
-              Use for new Docs
+              {uiText('Use for new Docs')}
             </label>
             <Button size="sm" variant="secondary" disabled={customThemes.length >= MAX_CUSTOM_THEMES} onClick={() => setShowSave(value => !value)}>
               <Plus className="size-3.5" />
-              Save as new theme
+              {uiText('Save as new theme')}
             </Button>
           </div>
 
@@ -314,8 +347,8 @@ export function ThemePanel(): ReactNode {
                 type="text"
                 value={savingName}
                 maxLength={80}
-                placeholder="Theme name"
-                aria-label="Theme name"
+                placeholder={uiText('Theme name')}
+                aria-label={uiText('Theme name')}
                 onChange={event => setSavingName(event.target.value)}
                 onKeyDown={event => {
                   if (event.key === 'Enter' && !isComposingKey(event.nativeEvent)) handleSaveCustom();
@@ -323,14 +356,14 @@ export function ThemePanel(): ReactNode {
                 className="h-7 min-w-0 flex-1 rounded-[6px] bg-chrome-field px-2 text-[12px] text-chrome-fg outline-none ring-1 ring-chrome-line focus:ring-2 focus:ring-chrome-ring"
               />
               <Button size="sm" variant="primary" onClick={handleSaveCustom}>
-                Save
+                {uiText('Save')}
               </Button>
             </div>
           ) : null}
 
           {customThemes.length > 0 ? (
             <div className="flex flex-col gap-1.5 border-t border-chrome-line pt-2.5">
-              <div className="text-[11px] font-medium uppercase tracking-wide text-chrome-muted">Your themes</div>
+              <div className="text-[11px] font-medium uppercase tracking-wide text-chrome-muted">{uiText('Your themes')}</div>
               {customThemes.map(item => {
                 const selected = resolved.id === item.id;
                 return (
@@ -344,13 +377,13 @@ export function ThemePanel(): ReactNode {
                     <button
                       type="button"
                       className="min-w-0 flex-1 truncate text-left text-[12px] font-medium text-chrome-fg"
-                      onClick={() => void applyDocTheme(item, `Theme changed to ${item.name}`)}
+                      onClick={() => void applyDocTheme(item, uiFormat`Theme changed to ${themeName(item)}`)}
                     >
                       {item.name}
                     </button>
                     <button
                       type="button"
-                      aria-label={`Delete ${item.name}`}
+                      aria-label={uiFormat`Delete ${item.name}`}
                       onClick={() => deleteCustomTheme(item.id)}
                       className="rounded p-1 text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
                     >
@@ -367,7 +400,7 @@ export function ThemePanel(): ReactNode {
       {section === 'colors' ? (
         <div className="flex flex-col gap-3">
           <div>
-            <div className="mb-1.5 text-[12px] font-medium text-chrome-fg">Page background</div>
+            <div className="mb-1.5 text-[12px] font-medium text-chrome-fg">{uiText('Page background')}</div>
             <div className="grid grid-cols-4 gap-1.5">
               {PAGE_BACKGROUNDS.map(preset => {
                 const swatch = dark ? preset.dark : preset.light;
@@ -384,7 +417,7 @@ export function ThemePanel(): ReactNode {
                     )}
                   >
                     <span className="size-3.5 shrink-0 rounded-full border border-black/15" style={{ background: swatch }} />
-                    <span className="truncate">{preset.name}</span>
+                    <span className="truncate">{BACKGROUND_NAMES[preset.id]?.() ?? preset.name}</span>
                   </button>
                 );
               })}
@@ -411,7 +444,7 @@ export function ThemePanel(): ReactNode {
 
           <Button size="sm" variant="secondary" onClick={resetColors} className="self-start">
             <RotateCcw className="size-3.5" />
-            Reset colors
+            {uiText('Reset colors')}
           </Button>
         </div>
       ) : null}
@@ -438,7 +471,7 @@ export function ThemePanel(): ReactNode {
               onClick={() => setShowMoreStyles(value => !value)}
               className="rounded-[8px] px-2 py-1 text-[12px] text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
             >
-              {showMoreStyles ? 'Fewer styles' : 'More styles'}
+              {showMoreStyles ? uiText('Fewer styles') : uiText('More styles')}
             </button>
           </div>
 
@@ -469,14 +502,14 @@ export function ThemePanel(): ReactNode {
                 onClick={() => resetStyle(activeStyle)}
                 className="text-[11px] text-chrome-muted hover:text-chrome-fg"
               >
-                {`Reset to ${STYLE_LABELS[activeStyle]}`}
+                {uiFormat`Reset to ${STYLE_LABELS[activeStyle]}`}
               </button>
             </div>
 
             <label className="flex flex-col gap-1 text-[12px]">
-              <span className="text-chrome-muted">Font</span>
+              <span className="text-chrome-muted">{uiText('Font')}</span>
               <select
-                aria-label={`${STYLE_LABELS[activeStyle]} font`}
+                aria-label={uiFormat`${STYLE_LABELS[activeStyle]} font`}
                 value={currentSpec.font ?? (activeStyle === 'code' ? 'mono' : activeStyle.startsWith('h') ? 'serif' : 'sans')}
                 onChange={event => updateStyle(activeStyle, { font: event.target.value as DocFont })}
                 className="h-7 rounded-[6px] border border-chrome-line bg-chrome-field px-2 text-[12px] text-chrome-fg"
@@ -491,9 +524,9 @@ export function ThemePanel(): ReactNode {
 
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1 text-[12px]">
-                <span className="text-chrome-muted">Weight</span>
+                <span className="text-chrome-muted">{uiText('Weight')}</span>
                 <select
-                  aria-label={`${STYLE_LABELS[activeStyle]} weight`}
+                  aria-label={uiFormat`${STYLE_LABELS[activeStyle]} weight`}
                   value={currentSpec.weight ?? 400}
                   onChange={event => updateStyle(activeStyle, { weight: Number(event.target.value) as ThemeWeight })}
                   className="h-7 rounded-[6px] border border-chrome-line bg-chrome-field px-2 text-[12px] text-chrome-fg"
@@ -507,9 +540,9 @@ export function ThemePanel(): ReactNode {
               </label>
 
               <label className="flex flex-col gap-1 text-[12px]">
-                <span className="text-chrome-muted">Size (px)</span>
+                <span className="text-chrome-muted">{uiText('Size (px)')}</span>
                 <StyleNumber
-                  label={`${STYLE_LABELS[activeStyle]} size`}
+                  label={uiFormat`${STYLE_LABELS[activeStyle]} size`}
                   value={currentSpec.size ?? (activeStyle === 'h1' ? 32 : activeStyle === 'h2' ? 22 : activeStyle === 'h3' ? 18 : 16)}
                   min={8} max={96} step={0.5}
                   onCommit={value => updateStyle(activeStyle, { size: value })}
@@ -519,9 +552,9 @@ export function ThemePanel(): ReactNode {
 
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1 text-[12px]">
-                <span className="text-chrome-muted">Line height</span>
+                <span className="text-chrome-muted">{uiText('Line height')}</span>
                 <StyleNumber
-                  label={`${STYLE_LABELS[activeStyle]} line height`}
+                  label={uiFormat`${STYLE_LABELS[activeStyle]} line height`}
                   value={currentSpec.line ?? 1.4}
                   min={0.8} max={3} step={0.05}
                   onCommit={value => updateStyle(activeStyle, { line: value })}
@@ -538,7 +571,7 @@ export function ThemePanel(): ReactNode {
                     currentSpec.italic ? 'border-chrome-accent bg-chrome-pressed text-chrome-pressed-fg' : 'border-chrome-line text-chrome-fg',
                   )}
                 >
-                  Italic
+                  {uiText('Italic')}
                 </button>
                 <button
                   type="button"
@@ -549,20 +582,26 @@ export function ThemePanel(): ReactNode {
                     currentSpec.caps ? 'border-chrome-accent bg-chrome-pressed text-chrome-pressed-fg' : 'border-chrome-line text-chrome-fg',
                   )}
                 >
-                  Caps
+                  {uiText('Caps')}
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               {(['before', 'after', 'letterSpacing'] as const).map(field => {
-                const name = field === 'before' ? 'Before' : field === 'after' ? 'After' : 'Letter spacing';
+                const style = STYLE_LABELS[activeStyle];
+                const [heading, name] =
+                  field === 'before'
+                    ? [uiText('Before (em)'), uiFormat`${style} before`]
+                    : field === 'after'
+                      ? [uiText('After (em)'), uiFormat`${style} after`]
+                      : [uiText('Letter spacing (em)'), uiFormat`${style} letter spacing`];
                 const letters = field === 'letterSpacing';
                 return (
                   <label key={field} className="flex min-w-0 flex-col gap-1 text-[12px]">
-                    <span className="text-chrome-muted">{name} (em)</span>
+                    <span className="text-chrome-muted">{heading}</span>
                     <StyleNumber
-                      label={`${STYLE_LABELS[activeStyle]} ${name.toLowerCase()}`}
+                      label={name}
                       value={currentSpec[field] ?? 0}
                       min={letters ? -0.1 : 0} max={letters ? 0.4 : 6} step={letters ? 0.005 : 0.05}
                       onCommit={value => updateStyle(activeStyle, { [field]: value })}
@@ -571,10 +610,10 @@ export function ThemePanel(): ReactNode {
                 );
               })}
               <label className="flex min-w-0 flex-col gap-1 text-[12px]">
-                <span className="text-chrome-muted">Color</span>
+                <span className="text-chrome-muted">{uiText('Color')}</span>
                 <input
                   type="color"
-                  aria-label={`${STYLE_LABELS[activeStyle]} color`}
+                  aria-label={uiFormat`${STYLE_LABELS[activeStyle]} color`}
                   value={currentSpec.color ?? resolved.colors.text}
                   onChange={event => updateStyle(activeStyle, { color: event.target.value })}
                   className="h-7 w-full cursor-pointer rounded border border-chrome-line bg-transparent p-0"
@@ -584,7 +623,7 @@ export function ThemePanel(): ReactNode {
 
             <Button size="sm" variant="secondary" onClick={() => updateStyleToMatchSelection(activeStyle)} className="mt-1">
               <Sparkles className="size-3.5" />
-              {`Update ${STYLE_LABELS[activeStyle]} to match`}
+              {uiFormat`Update ${STYLE_LABELS[activeStyle]} to match`}
             </Button>
           </div>
         </div>

@@ -18,6 +18,7 @@ import {
   type Marks,
   walk,
 } from '@openartifactsai/docs-core';
+import { uiFormat, uiLocale, uiText } from '@openartifactsai/ui/language';
 import { findLanguage } from '../code/languages.ts';
 
 /** A piece of a sentence: plain words, or a quote of the doc's words (drawn in “…”). */
@@ -27,13 +28,22 @@ export interface SentencePart {
 }
 export type Sentence = SentencePart[];
 
-export const UNRECOGNISED = '(unrecognised change)';
+export const UNRECOGNISED = uiText('(unrecognised change)');
+
+/** Chinese characters and full-width marks sit against what is next to them; other words take a space. */
+const CLOSE_SET = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+
+const shownPart = (part: SentencePart) => (part.quote ? `“${part.text}”` : part.text);
+
+/** What goes between two parts of a sentence. */
+export const gapBetween = (before: SentencePart, after: SentencePart): ' ' | '' =>
+  CLOSE_SET.test(shownPart(before).slice(-1)) || CLOSE_SET.test(shownPart(after).charAt(0)) ? '' : ' ';
 
 /** The sentence as one line of text, for a screen reader or a notice. */
 export function sentenceText(sentence: Sentence): string {
   return sentence
-    .map(part => (part.quote ? `“${part.text}”` : part.text))
-    .join(' ')
+    .map((part, index) => `${index ? gapBetween(sentence[index - 1]!, part) : ''}${shownPart(part)}`)
+    .join('')
     .replace(/ ,/g, ',');
 }
 
@@ -42,8 +52,47 @@ export function decisionLabel(action: 'Accept' | 'Reject', sentence: Sentence): 
     if (part.quote || (index && !part.text.startsWith(', '))) return part;
     return { text: part.text.replace(/^(, )?([A-Z])/, prefix => prefix.toLowerCase()) };
   }));
-  return `${action} suggestion: ${line}`;
+  return action === 'Accept' ? uiFormat`Accept suggestion: ${line}` : uiFormat`Reject suggestion: ${line}`;
 }
+
+// ---- phrases ---------------------------------------------------------------------------------------------------
+
+/** Two whole sentences, one after the other: a space between them where the script takes one. */
+export const joinSentences = (first: string, next: string): string => `${first}${gapBetween({ text: first }, { text: next })}${next}`;
+
+/** Names side by side: "Bold, Italic". */
+export const commaList = (items: readonly string[]): string => new Intl.ListFormat(uiLocale(), { style: 'narrow' }).format(items);
+
+/** Whole phrases one after another; "" for none. */
+export const clauses = (list: readonly string[]): string => list.reduce((line, next) => (line ? uiFormat`${line}, ${next}` : next), '');
+
+/** The stored names of sides and colours, as a sentence says them. */
+const VALUE_WORDS: Readonly<Record<string, () => string>> = {
+  left: () => uiText('left'),
+  center: () => uiText('center'),
+  right: () => uiText('right'),
+  justified: () => uiText('justified'),
+  none: () => uiText('none'),
+  grey: () => uiText('grey'),
+  red: () => uiText('red'),
+  orange: () => uiText('orange'),
+  yellow: () => uiText('yellow'),
+  green: () => uiText('green'),
+  teal: () => uiText('teal'),
+  blue: () => uiText('blue'),
+  purple: () => uiText('purple'),
+  pink: () => uiText('pink'),
+  'theme-muted': () => uiText('theme-muted'),
+  'theme-accent-light': () => uiText('theme-accent-light'),
+  'theme-accent': () => uiText('theme-accent'),
+  'theme-accent-dark': () => uiText('theme-accent-dark'),
+  'theme-surface': () => uiText('theme-surface'),
+  'theme-header': () => uiText('theme-header'),
+  'theme-accent-tint': () => uiText('theme-accent-tint'),
+};
+
+/** A stored value as it reads; one with no word of its own as it is. */
+export const valueWord = (value: string): string => (Object.hasOwn(VALUE_WORDS, value) ? VALUE_WORDS[value]!() : value);
 
 // ---- quoting ---------------------------------------------------------------------------------------------------
 
@@ -137,22 +186,80 @@ export type BlockName =
   | 'figure'
   | 'block';
 
-const PLURAL: Record<BlockName, string> = {
-  paragraph: 'paragraphs',
-  heading: 'headings',
-  'code block': 'code blocks',
-  'table of contents': 'tables of contents',
-  list: 'lists',
-  'list item': 'list items',
-  quote: 'quotes',
-  table: 'tables',
-  row: 'rows',
-  column: 'columns',
-  cell: 'cells',
-  divider: 'dividers',
-  embed: 'embeds',
-  figure: 'figures',
-  block: 'blocks',
+/** "Add paragraph", "Add 2 paragraphs": each kind of block added whole, one or several. */
+const ADDED: Record<BlockName, (count: number) => string> = {
+  paragraph: n => (n > 1 ? uiFormat`Add ${n} paragraphs` : uiText('Add paragraph')),
+  heading: n => (n > 1 ? uiFormat`Add ${n} headings` : uiText('Add heading')),
+  'code block': n => (n > 1 ? uiFormat`Add ${n} code blocks` : uiText('Add code block')),
+  'table of contents': n => (n > 1 ? uiFormat`Add ${n} tables of contents` : uiText('Add table of contents')),
+  list: n => (n > 1 ? uiFormat`Add ${n} lists` : uiText('Add list')),
+  'list item': n => (n > 1 ? uiFormat`Add ${n} list items` : uiText('Add list item')),
+  quote: n => (n > 1 ? uiFormat`Add ${n} quotes` : uiText('Add quote')),
+  table: n => (n > 1 ? uiFormat`Add ${n} tables` : uiText('Add table')),
+  row: n => (n > 1 ? uiFormat`Add ${n} rows` : uiText('Add row')),
+  column: n => (n > 1 ? uiFormat`Add ${n} columns` : uiText('Add column')),
+  cell: n => (n > 1 ? uiFormat`Add ${n} cells` : uiText('Add cell')),
+  divider: n => (n > 1 ? uiFormat`Add ${n} dividers` : uiText('Add divider')),
+  embed: n => (n > 1 ? uiFormat`Add ${n} embeds` : uiText('Add embed')),
+  figure: n => (n > 1 ? uiFormat`Add ${n} figures` : uiText('Add figure')),
+  block: n => (n > 1 ? uiFormat`Add ${n} blocks` : uiText('Add block')),
+};
+
+/** The same, struck whole. */
+const DELETED: Record<BlockName, (count: number) => string> = {
+  paragraph: n => (n > 1 ? uiFormat`Delete ${n} paragraphs` : uiText('Delete paragraph')),
+  heading: n => (n > 1 ? uiFormat`Delete ${n} headings` : uiText('Delete heading')),
+  'code block': n => (n > 1 ? uiFormat`Delete ${n} code blocks` : uiText('Delete code block')),
+  'table of contents': n => (n > 1 ? uiFormat`Delete ${n} tables of contents` : uiText('Delete table of contents')),
+  list: n => (n > 1 ? uiFormat`Delete ${n} lists` : uiText('Delete list')),
+  'list item': n => (n > 1 ? uiFormat`Delete ${n} list items` : uiText('Delete list item')),
+  quote: n => (n > 1 ? uiFormat`Delete ${n} quotes` : uiText('Delete quote')),
+  table: n => (n > 1 ? uiFormat`Delete ${n} tables` : uiText('Delete table')),
+  row: n => (n > 1 ? uiFormat`Delete ${n} rows` : uiText('Delete row')),
+  column: n => (n > 1 ? uiFormat`Delete ${n} columns` : uiText('Delete column')),
+  cell: n => (n > 1 ? uiFormat`Delete ${n} cells` : uiText('Delete cell')),
+  divider: n => (n > 1 ? uiFormat`Delete ${n} dividers` : uiText('Delete divider')),
+  embed: n => (n > 1 ? uiFormat`Delete ${n} embeds` : uiText('Delete embed')),
+  figure: n => (n > 1 ? uiFormat`Delete ${n} figures` : uiText('Delete figure')),
+  block: n => (n > 1 ? uiFormat`Delete ${n} blocks` : uiText('Delete block')),
+};
+
+/** A block's name inside a sentence. */
+const NOUN: Record<BlockName, () => string> = {
+  paragraph: () => uiText('paragraph'),
+  heading: () => uiText('heading'),
+  'code block': () => uiText('code block'),
+  'table of contents': () => uiText('table of contents'),
+  list: () => uiText('list'),
+  'list item': () => uiText('list item'),
+  quote: () => uiText('quote'),
+  table: () => uiText('table'),
+  row: () => uiText('row'),
+  column: () => uiText('column'),
+  cell: () => uiText('cell'),
+  divider: () => uiText('divider'),
+  embed: () => uiText('embed'),
+  figure: () => uiText('figure'),
+  block: () => uiText('block'),
+};
+
+/** A block's name on its own. */
+const TITLE: Record<BlockName, () => string> = {
+  paragraph: () => uiText('Paragraph'),
+  heading: () => uiText('Heading'),
+  'code block': () => uiText('Code block'),
+  'table of contents': () => uiText('Table of contents'),
+  list: () => uiText('List'),
+  'list item': () => uiText('List item'),
+  quote: () => uiText('Quote'),
+  table: () => uiText('Table'),
+  row: () => uiText('Row'),
+  column: () => uiText('Column'),
+  cell: () => uiText('Cell'),
+  divider: () => uiText('Divider'),
+  embed: () => uiText('Embed'),
+  figure: () => uiText('Figure'),
+  block: () => uiText('Block'),
 };
 
 function headingOf(block: Block): number | undefined {
@@ -291,40 +398,64 @@ function columnsOf(table: Block, id: string): { op: 'ins' | 'del'; count: number
 
 // ---- words -----------------------------------------------------------------------------------------------------
 
-const MARK_LABEL: Record<Exclude<MarkName, 'link'>, string> = {
-  bold: 'Bold',
-  italic: 'Italic',
-  strike: 'Strikethrough',
-  code: 'Code',
-  underline: 'Underline',
-  highlight: 'Highlight',
-  textColor: 'Text color',
-  fontSize: 'Font size',
-  fontFamily: 'Font',
-  baseline: 'Superscript or subscript',
+const MARK_LABEL: Record<Exclude<MarkName, 'link'>, () => string> = {
+  bold: () => uiText('Bold'),
+  italic: () => uiText('Italic'),
+  strike: () => uiText('Strikethrough'),
+  code: () => uiText('Code'),
+  underline: () => uiText('Underline'),
+  highlight: () => uiText('Highlight'),
+  textColor: () => uiText('Text color'),
+  fontSize: () => uiText('Font size'),
+  fontFamily: () => uiText('Font'),
+  baseline: () => uiText('Superscript or subscript'),
 };
 
 function markLabel(name: Exclude<MarkName, 'link'>, marks: Marks): string {
-  if ((name === 'highlight' || name === 'textColor') && marks[name]) return `${MARK_LABEL[name]} (${marks[name]})`;
-  return MARK_LABEL[name];
+  if ((name === 'highlight' || name === 'textColor') && marks[name]) return uiFormat`${MARK_LABEL[name]()} (${valueWord(marks[name])})`;
+  return MARK_LABEL[name]();
 }
 
-const ATOM_WORDS: Partial<Record<AtomType, [string, string]>> = {
-  mention: ['mention', 'mentions'],
-  date: ['date', 'dates'],
-  dropdown: ['dropdown', 'dropdowns'],
-  media: ['image', 'images'],
+/** What a picture, a mention and the like are called when only they are added or struck. */
+interface AtomWords {
+  phrase: (count: number) => string;
+  added: (count: number) => string;
+  struck: (count: number) => string;
+}
+
+const ATOM_WORDS: Partial<Record<AtomType, AtomWords>> = {
+  mention: {
+    phrase: n => (n > 1 ? uiFormat`${n} mentions` : uiText('a mention')),
+    added: n => (n > 1 ? uiFormat`Add ${n} mentions` : uiText('Add a mention')),
+    struck: n => (n > 1 ? uiFormat`Delete ${n} mentions` : uiText('Delete a mention')),
+  },
+  date: {
+    phrase: n => (n > 1 ? uiFormat`${n} dates` : uiText('a date')),
+    added: n => (n > 1 ? uiFormat`Add ${n} dates` : uiText('Add a date')),
+    struck: n => (n > 1 ? uiFormat`Delete ${n} dates` : uiText('Delete a date')),
+  },
+  dropdown: {
+    phrase: n => (n > 1 ? uiFormat`${n} dropdowns` : uiText('a dropdown')),
+    added: n => (n > 1 ? uiFormat`Add ${n} dropdowns` : uiText('Add a dropdown')),
+    struck: n => (n > 1 ? uiFormat`Delete ${n} dropdowns` : uiText('Delete a dropdown')),
+  },
+  media: {
+    phrase: n => (n > 1 ? uiFormat`${n} images` : uiText('an image')),
+    added: n => (n > 1 ? uiFormat`Add ${n} images` : uiText('Add an image')),
+    struck: n => (n > 1 ? uiFormat`Delete ${n} images` : uiText('Delete an image')),
+  },
 };
 
-function atomPhrase(atoms: AtomType[]): string | null {
+/** "Add a mention", "Delete 2 images and a date"; null when none of the atoms has a name. */
+function atomSentence(add: boolean, atoms: AtomType[]): string | null {
   const counts = new Map<AtomType, number>();
   for (const atom of atoms) if (ATOM_WORDS[atom]) counts.set(atom, (counts.get(atom) ?? 0) + 1);
-  const phrases = [...counts].map(([atom, count]) => {
-    const [one, many] = ATOM_WORDS[atom]!;
-    return count > 1 ? `${count} ${many}` : `${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}`;
-  });
-  if (!phrases.length) return null;
-  return phrases.length === 1 ? phrases[0]! : `${phrases.slice(0, -1).join(', ')} and ${phrases.at(-1)}`;
+  const [first] = counts;
+  if (!first) return null;
+  if (counts.size === 1) return ATOM_WORDS[first[0]]![add ? 'added' : 'struck'](first[1]);
+  const phrases = [...counts].map(([atom, count]) => ATOM_WORDS[atom]!.phrase(count));
+  const [head, last] = [commaList(phrases.slice(0, -1)), phrases.at(-1)!];
+  return add ? uiFormat`Add ${head} and ${last}` : uiFormat`Delete ${head} and ${last}`;
 }
 
 function hostOf(href: string): string {
@@ -340,6 +471,20 @@ const withQuote = (lead: string, text: string): Sentence => {
   const shown = quote(text);
   return shown ? [{ text: lead }, { text: shown, quote: true }] : [{ text: lead }];
 };
+
+/** Stand-ins for the quoted words while the translated sentence decides where they go. */
+const FIRST = '\u0001';
+const SECOND = '\u0002';
+
+/** A whole sentence with quoted words in its slots, cut into parts at the quotes. */
+function quoted(line: string, ...quotes: string[]): Sentence {
+  // eslint-disable-next-line no-control-regex
+  return line.split(/([\u0001\u0002])/).flatMap((piece): Sentence => {
+    if (piece === FIRST || piece === SECOND) return [{ text: quotes[piece === FIRST ? 0 : 1]!, quote: true }];
+    const text = piece.trim();
+    return text ? [{ text }] : [];
+  });
+}
 
 function joinRuns(runs: InlineRun[]): string {
   let out = '';
@@ -364,21 +509,21 @@ function formatSentence(old: Marks | undefined, next: Marks | undefined, text: s
   }
   const linkChanged = before.link !== after.link;
   if (linkChanged && !added.length && !removed.length) {
-    if (!before.link) return withQuote(`Add link (${hostOf(after.link!)})`, text);
-    if (!after.link) return withQuote('Remove link', text);
-    return withQuote(`Change link: ${hostOf(before.link)} → ${hostOf(after.link)}`, text);
+    if (!before.link) return withQuote(uiFormat`Add link (${hostOf(after.link!)})`, text);
+    if (!after.link) return withQuote(uiText('Remove link'), text);
+    return withQuote(uiFormat`Change link: ${hostOf(before.link)} → ${hostOf(after.link)}`, text);
   }
   if (!added.length && !removed.length) return null;
-  const extra = linkChanged ? [after.link ? `+Link` : `−Link`] : [];
-  if (!removed.length && !extra.length) return withQuote(`Format: ${added.join(', ')}`, text);
-  if (!added.length && !extra.length) return withQuote(`Remove format: ${removed.join(', ')}`, text);
-  return withQuote(`Format: ${[...added.map(name => `+${name}`), ...removed.map(name => `−${name}`), ...extra].join(', ')}`, text);
+  const extra = linkChanged ? [after.link ? uiText('+Link') : uiText('−Link')] : [];
+  if (!removed.length && !extra.length) return withQuote(uiFormat`Format: ${commaList(added)}`, text);
+  if (!added.length && !extra.length) return withQuote(uiFormat`Remove format: ${commaList(removed)}`, text);
+  return withQuote(uiFormat`Format: ${commaList([...added.map(name => `+${name}`), ...removed.map(name => `−${name}`), ...extra])}`, text);
 }
 
 /** Two sentences read as one: "Add “a”, Format: Bold “b”". */
 function andThen(first: Sentence, next: Sentence): Sentence {
   const [lead, ...rest] = next;
-  return lead ? [...first, { text: `, ${lead.text}` }, ...rest] : first;
+  return lead ? [...first, { text: uiFormat`, ${lead.text}` }, ...rest] : first;
 }
 
 function runSentence(runs: InlineRun[]): Sentence {
@@ -390,11 +535,11 @@ function runSentence(runs: InlineRun[]): Sentence {
   return sentences.length ? sentences.reduce(andThen) : words(UNRECOGNISED);
 }
 
-const ALIGN_WORDS: Record<string, string> = { center: 'Center', right: 'Right' };
-const alignWord = (value: unknown): string | undefined => (value == null || value === 'left' ? 'Left' : typeof value === 'string' ? ALIGN_WORDS[value] : undefined);
-const SIZE_WORDS: Record<string, string> = { small: 'Small', medium: 'Medium', large: 'Large', full: 'Extra large' };
+const ALIGN_WORDS: Record<string, () => string> = { center: () => uiText('Center'), right: () => uiText('Right') };
+const alignWord = (value: unknown): string | undefined => (value == null || value === 'left' ? uiText('Left') : typeof value === 'string' ? ALIGN_WORDS[value]?.() : undefined);
+const SIZE_WORDS: Record<string, () => string> = { small: () => uiText('Small'), medium: () => uiText('Medium'), large: () => uiText('Large'), full: () => uiText('Extra large') };
 const sizeWord = (value: unknown): string | undefined =>
-  typeof value === 'string' ? SIZE_WORDS[value] : typeof value === 'number' && Number.isFinite(value) && value > 0 ? `${Math.round(value)} px wide` : undefined;
+  typeof value === 'string' ? SIZE_WORDS[value]?.() : typeof value === 'number' && Number.isFinite(value) && value > 0 ? uiFormat`${Math.round(value)} px wide` : undefined;
 const percent = (value: number) => `${Math.round(value * 1e4) / 100}%`;
 
 function cropWords(value: unknown): string | null | undefined {
@@ -403,7 +548,7 @@ function cropWords(value: unknown): string | null | undefined {
   const { x, y, w, h } = value as Record<string, unknown>;
   const parts = [x, y, w, h];
   if (!parts.every(part => typeof part === 'number' && Number.isFinite(part) && part >= 0 && part <= 1)) return undefined;
-  return `${percent(w as number)} × ${percent(h as number)}, from ${percent(x as number)} across and ${percent(y as number)} down`;
+  return uiFormat`${percent(w as number)} × ${percent(h as number)}, from ${percent(x as number)} across and ${percent(y as number)} down`;
 }
 
 /** A picture's crop, size or alignment proposed: named by what each setting becomes. */
@@ -413,28 +558,28 @@ function settingSentence(run: InlineRun): Sentence {
   const said: string[] = [];
   if ('align' in changes) {
     const [before, after] = [alignWord(was.align), alignWord(changes.align)];
-    if (before && after) said.push(`Image alignment: ${before} → ${after}`);
+    if (before && after) said.push(uiFormat`Image alignment: ${before} → ${after}`);
   }
   if ('crop' in changes) {
     const crop = cropWords(changes.crop);
-    if (crop === null) said.push('Remove image crop');
-    else if (crop) said.push(`Crop image to ${crop}`);
+    if (crop === null) said.push(uiText('Remove image crop'));
+    else if (crop) said.push(uiFormat`Crop image to ${crop}`);
   }
   if ('width' in changes) {
-    if (changes.width == null) said.push('Original image size');
+    if (changes.width == null) said.push(uiText('Original image size'));
     else {
       const [before, after] = [sizeWord(was.width), sizeWord(changes.width)];
-      if (after) said.push(before ? `Image size: ${before} → ${after}` : `Image size: ${after}`);
+      if (after) said.push(before ? uiFormat`Image size: ${before} → ${after}` : uiFormat`Image size: ${after}`);
     }
   }
-  return words(said.length ? said.join(', ') : 'Change image');
+  return words(clauses(said) || uiText('Change image'));
 }
 
 /** Words a format change restyles: named by what the change makes of them. */
 function restyleSentence(runs: InlineRun[]): Sentence {
   const first = runs[0]!;
   const text = joinRuns(runs);
-  return formatSentence(first.marks, marksWithChanges(first.marks, readFormatChanges(first.change) ?? []), text) ?? withQuote('Format', text);
+  return formatSentence(first.marks, marksWithChanges(first.marks, readFormatChanges(first.change) ?? []), text) ?? withQuote(uiText('Format'), text);
 }
 
 function editSentence(runs: InlineRun[]): Sentence {
@@ -451,74 +596,81 @@ function editSentence(runs: InlineRun[]): Sentence {
     const next = quote(addedText);
     const oldHidden = !old && hasOnlyHiddenChars(struckText);
     const nextHidden = !next && hasOnlyHiddenChars(addedText);
-    if (!old && !next) return words(oldHidden || nextHidden ? 'Replace (hidden characters)' : 'Replace text');
-    if (!next) return [{ text: 'Replace' }, { text: old, quote: true }, { text: nextHidden ? 'with (hidden characters)' : 'with new text' }];
-    if (!old) return [{ text: oldHidden ? 'Replace (hidden characters) with' : 'Replace with' }, { text: next, quote: true }];
-    return [{ text: 'Replace' }, { text: old, quote: true }, { text: 'with' }, { text: next, quote: true }];
+    if (!old && !next) return words(oldHidden || nextHidden ? uiText('Replace (hidden characters)') : uiText('Replace text'));
+    if (!next) return quoted(nextHidden ? uiFormat`Replace ${FIRST} with (hidden characters)` : uiFormat`Replace ${FIRST} with new text`, old);
+    if (!old) return quoted(oldHidden ? uiFormat`Replace (hidden characters) with ${FIRST}` : uiFormat`Replace with ${FIRST}`, next);
+    return quoted(uiFormat`Replace ${FIRST} with ${SECOND}`, old, next);
   }
-  const op = added.length ? 'Add' : 'Delete';
-  const list = added.length ? added : struck;
-  const text = added.length ? addedText : struckText;
+  const add = added.length > 0;
+  const list = add ? added : struck;
+  const text = add ? addedText : struckText;
   const chars = list.reduce((sum, run) => sum + run.chars, 0);
   if (!chars) {
-    const atoms = atomPhrase(list.flatMap(run => run.atoms));
-    if (atoms) return words(`${op} ${atoms}`);
+    const atoms = atomSentence(add, list.flatMap(run => run.atoms));
+    if (atoms) return words(atoms);
     const breaks = [...text].filter(ch => ch === LINE_EDGE).length;
-    if (breaks) return words(breaks > 1 ? `${op} ${breaks} line breaks` : `${op} line break`);
+    if (breaks > 1) return words(add ? uiFormat`Add ${breaks} line breaks` : uiFormat`Delete ${breaks} line breaks`);
+    if (breaks) return words(add ? uiText('Add line break') : uiText('Delete line break'));
   }
   const shown = quote(text);
-  if (shown) return [{ text: op }, { text: shown, quote: true }];
-  return words(hasOnlyHiddenChars(text) ? `${op} (hidden characters)` : `${op} text`);
+  if (shown) return [{ text: add ? uiText('Add') : uiText('Delete') }, { text: shown, quote: true }];
+  if (hasOnlyHiddenChars(text)) return words(add ? uiText('Add (hidden characters)') : uiText('Delete (hidden characters)'));
+  return words(add ? uiText('Add text') : uiText('Delete text'));
 }
 
 // ---- blocks ----------------------------------------------------------------------------------------------------
 
-const countOf = (name: BlockName, count: number) => (count > 1 ? `${count} ${PLURAL[name]}` : name);
 const sameName = (parts: BlockPart[]): BlockName | null => {
   const names = new Set(parts.map(part => part.name));
   return names.size === 1 ? parts[0]!.name : null;
 };
 
-const LIST_KIND: Record<string, string> = { bullet: 'bulleted list', ordered: 'numbered list', check: 'checklist', toggle: 'toggle list' };
+const MAKE_LIST: Record<string, () => string> = {
+  bullet: () => uiText('Format: Make bulleted list'),
+  ordered: () => uiText('Format: Make numbered list'),
+  check: () => uiText('Format: Make checklist'),
+  toggle: () => uiText('Format: Make toggle list'),
+};
+const makeList = (kind = 'bullet') => MAKE_LIST[kind]?.() ?? uiText('Format: Make list');
 
 /** One block struck and the same words added back in a new style: a change of block style. */
 function blockFormat(old: BlockPart, next: BlockPart): string | null {
   if (old.text !== next.text) return null;
-  if (next.name === 'heading' && (old.name === 'paragraph' || (old.name === 'heading' && old.heading !== next.heading))) return `Format: Heading ${next.heading}`;
-  if (old.name === 'heading' && next.name === 'paragraph') return 'Format: Normal text';
-  if (next.name === 'list' && old.name === 'list' && next.listKind !== old.listKind) return `Format: Make ${LIST_KIND[next.listKind ?? 'bullet'] ?? 'list'}`;
-  if (next.name === 'list' && old.name !== 'list') return `Format: Make ${LIST_KIND[next.listKind ?? 'bullet'] ?? 'list'}`;
-  if (old.name === 'list' && next.name !== 'list') return 'Format: Remove list';
-  if (next.name === 'quote' && old.name !== 'quote') return 'Format: Make quote';
-  if (old.name === 'quote' && next.name !== 'quote') return 'Format: Remove quote';
+  if (next.name === 'heading' && (old.name === 'paragraph' || (old.name === 'heading' && old.heading !== next.heading))) return uiFormat`Format: Heading ${next.heading}`;
+  if (old.name === 'heading' && next.name === 'paragraph') return uiText('Format: Normal text');
+  if (next.name === 'list' && old.name === 'list' && next.listKind !== old.listKind) return makeList(next.listKind);
+  if (next.name === 'list' && old.name !== 'list') return makeList(next.listKind);
+  if (old.name === 'list' && next.name !== 'list') return uiText('Format: Remove list');
+  if (next.name === 'quote' && old.name !== 'quote') return uiText('Format: Make quote');
+  if (old.name === 'quote' && next.name !== 'quote') return uiText('Format: Remove quote');
   return null;
 }
 
-function phrase(op: 'Add' | 'Delete', parts: BlockPart[]): string {
-  const name = sameName(parts);
-  return name ? `${op} ${countOf(name, parts.length)}` : `${op} ${parts.length} blocks`;
-}
+/** Blocks added or struck whole; a mix of kinds is counted as blocks. */
+const phrase = (said: Record<BlockName, (count: number) => string>, parts: BlockPart[]): string => said[sameName(parts) ?? 'block'](parts.length);
 
 /** "Add paragraph break", "Delete 2 paragraph breaks": breaks the suggestion makes and takes out, or nothing. */
 function breakWordsOf(parts: BlockPart[]): string {
   const made = parts.filter(part => part.isBreak).length;
   const taken = parts.filter(part => part.op === 'join').length;
-  const say = (op: string, count: number) => (count > 1 ? `${op} ${count} paragraph breaks` : `${op} paragraph break`);
-  return [...(made ? [say('Add', made)] : []), ...(taken ? [say('Delete', taken)] : [])].join(', ');
+  return clauses([
+    ...(made ? [made > 1 ? uiFormat`Add ${made} paragraph breaks` : uiText('Add paragraph break')] : []),
+    ...(taken ? [taken > 1 ? uiFormat`Delete ${taken} paragraph breaks` : uiText('Delete paragraph break')] : []),
+  ]);
 }
 
 function blockSentence(parts: BlockPart[]): Sentence {
   const added = parts.filter(part => part.op === 'ins' && !part.isBreak);
   const struck = parts.filter(part => part.op === 'del');
   const breakWords = breakWordsOf(parts);
-  const tail: Sentence = breakWords && (added.length || struck.length) ? [{ text: `, ${breakWords}` }] : [];
+  const tail: Sentence = breakWords && (added.length || struck.length) ? [{ text: uiFormat`, ${breakWords}` }] : [];
   if (!added.length && !struck.length) return words(breakWords || UNRECOGNISED);
   if (added.length && !struck.length) {
-    const lead = phrase('Add', added);
+    const lead = phrase(ADDED, added);
     return [...(added.length === 1 ? withQuote(lead, added[0]!.text) : words(lead)), ...tail];
   }
   if (struck.length && !added.length) {
-    const lead = phrase('Delete', struck);
+    const lead = phrase(DELETED, struck);
     return [...(struck.length === 1 ? withQuote(lead, struck[0]!.text) : words(lead)), ...tail];
   }
   if (added.length === 1 && struck.length === 1) {
@@ -529,12 +681,12 @@ function blockSentence(parts: BlockPart[]): Sentence {
     if (old.name === next.name) {
       const before = quote(old.text);
       const after = quote(next.text);
-      if (before && after) return [{ text: 'Replace' }, { text: before, quote: true }, { text: 'with' }, { text: after, quote: true }, ...tail];
-      return [{ text: `Replace ${old.name}` }, ...tail];
+      if (before && after) return [...quoted(uiFormat`Replace ${FIRST} with ${SECOND}`, before, after), ...tail];
+      return [{ text: uiFormat`Replace ${NOUN[old.name]()}` }, ...tail];
     }
-    return [{ text: `Replace ${old.name} with ${next.name}` }, ...tail];
+    return [{ text: uiFormat`Replace ${NOUN[old.name]()} with ${NOUN[next.name]()}` }, ...tail];
   }
-  return [{ text: `${phrase('Add', added)}, ${phrase('Delete', struck)}` }, ...tail];
+  return [{ text: clauses([phrase(ADDED, added), phrase(DELETED, struck)]) }, ...tail];
 }
 
 /** A quote, list or caption put round blocks or taken off them. */
@@ -544,16 +696,16 @@ function shapeSentence(parts: BlockPart[]): Sentence {
   const all = (list: BlockPart[], name: BlockName) => list.length > 0 && list.every(part => part.name === name);
   const said: string[] = [];
   // A caption area: the lines under the picture are new. Make caption: lines already there go under it.
-  if (all(wraps, 'figure')) said.push(wraps.every(part => part.caption?.added || !part.caption?.words) ? 'Add caption area' : 'Make caption');
+  if (all(wraps, 'figure')) said.push(wraps.every(part => part.caption?.added || !part.caption?.words) ? uiText('Add caption area') : uiText('Make caption'));
   else if (wraps.length && wraps.every(part => part.name === 'quote' || part.name === 'list')) {
-    if (wraps.some(part => part.name === 'quote')) said.push('Make quote');
-    if (wraps.some(part => part.name === 'list')) said.push(wraps.some(part => part.listKind === 'toggle') ? 'Make toggle list' : 'Make list');
-  } else if (wraps.length) said.push(phrase('Add', wraps));
-  if (all(unwraps, 'figure')) said.push(unwraps.some(part => part.caption?.words) ? 'Detach caption' : 'Remove caption area');
-  else if (all(unwraps, 'quote')) said.push('Remove quote');
-  else if (all(unwraps, 'list')) said.push('Remove list');
-  else if (unwraps.length) said.push(phrase('Delete', unwraps));
-  return words(`Format: ${said.join(', ')}`);
+    if (wraps.some(part => part.name === 'quote')) said.push(uiText('Make quote'));
+    if (wraps.some(part => part.name === 'list')) said.push(wraps.some(part => part.listKind === 'toggle') ? uiText('Make toggle list') : uiText('Make list'));
+  } else if (wraps.length) said.push(phrase(ADDED, wraps));
+  if (all(unwraps, 'figure')) said.push(unwraps.some(part => part.caption?.words) ? uiText('Detach caption') : uiText('Remove caption area'));
+  else if (all(unwraps, 'quote')) said.push(uiText('Remove quote'));
+  else if (all(unwraps, 'list')) said.push(uiText('Remove list'));
+  else if (unwraps.length) said.push(phrase(DELETED, unwraps));
+  return words(uiFormat`Format: ${clauses(said)}`);
 }
 
 // ---- the sentence ----------------------------------------------------------------------------------------------
@@ -582,7 +734,7 @@ function describePlain(parts: SuggestionParts): Sentence {
   const note = blocks.find(part => part.footnote && part.op !== 'join');
   const number = runs.find(run => run.atoms.includes('footnote'));
   if (note || number) {
-    const lead = (note ?? number)!.op === 'del' ? 'Delete footnote' : 'Add footnote';
+    const lead = (note ?? number)!.op === 'del' ? uiText('Delete footnote') : uiText('Add footnote');
     return note ? withQuote(lead, note.text) : words(lead);
   }
   if (!blocks.length) return runSentence(runs);
@@ -603,14 +755,14 @@ export function describeSuggestion(doc: DocState, id: string): Sentence {
       ? (block.inline ?? []).filter(item => item.suggest?.id === id && item.suggest.op === 'ins')
       : [],
   );
-  if (inside.length) return andThen(said, withQuote('Reject keeps', inside.map(itemText).join('')));
+  if (inside.length) return andThen(said, withQuote(uiText('Reject keeps'), inside.map(itemText).join('')));
   const written = [...walk(doc.blocks)]
     .map(place => place.block)
     .filter(block => block.suggest?.id === id && block.suggest.op === 'del' && block.suggest.written);
   const kept = written.length ? written.map(textOf).filter(Boolean).join(BLOCK_EDGE) : '';
-  const afterWritten = kept ? andThen(said, withQuote('Accepting would keep', kept)) : written.length ? andThen(said, words('Accepting would keep changed content')) : said;
+  const afterWritten = kept ? andThen(said, withQuote(uiText('Accepting would keep'), kept)) : written.length ? andThen(said, words(uiText('Accepting would keep changed content'))) : said;
   const captions = captionsKept(doc, id);
-  return captions ? andThen(afterWritten, words(captions > 1 ? `${captions} captions stay as text` : 'Caption stays as text')) : afterWritten;
+  return captions ? andThen(afterWritten, words(captions > 1 ? uiFormat`${captions} captions stay as text` : uiText('Caption stays as text'))) : afterWritten;
 }
 
 /**
@@ -627,9 +779,9 @@ function movedInTables(doc: DocState, id: string): string | null {
     const rows = block.children ?? [];
     const [struck, added] = [held(rows, 'del'), held(rows, 'ins')];
     if (struck.length && struck.length === added.length && sameTexts(struck, added) && parts.blocks.every(part => part.name === 'row' || part.name === 'cell'))
-      return struck.length > 1 ? 'Sort rows' : 'Move row';
+      return struck.length > 1 ? uiText('Sort rows') : uiText('Move row');
     const cells = rows.map(row => [held(row.children ?? [], 'del'), held(row.children ?? [], 'ins')] as const);
-    if (cells.some(([out]) => out.length) && cells.every(([out, into]) => out.length === 1 && into.length === 1 && sameTexts(out, into))) return 'Move column';
+    if (cells.some(([out]) => out.length) && cells.every(([out, into]) => out.length === 1 && into.length === 1 && sameTexts(out, into))) return uiText('Move column');
   }
   return null;
 }
@@ -653,52 +805,64 @@ function captionsKept(doc: DocState, id: string): number {
 
 // ---- a block's settings ----------------------------------------------------------------------------------------
 
-const TYPE_WORDS: Readonly<Record<string, string>> = { paragraph: 'Paragraph', codeBlock: 'Code block' };
-const LIST_WORDS: Readonly<Record<string, string>> = { bullet: 'Bulleted list', ordered: 'Numbered list', check: 'Checklist', task: 'Checklist', toggle: 'Toggle list' };
+const TYPE_WORDS: Readonly<Record<string, () => string>> = { paragraph: () => uiText('Paragraph'), codeBlock: () => uiText('Code block') };
+const LIST_WORDS: Readonly<Record<string, () => string>> = {
+  bullet: () => uiText('Bulleted list'),
+  ordered: () => uiText('Numbered list'),
+  check: () => uiText('Checklist'),
+  task: () => uiText('Checklist'),
+  toggle: () => uiText('Toggle list'),
+};
 
 /** One thing a setting says: plain words ("Heading 2"), or a named value ("Code language: Python"). */
 type SettingItem = { words: string } | { label: string; value: string };
 
 const labelOf = (item: SettingItem) => ('label' in item ? item.label : null);
-const itemWords = (item: SettingItem) => ('label' in item ? `${item.label}: ${item.value}` : item.words);
-const itemsWords = (items: readonly SettingItem[]) => items.map(itemWords).join(', ');
+const itemWords = (item: SettingItem) => ('label' in item ? uiFormat`${item.label}: ${item.value}` : item.words);
+const itemsWords = (items: readonly SettingItem[]) => clauses(items.map(itemWords));
 
 /** What a block's settings read as, by what each one is; undefined when one of them can't be named. */
 function settingItems(values: Record<string, unknown>, type: string): SettingItem[] | undefined {
   const items: SettingItem[] = [];
   const { type: becomes, heading, kind, start, numbering, checked, language } = values;
   if (becomes !== undefined && becomes !== type) {
-    const name = TYPE_WORDS[String(becomes)];
+    const name = TYPE_WORDS[String(becomes)]?.();
     if (!name) return undefined;
     items.push({ words: name });
   }
-  if (heading !== undefined) items.push({ words: heading ? `Heading ${String(heading)}` : 'Normal text' });
+  if (heading !== undefined) items.push({ words: heading ? uiFormat`Heading ${String(heading)}` : uiText('Normal text') });
   if (kind !== undefined) {
-    const from = start !== undefined && start !== null && start !== 1 ? ` from ${String(start)}` : '';
-    const style = numbering !== undefined && numbering !== null ? ` (${String(numbering)})` : '';
-    items.push({ words: `${LIST_WORDS[String(kind)] ?? 'List'}${from}${style}` });
+    let list = LIST_WORDS[String(kind)]?.() ?? uiText('List');
+    if (start !== undefined && start !== null && start !== 1) list = uiFormat`${list} from ${String(start)}`;
+    if (numbering !== undefined && numbering !== null) list = uiFormat`${list} (${String(numbering)})`;
+    items.push({ words: list });
   } else if (values.toggle === true && start !== undefined && start !== null && start !== 1) {
-    items.push({ words: `Toggle list from ${String(start)}` });
+    items.push({ words: uiFormat`${uiText('Toggle list')} from ${String(start)}` });
   } else {
     if (start === null || numbering === null) return undefined;
-    if (start !== undefined) items.push({ words: `Number from ${String(start)}` });
-    if (numbering !== undefined) items.push({ words: `Numbering ${String(numbering)}` });
+    if (start !== undefined) items.push({ words: uiFormat`Number from ${String(start)}` });
+    if (numbering !== undefined) items.push({ words: uiFormat`Numbering ${String(numbering)}` });
   }
   if (checked === null && kind === undefined) return undefined;
-  if (checked !== undefined && checked !== null) items.push({ words: checked ? 'Checked' : 'Unchecked' });
-  if (language !== undefined) items.push({ label: 'Code language', value: language ? (findLanguage(String(language))?.label ?? String(language)) : 'none' });
+  if (checked !== undefined && checked !== null) items.push({ words: checked ? uiText('Checked') : uiText('Unchecked') });
+  if (language !== undefined) items.push({ label: uiText('Code language'), value: language ? (findLanguage(String(language))?.label ?? String(language)) : uiText('none') });
   return items.length ? items : undefined;
 }
 
 /** The settings a cell may have proposed, each read as its name and value. */
-const CELL_SETTINGS: Readonly<Record<string, string>> = { header: 'Header', align: 'Align', background: 'Background', colwidth: 'Column width' };
+const CELL_SETTINGS: Readonly<Record<string, () => string>> = {
+  header: () => uiText('Header'),
+  align: () => uiText('Align'),
+  background: () => uiText('Background'),
+  colwidth: () => uiText('Column width'),
+};
 
 /** A cell setting's value as a card reads it: on or off, none, a width in px, or the value itself. */
 function cellValue(value: unknown): string {
-  if (Array.isArray(value)) return value.length ? `${value.join(', ')} px` : 'none';
-  if (value === true) return 'on';
-  if (value === false) return 'off';
-  return value === null || value === undefined || value === '' ? 'none' : String(value);
+  if (Array.isArray(value)) return value.length ? uiFormat`${commaList(value.map(String))} px` : uiText('none');
+  if (value === true) return uiText('on');
+  if (value === false) return uiText('off');
+  return value === null || value === undefined || value === '' ? uiText('none') : valueWord(String(value));
 }
 
 /** A cell's settings proposed, one after another: each its name, what it was and what it becomes. */
@@ -710,27 +874,28 @@ function cellSettingWords(changes: Record<string, unknown>, was: Record<string, 
       const before = key === 'header' ? was.header === true : was[key];
       const after = key === 'header' ? changes.header === true : changes[key];
       const [from, to] = [cellValue(before), cellValue(after)];
-      return from === to ? `${CELL_SETTINGS[key]}: ${to}` : `${CELL_SETTINGS[key]}: ${from} \u2192 ${to}`;
+      const name = CELL_SETTINGS[key]!();
+      return from === to ? uiFormat`${name}: ${to}` : uiFormat`${name}: ${from} \u2192 ${to}`;
     })
-    .join('; ');
+    .reduce((line, next) => uiFormat`${line}; ${next}`);
 }
 
 /** A block's setting proposed: what it becomes, after what it was where that reads differently. */
 function blockSettingSentence(part: BlockPart): Sentence {
   const changes = readSettingChanges(part.change) ?? {};
   const was = part.was ?? {};
-  if (part.name === 'list item' && 'toggle' in changes) return words(changes.toggle ? 'Format: Make toggle' : 'Format: Make bullet');
+  if (part.name === 'list item' && 'toggle' in changes) return words(changes.toggle ? uiText('Format: Make toggle') : uiText('Format: Make bullet'));
   const cell = part.name === 'cell' ? cellSettingWords(changes, was) : null;
-  if (cell) return words(`Format: ${cell}`);
+  if (cell) return words(uiFormat`Format: ${cell}`);
   const type = String(was.type ?? '');
   const next = settingItems(changes, type);
-  if (!next) return words(`Format: ${part.name.charAt(0).toUpperCase()}${part.name.slice(1)}`);
+  if (!next) return words(uiFormat`Format: ${TITLE[part.name]()}`);
   const before = settingItems(Object.fromEntries(Object.keys(changes).map(key => [key, was[key] ?? null])), type);
-  if (!before || itemsWords(before) === itemsWords(next)) return words(`Format: ${itemsWords(next)}`);
+  if (!before || itemsWords(before) === itemsWords(next)) return words(uiFormat`Format: ${itemsWords(next)}`);
   // Only a named value changed at the end ("Code language: Python → Go"): the new side says the value alone.
   const tail = next[next.length - 1]!;
   const head = (list: SettingItem[]) => itemsWords(list.slice(0, -1));
   const valueOnly = 'label' in tail && labelOf(before[before.length - 1]!) === tail.label && head(before) === head(next);
   const after = valueOnly ? tail.value : itemsWords(next);
-  return words(`Format: ${itemsWords(before)} \u2192 ${after}`);
+  return words(uiFormat`Format: ${itemsWords(before)} \u2192 ${after}`);
 }

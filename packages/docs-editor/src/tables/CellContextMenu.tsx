@@ -1,5 +1,6 @@
 /** The cell menu a right-click or the Menu key opens inside a table. */
 import { announce } from '@openartifactsai/editor-kit';
+import { uiFormat } from '@openartifactsai/ui/language';
 import { type ReactNode, useEffect } from 'react';
 import { useEditor } from '../editor/format.ts';
 import { AnchoredMenu } from './AnchoredMenu.tsx';
@@ -13,7 +14,7 @@ export function CellContextMenu(): ReactNode {
   useEffect(() => {
     if (!view || !context) return;
     const target = resolveRef(view.state, context.ref);
-    if (target) announce(`Menu opened, row ${target.row + 1}, column ${target.col + 1}`);
+    if (target) announce(uiFormat`Menu opened, row ${target.row + 1}, column ${target.col + 1}`);
   }, [view, context]);
   if (!view || !context) return null;
   return (

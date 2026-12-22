@@ -8,6 +8,7 @@ import { slotViews } from '../app/slots.ts';
 import { useDocs } from '../app/store.ts';
 import { docComments } from '../comments/store.ts';
 import { Slot } from './Slot.tsx';
+import { uiText } from '@openartifactsai/ui/language';
 
 /** Room the toolbar takes at the foot of the page, which what else sits there keeps clear of. */
 export const FOOT_ROOM = '56px';
@@ -40,7 +41,7 @@ export function FootBar(): ReactNode {
   if (!shown || marking) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-4">
-      <Card role="toolbar" aria-label="Page" className="max-w-full gap-0.5 overflow-x-auto p-1" data-doc-foot="" onKeyDown={moveAlong}>
+      <Card role="toolbar" aria-label={uiText('Page')} className="max-w-full gap-0.5 overflow-x-auto p-1" data-doc-foot="" onKeyDown={moveAlong}>
         <Slot name="foot" />
       </Card>
     </div>

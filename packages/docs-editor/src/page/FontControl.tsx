@@ -18,6 +18,7 @@ import {
   webFontChoices,
 } from './font-lists.ts';
 import { ensureWebFontLoaded } from './web-fonts.ts';
+import { uiText, uiLocale } from '@openartifactsai/ui/language';
 
 type FontKey = 'headingFont' | 'textFont';
 type FontTab = 'all' | 'headings' | 'body';
@@ -25,9 +26,9 @@ type CategoryTab = 'all' | WebFontCategory;
 
 /** Which fonts a tab sets: All sets both, so headings and body match. */
 const TABS: ReadonlyArray<{ tab: FontTab; label: string; keys: readonly FontKey[] }> = [
-  { tab: 'all', label: 'All', keys: ['headingFont', 'textFont'] },
-  { tab: 'headings', label: 'Headings', keys: ['headingFont'] },
-  { tab: 'body', label: 'Body', keys: ['textFont'] },
+  { tab: 'all', label: uiText('All'), keys: ['headingFont', 'textFont'] },
+  { tab: 'headings', label: uiText('Headings'), keys: ['headingFont'] },
+  { tab: 'body', label: uiText('Body'), keys: ['textFont'] },
 ];
 
 const KIND_CLASS: Partial<Record<string, string>> = {
@@ -48,7 +49,9 @@ function FontLabel({ font }: { font: FontChoice }): ReactNode {
 
 /** The fonts the row says it has: one name, or the headings' and the body's when they differ. */
 export function fontSummary(display: Pick<DocDisplay, FontKey>): string {
-  return display.headingFont === display.textFont ? fontName(display.textFont) : `${fontName(display.headingFont)}, ${fontName(display.textFont)}`;
+  return display.headingFont === display.textFont
+    ? fontName(display.textFont)
+    : new Intl.ListFormat(uiLocale(), { type: 'conjunction', style: 'narrow' }).format([fontName(display.headingFont), fontName(display.textFont)]);
 }
 
 /** "Font styles" in the More menu at the foot of the page: a font for all the text, for headings or for body text. */
@@ -61,14 +64,14 @@ export function FontStylesSubmenu(): ReactNode {
   if (!writable) return null;
   const { keys, label } = TABS.find(each => each.tab === tab)!;
   const mixed = keys.some(key => display[key] !== display[keys[0]!]);
-  const hint = (font: DocFont) => (!mixed ? undefined : font === display.headingFont ? 'Headings' : font === display.textFont ? 'Body' : undefined);
+  const hint = (font: DocFont) => (!mixed ? undefined : font === display.headingFont ? uiText('Headings') : font === display.textFont ? uiText('Body') : undefined);
   const lists = mergeLists(fontLists(listed.textFont), fontLists(listed.headingFont));
   return (
     <FontSubmenu
-      label="Font styles"
+      label={uiText('Font styles')}
       says={fontSummary(display)}
       listName={label}
-      header={<ChromeMenuSegments label="Font for" value={tab} options={TABS.map(each => ({ value: each.tab, label: each.label }))} onChange={setTab} />}
+      header={<ChromeMenuSegments label={uiText('Font for')} value={tab} options={TABS.map(each => ({ value: each.tab, label: each.label }))} onChange={setTab} />}
       lists={lists}
       chosen={mixed ? null : display[keys[0]!]}
       hint={hint}
@@ -142,7 +145,7 @@ function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPic
       className="max-h-[min(460px,var(--available-height))] min-w-[260px] overflow-y-auto"
     >
       {header}
-      <div className="mb-1 flex flex-wrap gap-1 px-1" role="tablist" aria-label="Font categories">
+      <div className="mb-1 flex flex-wrap gap-1 px-1" role="tablist" aria-label={uiText('Font categories')}>
         {(['all', ...WEB_FONT_CATEGORIES] as const).map(cat => (
           <button
             key={cat}
@@ -152,7 +155,7 @@ function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPic
             onClick={() => setCategory(cat)}
             className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${category === cat ? 'bg-chrome-pressed text-chrome-pressed-fg' : 'text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg'}`}
           >
-            {cat === 'all' ? 'All' : CATEGORY_LABELS[cat]}
+            {cat === 'all' ? uiText('All') : CATEGORY_LABELS[cat]}
           </button>
         ))}
       </div>
@@ -162,7 +165,7 @@ function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPic
           <div role="group">{matched.map(item)}</div>
         ) : (
           <div role="status">
-            <ChromeMenuLabel>No fonts match</ChromeMenuLabel>
+            <ChromeMenuLabel>{uiText('No fonts match')}</ChromeMenuLabel>
           </div>
         )
       ) : (
@@ -172,7 +175,7 @@ function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPic
             .map((list, index) => (
               <Fragment key={list[0]!.font}>
                 {index > 0 ? <ChromeMenuSeparator /> : null}
-                {category === 'all' && index === lists.length ? <ChromeMenuLabel>Web fonts</ChromeMenuLabel> : null}
+                {category === 'all' && index === lists.length ? <ChromeMenuLabel>{uiText('Web fonts')}</ChromeMenuLabel> : null}
                 {list.map(item)}
               </Fragment>
             ))}

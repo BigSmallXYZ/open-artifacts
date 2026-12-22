@@ -7,8 +7,10 @@
 import { ChromeButton, Tip } from '@openartifactsai/editor-kit/react';
 import { authorColors, COMMENT_TEXT_MAX, MOD } from '@openartifactsai/editor-kit';
 import { cn, isComposingKey } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { ArrowUp, Bot } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { dateLocale } from '../i18n/dates.ts';
 import { type MentionCandidate, insertMention, matchCandidates, mentionQuery } from './mentions.ts';
 import { agentName, canAskAgent, mentionCandidates, myName, useCommentUi, useThreads } from './store.ts';
 
@@ -212,7 +214,7 @@ export function Composer({ value, onChange, onSubmit, onCancel, label, placehold
         </span>
       ) : null}
       {listOpen ? (
-        <ul role="listbox" aria-label="People to mention" className="absolute top-full left-0 z-20 mt-1 w-full rounded-[10px] bg-chrome p-1 shadow-chrome-popup">
+        <ul role="listbox" aria-label={uiText('People to mention')} className="absolute top-full left-0 z-20 mt-1 w-full rounded-[10px] bg-chrome p-1 shadow-chrome-popup">
           {matches.map((candidate, index) => (
             <li
               key={candidate.key}
@@ -227,7 +229,7 @@ export function Composer({ value, onChange, onSubmit, onCancel, label, placehold
             >
               <Initial name={candidate.name} agent={candidate.kind === 'agent'} />
               <span className="truncate">{candidate.name}</span>
-              {candidate.kind === 'agent' ? <span className="ml-auto text-[12px] text-chrome-muted">Hands the thread to the agent</span> : null}
+              {candidate.kind === 'agent' ? <span className="ml-auto text-[12px] text-chrome-muted">{uiText('Hands the thread to the agent')}</span> : null}
             </li>
           ))}
         </ul>
@@ -238,11 +240,13 @@ export function Composer({ value, onChange, onSubmit, onCancel, label, placehold
           {assignBox ? <AssignBox box={assignBox} disabled={busy} /> : sendBox ? <SendBox box={sendBox} disabled={busy} /> : null}
           {value.length >= COUNT_FROM ? (
             <span className={cn(!sendBox && !assignBox && 'mr-auto', 'text-[12px] tabular-nums', over ? 'text-red-600 dark:text-red-400' : 'text-chrome-muted')} aria-live="polite" data-testid="comment-count">
-              {over ? `${(value.length - COMMENT_TEXT_MAX).toLocaleString()} characters too long` : `${(COMMENT_TEXT_MAX - value.length).toLocaleString()} characters left`}
+              {over
+                ? uiFormat`${(value.length - COMMENT_TEXT_MAX).toLocaleString(dateLocale())} characters too long`
+                : uiFormat`${(COMMENT_TEXT_MAX - value.length).toLocaleString(dateLocale())} characters left`}
             </span>
           ) : null}
           <ChromeButton className="h-6 px-2 text-[13px] text-chrome-muted" onMouseDown={event => event.preventDefault()} onClick={onCancel}>
-            Cancel
+            {uiText('Cancel')}
           </ChromeButton>
           <Tip label={submitLabel} shortcut={`${MOD}↵`} side="bottom">
             <ChromeButton
@@ -304,7 +308,7 @@ function AssignBox({ box, disabled }: { box: AssignBoxSpec; disabled: boolean })
         disabled={disabled}
         onChange={event => box.onChange(event.target.checked)}
       />
-      <span className="truncate">Assign to {box.who}</span>
+      <span className="truncate">{uiFormat`Assign to ${box.who}`}</span>
     </label>
   );
 }
@@ -325,11 +329,11 @@ function SendBox({ box, disabled }: { box: SendBoxSpec; disabled: boolean }): Re
         disabled={disabled || box.locked || box.editorsOnly}
         onChange={event => box.onChange(event.target.checked)}
       />
-      <span className="truncate">Send to {name}</span>
+      <span className="truncate">{uiFormat`Send to ${name}`}</span>
     </label>
   );
   return box.editorsOnly || box.locked ? (
-    <Tip label={box.editorsOnly ? `Only people with edit access can send a comment to ${name}.` : `Your comment mentions @${name}. Remove the mention to uncheck.`} side="bottom">
+    <Tip label={box.editorsOnly ? uiFormat`Only people with edit access can send a comment to ${name}.` : uiFormat`Your comment mentions @${name}. Remove the mention to uncheck.`} side="bottom">
       {control}
     </Tip>
   ) : (

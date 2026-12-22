@@ -11,6 +11,7 @@ import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { inTable, listAround, outdent, selectedListItems, splitKeepingStyles, toggleList } from './commands.ts';
 import { schema } from './schema.ts';
 import { suggesting } from './style-keys.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 const { nodes } = schema;
 
@@ -25,13 +26,13 @@ export function openToggles(state: EditorState): ReadonlySet<string> {
 }
 
 export const TOGGLE_WORDS = {
-  open: (title: string) => `Open toggle, ${title}`,
-  close: (title: string) => `Close toggle, ${title}`,
-  opened: 'Toggle opened',
-  closed: 'Toggle closed',
-  untitled: 'Toggle',
-  empty: 'Empty toggle. Click to add something.',
-  inserted: 'Inserted Toggle list',
+  open: (title: string) => uiFormat`Open toggle, ${title}`,
+  close: (title: string) => uiFormat`Close toggle, ${title}`,
+  opened: uiText('Toggle opened'),
+  closed: uiText('Toggle closed'),
+  untitled: uiText('Toggle'),
+  empty: uiText('Empty toggle. Click to add something.'),
+  inserted: uiText('Inserted Toggle list'),
 } as const;
 
 /** Opens toggles by id, on a transaction that is going out anyway. */
@@ -47,7 +48,7 @@ function decorations(doc: PMNode, open: ReadonlySet<string>, editable: boolean, 
     const id = node.attrs.bid as string | null;
     const isOpen = shownOpen(node, open);
     const title = node.firstChild;
-    const words = title?.textContent || 'Untitled';
+    const words = title?.textContent || uiText('Untitled');
     decos.push(
       Decoration.node(pos, pos + node.nodeSize, {
         'data-toggle-state': isOpen ? 'open' : 'closed',

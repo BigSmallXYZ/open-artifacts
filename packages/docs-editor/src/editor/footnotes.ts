@@ -13,22 +13,23 @@ import { formatChord } from '../selbar/chords.ts';
 import { isSyncedTransaction } from './binding.ts';
 import { schema } from './schema.ts';
 import { suggesting } from './style-keys.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 const { nodes } = schema;
 
 export const FOOTNOTE_CHORD = 'Mod-Alt-f';
 
 export const FOOTNOTE_WORDS = {
-  label: 'Footnote',
-  inserted: 'Inserted Footnote. Now in its note.',
-  number: (n: string) => `Footnote ${n}`,
-  noteName: (n: string) => `Footnote ${n}.`,
-  selected: 'Footnote selected',
-  selectedEnter: 'Footnote selected, press Enter to go to its note',
-  inNote: 'Now in the footnote’s note.',
-  inNoteKeys: (keys: string) => `Now in the footnote’s note. Press ${keys} to go back to its number.`,
-  back: 'Back at the footnote’s number.',
-  removed: (count: number) => (count === 1 ? 'Removed footnote and its note.' : 'Removed footnotes and their notes.'),
+  label: uiText('Footnote'),
+  inserted: uiText('Inserted Footnote. Now in its note.'),
+  number: (n: string) => uiFormat`Footnote ${n}`,
+  noteName: (n: string) => uiFormat`Footnote ${n}.`,
+  selected: uiText('Footnote selected'),
+  selectedEnter: uiText('Footnote selected, press Enter to go to its note'),
+  inNote: uiText('Now in the footnote’s note.'),
+  inNoteKeys: (keys: string) => uiFormat`Now in the footnote’s note. Press ${keys} to go back to its number.`,
+  back: uiText('Back at the footnote’s number.'),
+  removed: (count: number) => (count === 1 ? uiText('Removed footnote and its note.') : uiText('Removed footnotes and their notes.')),
 } as const;
 
 /** The key a text block is a note of, or null. */

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { uiText } from '@openartifactsai/ui/language';
 import { FONT_MARKS } from '../../editor/text-looks.ts';
 import type { FormatCommand } from '../../format/format-commands.ts';
 import { HORIZONTAL_ALIGNMENTS } from '../../format/toolbar-choices.ts';
@@ -6,7 +7,6 @@ import { VERTICAL_ALIGN_CHOICES } from '../../format/toolbar-size-choices.ts';
 import { holdFocusLeftChecks } from '../../grid/focus-left.tsx';
 import { TEXT_WRAPPING_CHOICES, textWrappingChange } from '../../grid/text-overflow.ts';
 import { horizontalAlignmentLabel, numberFormatChoiceLabel, textWrappingLabel, verticalAlignmentLabel } from '../../i18n/format-labels.ts';
-import { translateMessage } from '../../i18n/messages.ts';
 import { textStyleLabel } from '../../i18n/sheet-messages.ts';
 import { Menu } from '../../kit/menu.tsx';
 import type { PageView } from '../../view/page-view.ts';
@@ -105,7 +105,7 @@ export function useToolSuggestions(
     close();
   };
   return {
-    name: translateMessage({ defaultMessage: 'Find formatting tools' }),
+    name: uiText('Find formatting tools'),
     typed,
     takesCaretAtFirst: true,
     mostUnits: MAX_TOOL_WORDS,
@@ -117,15 +117,15 @@ export function useToolSuggestions(
     renderRowsFor(words) {
       if (!words.trim()) return null;
       return <>
-        {asking ? <Menu.Item disabled><span role="status">{translateMessage({ defaultMessage: 'Finding tools…' })}</span></Menu.Item> : <>
-          {result === 'failed' && <Menu.Item disabled>{translateMessage({ defaultMessage: 'Couldn’t suggest tools' })}</Menu.Item>}
-          {answer && !matches.length && <Menu.Item disabled>{translateMessage({ defaultMessage: 'No tool for this' })}</Menu.Item>}
+        {asking ? <Menu.Item disabled><span role="status">{uiText('Finding tools…')}</span></Menu.Item> : <>
+          {result === 'failed' && <Menu.Item disabled>{uiText('Couldn’t suggest tools')}</Menu.Item>}
+          {answer && !matches.length && <Menu.Item disabled>{uiText('No tool for this')}</Menu.Item>}
           {matches.map((tool, index) => (
             <Menu.Item key={tool.id} icon={tool.icon} keepOpen className={index === 0 ? 'sheet-row-under-enter' : ''}
               onPointerMove={() => { moved.current = true; }}
               onClick={event => take(tool, event.detail !== 0)}>{tool.label}</Menu.Item>
           ))}
-          <Menu.Item keepOpen onClick={e => suggest(e.currentTarget)}>{translateMessage({ defaultMessage: 'Suggest tools' })}</Menu.Item>
+          <Menu.Item keepOpen onClick={e => suggest(e.currentTarget)}>{uiText('Suggest tools')}</Menu.Item>
         </>}
       </>;
     },

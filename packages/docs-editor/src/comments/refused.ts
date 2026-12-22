@@ -2,6 +2,7 @@
  * Comments the server turned down (not the connection: those wait in the outbox). The person is told why and what to
  * do, and gets the words back: Copy draft puts them on the clipboard, or shows them to select by hand.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { create } from 'zustand';
 
 /** Why the server said no, as far as the person can act on it. */
@@ -29,17 +30,22 @@ export function refusalReason(error: unknown): RefusalReason {
 
 /** What to do about it, in a sentence. */
 export function refusalAdvice(reason: RefusalReason, kind: RefusedKind): string {
+  const reply = kind === 'reply';
   switch (reason) {
     case 'thread_gone':
-      return 'The comment it answered was deleted. Copy your reply, then post it as a new comment.';
+      return uiText('The comment it answered was deleted. Copy your reply, then post it as a new comment.');
     case 'no_access':
-      return `You can no longer comment on this doc. Copy your ${kind}, ask the owner for access, then send it again.`;
+      return reply
+        ? uiText('You can no longer comment on this doc. Copy your reply, ask the owner for access, then send it again.')
+        : uiText('You can no longer comment on this doc. Copy your comment, ask the owner for access, then send it again.');
     case 'invalid':
-      return `The server didn’t accept it as written. Copy your ${kind}, change what the message above points to (such as naming fewer people), then send it again.`;
+      return reply
+        ? uiText('The server didn’t accept it as written. Copy your reply, change what the message above points to (such as naming fewer people), then send it again.')
+        : uiText('The server didn’t accept it as written. Copy your comment, change what the message above points to (such as naming fewer people), then send it again.');
     case 'target_gone':
-      return `To keep your ${kind}, copy it and post it on other text.`;
+      return reply ? uiText('To keep your reply, copy it and post it on other text.') : uiText('To keep your comment, copy it and post it on other text.');
     case 'other':
-      return `Copy your ${kind} so it isn’t lost, then try sending it again.`;
+      return reply ? uiText('Copy your reply so it isn’t lost, then try sending it again.') : uiText('Copy your comment so it isn’t lost, then try sending it again.');
   }
 }
 
@@ -54,11 +60,11 @@ export type SuggestionReplyPlace = 'box' | 'card' | 'gone';
 export function suggestionReplyAdvice(place: SuggestionReplyPlace): string {
   switch (place) {
     case 'box':
-      return 'Your words are back in the reply box. You can try again, or copy them and reload the page.';
+      return uiText('Your words are back in the reply box. You can try again, or copy them and reload the page.');
     case 'card':
-      return 'Your words are kept until you reload or leave this page. To find them, open the suggestion again.';
+      return uiText('Your words are kept until you reload or leave this page. To find them, open the suggestion again.');
     case 'gone':
-      return 'Copy your words to keep them.';
+      return uiText('Copy your words to keep them.');
   }
 }
 

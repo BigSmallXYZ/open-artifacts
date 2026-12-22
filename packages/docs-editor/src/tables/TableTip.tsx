@@ -5,6 +5,7 @@
  */
 import { ChromePopover } from '@openartifactsai/editor-kit/react';
 import { Button, toast } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { X } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -86,9 +87,9 @@ function stretch(view: EditorView, pos: number): void {
   };
   if (!layTable(view, find, 'align', 'full')) return;
   toast.add({
-    title: 'Table set to full page width',
+    title: uiText('Table set to full page width'),
     timeout: 10_000,
-    actionProps: { children: 'Undo', onClick: () => void layTable(view, find, 'align', was) },
+    actionProps: { children: uiText('Undo'), onClick: () => void layTable(view, find, 'align', was) },
   });
 }
 
@@ -159,16 +160,16 @@ export function TableTip(): ReactNode {
       anchor={cut.wrapper}
       side="top"
       align="end"
-      label="See the whole table"
+      label={uiText('See the whole table')}
       initialFocus={false}
       className="max-w-72 p-3"
     >
       <div className="flex items-start gap-2" data-testid="table-tip">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium">See the whole table</p>
-          <p className="mt-1 text-[13px] text-chrome-muted">Stretch it across the page. The text stays in the center.</p>
+          <p className="text-[13px] font-medium">{uiText('See the whole table')}</p>
+          <p className="mt-1 text-[13px] text-chrome-muted">{uiText('Stretch it across the page. The text stays in the center.')}</p>
         </div>
-        <button type="button" aria-label="Close" className="rounded p-0.5 text-chrome-muted hover:bg-chrome-hover" onClick={() => setCut(null)}>
+        <button type="button" aria-label={uiText('Close')} className="rounded p-0.5 text-chrome-muted hover:bg-chrome-hover" onClick={() => setCut(null)}>
           <X className="size-4" strokeWidth={1.75} />
         </button>
       </div>
@@ -182,7 +183,7 @@ export function TableTip(): ReactNode {
             stretch(view, cut.pos);
           }}
         >
-          Full page width
+          {uiText('Full page width')}
         </Button>
       </div>
     </ChromePopover>

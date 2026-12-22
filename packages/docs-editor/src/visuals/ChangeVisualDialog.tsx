@@ -1,6 +1,7 @@
 /** A preview stays private until the owner keeps the change. */
 import { announce } from '@openartifactsai/editor-kit';
 import { Button, Dialog, isComposingKey, toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { LoaderCircle, Sparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CallDenied, docClient } from '../app/doc-client.ts';
@@ -9,7 +10,7 @@ import { getDocs } from '../app/store.ts';
 import { suggestingNow, useSuggestMode } from '../suggest/mode.ts';
 import { requestFailure } from '../writing/requests.ts';
 import type { Publication } from './model.ts';
-import { changeIdeas, changeSource, changedAnnouncement, prepareChange, visualKindOf } from './visual-change.ts';
+import { KIND_WORDS, changeIdeas, changeSource, changedAnnouncement, formName, prepareChange, visualKindOf } from './visual-change.ts';
 
 async function publish(id: string, basePub: number, code: string) {
   return docClient().call({
@@ -28,21 +29,21 @@ function offerUndo(item: Publication, pub: number, refresh: () => void) {
     used = true;
     try {
       if (!getDocs().writable || suggestingNow() || useSuggestMode.getState().viewing || client !== docClient()) {
-        toast.add({ title: 'Switch to Editing to undo this change.' });
+        toast.add({ title: uiText('Switch to Editing to undo this change.') });
         used = false;
         return;
       }
       await publish(item.id, pub, changeSource(item));
       refresh();
-      announce('Change undone');
+      announce(uiText('Change undone'));
     } catch (err) {
       const stale = err instanceof CallDenied && err.reason === 'widget-stale';
-      toast.add({ title: stale ? 'It was changed again, so this can\u2019t be undone.' : 'Couldn\u2019t undo the change.', type: 'error' });
+      toast.add({ title: stale ? uiText('It was changed again, so this can\u2019t be undone.') : uiText('Couldn\u2019t undo the change.'), type: 'error' });
     }
   };
   toast.add({
     title: changedAnnouncement(visualKindOf(item.visual)),
-    actionProps: { children: 'Undo', onClick: () => void undo() },
+    actionProps: { children: uiText('Undo'), onClick: () => void undo() },
   });
 }
 
@@ -123,11 +124,11 @@ export function ChangeVisualDialog({
       const reply = await sample(prompt, { signal: ctrl.signal, modelTier: 'default', cache: false });
       if (ctrl.signal.aborted) return;
       if (reply.truncated) {
-        setError('That didn\u2019t finish. Try a simpler change.');
+        setError(uiText('That didn\u2019t finish. Try a simpler change.'));
         return;
       }
       setPreview(prepareChange(item, reply.text));
-      announce('Agent\u2019s change is ready');
+      announce(uiText('Agent\u2019s change is ready'));
     } catch (err) {
       if (ctrl.signal.aborted) return;
       setError(err instanceof Error && !('code' in err) ? err.message : requestFailure(err));
@@ -147,9 +148,9 @@ export function ChangeVisualDialog({
       if (typeof result.pub === 'number') offerUndo(item, result.pub, refresh);
       close();
     } catch (err) {
-      if (err instanceof CallDenied && err.reason === 'widget-stale') setError('Someone else changed it, so your change wasn\u2019t kept.');
-      else if (err instanceof CallDenied && err.reason === 'widget-draft-busy') setError('Finish the other change first.');
-      else setError(err instanceof Error ? err.message : 'Couldn\u2019t save the change.');
+      if (err instanceof CallDenied && err.reason === 'widget-stale') setError(uiText('Someone else changed it, so your change wasn\u2019t kept.'));
+      else if (err instanceof CallDenied && err.reason === 'widget-draft-busy') setError(uiText('Finish the other change first.'));
+      else setError(err instanceof Error ? err.message : uiText('Couldn\u2019t save the change.'));
       setSaving(false);
     }
   };
@@ -157,28 +158,28 @@ export function ChangeVisualDialog({
   return (
     <Dialog
       open
-      title={'Change this ' + kind}
+      title={uiFormat`Change this ${KIND_WORDS[kind]()}`}
       description={title}
       onOpenChange={open => { if (!open && !saving) close(); }}
       footer={
         preview ? (
           <>
             <Button onClick={() => setPreview(null)} disabled={saving}>
-              Discard preview
+              {uiText('Discard preview')}
             </Button>
             <Button variant="primary" disabled={saving || !writable} onClick={() => void commit()}>
-              {saving ? 'Saving\u2026' : 'Keep'}
+              {saving ? uiText('Saving\u2026') : uiText('Keep')}
             </Button>
           </>
         ) : (
           <>
-            <Button onClick={close}>Cancel</Button>
+            <Button onClick={close}>{uiText('Cancel')}</Button>
             <Button
               variant="primary"
               disabled={busy || !writable || !instruction.trim()}
               onClick={() => void generate(instruction)}
             >
-              {busy ? 'Working\u2026' : 'Preview change'}
+              {busy ? uiText('Working\u2026') : uiText('Preview change')}
             </Button>
           </>
         )
@@ -186,7 +187,7 @@ export function ChangeVisualDialog({
     >
       <div className="flex flex-col gap-3" data-testid="change-visual-dialog">
         {ideas && ideas.changes.length > 0 && !instruction.trim() && !preview ? (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Suggested changes">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={uiText('Suggested changes')}>
             {ideas.changes.map(label => (
               <Button
                 key={label}
@@ -203,7 +204,7 @@ export function ChangeVisualDialog({
           </div>
         ) : null}
         {presets.length > 0 && !preview ? (
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick types">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={uiText('Quick types')}>
             {visiblePresets.map(label => (
               <button
                 key={label}
@@ -211,11 +212,12 @@ export function ChangeVisualDialog({
                 disabled={busy || !writable}
                 className="rounded-full border border-line px-2.5 py-1 text-xs text-fg hover:bg-surface-2 disabled:opacity-50"
                 onClick={() => {
-                  setInstruction(`Change this ${kind} to a ${label}`);
+                  // The box shows the request in the reader's words; the model is asked in English.
+                  setInstruction(uiFormat`Change this ${KIND_WORDS[kind]()} to a ${formName(label)}`);
                   void generate(`Change this ${kind} to a ${label}`);
                 }}
               >
-                {label}
+                {formName(label)}
               </button>
             ))}
             {presets.length > 4 && !showMore ? (
@@ -224,7 +226,7 @@ export function ChangeVisualDialog({
                 className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted hover:text-fg"
                 onClick={() => setShowMore(true)}
               >
-                More types
+                {uiText('More types')}
               </button>
             ) : null}
           </div>
@@ -236,8 +238,8 @@ export function ChangeVisualDialog({
             disabled={busy || !writable}
             rows={2}
             maxLength={1000}
-            aria-label={`Describe how to change this ${kind}`}
-            placeholder={`Describe how to change this ${kind}\u2026`}
+            aria-label={uiFormat`Describe how to change this ${KIND_WORDS[kind]()}`}
+            placeholder={uiFormat`Describe how to change this ${KIND_WORDS[kind]()}\u2026`}
             className="w-full rounded-control border border-line bg-surface-2 px-2.5 py-2 text-sm text-fg outline-none focus:border-accent"
             onChange={event => setInstruction(event.target.value)}
             onKeyDown={event => {
@@ -252,7 +254,7 @@ export function ChangeVisualDialog({
         {busy ? (
           <div className="flex items-center gap-2 py-4 text-xs text-muted" role="status">
             <LoaderCircle className="size-4 animate-spin" />
-            <span>Changing the {kind}{'\u2026'}</span>
+            <span>{uiFormat`Changing the ${KIND_WORDS[kind]()}\u2026`}</span>
           </div>
         ) : null}
 
@@ -260,16 +262,16 @@ export function ChangeVisualDialog({
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-medium text-fg">
               <Sparkles className="size-3.5 text-accent" />
-              <span>This is a preview. Keep it?</span>
+              <span>{uiText('This is a preview. Keep it?')}</span>
             </div>
             <div className="max-h-72 overflow-auto rounded-control border border-line bg-white p-3">
               <img
                 src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(preview.svg)}`}
-                alt={`Preview of updated ${kind}`}
+                alt={uiFormat`Preview of updated ${KIND_WORDS[kind]()}`}
                 className="mx-auto max-h-64 w-auto"
               />
             </div>
-            <p className="text-xs text-muted">Comments on parts that are gone will lose their place.</p>
+            <p className="text-xs text-muted">{uiText('Comments on parts that are gone will lose their place.')}</p>
           </div>
         ) : null}
 

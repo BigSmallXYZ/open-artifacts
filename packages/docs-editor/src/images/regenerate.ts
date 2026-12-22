@@ -9,6 +9,7 @@ import { blobRef } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
 import { MEDIA_MAX_PROMPT_CHARS, createMediaLookup, remakeRoute, remakeSource, type MediaLookup, type MediaProvenance, type MediaRemakeRoute } from '@openartifactsai/runtime';
 import { toast } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { NodeSelection } from 'prosemirror-state';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
@@ -106,7 +107,7 @@ function place(target: ImageTarget, image: { ref: string; mime: string; w: numbe
   const found = findTarget(target);
   const id = /^\/_blob\/([0-9a-f]{32})$/.exec(image.ref)?.[1];
   if (!found || !id) {
-    toast.add({ title: 'Couldn’t replace the image. It was changed or deleted.' });
+    toast.add({ title: uiText('Couldn’t replace the image. It was changed or deleted.') });
     return false;
   }
   const tr = found.view.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, blob: blobRef(id), mime: image.mime || null, dims: { w: image.w, h: image.h }, src: null, url: null, crop: null });
@@ -124,14 +125,14 @@ export async function regenerate(target: ImageTarget, offer: RegenerateOffer, pr
     if (!found || found.node.type !== schema.nodes.media) return false;
     found.view.dispatch(found.view.state.tr.setSelection(NodeSelection.create(found.view.state.doc, found.pos)));
     const sent = await askAgentOnSelection(regenerateRequest(offer.provenance, text));
-    if (sent) announce('Sent to the agent');
+    if (sent) announce(uiText('Sent to the agent'));
     return sent;
   }
   const media = maybeSession()?.media;
   if (!media) return false;
   const asked = offer.provenance.request;
   try {
-    announce('Making the picture…');
+    announce(uiText('Making the picture…'));
     const made = await media.image({
       prompt: text,
       ...(asked.size ? { size: asked.size } : asked.aspect ? { aspect: asked.aspect } : {}),
@@ -140,13 +141,13 @@ export async function regenerate(target: ImageTarget, offer: RegenerateOffer, pr
       ...(asked.references?.length ? { references: asked.references } : {}),
     });
     const image = made.images[0];
-    if (!image) throw new Error('The source made no picture.');
+    if (!image) throw new Error(uiText('The source made no picture.'));
     if (!place(target, image)) return false;
     reader().forget();
-    announce('Image regenerated');
+    announce(uiText('Image regenerated'));
     return true;
   } catch (error) {
-    if ((error as { code?: string })?.code !== 'cancelled') toast.add({ title: 'Couldn’t make the picture', description: error instanceof Error ? error.message : String(error) });
+    if ((error as { code?: string })?.code !== 'cancelled') toast.add({ title: uiText('Couldn’t make the picture'), description: error instanceof Error ? error.message : String(error) });
     return false;
   }
 }

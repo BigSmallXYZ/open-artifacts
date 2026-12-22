@@ -2,6 +2,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { Card, ChromeDivider, ToolButton, TipGroup } from '@openartifactsai/editor-kit/react';
 import { ArrowRight, Copy, ExternalLink, Hash, Pencil, Tag, Unlink } from 'lucide-react';
+import { uiText } from '@openartifactsai/ui/language';
 import type { EditorView } from 'prosemirror-view';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { useDocs } from '../app/store.ts';
@@ -22,11 +23,11 @@ function useDocTargetName(view: EditorView, href: string): string | null {
   return useMemo(() => {
     const place = parseDocHref(href);
     if (!place) return null;
-    if (place.tab && !place.block && !place.slug) return files?.find(file => file.id === place.tab)?.name ?? 'Tab';
-    if (place.tab && place.tab !== useEditor.getState().tab) return files?.find(file => file.id === place.tab)?.name ?? 'Heading in another tab';
+    if (place.tab && !place.block && !place.slug) return files?.find(file => file.id === place.tab)?.name ?? uiText('Tab');
+    if (place.tab && place.tab !== useEditor.getState().tab) return files?.find(file => file.id === place.tab)?.name ?? uiText('Heading in another tab');
     const pos = findPlace(view.state.doc, place);
     const heading = pos === null ? null : docHeadings(view.state.doc).find(item => item.pos === pos);
-    return heading?.text ?? (pos === null ? 'Missing section' : 'Section');
+    return heading?.text ?? (pos === null ? uiText('Missing section') : uiText('Section'));
   }, [view, href, files]);
 }
 
@@ -52,7 +53,7 @@ function LinkCard({ view, pop }: { view: EditorView; pop: LinkPop }): ReactNode 
     const chip = schema.nodes.mention?.create({ principal: null, ref: tabChipId, label: null });
     if (!chip) return;
     view.dispatch(view.state.tr.replaceWith(range.from, range.to, chip).scrollIntoView());
-    announce('Shown as chip');
+    announce(uiText('Shown as chip'));
     closeLink({ refocus: true });
   };
   return (
@@ -68,22 +69,22 @@ function LinkCard({ view, pop }: { view: EditorView; pop: LinkPop }): ReactNode 
       </button>
       <ChromeDivider />
       <TipGroup>
-        <ToolButton size="md" tipSide="top" label="Open link" icon={<ExternalLink {...ICON} />} onClick={follow} />
+        <ToolButton size="md" tipSide="top" label={uiText('Open link')} icon={<ExternalLink {...ICON} />} onClick={follow} />
         <ToolButton
           size="md"
           tipSide="top"
-          label="Copy link"
+          label={uiText('Copy link')}
           icon={<Copy {...ICON} />}
           disabled={!shareable}
           onClick={() => {
             if (shareable) void copyText(shareable).finally(() => closeLink({ refocus: true }));
           }}
         />
-        {canEdit && tabChipId ? <ToolButton size="md" tipSide="top" label="Show as chip" icon={<Tag {...ICON} />} onClick={showAsChip} /> : null}
+        {canEdit && tabChipId ? <ToolButton size="md" tipSide="top" label={uiText('Show as chip')} icon={<Tag {...ICON} />} onClick={showAsChip} /> : null}
         {canEdit ? (
           <>
-            <ToolButton size="md" tipSide="top" label="Edit link" icon={<Pencil {...ICON} />} onClick={editLink} />
-            <ToolButton size="md" tipSide="top" label="Remove link" aria-description="Remove the link" icon={<Unlink {...ICON} />} onClick={unlink} />
+            <ToolButton size="md" tipSide="top" label={uiText('Edit link')} icon={<Pencil {...ICON} />} onClick={editLink} />
+            <ToolButton size="md" tipSide="top" label={uiText('Remove link')} aria-description={uiText('Remove the link')} icon={<Unlink {...ICON} />} onClick={unlink} />
           </>
         ) : null}
       </TipGroup>
@@ -142,7 +143,7 @@ export function LinkPopover(): ReactNode {
     <Card
       ref={box}
       role="dialog"
-      aria-label="Link"
+      aria-label={uiText('Link')}
       data-link-box=""
       className={pop.mode === 'edit' ? 'absolute z-40 w-[min(360px,calc(100vw-16px))] flex-col items-stretch gap-0 p-3' : 'absolute z-40 max-w-[calc(100vw-16px)] p-1'}
       style={{ left: placement?.left ?? 0, top: placement?.top ?? 0, visibility: placement ? 'visible' : 'hidden' }}

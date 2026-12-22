@@ -3,6 +3,8 @@
  * places: order is a separate number, a retired option stays with `disabled: true`, and new ones go at the end.
  */
 import type { DocEnum, DocEnumOption } from '@openartifactsai/runtime/doc-api';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
+import { uiSense } from '../i18n/sense.ts';
 
 export const DROPDOWN_COLORS = ['gray', 'sky', 'mineral', 'olive', 'pencil', 'poppy', 'fig', 'plum'] as const;
 
@@ -36,52 +38,60 @@ export interface TemplateOption {
 
 export interface DropdownTemplate {
   name: string;
+  /** The English name, found by typing it too when `name` is in the reader's language. */
+  english?: string;
   options: readonly TemplateOption[];
 }
 
 export const DROPDOWN_TEMPLATES: readonly DropdownTemplate[] = [
   {
-    name: 'Status',
+    name: uiText('Status'),
+    english: 'Status',
     options: [
-      { name: 'Not started', color: 'gray' },
-      { name: 'In progress', color: 'pencil' },
-      { name: 'Blocked', color: 'poppy' },
-      { name: 'Done', color: 'olive' },
+      { name: uiText('Not started'), color: 'gray' },
+      { name: uiText('In progress'), color: 'pencil' },
+      { name: uiText('Blocked'), color: 'poppy' },
+      { name: uiSense('Done', 'state'), color: 'olive' },
     ],
   },
   {
-    name: 'Priority',
+    name: uiText('Priority'),
+    english: 'Priority',
     options: [
-      { name: 'Low', color: 'sky' },
-      { name: 'Medium', color: 'pencil' },
-      { name: 'High', color: 'poppy' },
+      { name: uiText('Low'), color: 'sky' },
+      { name: uiText('Medium'), color: 'pencil' },
+      { name: uiText('High'), color: 'poppy' },
     ],
   },
   {
-    name: 'Yes / No',
+    name: uiText('Yes / No'),
+    english: 'Yes / No',
     options: [
-      { name: 'Yes', color: 'olive' },
-      { name: 'No', color: 'poppy' },
+      { name: uiText('Yes'), color: 'olive' },
+      { name: uiText('No'), color: 'poppy' },
     ],
   },
   {
-    name: 'Approval',
+    name: uiText('Approval'),
+    english: 'Approval',
     options: [
-      { name: 'Pending', color: 'pencil' },
-      { name: 'Approved', color: 'olive' },
-      { name: 'Rejected', color: 'poppy' },
+      { name: uiText('Pending'), color: 'pencil' },
+      { name: uiText('Approved'), color: 'olive' },
+      { name: uiText('Rejected'), color: 'poppy' },
     ],
   },
   {
-    name: 'Health',
+    name: uiText('Health'),
+    english: 'Health',
     options: [
-      { name: 'On track', color: 'olive' },
-      { name: 'At risk', color: 'pencil' },
-      { name: 'Off track', color: 'poppy' },
+      { name: uiText('On track'), color: 'olive' },
+      { name: uiText('At risk'), color: 'pencil' },
+      { name: uiText('Off track'), color: 'poppy' },
     ],
   },
   {
-    name: 'Size',
+    name: uiSense('Size', 'dropdown'),
+    english: 'Size',
     options: [
       { name: 'S', color: 'sky' },
       { name: 'M', color: 'mineral' },
@@ -98,16 +108,20 @@ export const templateNamed = (name: string): DropdownTemplate | null => DROPDOWN
 /** The doc's list with this name, if it has one. */
 export const enumNamed = (enums: readonly DocEnum[], name: string): DocEnum | null => enums.find(item => fold(item.name) === fold(name)) ?? null;
 
+/** The doc's list made from this template: named in the reader's language, or in English by another reader or the agent. */
+export const enumOfTemplate = (enums: readonly DocEnum[], template: DropdownTemplate): DocEnum | null =>
+  enumNamed(enums, template.name) ?? (template.english ? enumNamed(enums, template.english) : null);
+
 /** The templates the doc has no list of the same name for. */
-export const unusedTemplates = (enums: readonly DocEnum[]): DropdownTemplate[] => DROPDOWN_TEMPLATES.filter(template => !enumNamed(enums, template.name));
+export const unusedTemplates = (enums: readonly DocEnum[]): DropdownTemplate[] => DROPDOWN_TEMPLATES.filter(template => !enumOfTemplate(enums, template));
 
 /**
  * What a template's row says: its name, that its list is being made, or that making it failed (the server could not be
  * reached, or refused) and another press tries again.
  */
 export function templateRowLabel(name: string, state: { busy?: string | null; failed?: string | null }): string {
-  if (state.busy === name) return 'Creating…';
-  if (state.failed === name) return 'Create failed — retry';
+  if (state.busy === name) return uiText('Creating…');
+  if (state.failed === name) return uiText('Create failed — retry');
   return name;
 }
 
@@ -220,7 +234,7 @@ export function finishDraft(draft: Draft, before: DocEnum | null): { name: strin
   const options: DocEnumOption[] = [];
   draft.options.forEach((option, index) => {
     const name = option.name.trim().slice(0, 120);
-    if (option.saved) options.push({ name: name || before?.options[index]?.name || `Option ${index + 1}`, order: option.order, disabled: option.disabled, color: option.color });
+    if (option.saved) options.push({ name: name || before?.options[index]?.name || uiFormat`Option ${index + 1}`, order: option.order, disabled: option.disabled, color: option.color });
     else if (name) options.push({ name, order: option.order, disabled: false, color: option.color });
   });
   return { name: draft.name.trim().slice(0, 120) || before?.name || '', options };

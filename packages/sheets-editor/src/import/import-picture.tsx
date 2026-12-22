@@ -50,6 +50,7 @@ import type { GridScroll } from '../grid/geometry.ts';
 import type { GridLayout } from '../grid/layout.ts';
 import type { ImportTextOnRow } from './csv-file.tsx';
 import type { ImportColumnQuestion } from './settings-to-check.ts';
+import { joinSentences } from '../i18n/sentences.ts';
 /** A workbook made to draw the picture of an import in, and the sheet of it that holds the picture. */
 export interface FilledImportPicture {
   reads: ReadsWithTextMeasurer;
@@ -1398,7 +1399,7 @@ export const previewBeingReadLabel = (fileName: string) =>
     },
   );
 export const readyToApplyWords = (sheetName: string, rowCount: number, openCount: number) =>
-  [
+  joinSentences(
     translateMessage(
       {
         defaultMessage:
@@ -1424,7 +1425,7 @@ export const readyToApplyWords = (sheetName: string, rowCount: number, openCount
       defaultMessage: 'Apply it to read its cells. Undo removes it again.',
       id: 'sAQu5gAf9J',
     }),
-  ].join(' ');
+  );
 export const IMPORT_TABLE_WIDTH_BUDGET = 4000;
 export const MIN_IMPORT_COLUMN_WIDTH = 60;
 export const importColumnWidth = ({ table }: Pick<ImportOfAFile, 'table'>) =>

@@ -8,6 +8,8 @@ import { usePeopleNames } from '../app/people.ts';
 import { orderedTabs, useDocs } from '../app/store.ts';
 import { CountCache, type TabCount, type TabToCount, afterOpen, chipNamesKey, countTabs } from './other-tabs.ts';
 import { setFindBar } from './store.ts';
+import { dateLocale } from '../i18n/dates.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 /** How long the words rest before the other tabs are asked. */
 const SETTLE_MS = 400;
@@ -28,7 +30,7 @@ export interface OtherTabsView {
 
 /** How this page writes dates, so the server reads date chips as they show here. */
 function dateStyle(): { locale: string; timeZone: string } {
-  const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const { locale, timeZone } = Intl.DateTimeFormat(dateLocale()).resolvedOptions();
   return { locale, timeZone };
 }
 
@@ -107,18 +109,20 @@ export function useOtherTabs(open: boolean, query: string, caseSensitive: boolea
   }, [tabs, activeTab, counts, open, query, others.length]);
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** "3 in another tab", "7 in other tabs": the matches the other tabs hold. */
 export function inOtherTabs(rows: ReadonlyArray<{ hits: number }>): string {
   const total = rows.reduce((sum, row) => sum + row.hits, 0);
-  return `${total} in ${rows.length === 1 ? 'another tab' : 'other tabs'}`;
+  return rows.length === 1 ? uiFormat`${total} in another tab` : uiFormat`${total} in other tabs`;
 }
 
 /** The tabs without a count, said as why: "2 tabs could not be searched", "60 tabs not searched". */
 function unsearched(view: OtherTabsView): string | null {
-  const parts = [view.failed > 0 ? `${plural(view.failed, 'tab', 'tabs')} could not be searched` : '', view.skipped > 0 ? `${plural(view.skipped, 'tab', 'tabs')} not searched` : ''].filter(Boolean);
-  return parts.length ? parts.join(', ') : null;
+  const { failed, skipped } = view;
+  const parts = [
+    failed === 0 ? '' : failed === 1 ? uiText('1 tab could not be searched') : uiFormat`${failed} tabs could not be searched`,
+    skipped === 0 ? '' : skipped === 1 ? uiText('1 tab not searched') : uiFormat`${skipped} tabs not searched`,
+  ].filter(Boolean);
+  return parts.length ? parts.reduce((list, part) => uiFormat`${list}, ${part}`) : null;
 }
 
 /** Puts the keyboard in `field`, again while a closing menu would hand it back to its button. */
@@ -142,7 +146,7 @@ export function OtherTabsRow({ view, findField }: { view: OtherTabsView; findFie
   const [listed, setListed] = useState<OtherTabsView['rows'] | null>(null);
   const rows = listed ?? view.rows;
   if (!rows.length) {
-    const note = view.searching ? 'Searching other tabs…' : (unsearched(view) ?? 'No matches in other tabs');
+    const note = view.searching ? uiText('Searching other tabs…') : (unsearched(view) ?? uiText('No matches in other tabs'));
     return (
       <span className="min-w-0 truncate text-[12px] text-chrome-muted" aria-live="polite">
         {note}
@@ -170,7 +174,7 @@ export function OtherTabsRow({ view, findField }: { view: OtherTabsView; findFie
       }
     >
       {rows.map(row => (
-        <ChromeMenuItem key={row.id} shortcut={String(row.hits)} title={`${row.name}, ${plural(row.hits, 'match', 'matches')}`} onSelect={() => jumpTo(row.id, findField)}>
+        <ChromeMenuItem key={row.id} shortcut={String(row.hits)} title={row.hits === 1 ? uiFormat`${row.name}, 1 match` : uiFormat`${row.name}, ${row.hits} matches`} onSelect={() => jumpTo(row.id, findField)}>
           {row.name}
         </ChromeMenuItem>
       ))}

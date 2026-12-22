@@ -1,29 +1,30 @@
 import type { SampleCapability } from '@openartifactsai/runtime';
+import { uiText } from '@openartifactsai/ui/language';
 
 export const WRITING = {
-  clear: 'Make clearer',
-  spell: 'Fix spelling',
-  short: 'Shorten',
-  versions: 'Write versions',
-  steel: 'Steelman',
-  change: 'Ask for changes',
-  continue: 'Continue writing',
+  clear: uiText('Make clearer'),
+  spell: uiText('Fix spelling'),
+  short: uiText('Shorten'),
+  versions: uiText('Write versions'),
+  steel: uiText('Steelman'),
+  change: uiText('Ask for changes'),
+  continue: uiText('Continue writing'),
 } as const;
 
 export const STRUCTURAL = {
-  tasks: 'Make tasks',
-  table: 'Make a table',
-  bullets: 'Make bullets',
-  paragraph: 'Make a paragraph',
-  plan: 'Outline a plan',
-  brainstorm: 'Brainstorm ideas',
+  tasks: uiText('Make tasks'),
+  table: uiText('Make a table'),
+  bullets: uiText('Make bullets'),
+  paragraph: uiText('Make a paragraph'),
+  plan: uiText('Outline a plan'),
+  brainstorm: uiText('Brainstorm ideas'),
 } as const;
 
 export const READING = {
-  review: 'Review',
-  facts: 'Facts to check',
-  second: 'Get a second read from Agent',
-  summary: 'Agent summary',
+  review: uiText('Review'),
+  facts: uiText('Facts to check'),
+  second: uiText('Get a second read from Agent'),
+  summary: uiText('Agent summary'),
 } as const;
 
 export type WritingTask = keyof typeof WRITING;
@@ -35,35 +36,50 @@ export const LABELS = {
   ...WRITING,
   ...STRUCTURAL,
   ...READING,
-  catchUp: 'Catch me up',
-  turn: 'Whose turn',
-  overview: 'What\u2019s new',
+  catchUp: uiText('Catch me up'),
+  turn: uiText('Whose turn'),
+  overview: uiText('What\u2019s new'),
 } as const;
 
 export type Tool = keyof typeof LABELS;
 
 export const PROGRESS_LABELS: Record<Task, string> = {
-  clear: 'Making clearer\u2026',
-  spell: 'Checking spelling\u2026',
-  short: 'Shortening\u2026',
-  versions: 'Writing versions\u2026',
-  steel: 'Writing a counterargument\u2026',
-  change: 'Working on the selection\u2026',
-  continue: 'Drafting\u2026',
-  tasks: 'Making tasks\u2026',
-  table: 'Making a table\u2026',
-  bullets: 'Making bullets\u2026',
-  paragraph: 'Writing a paragraph\u2026',
-  plan: 'Outlining a plan\u2026',
-  brainstorm: 'Brainstorming\u2026',
-  review: 'Reviewing\u2026',
-  facts: 'Checking facts and figures\u2026',
-  second: 'Reading critically\u2026',
-  summary: 'Summarizing\u2026',
+  clear: uiText('Making clearer\u2026'),
+  spell: uiText('Checking spelling\u2026'),
+  short: uiText('Shortening\u2026'),
+  versions: uiText('Writing versions\u2026'),
+  steel: uiText('Writing a counterargument\u2026'),
+  change: uiText('Working on the selection\u2026'),
+  continue: uiText('Drafting\u2026'),
+  tasks: uiText('Making tasks\u2026'),
+  table: uiText('Making a table\u2026'),
+  bullets: uiText('Making bullets\u2026'),
+  paragraph: uiText('Writing a paragraph\u2026'),
+  plan: uiText('Outlining a plan\u2026'),
+  brainstorm: uiText('Brainstorming\u2026'),
+  review: uiText('Reviewing\u2026'),
+  facts: uiText('Checking facts and figures\u2026'),
+  second: uiText('Reading critically\u2026'),
+  summary: uiText('Summarizing\u2026'),
 };
 
 export const CATEGORIES = ['Facts and figures', 'Claims', 'What is missing', 'Clarity and length', 'Typos and style'];
 export const READERS = ['Myself', 'The finance lead', 'A lawyer', 'A first-time reader'];
+
+/** What a person reads for each category and reader; the English above is what the model is given. */
+export const CATEGORY_LABELS: Record<string, string> = {
+  'Facts and figures': uiText('Facts and figures'),
+  Claims: uiText('Claims'),
+  'What is missing': uiText('What is missing'),
+  'Clarity and length': uiText('Clarity and length'),
+  'Typos and style': uiText('Typos and style'),
+};
+export const READER_LABELS: Record<string, string> = {
+  Myself: uiText('Myself'),
+  'The finance lead': uiText('The finance lead'),
+  'A lawyer': uiText('A lawyer'),
+  'A first-time reader': uiText('A first-time reader'),
+};
 
 export interface ReviewPreset {
   id: 'facts' | 'gaps' | 'newcomer' | 'custom';
@@ -73,10 +89,10 @@ export interface ReviewPreset {
 }
 
 export const REVIEW_PRESETS: readonly ReviewPreset[] = [
-  { id: 'facts', label: 'Check facts and figures', reader: 'Myself', categories: ['Facts and figures', 'Claims'] },
-  { id: 'gaps', label: 'Find gaps in the reasoning', reader: 'Myself', categories: ['Claims', 'What is missing'] },
-  { id: 'newcomer', label: 'Read as a newcomer', reader: 'A first-time reader', categories: ['What is missing', 'Clarity and length'] },
-  { id: 'custom', label: 'Custom review', reader: 'Myself', categories: [...CATEGORIES] },
+  { id: 'facts', label: uiText('Check facts and figures'), reader: 'Myself', categories: ['Facts and figures', 'Claims'] },
+  { id: 'gaps', label: uiText('Find gaps in the reasoning'), reader: 'Myself', categories: ['Claims', 'What is missing'] },
+  { id: 'newcomer', label: uiText('Read as a newcomer'), reader: 'A first-time reader', categories: ['What is missing', 'Clarity and length'] },
+  { id: 'custom', label: uiText('Custom review'), reader: 'Myself', categories: [...CATEGORIES] },
 ];
 
 const INSTRUCTIONS: Record<Task, string> = {
@@ -195,8 +211,8 @@ export function parseAnswer(task: Task, text: string, lines: number): Answer | n
 }
 
 export type Sampler = (input: string, options: Parameters<SampleCapability>[1]) => ReturnType<SampleCapability>;
-const TOO_LONG = 'That\u2019s too much text for one request. Try a shorter passage.';
-export const UNFINISHED = 'That didn\u2019t finish. Nothing was changed.';
+const TOO_LONG = uiText('That\u2019s too much text for one request. Try a shorter passage.');
+export const UNFINISHED = uiText('That didn\u2019t finish. Nothing was changed.');
 
 export async function ask(sample: Sampler, task: Task, source: Material, signal: AbortSignal): Promise<Answer> {
   const input = makePrompt(task, source);
@@ -212,15 +228,15 @@ export function requestFailure(error: unknown): string {
   if (error instanceof Error && [UNFINISHED, TOO_LONG].includes(error.message)) return error.message;
   switch (objectOf(error) ? error.code : undefined) {
     case 'not_granted':
-      return 'This page needs your permission to use a model.';
+      return uiText('This page needs your permission to use a model.');
     case 'prompt_too_large':
       return TOO_LONG;
     case 'rate_limited':
-      return 'Try again in a moment.';
+      return uiText('Try again in a moment.');
     case 'refused':
     case 'empty_completion':
       return UNFINISHED;
     default:
-      return 'Agent isn\u2019t available right now';
+      return uiText('Agent isn\u2019t available right now');
   }
 }

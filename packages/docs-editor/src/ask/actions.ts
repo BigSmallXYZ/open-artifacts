@@ -12,6 +12,7 @@ import { suggestingNow } from '../suggest/mode.ts';
 import { type AskEntry, agentChip, askOnChip, chipInsertion, chipThread, emptyDocSpot, lineText, lineWords, offersAsk } from './ask.ts';
 import { askSpotOf, setAskSpot } from './spot.ts';
 import { getAsk, setAsk, setDraft } from './store.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 export const canAskInText = (): boolean =>
   offersAsk({ agentListening: canAskAgent(), mayComment: canComment(), writable: getDocs().writable, suggesting: suggestingNow() });
@@ -92,7 +93,7 @@ export async function sendAsk(entry: AskEntry): Promise<void> {
     setAsk({ sending: null }),
   );
   if (outcome === 'no_place') {
-    toast.add({ title: 'The agent can’t be asked from here', description: 'Put the caret in a paragraph, heading or list item.' });
+    toast.add({ title: uiText('The agent can’t be asked from here'), description: uiText('Put the caret in a paragraph, heading or list item.') });
     return;
   }
   if (outcome === 'refused') return;

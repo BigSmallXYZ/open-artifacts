@@ -3,6 +3,7 @@
  * suggestion: new rows and cells wait as added, rows and cells taken out stay, struck, until the suggestion is
  * accepted. A column is its cells, one in each row.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { type Block, type DocState, findBlock, walk } from '@openartifactsai/docs-core';
 import type { Node as PMNode } from 'prosemirror-model';
 import type { Transaction } from 'prosemirror-state';
@@ -12,9 +13,9 @@ import { hasTextInDeletion, REFUSALS, type Plan, type PlanContext } from './typi
 type Json = Record<string, unknown>;
 
 /** Moving a column while columns wait to be added or taken out. */
-export const COLUMN_MOVE_WAITS = 'This column can\u2019t be moved until this table\u2019s suggestions to add or delete columns are accepted, rejected, or withdrawn.';
+export const COLUMN_MOVE_WAITS = uiText('This column can\u2019t be moved until this table\u2019s suggestions to add or delete columns are accepted, rejected, or withdrawn.');
 /** Moving or sorting rows while columns wait. */
-export const ROWS_WAIT = 'Rows can\u2019t be moved or sorted until this table\u2019s suggestions to add or delete columns are accepted, rejected, or withdrawn.';
+export const ROWS_WAIT = uiText('Rows can\u2019t be moved or sorted until this table\u2019s suggestions to add or delete columns are accepted, rejected, or withdrawn.');
 
 const TABLE_PARTS = new Set(['tableRow', 'cell']);
 
@@ -67,7 +68,7 @@ function suggestionFor(ctx: PlanContext, table: Block): string {
 }
 
 /** Moving or sorting rows while a column waits to be taken out. */
-export const ROWS_WAIT_EDITING = 'Rows can\u2019t be moved or sorted as a suggestion while a column is suggested for deletion. Switch to Editing to move or sort them.';
+export const ROWS_WAIT_EDITING = uiText('Rows can\u2019t be moved or sorted as a suggestion while a column is suggested for deletion. Switch to Editing to move or sort them.');
 
 /** The columns a suggestion adds or takes out, by index: read off the cells of rows that are not suggestions. */
 function waitingColumns(table: Block): Map<number, 'ins' | 'del'> {

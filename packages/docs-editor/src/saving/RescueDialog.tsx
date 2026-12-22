@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from 'react';
 import { cardsOf } from '../suggest/model.ts';
 import { closeRescue, restoreFromPage, useRescue } from './rescue.ts';
 import { SAVE_DOCUMENT, rescueWords } from './words.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 export function RescueDialog(): ReactNode {
   const sync = useRescue(store => store.sync);
@@ -25,19 +26,19 @@ export function RescueDialog(): ReactNode {
     state === 'asking' || state === 'restoring' ? (
       <>
         <Button disabled={state === 'restoring'} onClick={() => closeRescue()}>
-          Don’t save
+          {uiText('Don’t save')}
         </Button>
         <Button variant="primary" data-testid="short-undo-rescue-confirm" disabled={state === 'restoring'} autoFocus onClick={() => void restoreFromPage()}>
-          {state === 'restoring' ? 'Saving…' : SAVE_DOCUMENT}
+          {state === 'restoring' ? uiText('Saving…') : SAVE_DOCUMENT}
         </Button>
       </>
     ) : state === 'restored' ? (
       <Button variant="primary" autoFocus onClick={() => location.reload()}>
-        Reload
+        {uiText('Reload')}
       </Button>
     ) : (
       <Button variant="primary" autoFocus onClick={() => closeRescue()}>
-        Close
+        {uiText('Close')}
       </Button>
     );
 

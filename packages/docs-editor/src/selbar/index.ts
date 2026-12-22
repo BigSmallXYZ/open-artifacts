@@ -3,6 +3,7 @@
  * Mod-k, Alt-Enter and Mod-Alt-l.
  */
 import { Link } from 'lucide-react';
+import { uiText } from '@openartifactsai/ui/language';
 import { provideAction } from '../app/actions.ts';
 import { provideSelectionAction } from '../app/selection-actions.ts';
 import { fillSlot } from '../app/slots.ts';
@@ -30,7 +31,7 @@ provideAction('openLink', openLinkAtCursor);
 provideAction('copyPlaceLink', copyPlaceLink);
 
 provideSelectionAction('copyLink', {
-  label: 'Copy link to selection',
+  label: uiText('Copy link to selection'),
   shortcut: 'Mod-Alt-l',
   icon: Link,
   available: () => !!useEditor.getState().tab,

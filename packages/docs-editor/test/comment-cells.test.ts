@@ -4,7 +4,7 @@ import { type DocState, applyOps } from '@openartifactsai/docs-core';
 import type { Node as PMNode } from 'prosemirror-model';
 import { CellSelection, TableMap } from 'prosemirror-tables';
 import { rangeOfBlock } from '../src/comments/anchor-map.ts';
-import { CELLS_MAX, anchorLocation, cellsDetail, cellsLabel, cellsPlace, parseAnchor, serializeAnchor } from '../src/comments/anchor.ts';
+import { CELLS_MAX, anchorLocation, cellsDetail, cellsLabel, cellsPlace, parseAnchor, serializeAnchor, shownLabel } from '../src/comments/anchor.ts';
 import { pmDocOf } from '../src/editor/binding.ts';
 import { commentCells, mixesCellsAndText } from '../src/tables/comment-cells.ts';
 
@@ -123,5 +123,15 @@ describe('a selection that mixes cells and text', () => {
   it('is fine within one cell or outside tables', () => {
     assert.equal(mixesCellsAndText(doc, textPos(doc, 'North'), textPos(doc, 'North') + 5), false);
     assert.equal(mixesCellsAndText(doc, textPos(doc, 'Before'), textPos(doc, 'Before') + 6), false);
+  });
+});
+
+describe('a thread\u2019s label', () => {
+  it('keeps the words a drawing gives itself, whatever they spell', () => {
+    const block = { kind: 'block', tab: 't', block: 'b' } as const;
+    const drawing = { ...block, visual: { key: 'a' } } as unknown as Parameters<typeof shownLabel>[0];
+    for (const word of ['constructor', 'toString', 'valueOf', 'Chart']) assert.equal(shownLabel(drawing, word), word);
+    assert.equal(shownLabel(block, 'constructor'), 'constructor');
+    assert.equal(shownLabel(block, 'Empty paragraph'), 'Empty paragraph');
   });
 });

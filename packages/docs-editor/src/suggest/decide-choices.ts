@@ -2,6 +2,7 @@
  * What "Accept all" and "Reject all" offer: one row for every open suggestion, or, when they aren't all of one kind, a
  * submenu that picks whose: the ones in the selection, the person's agent's, the person's own, or everyone's.
  */
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import type { Verdict } from './store.ts';
 
 export type Whose = 'selection' | 'agent' | 'mine' | 'everyone';
@@ -18,16 +19,16 @@ export interface Decidable {
 }
 
 export const WHOSE_WORDS: Record<Whose, string> = {
-  selection: 'In your selection',
-  agent: 'Your Agent’s',
-  mine: 'Yours',
-  everyone: 'Everyone’s',
+  selection: uiText('In your selection'),
+  agent: uiText('Your Agent’s'),
+  mine: uiText('Yours'),
+  everyone: uiText('Everyone’s'),
 };
 
 /** The row's name: "Accept all 4", or "Accept suggestions" over a submenu. */
 export function allLabel(verdict: Verdict, count: number | null): string {
-  const word = verdict === 'accept' ? 'Accept' : 'Reject';
-  return count === null ? `${word} suggestions` : `${word} all ${count}`;
+  if (verdict === 'accept') return count === null ? uiText('Accept suggestions') : uiFormat`Accept all ${count}`;
+  return count === null ? uiText('Reject suggestions') : uiFormat`Reject all ${count}`;
 }
 
 /**

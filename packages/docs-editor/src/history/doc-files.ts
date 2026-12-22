@@ -1,5 +1,7 @@
 /** The panel's Files: the doc's uploads as the server lists them, their words, and which of them may be deleted. */
 
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
+import { dateLocale } from '../i18n/dates.ts';
 import { IMAGE_TYPES } from '../images/geometry.ts';
 
 /** `in`: a tab shows it; `deleted-tab`: only a deleted tab does; `none`: nothing does. */
@@ -29,42 +31,44 @@ export interface FilesListing {
 }
 
 export const FILES_WORDS = {
-  notIn: 'Not in this document',
-  inDoc: 'In this document',
-  onlyYours: 'You can only delete files you added.',
-  othersOpen: 'Anyone who can edit can still open these files.',
-  deleteAll: 'Delete all',
-  deleteSome: (n: number) => `Delete ${n} files`,
-  deleteForEveryone: 'Delete for everyone',
-  tooNew: 'Files added in the last 10 minutes can’t be deleted yet.',
-  confirmOne: 'Delete file?',
-  confirmMany: (n: number) => `Delete ${n} files?`,
-  explainOne: 'This deletes it for everyone and can’t be undone. Earlier versions and deleted tabs that used it will show a placeholder.',
-  explainMany: 'This deletes them for everyone and can’t be undone. Earlier versions and deleted tabs that used them will show a placeholder.',
-  exceptData: 'Files that a chart or widget could use aren’t included.',
-  explainData: 'This deletes it for everyone and can’t be undone. Charts, widgets, earlier versions, and deleted tabs that use it will lose it.',
-  toDelete: 'Files to delete',
-  deleting: 'Deleting…',
-  deletingNth: (nth: number, n: number) => `Deleting ${nth} of ${n}…`,
-  deletedOne: 'File deleted',
-  deletedMany: (n: number) => `${n} files deleted`,
-  empty: 'Images, videos, and other files added to this document will appear here.',
-  failed: 'Couldn’t load files.',
-  unavailable: 'Files aren’t available here.',
-  loading: 'Loading files',
-  inDeletedTab: 'Used in a deleted tab',
+  notIn: uiText('Not in this document'),
+  inDoc: uiText('In this document'),
+  onlyYours: uiText('You can only delete files you added.'),
+  othersOpen: uiText('Anyone who can edit can still open these files.'),
+  deleteAll: uiText('Delete all'),
+  deleteSome: (n: number) => uiFormat`Delete ${n} files`,
+  deleteForEveryone: uiText('Delete for everyone'),
+  tooNew: uiText('Files added in the last 10 minutes can’t be deleted yet.'),
+  confirmOne: uiText('Delete file?'),
+  confirmMany: (n: number) => uiFormat`Delete ${n} files?`,
+  explainOne: uiText('This deletes it for everyone and can’t be undone. Earlier versions and deleted tabs that used it will show a placeholder.'),
+  explainMany: uiText('This deletes them for everyone and can’t be undone. Earlier versions and deleted tabs that used them will show a placeholder.'),
+  exceptData: uiText('Files that a chart or widget could use aren’t included.'),
+  explainData: uiText('This deletes it for everyone and can’t be undone. Charts, widgets, earlier versions, and deleted tabs that use it will lose it.'),
+  toDelete: uiText('Files to delete'),
+  deleting: uiText('Deleting…'),
+  deletingNth: (nth: number, n: number) => uiFormat`Deleting ${nth} of ${n}…`,
+  deletedOne: uiText('File deleted'),
+  deletedMany: (n: number) => uiFormat`${n} files deleted`,
+  empty: uiText('Images, videos, and other files added to this document will appear here.'),
+  failed: uiText('Couldn’t load files.'),
+  unavailable: uiText('Files aren’t available here.'),
+  loading: uiText('Loading files'),
+  inDeletedTab: uiText('Used in a deleted tab'),
 } as const;
-
-const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
 
 /** Why some files were left, by what stopped the run. */
 export const FILES_LEFT = {
-  inUse: (n: number) => (n === 1 ? `${n} file may be in use, so it wasn’t deleted.` : `${n} files may be in use, so they weren’t deleted.`),
-  notYours: (n: number) => `Couldn’t delete ${files(n)}. You can only delete files you added.`,
-  unsaved: (n: number) => `Your latest changes aren’t saved yet, so ${files(n)} ${n === 1 ? 'wasn’t' : 'weren’t'} deleted. Try again in a moment.`,
-  left: (n: number) => `Deleting stopped. ${files(n)} ${n === 1 ? 'wasn’t' : 'weren’t'} deleted.`,
-  refused: (n: number) => `Couldn’t delete ${files(n)}. Refresh the page to check that you can still edit.`,
-  failed: (n: number) => `Couldn’t delete ${files(n)}. Try again.`,
+  inUse: (n: number) => (n === 1 ? uiFormat`${n} file may be in use, so it wasn’t deleted.` : uiFormat`${n} files may be in use, so they weren’t deleted.`),
+  notYours: (n: number) => (n === 1 ? uiFormat`Couldn’t delete ${n} file. You can only delete files you added.` : uiFormat`Couldn’t delete ${n} files. You can only delete files you added.`),
+  unsaved: (n: number) =>
+    n === 1
+      ? uiFormat`Your latest changes aren’t saved yet, so ${n} file wasn’t deleted. Try again in a moment.`
+      : uiFormat`Your latest changes aren’t saved yet, so ${n} files weren’t deleted. Try again in a moment.`,
+  left: (n: number) => (n === 1 ? uiFormat`Deleting stopped. ${n} file wasn’t deleted.` : uiFormat`Deleting stopped. ${n} files weren’t deleted.`),
+  refused: (n: number) =>
+    n === 1 ? uiFormat`Couldn’t delete ${n} file. Refresh the page to check that you can still edit.` : uiFormat`Couldn’t delete ${n} files. Refresh the page to check that you can still edit.`,
+  failed: (n: number) => (n === 1 ? uiFormat`Couldn’t delete ${n} file. Try again.` : uiFormat`Couldn’t delete ${n} files. Try again.`),
 } as const;
 
 export type FileKind = 'image' | 'video' | 'spreadsheet' | 'data' | 'document' | 'file';
@@ -79,10 +83,17 @@ export function fileKind(contentType: string): FileKind {
   return 'file';
 }
 
-export const KIND_WORDS: Record<FileKind, string> = { image: 'Image', video: 'Video', spreadsheet: 'Spreadsheet', data: 'Data file', document: 'Document', file: 'File' };
+export const KIND_WORDS: Record<FileKind, string> = {
+  image: uiText('Image'),
+  video: uiText('Video'),
+  spreadsheet: uiText('Spreadsheet'),
+  data: uiText('Data file'),
+  document: uiText('Document'),
+  file: uiText('File'),
+};
 
 /** "12 KB" below a megabyte (never "0 KB"), else "1.4 MB" (whole megabytes from 10). */
-export function sizeWords(bytes: number, locale?: string): string {
+export function sizeWords(bytes: number, locale: string | undefined = dateLocale()): string {
   if (bytes < 999_500) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.max(1, bytes / 1000))} KB`;
   const mb = bytes / 1_000_000;
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: mb < 9.95 ? 1 : 0 }).format(mb)} MB`;
@@ -97,19 +108,19 @@ export function fileLine(file: DocFile, locale?: string): string {
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
 /** "Added 3:04 PM [by Ada]", "Added yesterday", "Added Monday", "Added Mar 5" (with the year when not this one). */
-export function addedWords(at: string | null, who: string | null, now: Date = new Date(), locale?: string): string | null {
+export function addedWords(at: string | null, who: string | null, now: Date = new Date(), locale: string | undefined = dateLocale()): string | null {
   if (!at) return null;
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return null;
-  const by = who ? ` by ${who}` : '';
+  const added = (when: string) => (who ? uiFormat`Added ${when} by ${who}` : uiFormat`Added ${when}`);
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
-  if (days <= 0) return `Added ${date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}${by}`;
-  if (days === 1) return `Added yesterday${by}`;
-  const day =
+  if (days <= 0) return added(date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }));
+  if (days === 1) return who ? uiFormat`Added yesterday by ${who}` : uiText('Added yesterday');
+  return added(
     days < 7
       ? date.toLocaleDateString(locale, { weekday: 'long' })
-      : date.toLocaleDateString(locale, { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
-  return `Added ${day}${by}`;
+      : date.toLocaleDateString(locale, { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }),
+  );
 }
 
 /** Whether this person may delete the file at all: nothing shows it, and it is theirs unless they may delete anyone's. */

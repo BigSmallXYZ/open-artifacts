@@ -1,5 +1,6 @@
 /** The arithmetic of pictures and videos: which files are taken, size names, alt text, crops and widths. */
 import { hostedVideoOf, validPictureSize } from '@openartifactsai/docs-core';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 
 /** Pictures and videos larger than this are not taken. */
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -45,25 +46,23 @@ export function judgeImageFile(file: { type: string; size: number; name?: string
   return 'ok';
 }
 
-const quoted = (name: string) => `“${name}”`;
-
 /** What one file of each kind is told, by its name. */
 const ONE: Record<MediaRefusal, (name: string) => string> = {
-  type: name => `${quoted(name)} isn\u2019t a supported file type. Use a PNG, JPEG, GIF, WebP, or SVG image, or an MP4 or WebM video.`,
-  document: name => `This document can’t hold ${name}, only images and videos.`,
-  large: name => `${quoted(name)} is too large to add (25 MB max).`,
-  largeVideo: name => `${quoted(name)} is too large to add (25 MB max). Trim or compress it first.`,
-  damaged: name => `${quoted(name)} is damaged or isn’t an image.`,
-  failed: name => `Couldn't add "${name}" — try again.`,
+  type: name => uiFormat`“${name}” isn\u2019t a supported file type. Use a PNG, JPEG, GIF, WebP, or SVG image, or an MP4 or WebM video.`,
+  document: name => uiFormat`This document can’t hold ${name}, only images and videos.`,
+  large: name => uiFormat`“${name}” is too large to add (25 MB max).`,
+  largeVideo: name => uiFormat`“${name}” is too large to add (25 MB max). Trim or compress it first.`,
+  damaged: name => uiFormat`“${name}” is damaged or isn’t an image.`,
+  failed: name => uiFormat`Couldn't add "${name}" — try again.`,
 };
 
 /** What several files of a kind are told, by how many. */
 const MANY: Record<Exclude<MediaRefusal, 'largeVideo'>, (n: number) => string> = {
-  type: n => `${n} files aren\u2019t a supported type. Use PNG, JPEG, GIF, WebP, or SVG images, or MP4 or WebM videos.`,
-  document: n => `This document can’t hold these ${n} files, only images and videos.`,
-  large: n => `${n} files are too large to add (25 MB max each).`,
-  damaged: n => `${n} files are damaged or aren’t images.`,
-  failed: n => `Couldn’t add ${n} files. Try again.`,
+  type: n => uiFormat`${n} files aren\u2019t a supported type. Use PNG, JPEG, GIF, WebP, or SVG images, or MP4 or WebM videos.`,
+  document: n => uiFormat`This document can’t hold these ${n} files, only images and videos.`,
+  large: n => uiFormat`${n} files are too large to add (25 MB max each).`,
+  damaged: n => uiFormat`${n} files are damaged or aren’t images.`,
+  failed: n => uiFormat`Couldn’t add ${n} files. Try again.`,
 };
 
 /** A note for each kind of refusal among `refused`, one sentence each: by the file's name when it is the only one. */
@@ -76,24 +75,28 @@ export function refusalMessages(refused: readonly { kind: MediaRefusal; name: st
   return [...kinds.entries()].map(([kind, files]) => (files.length === 1 ? ONE[files[0]!.kind](files[0]!.name) : MANY[kind](files.length)));
 }
 
-const many = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+/** Pictures and videos added together: a whole sentence for each way of counting the two. */
+function bothAdded(images: number, videos: number): string {
+  if (images === 1) return videos === 1 ? uiText('1 image and 1 video added') : uiFormat`1 image and ${videos} videos added`;
+  return videos === 1 ? uiFormat`${images} images and 1 video added` : uiFormat`${images} images and ${videos} videos added`;
+}
 
 /** Said once the added pictures and videos are in. */
 export function addedMessage(images: number, videos: number): string {
-  if (images && videos) return `${many(images, 'image')} and ${many(videos, 'video')} added`;
-  if (videos) return videos === 1 ? 'Video added' : `${many(videos, 'video')} added`;
-  return images === 1 ? 'Image added' : `${many(images, 'image')} added`;
+  if (images && videos) return bothAdded(images, videos);
+  if (videos) return videos === 1 ? uiText('Video added') : uiFormat`${videos} videos added`;
+  return images === 1 ? uiText('Image added') : uiFormat`${images} images added`;
 }
 
 /** Said when more files were given than one add takes. */
-export const firstOfMessage = (given: number, max = MAX_IMAGE_FILES): string => `Adding the first ${max} of ${given} ${given === 1 ? 'file' : 'files'}.`;
+export const firstOfMessage = (given: number, max = MAX_IMAGE_FILES): string => (given === 1 ? uiFormat`Adding the first ${max} of ${given} file.` : uiFormat`Adding the first ${max} of ${given} files.`);
 
 /** The size names of the size menu, and what the doc stores for each. */
 export const IMAGE_SIZES = [
-  { width: 'small', label: 'Small' },
-  { width: 'medium', label: 'Medium' },
-  { width: 'large', label: 'Large' },
-  { width: 'full', label: 'Extra large' },
+  { width: 'small', label: uiText('Small') },
+  { width: 'medium', label: uiText('Medium') },
+  { width: 'large', label: uiText('Large') },
+  { width: 'full', label: uiText('Extra large') },
 ] as const;
 
 export type ImageSize = (typeof IMAGE_SIZES)[number]['width'];
@@ -337,5 +340,5 @@ export function placeholderBox(dims: { w: number; h: number } | null, room: numb
 /** A downloaded picture's file name: after its tab. */
 export function imageFileName(tabName: string | undefined, ext: 'png' | 'jpg'): string {
   const base = (tabName ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return `${base ? `${base} image` : 'image'}.${ext}`;
+  return `${base ? uiFormat`${base} image` : uiText('image')}.${ext}`;
 }

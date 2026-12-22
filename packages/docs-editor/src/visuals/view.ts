@@ -1,4 +1,5 @@
 import { renderVisual } from '@openartifactsai/docs-core';
+import { uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode } from 'prosemirror-model';
 import { NodeSelection, Plugin } from 'prosemirror-state';
 import type { Decoration, EditorView, NodeView } from 'prosemirror-view';
@@ -83,7 +84,7 @@ export const views = new WeakMap<HTMLElement, VisualView>();
 
 export class VisualView implements NodeView {
   readonly dom = document.createElement('div');
-  readonly store = createStore<Drawing>(() => ({ title: 'Widget', item: null }));
+  readonly store = createStore<Drawing>(() => ({ title: uiText('Widget'), item: null }));
   private readonly frame = document.createElement('div');
   private readonly caption = document.createElement('textarea');
   private readonly stop: () => void;
@@ -106,7 +107,7 @@ export class VisualView implements NodeView {
     const caption = this.caption;
     caption.rows = 1;
     caption.id = 'doc-caption-' + ++serial;
-    caption.setAttribute('aria-label', 'Chart caption');
+    caption.setAttribute('aria-label', uiText('Chart caption'));
     const canEdit = () => !view.isDestroyed && view === currentView() && view.editable && useDocs.getState().writable &&
       !this.node.attrs.suggestId && !suggestingNow();
     caption.onfocus = () => { caption.readOnly = !canEdit(); };
@@ -174,30 +175,30 @@ export class VisualView implements NodeView {
     const request = ++this.request;
     const id = this.dom.dataset.visual;
     if (!id || this.deletedPreview) {
-      this.frame.textContent = this.node.attrs.data?.title || 'Embedded content';
+      this.frame.textContent = this.node.attrs.data?.title || uiText('Embedded content');
       return;
     }
-    if (!this.frame.childNodes.length) this.frame.textContent = 'Loading…';
+    if (!this.frame.childNodes.length) this.frame.textContent = uiText('Loading…');
     this.frame.setAttribute('aria-busy', 'true');
     let item: Publication | null = null;
     try {
       item = await readVisual(id, this.version);
       if (request !== this.request) return;
       if (item.pending || this.node.attrs.suggestOp === 'ins') {
-        this.frame.textContent = this.version || !useDocs.getState().writable ? 'New widget' : 'This adds a widget. Press Accept to review its code.';
-        this.store.setState({ title: 'New widget', item, part: undefined, label: undefined });
+        this.frame.textContent = this.version || !useDocs.getState().writable ? uiText('New widget') : uiText('This adds a widget. Press Accept to review its code.');
+        this.store.setState({ title: uiText('New widget'), item, part: undefined, label: undefined });
         return;
       }
       const content = draw(item);
       this.frame.replaceChildren(content);
       this.frame.style.setProperty('--visual-width', `${naturalWidth(content)}px`);
       const title = content instanceof HTMLImageElement ? content.alt : content.getAttribute('aria-label');
-      this.store.setState({ title: title || 'Widget', item });
+      this.store.setState({ title: title || uiText('Widget'), item });
       this.choose(findPart(this.frame, this.store.getState().part));
     } catch {
       if (request !== this.request) return;
-      this.frame.textContent = record(item?.visual) && item.visual.definition ? 'A chart couldn’t be drawn.' : 'A widget couldn’t be shown.';
-      this.store.setState({ title: 'Widget', item, part: undefined, label: undefined });
+      this.frame.textContent = record(item?.visual) && item.visual.definition ? uiText('A chart couldn’t be drawn.') : uiText('A widget couldn’t be shown.');
+      this.store.setState({ title: uiText('Widget'), item, part: undefined, label: undefined });
     } finally {
       if (request === this.request) this.frame.removeAttribute('aria-busy');
     }

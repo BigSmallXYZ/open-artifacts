@@ -2,14 +2,15 @@
  * The suggestion card the keyboard is on: when someone else changes its suggestion the card says so, and when someone
  * else decides it while the keyboard is on it, that is said.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { announce } from '@openartifactsai/editor-kit';
 import { create } from 'zustand';
 import { useOpenSuggestions } from './model.ts';
 import { sentenceText } from './summary.ts';
 
 export const FOCUSED_CARD_WORDS = {
-  changed: 'This suggestion has changed',
-  gone: 'The suggestion you were on is no longer pending',
+  changed: uiText('This suggestion has changed'),
+  gone: uiText('The suggestion you were on is no longer pending'),
 } as const;
 
 /** The card whose suggestion changed under the keyboard, until the keyboard leaves it. */

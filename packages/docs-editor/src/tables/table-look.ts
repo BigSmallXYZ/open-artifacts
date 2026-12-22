@@ -3,6 +3,7 @@
  * Each row says whether it is on and why it is unavailable; its `run` sets the table's attribute and says so only when
  * the change landed.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { TableMap } from 'prosemirror-tables';
 import { setColumnWidths } from './table-ops.ts';
 import type { Node as PMNode } from 'prosemirror-model';
@@ -44,29 +45,29 @@ export interface LookContext {
 }
 
 export const LOOK_WORDS = {
-  full: 'Full page width',
-  fullOn: 'Table set to full page width',
-  fullOff: 'Full page width removed',
-  fullRefused: 'Switch to Editing to change table width.',
-  fit: 'Fit to text',
-  fitDone: 'Table fitted to the text',
-  fitTooWide: 'This table is too wide to fit the text.',
-  alignGroup: 'Table alignment',
-  alignRefused: 'Switch to Editing to change table alignment.',
-  bordersGroup: 'Table borders',
-  bordersRefused: 'Switch to Editing to change table borders.',
+  full: uiText('Full page width'),
+  fullOn: uiText('Table set to full page width'),
+  fullOff: uiText('Full page width removed'),
+  fullRefused: uiText('Switch to Editing to change table width.'),
+  fit: uiText('Fit to text'),
+  fitDone: uiText('Table fitted to the text'),
+  fitTooWide: uiText('This table is too wide to fit the text.'),
+  alignGroup: uiText('Table alignment'),
+  alignRefused: uiText('Switch to Editing to change table alignment.'),
+  bordersGroup: uiText('Table borders'),
+  bordersRefused: uiText('Switch to Editing to change table borders.'),
 } as const;
 
 const ALIGN_ROWS = [
-  { value: 'left', label: 'Table left', done: 'Table aligned left' },
-  { value: 'center', label: 'Table center', done: 'Table aligned center' },
-  { value: 'right', label: 'Table right', done: 'Table aligned right' },
+  { value: 'left', label: uiText('Table left'), done: uiText('Table aligned left') },
+  { value: 'center', label: uiText('Table center'), done: uiText('Table aligned center') },
+  { value: 'right', label: uiText('Table right'), done: uiText('Table aligned right') },
 ] as const;
 
 const BORDER_ROWS = [
-  { value: null, label: 'All borders' },
-  { value: 'horizontal', label: 'Row lines only' },
-  { value: 'none', label: 'No borders' },
+  { value: null, label: uiText('All borders') },
+  { value: 'horizontal', label: uiText('Row lines only') },
+  { value: 'none', label: uiText('No borders') },
 ] as const;
 
 /** The table's alignment as the menu shows it: unset is the side its text starts on. */

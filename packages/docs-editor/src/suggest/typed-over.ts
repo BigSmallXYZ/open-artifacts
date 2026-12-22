@@ -4,12 +4,13 @@
  * The part outside the suggestion is replaced instead; failing that the letter goes in at the edge of the selection
  * outside it; failing that nothing changes. The last two are said.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode, ResolvedPos } from 'prosemirror-model';
 import { type EditorState, TextSelection } from 'prosemirror-state';
 
 export const TYPED_OVER_WORDS = {
-  typed: 'That selection crossed a pending suggestion, so it wasn\u2019t replaced. Your text goes in at the cursor instead. To replace the whole selection, accept or reject the suggestion first.',
-  refused: 'That change would move something into or out of a pending suggestion, so nothing changed; accept or reject that suggestion, then try again.',
+  typed: uiText('That selection crossed a pending suggestion, so it wasn\u2019t replaced. Your text goes in at the cursor instead. To replace the whole selection, accept or reject the suggestion first.'),
+  refused: uiText('That change would move something into or out of a pending suggestion, so nothing changed; accept or reject that suggestion, then try again.'),
 } as const;
 
 const PENDING_BLOCK = new Set(['ins', 'move']);

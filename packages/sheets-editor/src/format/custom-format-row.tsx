@@ -15,6 +15,7 @@ import { LiveAnnouncer } from '../ui/live-announcer.tsx';
 import { formatPreviewText, customFormatProblemText } from '../i18n/format-labels.ts';
 import { isAddressKeyComposing } from '../ui/address-field.tsx';
 import { customPatternListText } from './custom-number-format.ts';
+import { joinSentences } from '../i18n/sentences.ts';
 /** Where the agent stands with a custom pattern, as its row in the list or its line in the dialog shows it. */
 export type CustomFormatStage =
   | { kind: 'offered'; hasCallFailed: boolean }
@@ -387,10 +388,10 @@ export const askInChatLabel = () =>
     id: 'u5V2A1st5P',
   });
 export const withAskInChatPrompt = (words: string) =>
-  `${words} ${translateMessage({
+  joinSentences(words, translateMessage({
     defaultMessage: 'Press Enter to ask in chat.',
     id: 'PgaZH9TA7i',
-  })}`;
+  }));
 export const formatProblemWordsToSay = (why: Exclude<WhyAgentCameToNothing, 'callFailed'>, canGoToChat: boolean): string =>
   why === 'beyondFormats' && canGoToChat ? withAskInChatPrompt(formatWritingProblemText(why)) : formatWritingProblemText(why);
 export const withoutOfferWhenTyping = (stage: CustomFormatStage | null, isRefusalTold: boolean | undefined) =>

@@ -1,6 +1,7 @@
 /** Inline spreadsheet-style editor for a chart's embedded data sources. */
 import { announce } from '@openartifactsai/editor-kit';
 import { Button, Dialog, isComposingKey } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { CallDenied, docClient } from '../app/doc-client.ts';
@@ -65,14 +66,14 @@ export function EditDataDialog({
   const addRow = () => {
     const blank = draftRow(active.columns);
     setGrid(prev => [...prev, blank]);
-    announce('Row added');
+    announce(uiText('Row added'));
   };
 
   const deleteRow = (rowIndex: number) => {
     if (grid.length <= 1) return;
     setGrid(prev => prev.filter((_, i) => i !== rowIndex));
     setCellError(null);
-    announce('Row deleted');
+    announce(uiText('Row deleted'));
   };
 
   const save = async () => {
@@ -111,7 +112,7 @@ export function EditDataDialog({
       const code = reason instanceof CallDenied ? reason.reason : '';
       if (code === 'widget-stale') setSubmitError(DATA_EDIT_WORDS.stale);
       else if (code === 'widget-draft-busy') setSubmitError(DATA_EDIT_WORDS.busy);
-      else setSubmitError(reason instanceof Error ? reason.message : 'Couldn\u2019t save the chart data.');
+      else setSubmitError(reason instanceof Error ? reason.message : uiText('Couldn\u2019t save the chart data.'));
       setBusy(false);
     }
   };
@@ -119,21 +120,21 @@ export function EditDataDialog({
   return (
     <Dialog
       open
-      title={`Edit data for ${title}`}
+      title={uiFormat`Edit data for ${title}`}
       description={DATA_EDIT_WORDS.hint}
       onOpenChange={open => { if (!open) close(); }}
       footer={
         <>
-          <Button onClick={close}>Cancel</Button>
+          <Button onClick={close}>{uiText('Cancel')}</Button>
           <Button variant="primary" disabled={!writable || busy} onClick={() => void save()}>
-            {busy ? 'Saving\u2026' : 'Save'}
+            {busy ? uiText('Saving\u2026') : uiText('Save')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3" data-testid="edit-chart-data-dialog">
         {sources.length > 1 ? (
-          <div className="flex items-center gap-1.5" role="tablist" aria-label="Data sources">
+          <div className="flex items-center gap-1.5" role="tablist" aria-label={uiText('Data sources')}>
             {sources.map((src, idx) => (
               <button
                 key={src.name}
@@ -159,7 +160,7 @@ export function EditDataDialog({
                     {col}
                   </th>
                 ))}
-                <th className="w-8 border-b border-line px-1 py-1" aria-label="Row actions" />
+                <th className="w-8 border-b border-line px-1 py-1" aria-label={uiText('Row actions')} />
               </tr>
             </thead>
             <tbody>
@@ -172,7 +173,7 @@ export function EditDataDialog({
                       <td key={col} className={`border-r border-line p-0 ${hasError ? 'bg-danger/10' : ''}`}>
                         <input
                           type="text"
-                          aria-label={`${col}, row ${rowIndex + 1}`}
+                          aria-label={uiFormat`${col}, row ${rowIndex + 1}`}
                           aria-invalid={hasError || undefined}
                           disabled={busy}
                           value={row.cells[col] ?? ''}
@@ -191,7 +192,7 @@ export function EditDataDialog({
                   <td className="px-1 py-0.5 text-center">
                     <button
                       type="button"
-                      aria-label={`Delete row ${rowIndex + 1}`}
+                      aria-label={uiFormat`Delete row ${rowIndex + 1}`}
                       disabled={busy || grid.length <= 1}
                       className="rounded p-1 text-muted hover:text-danger disabled:opacity-30"
                       onClick={() => deleteRow(rowIndex)}
@@ -208,14 +209,14 @@ export function EditDataDialog({
         <div className="flex items-center justify-between gap-2">
           <Button size="sm" disabled={busy || grid.length >= 5000} onClick={addRow}>
             <Plus className="mr-1 size-3.5" />
-            Add row
+            {uiText('Add row')}
           </Button>
-          <span className="text-xs text-muted">{grid.length} {grid.length === 1 ? 'row' : 'rows'}</span>
+          <span className="text-xs text-muted">{grid.length === 1 ? uiText('1 row') : uiFormat`${grid.length} rows`}</span>
         </div>
 
         {cellError ? (
           <p className="text-xs text-danger" role="alert">
-            Row {cellError.row + 1}, {cellError.column}: {cellError.message}
+            {uiFormat`Row ${cellError.row + 1}, ${cellError.column}: ${cellError.message}`}
           </p>
         ) : null}
         {submitError ? (

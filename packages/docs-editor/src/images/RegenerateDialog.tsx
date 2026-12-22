@@ -1,5 +1,6 @@
 /** "Regenerate image": the prompt a generated picture was made with, to edit or keep, then made again. */
 import { Button, Dialog, isComposingKey } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { type ReactNode, useEffect, useState } from 'react';
 import { agentName } from '../comments/store.ts';
 import { findTarget } from './actions.ts';
@@ -30,24 +31,24 @@ export function RegenerateDialog(): ReactNode {
   // Who makes it this time: the agent's own tool, or the person's image source now (named, the more so when it is not
   // the one that made it).
   const description = toAgent
-    ? `${agent} makes it again with the tool that made it (${source}).`
+    ? uiFormat`${agent} makes it again with the tool that made it (${source}).`
     : now && !now.same
-      ? `Made with ${source}; your image source is now ${now.label}, which makes the new picture in this one’s place.`
-      : `${now?.label ?? source} makes it again, and the new picture takes this one’s place.`;
+      ? uiFormat`Made with ${source}; your image source is now ${now.label}, which makes the new picture in this one’s place.`
+      : uiFormat`${now?.label ?? source} makes it again, and the new picture takes this one’s place.`;
 
   return (
     <Dialog
       open={!!open}
       onOpenChange={next => (next ? undefined : close())}
-      title="Regenerate image"
+      title={uiText('Regenerate image')}
       description={description}
       footer={
         <>
           <Button onClick={close} disabled={busy}>
-            Cancel
+            {uiText('Cancel')}
           </Button>
           <Button variant="primary" data-regenerate-go={open?.offer.route} disabled={busy || !prompt.trim()} onClick={() => void go()}>
-            {busy ? 'Making the picture…' : toAgent ? `Send to ${agent}` : 'Regenerate'}
+            {busy ? uiText('Making the picture…') : toAgent ? uiFormat`Send to ${agent}` : uiText('Regenerate')}
           </Button>
         </>
       }
@@ -55,7 +56,7 @@ export function RegenerateDialog(): ReactNode {
       <textarea
         autoFocus
         data-regenerate-prompt=""
-        aria-label="Prompt"
+        aria-label={uiText('Prompt')}
         rows={4}
         maxLength={8000}
         disabled={busy}

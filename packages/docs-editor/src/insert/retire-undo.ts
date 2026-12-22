@@ -1,6 +1,7 @@
 /** After an edit retires one option, a toast says so and offers to bring it back. */
 import type { DocEnum } from '@openartifactsai/runtime/doc-api';
 import { toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { getDocs } from '../app/store.ts';
 import { saveDropdown } from './dropdown-calls.ts';
 import { retiredByEdit, toastOptionName } from './dropdown-model.ts';
@@ -29,13 +30,13 @@ export function offerRetireUndo(before: DocEnum, after: DocEnum): void {
       .catch(() => false)
       .then(back => {
         if (back) return;
-        const title = several ? 'The deleted options weren’t brought back. Add them again from the dropdown’s menu.' : `“${name}” wasn’t brought back. Add it again from the dropdown’s menu.`;
+        const title = several ? uiText('The deleted options weren’t brought back. Add them again from the dropdown’s menu.') : uiFormat`“${name}” wasn’t brought back. Add it again from the dropdown’s menu.`;
         toast.add({ title, type: 'error' });
       });
   };
   toast.add({
-    title: several ? `Deleted ${indexes.length} options` : `Deleted “${name}”`,
-    description: several ? 'Chips that have one of them are now crossed out.' : 'Chips that have it are now crossed out.',
-    actionProps: { children: 'Undo', onClick: undo },
+    title: several ? uiFormat`Deleted ${indexes.length} options` : uiFormat`Deleted “${name}”`,
+    description: several ? uiText('Chips that have one of them are now crossed out.') : uiText('Chips that have it are now crossed out.'),
+    actionProps: { children: uiText('Undo'), onClick: undo },
   });
 }

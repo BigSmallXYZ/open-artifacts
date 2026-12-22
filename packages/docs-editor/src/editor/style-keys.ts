@@ -23,41 +23,42 @@ import {
   toggleShift,
   toggleSpace,
 } from './text-styles.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 /** Why each kind of change waits for Editing. */
 export const WHILE_SUGGESTING = {
-  size: 'Switch to Editing to change font size.',
-  font: 'Switch to Editing to change the font.',
-  shift: 'Switch to Editing to change superscript or subscript.',
-  spacing: 'Switch to Editing to change line spacing.',
-  indent: 'Switch to Editing to change indent.',
-  alignOrIndent: 'Switch to Editing to change alignment or indent.',
+  size: uiText('Switch to Editing to change font size.'),
+  font: uiText('Switch to Editing to change the font.'),
+  shift: uiText('Switch to Editing to change superscript or subscript.'),
+  spacing: uiText('Switch to Editing to change line spacing.'),
+  indent: uiText('Switch to Editing to change indent.'),
+  alignOrIndent: uiText('Switch to Editing to change alignment or indent.'),
 } as const;
 
-export const SHIFT_IN_CODE = 'Code can’t be superscript or subscript.';
+export const SHIFT_IN_CODE = uiText('Code can’t be superscript or subscript.');
 
 export const SHIFT_WORDS: Record<Shift, { name: string; on: string; off: string }> = {
-  super: { name: 'Superscript', on: 'Superscript on', off: 'Superscript off' },
-  sub: { name: 'Subscript', on: 'Subscript on', off: 'Subscript off' },
+  super: { name: uiText('Superscript'), on: uiText('Superscript on'), off: uiText('Superscript off') },
+  sub: { name: uiText('Subscript'), on: uiText('Subscript on'), off: uiText('Subscript off') },
 };
 
 export const SPACING_WORDS: Record<number, { row: string; said: string }> = {
-  100: { row: 'Single', said: 'Line spacing single' },
-  115: { row: '1.15', said: 'Line spacing 1.15' },
-  150: { row: '1.5', said: 'Line spacing 1.5' },
-  200: { row: 'Double', said: 'Line spacing double' },
+  100: { row: uiText('Single'), said: uiText('Line spacing single') },
+  115: { row: '1.15', said: uiText('Line spacing 1.15') },
+  150: { row: '1.5', said: uiText('Line spacing 1.5') },
+  200: { row: uiText('Double'), said: uiText('Line spacing double') },
 };
 
 export const SPACE_WORDS: Record<Space, { row: string; added: string; removed: string }> = {
-  spaceBefore: { row: 'Space before paragraph', added: 'Space before added', removed: 'Space before removed' },
-  spaceAfter: { row: 'Space after paragraph', added: 'Space after added', removed: 'Space after removed' },
+  spaceBefore: { row: uiText('Space before paragraph'), added: uiText('Space before added'), removed: uiText('Space before removed') },
+  spaceAfter: { row: uiText('Space after paragraph'), added: uiText('Space after added'), removed: uiText('Space after removed') },
 };
 
 export const ALIGN_WORDS: Record<Align, { row: string; chord: string }> = {
-  left: { row: 'Align left', chord: 'Mod-Shift-l' },
-  center: { row: 'Align center', chord: 'Mod-Shift-e' },
-  right: { row: 'Align right', chord: 'Mod-Shift-r' },
-  justify: { row: 'Justify', chord: 'Mod-Shift-j' },
+  left: { row: uiText('Align left'), chord: 'Mod-Shift-l' },
+  center: { row: uiText('Align center'), chord: 'Mod-Shift-e' },
+  right: { row: uiText('Align right'), chord: 'Mod-Shift-r' },
+  justify: { row: uiText('Justify'), chord: 'Mod-Shift-j' },
 };
 
 export const suggesting = (): boolean => suggestingNow();
@@ -91,7 +92,7 @@ export const shiftCommand =
     );
   };
 
-export const sizeCommand = (size: number | null): Command => guarded(WHILE_SUGGESTING.size, setFontSize(size), () => (size === null ? null : `${size} pt`));
+export const sizeCommand = (size: number | null): Command => guarded(WHILE_SUGGESTING.size, setFontSize(size), () => (size === null ? null : uiFormat`${size} pt`));
 
 export const stepSizeCommand =
   (direction: 1 | -1): Command =>
@@ -108,11 +109,11 @@ export const spaceCommand = (key: Space): Command =>
 
 export const alignCommand = (align: Align): Command =>
   guarded(WHILE_SUGGESTING.alignOrIndent, setAlign(align), before =>
-    alignAt(before) === align ? null : align === 'left' && alignAt(before) !== 'left' ? 'Alignment removed' : ALIGN_WORDS[align].row,
+    alignAt(before) === align ? null : align === 'left' && alignAt(before) !== 'left' ? uiText('Alignment removed') : ALIGN_WORDS[align].row,
   );
 
 export const paragraphIndentCommand = (direction: 1 | -1): Command =>
-  guarded(WHILE_SUGGESTING.indent, stepParagraphIndent(direction), () => (direction > 0 ? 'Indent increased' : 'Indent decreased'));
+  guarded(WHILE_SUGGESTING.indent, stepParagraphIndent(direction), () => (direction > 0 ? uiText('Indent increased') : uiText('Indent decreased')));
 
 /** The keys, for the editor's keymap. */
 export const STYLE_KEYS: Record<string, Command> = {

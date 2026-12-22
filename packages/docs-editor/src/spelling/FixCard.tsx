@@ -10,6 +10,7 @@ import { currentView } from '../editor/format.ts';
 import { useDocs } from '../app/store.ts';
 import { applyAllQuickFixes, applySpellingFix, spellingIssuesOf } from './plugin.ts';
 import { addToDictionary, closeFixCard, ignoreIssue, setBatchCount, setSpellingEnabled, useSpelling } from './store.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 export function SpellingMenuItem(): ReactNode {
   const writable = useDocs(state => state.writable);
@@ -23,10 +24,10 @@ export function SpellingMenuItem(): ReactNode {
       onSelect={() => {
         const next = !enabled;
         setSpellingEnabled(next);
-        announce(next ? 'Spelling and grammar check on' : 'Spelling and grammar check off');
+        announce(next ? uiText('Spelling and grammar check on') : uiText('Spelling and grammar check off'));
       }}
     >
-      Check spelling and grammar
+      {uiText('Check spelling and grammar')}
     </ChromeMenuItem>
   );
 }
@@ -65,7 +66,7 @@ export function SpellingFixCard(): ReactNode {
       {active && view ? (
         <Card
           role="dialog"
-          aria-label="Spelling fixes"
+          aria-label={uiText('Spelling fixes')}
           data-testid="spelling-fix-card"
           className="fixed z-40 flex min-w-48 max-w-64 flex-col gap-1.5 p-2 text-[13px] shadow-chrome-popup"
           style={{
@@ -77,7 +78,7 @@ export function SpellingFixCard(): ReactNode {
             <span className="text-[11px] font-medium text-chrome-muted">{active.issue.label}</span>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={uiText('Close')}
               className="rounded p-0.5 text-chrome-muted hover:text-chrome-fg"
               onClick={closeFixCard}
             >
@@ -93,7 +94,7 @@ export function SpellingFixCard(): ReactNode {
                 className="flex items-center justify-between rounded-md px-2 py-1.5 text-left font-medium text-chrome-fg hover:bg-chrome-hover"
                 onClick={() => applySpellingFix(view, active.issue, suggestion)}
               >
-                <span>{suggestion === ' ' ? 'Single space' : suggestion}</span>
+                <span>{suggestion === ' ' ? uiText('Single space') : suggestion}</span>
               </button>
             ))}
           </div>
@@ -105,12 +106,12 @@ export function SpellingFixCard(): ReactNode {
                 className="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
                 onClick={() => {
                   addToDictionary(active.issue.word);
-                  announce('Added to dictionary');
+                  announce(uiText('Added to dictionary'));
                   view.focus();
                 }}
               >
                 <BookPlus className="size-3.5" />
-                Add to dictionary
+                {uiText('Add to dictionary')}
               </button>
             ) : null}
             <button
@@ -118,12 +119,12 @@ export function SpellingFixCard(): ReactNode {
               className="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
               onClick={() => {
                 ignoreIssue(active.issue);
-                announce('Ignored in this Doc');
+                announce(uiText('Ignored in this Doc'));
                 view.focus();
               }}
             >
               <EyeOff className="size-3.5" />
-              Ignore
+              {uiText('Ignore')}
             </button>
             {totalIssues > 1 ? (
               <button
@@ -133,7 +134,7 @@ export function SpellingFixCard(): ReactNode {
                 onClick={() => applyAllQuickFixes(view)}
               >
                 <CheckCheck className="size-3.5" />
-                Fix all ({totalIssues})
+                {uiFormat`Fix all (${totalIssues})`}
               </button>
             ) : null}
           </div>
@@ -145,23 +146,23 @@ export function SpellingFixCard(): ReactNode {
           data-testid="spelling-batch-notice"
           className="fixed bottom-16 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-chrome-line bg-chrome px-3 py-1.5 text-xs text-chrome-fg shadow-chrome-popup"
         >
-          <span>{batchCount === 1 ? '1 quick fix made' : `${batchCount} quick fixes made`}</span>
+          <span>{batchCount === 1 ? uiText('1 quick fix made') : uiFormat`${batchCount} quick fixes made`}</span>
           <Button
             size="sm"
             variant="ghost"
             onClick={() => {
               if (view.isDestroyed || !view.editable || suggestingNow() || !useSpelling.getState().batchCount) return;
-              if (undo(view.state, view.dispatch)) announce('Quick fixes undone');
+              if (undo(view.state, view.dispatch)) announce(uiText('Quick fixes undone'));
               setBatchCount(null);
               view.focus();
             }}
           >
             <Undo2 className="mr-1 size-3" />
-            Undo all
+            {uiText('Undo all')}
           </Button>
           <button
             type="button"
-            aria-label="Dismiss"
+            aria-label={uiText('Dismiss')}
             className="rounded p-0.5 text-chrome-muted hover:text-chrome-fg"
             onClick={() => setBatchCount(null)}
           >

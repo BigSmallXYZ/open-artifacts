@@ -7,6 +7,7 @@ import { type Command, type EditorState, Plugin, PluginKey, TextSelection } from
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { announce, isApplePlatform } from '@openartifactsai/editor-kit';
 import { schema } from './schema.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 export const foldKey = new PluginKey<ReadonlySet<string>>('docFold');
 
@@ -58,7 +59,7 @@ function foldButton(view: EditorView, bid: string, closed: boolean): HTMLButtonE
   button.type = 'button';
   button.className = 'doc-fold-button';
   button.contentEditable = 'false';
-  button.title = closed ? 'Expand section' : 'Collapse section';
+  button.title = closed ? uiText('Expand section') : uiText('Collapse section');
   button.setAttribute('aria-label', button.title);
   button.setAttribute('aria-expanded', String(!closed));
   if (view.editable) button.setAttribute('aria-keyshortcuts', isApplePlatform() ? 'Meta+Alt+Enter' : 'Control+Alt+Enter');
@@ -179,6 +180,6 @@ export const toggleFoldHere: Command = (state, dispatch) => {
   const node = $from.parent;
   if (!levelOf(node) || !node.attrs.bid) return false;
   const changed = toggleFold(node.attrs.bid)(state, dispatch);
-  if (changed && dispatch) announce(foldedIds(state).has(node.attrs.bid) ? 'Section expanded' : 'Section collapsed');
+  if (changed && dispatch) announce(foldedIds(state).has(node.attrs.bid) ? uiText('Section expanded') : uiText('Section collapsed'));
   return changed;
 };

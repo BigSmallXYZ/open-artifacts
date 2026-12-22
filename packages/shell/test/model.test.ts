@@ -139,7 +139,7 @@ describe('shell model', () => {
     const boot = { id: 'art', page: 'http://localhost:8000/' };
     const address = 'http://localhost:8100/a/art';
     const langOf = (type: string, viewer: string, query = '') => new URL(pageAddress({ ...boot, type }, address + query, false, viewer)!).searchParams.get('lang');
-    for (const type of ['data', 'design', 'design-system', 'slides', 'whiteboard']) {
+    for (const type of ['data', 'design', 'design-system', 'docs', 'sheets', 'slides', 'whiteboard']) {
       assert.equal(langOf(type, 'zh-CN'), 'zh-CN', type);
       assert.equal(langOf(type, 'zh-CN', '?lang=ja-JP'), 'ja-JP', `${type}: the address wins`);
       assert.equal(langOf(type, 'zh-CN', '?lang=en'), 'en', `${type}: the address can ask for English`);
@@ -155,7 +155,7 @@ describe('shell model', () => {
     const boot = { id: 'art', page: 'http://localhost:8000/' };
     const address = 'http://localhost:8100/a/art';
     const langOf = (type: string, viewer: string, query = '') => new URL(pageAddress({ ...boot, type }, address + query, false, viewer, true)!).searchParams.get('lang');
-    for (const type of ['data', 'design', 'design-system', 'motion', 'slides', 'whiteboard']) {
+    for (const type of ['data', 'design', 'design-system', 'docs', 'motion', 'sheets', 'slides', 'whiteboard']) {
       assert.equal(langOf(type, 'en'), 'en', type);
       assert.equal(langOf(type, 'zh-CN'), 'zh-CN', type);
       assert.equal(langOf(type, 'zh-CN', '?lang=ja-JP'), 'ja-JP', `${type}: the address wins`);

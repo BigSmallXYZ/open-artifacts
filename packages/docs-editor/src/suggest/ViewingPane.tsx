@@ -1,6 +1,7 @@
 /** Viewing: the open tab as its text stands, read-only, with no suggestion or comment over it; it follows new writes. */
 import { committed, type DiskDoc, type DocState, docFromDisk } from '@openartifactsai/docs-core';
 import { toast } from '@openartifactsai/ui';
+import { uiFormat } from '@openartifactsai/ui/language';
 import { type ReactNode, useEffect, useState } from 'react';
 import { docClient } from '../app/doc-client.ts';
 import { session } from '../app/session.ts';
@@ -55,7 +56,7 @@ export function ViewingPane({ tab }: { tab: string }): ReactNode {
     };
   }, [tab]);
   return (
-    <div role="region" aria-label={`${MODE_WORDS.viewing}, read-only`} data-testid="viewing-pane">
+    <div role="region" aria-label={uiFormat`${MODE_WORDS.viewing}, read-only`} data-testid="viewing-pane">
       {doc ? <VersionText doc={doc} /> : <div className="h-40" aria-busy="true" />}
     </div>
   );

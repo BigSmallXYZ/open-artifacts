@@ -4,6 +4,7 @@
  */
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ToolButton } from '@openartifactsai/editor-kit/react';
+import { uiText } from '@openartifactsai/ui/language';
 import { ChevronDown, Images, List, MoreHorizontal, Plus, Table2 } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { useDisplay, useDocs } from '../app/store.ts';
@@ -57,17 +58,17 @@ export function InsertBar(): ReactNode {
   if (!writable) return null;
   const off = !view;
   return (
-    <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Insert">
-      <ToolButton size="md" tipSide="top" label="Table" icon={<Table2 />} disabled={off || inTable} onClick={() => runItem(itemById('table'))} />
-      {canImage ? <BarMenu label="Media" icon={<Images className="size-4" strokeWidth={1.5} />} testId="doc-foot-media" groups={media} off={off} /> : null}
-      <BarMenu label="List" icon={<List className="size-4" strokeWidth={1.5} />} testId="doc-foot-list" groups={lists} off={off} />
-      <BarMenu label="Insert" shortcut="/" icon={<Plus className="size-4" strokeWidth={1.5} />} testId="doc-foot-insert" groups={blocks} off={off} />
+    <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label={uiText('Insert')}>
+      <ToolButton size="md" tipSide="top" label={uiText('Table')} icon={<Table2 />} disabled={off || inTable} onClick={() => runItem(itemById('table'))} />
+      {canImage ? <BarMenu label={uiText('Media')} icon={<Images className="size-4" strokeWidth={1.5} />} testId="doc-foot-media" groups={media} off={off} /> : null}
+      <BarMenu label={uiText('List')} icon={<List className="size-4" strokeWidth={1.5} />} testId="doc-foot-list" groups={lists} off={off} />
+      <BarMenu label={uiText('Insert')} shortcut="/" icon={<Plus className="size-4" strokeWidth={1.5} />} testId="doc-foot-insert" groups={blocks} off={off} />
       <ChromeMenu
         side="top"
         align="end"
-        tip={{ label: 'More', side: 'top' }}
+        tip={{ label: uiText('More'), side: 'top' }}
         trigger={
-          <ChromeButton square aria-label="More" disabled={off} data-testid="doc-foot-more">
+          <ChromeButton square aria-label={uiText('More')} disabled={off} data-testid="doc-foot-more">
             <MoreHorizontal className="size-4" strokeWidth={1.5} />
           </ChromeButton>
         }
@@ -88,7 +89,7 @@ function BarMenu({ label, icon, shortcut, testId, groups, off }: { label: string
     <ChromeMenu
       side="top"
       align="center"
-      tip={{ label: none && !off ? 'Not available at the cursor' : label, shortcut, side: 'top' }}
+      tip={{ label: none && !off ? uiText('Not available at the cursor') : label, shortcut, side: 'top' }}
       trigger={
         <ChromeButton aria-label={label} disabled={off || none} data-testid={testId} className="gap-0 pl-1.5 pr-0.5">
           {icon}
@@ -123,11 +124,11 @@ function PageWidthItem(): ReactNode {
     <ChromeMenuItem
       checked={wide}
       onSelect={() => {
-        announce(wide ? 'Page is at default width' : 'Page is wide');
+        announce(wide ? uiText('Page is at default width') : uiText('Page is wide'));
         void writeDisplay('pageWidth', wide ? 'default' : 'wide');
       }}
     >
-      Make page wide
+      {uiText('Make page wide')}
     </ChromeMenuItem>
   );
 }

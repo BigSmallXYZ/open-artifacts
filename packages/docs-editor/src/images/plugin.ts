@@ -3,6 +3,7 @@
  * picture's bar or a video's controls, a double-click to show a picture larger and a right-click for its menu.
  */
 import { announce } from '@openartifactsai/editor-kit';
+import { uiText } from '@openartifactsai/ui/language';
 import { NodeSelection, Plugin } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { useEditor } from '../editor/format.ts';
@@ -48,7 +49,7 @@ function filesPlugin(): Plugin {
 }
 
 /** Said when a picture or a video is selected. */
-export const MEDIA_SELECTED = { image: 'Image selected', video: 'Video selected, press Enter to move into its controls' };
+export const MEDIA_SELECTED = { image: uiText('Image selected'), video: uiText('Video selected, press Enter to move into its controls') };
 
 /** Enter on a selected picture moves into its bar's controls, on a video into the video's own; selecting one says so. */
 function enterBarPlugin(): Plugin {

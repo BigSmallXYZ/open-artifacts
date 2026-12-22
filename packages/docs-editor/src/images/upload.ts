@@ -3,6 +3,7 @@ import { blobRef } from '@openartifactsai/docs-core';
 import { type AssetRecord, isArtifactError } from '@openartifactsai/runtime';
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import type { Attrs, Node as PMNode } from 'prosemirror-model';
 import { NodeSelection, type Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -66,7 +67,7 @@ function videoDims(file: Blob): Promise<{ w: number; h: number } | null> {
 const probeDims = (file: File): Promise<{ w: number; h: number } | null> => (VIDEO_TYPES.has(file.type.toLowerCase()) ? videoDims(file) : decodeDims(file));
 
 /** The name a refusal calls a file by. */
-const nameOf = (file: File, index: number): string => file.name || (index ? `file ${index + 1}` : 'file');
+const nameOf = (file: File, index: number): string => file.name || (index ? uiFormat`file ${index + 1}` : uiText('file'));
 
 /** Says each kind of refusal once. */
 function sayRefusals(refused: readonly { kind: MediaRefusal; name: string }[]): void {
@@ -80,15 +81,15 @@ async function rasterizeSvg(file: File): Promise<File> {
     image.src = url;
     await image.decode();
     const { naturalWidth: width, naturalHeight: height } = image;
-    if (!width || !height || width * height > 16_000_000) throw new Error('Invalid image size');
+    if (!width || !height || width * height > 16_000_000) throw new Error(uiText('Invalid image size'));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('Image conversion is unavailable');
+    if (!context) throw new Error(uiText('Image conversion is unavailable'));
     context.drawImage(image, 0, 0);
     const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
-    if (!png) throw new Error('Image conversion failed');
+    if (!png) throw new Error(uiText('Image conversion failed'));
     return new File([png], file.name.replace(/\.svg$/i, '') + '.png', { type: 'image/png' });
   } finally {
     URL.revokeObjectURL(url);
@@ -97,7 +98,7 @@ async function rasterizeSvg(file: File): Promise<File> {
 
 export async function upload(file: File): Promise<AssetRecord> {
   const assets = maybeSession()?.assets;
-  if (!assets) throw new Error('This doc can’t take uploads.');
+  if (!assets) throw new Error(uiText('This doc can’t take uploads.'));
   const picture = file.type.toLowerCase() === 'image/svg+xml' ? await rasterizeSvg(file) : file;
   return assets.upload(picture, picture.name ? { name: picture.name } : undefined);
 }
@@ -154,7 +155,7 @@ function verdicts(files: readonly File[]): { taken: File[]; refused: { kind: Med
 }
 
 
-const failMessage = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Try again in a moment.');
+const failMessage = (error: unknown) => (error instanceof Error && error.message ? error.message : uiText('Try again in a moment.'));
 
 /**
  * Uploads `files` and puts each picture in where the selection is (or at `at`), in the order given. While they
@@ -162,7 +163,7 @@ const failMessage = (error: unknown) => (error instanceof Error && error.message
  */
 export function addImageFiles(view: EditorView, files: readonly File[], at?: number, picked = false): boolean {
   if (!canAddImages()) {
-    toast.add({ title: 'You can’t add images to this doc' });
+    toast.add({ title: uiText('You can’t add images to this doc') });
     return false;
   }
   // In Suggesting, only what the person uploads with the file picker goes in, as a suggestion of theirs, where the
@@ -186,7 +187,7 @@ export function addImageFiles(view: EditorView, files: readonly File[], at?: num
   for (const id of ids) liveUploads.add(id);
   addPending(tr, ids.map(id => ({ id, pos, box: placeholderBox(null, room) })));
   view.dispatch(tr.scrollIntoView());
-  announce('Uploading…');
+  announce(uiText('Uploading…'));
 
   // A file the browser can't read is damaged: it is left out before it is uploaded.
   const results = taken.map(async file => {
@@ -267,7 +268,7 @@ function chooseFiles(multiple: boolean, kind: MediaKind): Promise<File[]> {
 /** Opens the file picker and puts the pictures (or videos) chosen in at the cursor of the tab shown. */
 export async function pickImage(kind: MediaKind = 'image'): Promise<void> {
   if (!canAddImages()) {
-    toast.add({ title: 'You can’t add images to this doc' });
+    toast.add({ title: uiText('You can’t add images to this doc') });
     return;
   }
   const view = currentView();
@@ -298,13 +299,13 @@ export async function replaceImage(pos: number): Promise<void> {
   const live = viewOf(tab);
   const node = live?.state.doc.nodeAt(pos);
   if (!live || node?.type !== nodes.media || node.attrs.blob !== before.attrs.blob) {
-    toast.add({ title: `Couldn’t replace the ${noun}. It was changed or deleted.` });
+    toast.add({ title: noun === 'video' ? uiText('Couldn’t replace the video. It was changed or deleted.') : uiText('Couldn’t replace the image. It was changed or deleted.') });
     return;
   }
   const id = nextId();
   liveUploads.add(id);
   live.dispatch(markReplacing(live.state.tr, id, pos));
-  announce('Uploading…');
+  announce(uiText('Uploading…'));
   try {
     const dims = await probeDims(file);
     if (!dims) {
@@ -318,16 +319,16 @@ export async function replaceImage(pos: number): Promise<void> {
     const place = now ? pendingPos(now.state, id) : null;
     const target = place === null ? null : now?.state.doc.nodeAt(place);
     if (!now || place === null || target?.type !== nodes.media) {
-      toast.add({ title: `Couldn’t replace the ${noun}. It was deleted.` });
+      toast.add({ title: noun === 'video' ? uiText('Couldn’t replace the video. It was deleted.') : uiText('Couldn’t replace the image. It was deleted.') });
       return;
     }
     const tr = removePending(now.state.tr, [id]);
     tr.setNodeMarkup(place, undefined, { ...target.attrs, ...mediaAttrs(record, file, dims), src: null, url: null, crop: null, alt: null });
     tr.setSelection(NodeSelection.create(tr.doc, place));
     now.dispatch(tr);
-    announce(isVideoType(file.type) ? 'Video replaced' : 'Image replaced');
+    announce(isVideoType(file.type) ? uiText('Video replaced') : uiText('Image replaced'));
   } catch (error) {
-    toast.add({ title: `Couldn’t replace the ${noun}`, description: failMessage(error) });
+    toast.add({ title: noun === 'video' ? uiText('Couldn’t replace the video') : uiText('Couldn’t replace the image'), description: failMessage(error) });
     const now = viewOf(tab);
     if (now) now.dispatch(removePending(now.state.tr, [id]));
   } finally {

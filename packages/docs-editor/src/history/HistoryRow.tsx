@@ -2,6 +2,7 @@
 import type { DocVersion } from '@openartifactsai/runtime/doc-api';
 import { ChromeMenu, ChromeMenuItem } from '@openartifactsai/editor-kit/react';
 import { cn } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Bot, ChevronRight, Ellipsis, User } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useDocs } from '../app/store.ts';
@@ -37,7 +38,7 @@ export function HistoryRow({ row, tab, versions, first }: RowProps): ReactNode {
           <button
             type="button"
             aria-expanded={expanded}
-            aria-label={`${expanded ? 'Hide' : 'Show'} ${count} versions`}
+            aria-label={expanded ? uiFormat`Hide ${count} versions` : uiFormat`Show ${count} versions`}
             data-testid="history-group-toggle"
             onClick={() => toggleExpanded(row.key)}
             className="relative mt-0.5 grid size-5 flex-none place-items-center rounded text-chrome-muted hover:text-chrome-fg focus-visible:outline-2 focus-visible:outline-chrome-focus"
@@ -119,7 +120,7 @@ function VersionItem({ version, row, tab, versions, first, base, caret, indent =
         >
           <div className="relative text-[13px] text-chrome-fg">
             {whenLabel(version.at)}
-            {current ? <span className="ml-2 text-[11px] text-chrome-muted">Current</span> : null}
+            {current ? <span className="ml-2 text-[11px] text-chrome-muted">{uiText('Current')}</span> : null}
           </div>
           <div className="relative mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-chrome-muted">
             <WhoAvatar version={version} />
@@ -168,7 +169,7 @@ function RowMenu({ preview, selected }: { preview: Preview; selected: boolean })
   const trigger = (
     <button
       type="button"
-      aria-label="More actions"
+      aria-label={uiText('More actions')}
       data-testid="history-row-menu"
       className={cn(
         'relative grid size-5 flex-none place-items-center rounded text-chrome-muted outline-none hover:text-chrome-fg focus-visible:outline-2 focus-visible:outline-chrome-focus',
@@ -179,7 +180,7 @@ function RowMenu({ preview, selected }: { preview: Preview; selected: boolean })
     </button>
   );
   return (
-    <ChromeMenu trigger={trigger} align="end" tip={{ label: 'More actions' }}>
+    <ChromeMenu trigger={trigger} align="end" tip={{ label: uiText('More actions') }}>
       {restorable ? (
         <ChromeMenuItem
           disabled={busy !== null}
@@ -188,19 +189,19 @@ function RowMenu({ preview, selected }: { preview: Preview; selected: boolean })
             setHistory({ confirmRestore: true });
           }}
         >
-          Restore this version
+          {uiText('Restore this version')}
         </ChromeMenuItem>
       ) : null}
       {copyable ? (
         <ChromeMenuItem
           disabled={busy !== null}
-          title={busy === 'copying' ? 'Making a copy…' : undefined}
+          title={busy === 'copying' ? uiText('Making a copy…') : undefined}
           onSelect={() => {
             pick();
             void copyPreview();
           }}
         >
-          Make a copy
+          {uiText('Make a copy')}
         </ChromeMenuItem>
       ) : null}
     </ChromeMenu>

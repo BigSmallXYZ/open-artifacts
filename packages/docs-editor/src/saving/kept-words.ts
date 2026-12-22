@@ -4,6 +4,7 @@
  * kept on this page only: a reload lets them go.
  */
 import { create } from 'zustand';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 export interface KeptWords {
   id: number;
@@ -39,18 +40,18 @@ export const KEPT_SHOWN = 3;
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export const KEPT_TRAY_WORDS = {
-  line: 'This text couldn’t be put back. Copy it and paste it where you want it:',
-  copy: 'Copy',
-  copied: 'Copied',
+  line: uiText('This text couldn’t be put back. Copy it and paste it where you want it:'),
+  copy: uiText('Copy'),
+  copied: uiText('Copied'),
   /** The text is selected for the person to copy, when the page may not. */
-  manual: isMac ? 'Press ⌘C' : 'Press Ctrl+C',
-  delete: 'Delete text',
-  deleteTitle: 'Delete this text?',
-  deleteBody: 'This cannot be undone.',
-  cancel: 'Cancel',
-  more: (n: number) => `${n} more ${n === 1 ? 'snippet is' : 'snippets are'} kept here — nothing is dropped.`,
-  showAll: 'Show all',
-  showFewer: 'Show fewer',
+  manual: isMac ? uiText('Press ⌘C') : uiText('Press Ctrl+C'),
+  delete: uiText('Delete text'),
+  deleteTitle: uiText('Delete this text?'),
+  deleteBody: uiText('This cannot be undone.'),
+  cancel: uiText('Cancel'),
+  more: (n: number) => (n === 1 ? uiFormat`${n} more snippet is kept here — nothing is dropped.` : uiFormat`${n} more snippets are kept here — nothing is dropped.`),
+  showAll: uiText('Show all'),
+  showFewer: uiText('Show fewer'),
   /** Said in the notice of words that were kept. */
-  kept: 'It’s kept at the top of the page.',
+  kept: uiText('It’s kept at the top of the page.'),
 } as const;

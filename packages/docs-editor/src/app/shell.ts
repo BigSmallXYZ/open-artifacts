@@ -23,12 +23,13 @@ import { editorActions } from './actions.ts';
 import { maybeSession } from './session.ts';
 import { getDocs, setDocs, useDocs } from './store.ts';
 import { useVersionHistory } from '../history/store.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 const bridge = createShellBridge(() => maybeSession()?.shell);
 export const useDocShell = bridge.useShellDraws;
 
 const labels: Record<DocExportFormat, string> = {
-  docx: 'Word (.docx)', pdf: 'PDF (.pdf)', markdown: 'Markdown (.md)', html: 'HTML (.html)', text: 'Text (.txt)',
+  docx: 'Word (.docx)', pdf: 'PDF (.pdf)', markdown: 'Markdown (.md)', html: 'HTML (.html)', text: uiText('Text (.txt)'),
 };
 
 /** Formats whose Shell row asks which tabs to export, in a doc of several; the others export the open tab. */
@@ -65,7 +66,7 @@ export function startDocShell(): void {
       actions: [
         { id: 'open_find' },
         { id: 'open_page_list' },
-        ...(writable ? [{ id: 'rename_doc', label: 'Rename' }] : []),
+        ...(writable ? [{ id: 'rename_doc', label: uiText('Rename') }] : []),
         ...(selectionCommentable(useEditor.getState().state) ? [{ id: 'comment_selection' }] : []),
         ...(mayLock() ? [{ id: 'lock_doc', label: project?.locked ? LOCK_MENU_WORDS.unlock : LOCK_MENU_WORDS.lock }] : []),
       ],

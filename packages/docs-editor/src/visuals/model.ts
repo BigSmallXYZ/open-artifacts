@@ -1,4 +1,5 @@
 import { type DocState, walk } from '@openartifactsai/docs-core';
+import { uiFormat } from '@openartifactsai/ui/language';
 
 export type VisualPart =
   | { text: string }
@@ -34,7 +35,7 @@ export function visualPartName(part: VisualPart, visual: unknown): string {
   const source = record(visual) && record(visual.sources) ? visual.sources[part.source] : null;
   const row = record(source) && Array.isArray(source.data) ? source.data[part.row] : null;
   const value = record(row) && Object.hasOwn(row, part.column) ? row[part.column] : null;
-  const address = `${part.source} · Row ${part.row + 1} · ${part.column}`;
+  const address = uiFormat`${part.source} · Row ${part.row + 1} · ${part.column}`;
   return typeof value === 'string' || typeof value === 'number' ? `${address} · ${value}` : address;
 }
 

@@ -3,6 +3,7 @@ import { changesSinceVisit, lastVisit } from './Activity.tsx';
 import { announce } from '@openartifactsai/editor-kit';
 import type { DocVersion } from '@openartifactsai/runtime/doc-api';
 import { Button } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { CheckCircle2, LoaderCircle, MessageSquare, Sparkles, Users } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { maybeSession } from '../app/session.ts';
@@ -73,8 +74,8 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
       }, ctrl.signal);
       if (ctrl.signal.aborted) return;
       if ('notes' in answer) {
-        setRecap(answer.notes.map(n => (n.title ? `${n.title}: ${n.text}` : n.text)));
-        announce('Recap ready');
+        setRecap(answer.notes.map(n => (n.title ? uiFormat`${n.title}: ${n.text}` : n.text)));
+        announce(uiText('Recap ready'));
       }
     } catch (err) {
       if (!ctrl.signal.aborted) setRecapError(requestFailure(err));
@@ -104,14 +105,16 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
       {summary.caughtUp ? (
         <div className="flex items-center gap-2 rounded-lg border border-chrome-line bg-chrome-hover/40 p-3 text-chrome-muted">
           <CheckCircle2 className="size-4 shrink-0 text-chrome-accent" />
-          <span>All caught up</span>
+          <span>{uiText('All caught up')}</span>
         </div>
       ) : (
         <div className="text-xs font-medium text-chrome-muted">
-          {waitingTotal > 0
-            ? `${waitingTotal} ${waitingTotal === 1 ? 'thing' : 'things'} waiting for you`
-            : 'Nothing waiting for you in this tab'}
-          {summary.assignedCount > 0 ? ` \u00b7 ${summary.assignedCount} assigned to you` : ''}
+          {waitingTotal === 1
+            ? uiText('1 thing waiting for you')
+            : waitingTotal > 0
+              ? uiFormat`${waitingTotal} things waiting for you`
+              : uiText('Nothing waiting for you in this tab')}
+          {summary.assignedCount > 0 ? uiFormat` \u00b7 ${summary.assignedCount} assigned to you` : ''}
         </div>
       )}
 
@@ -120,18 +123,18 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
           <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 font-semibold">
               <Sparkles className="size-3.5 text-chrome-accent" />
-              Recap changes
+              {uiText('Recap changes')}
             </h3>
             <Button size="sm" disabled={recapBusy} onClick={() => void runRecap()}>
               {recapBusy ? (
                 <>
                   <LoaderCircle className="mr-1 size-3.5 animate-spin" />
-                  Summarizing\u2026
+                  {uiText('Summarizing\u2026')}
                 </>
               ) : recap ? (
-                'Refresh'
+                uiText('Refresh')
               ) : (
-                'Recap changes'
+                uiText('Recap changes')
               )}
             </Button>
           </div>
@@ -143,9 +146,9 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
               ))}
             </ul>
           ) : recap ? (
-            <p className="text-xs text-chrome-muted">No notable changes to recap.</p>
+            <p className="text-xs text-chrome-muted">{uiText('No notable changes to recap.')}</p>
           ) : (
-            <p className="text-xs text-chrome-muted">Get a short summary of this tab\u2019s main points and next steps.</p>
+            <p className="text-xs text-chrome-muted">{uiText('Get a short summary of this tab\u2019s main points and next steps.')}</p>
           )}
         </section>
       ) : null}
@@ -153,7 +156,7 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
       <section className="space-y-2">
         <h3 className="flex items-center gap-1.5 font-semibold">
           <MessageSquare className="size-3.5 text-chrome-muted" />
-          Mentions and replies
+          {uiText('Mentions and replies')}
         </h3>
         {summary.waitingInTab.length ? (
           <div className="flex flex-col gap-1">
@@ -171,18 +174,19 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
                 >
                   <div className="text-[11px] font-medium text-chrome-accent">{item.label}</div>
                   <div className="mt-0.5 line-clamp-2 text-xs text-chrome-fg">
-                    <b>{last?.author.name}</b>: {last?.text}
+                    <b>{last?.author.name}</b>
+                    {uiFormat`: ${last?.text}`}
                   </div>
                 </button>
               );
             })}
           </div>
         ) : (
-          <p className="text-xs text-chrome-muted">No open mentions or replies in this tab.</p>
+          <p className="text-xs text-chrome-muted">{uiText('No open mentions or replies in this tab.')}</p>
         )}
         {summary.otherTabsCount > 0 ? (
           <p className="text-xs text-chrome-muted">
-            More in other tabs ({summary.otherTabsCount})
+            {uiFormat`More in other tabs (${summary.otherTabsCount})`}
           </p>
         ) : null}
       </section>
@@ -190,7 +194,7 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
       <section className="space-y-2">
         <h3 className="flex items-center gap-1.5 font-semibold">
           <Users className="size-3.5 text-chrome-muted" />
-          Who changed what
+          {uiText('Who changed what')}
         </h3>
         {summary.contributors.length ? (
           <ul className="space-y-1.5 text-xs">
@@ -198,19 +202,19 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
               <li key={entry.name} className="flex items-center justify-between rounded-md bg-chrome-hover/40 px-2.5 py-1.5">
                 <span className="font-medium text-chrome-fg">{entry.name}</span>
                 <span className="text-chrome-muted">
-                  {entry.edits} {entry.edits === 1 ? 'version' : 'versions'}
+                  {entry.edits === 1 ? uiText('1 version') : uiFormat`${entry.edits} versions`}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-chrome-muted">No saved edits recorded yet.</p>
+          <p className="text-xs text-chrome-muted">{uiText('No saved edits recorded yet.')}</p>
         )}
       </section>
 
       <div className="space-y-2 border-t border-chrome-line pt-3 text-xs text-chrome-muted">
         <label className="flex cursor-pointer items-center justify-between gap-2">
-          <span>{prefs.autoOpen ? 'Open Overview automatically' : 'Don\u2019t open Overview automatically'}</span>
+          <span>{prefs.autoOpen ? uiText('Open Overview automatically') : uiText('Don\u2019t open Overview automatically')}</span>
           <input
             type="checkbox"
             checked={prefs.autoOpen}
@@ -218,13 +222,13 @@ export function OverviewPanel({ tab }: { tab: string }): ReactNode {
               const next = event.target.checked;
               writeOverviewAutoOpen(next);
               setPrefs(prev => ({ ...prev, autoOpen: next }));
-              announce(next ? 'Overview opens automatically' : 'Overview will stay closed until opened');
+              announce(next ? uiText('Overview opens automatically') : uiText('Overview will stay closed until opened'));
             }}
           />
         </label>
         {canSample ? (
           <label className="flex cursor-pointer items-center justify-between gap-2">
-            <span>Summarize on open</span>
+            <span>{uiText('Summarize on open')}</span>
             <input
               type="checkbox"
               checked={prefs.summarizeOnOpen}

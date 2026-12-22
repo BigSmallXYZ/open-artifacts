@@ -3,6 +3,7 @@
  * Delete chip. Each item finds the chip again when it runs, so one removed while the menu was open is not acted on.
  */
 import { announce } from '@openartifactsai/editor-kit';
+import { uiText } from '@openartifactsai/ui/language';
 import type { Mark, Node as PMNode } from 'prosemirror-model';
 import { type EditorState, NodeSelection, Plugin, Selection, type Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -13,12 +14,12 @@ import { showNotice } from '../suggest/store.ts';
 import { pagePoint } from '../tables/store.ts';
 
 export const CHIP_WORDS = {
-  copy: 'Copy',
-  duplicate: 'Duplicate',
-  remove: 'Delete chip',
-  gone: 'That chip was removed or changed while the menu was open, so nothing was done; right-click it again if it is still there.',
-  copyFailed: 'The browser would not copy from that menu; the chip is selected \u2014 press \u2318C (Ctrl+C elsewhere) to copy it.',
-  onlySuggested: 'That chip is part of a pending suggestion, so it wasn\u2019t duplicated. Try again once it\u2019s accepted.',
+  copy: uiText('Copy'),
+  duplicate: uiText('Duplicate'),
+  remove: uiText('Delete chip'),
+  gone: uiText('That chip was removed or changed while the menu was open, so nothing was done; right-click it again if it is still there.'),
+  copyFailed: uiText('The browser would not copy from that menu; the chip is selected \u2014 press \u2318C (Ctrl+C elsewhere) to copy it.'),
+  onlySuggested: uiText('That chip is part of a pending suggestion, so it wasn\u2019t duplicated. Try again once it\u2019s accepted.'),
 };
 
 const CHIP_TYPES = new Set(['date', 'mention', 'dropdown']);

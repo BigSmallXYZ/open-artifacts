@@ -1,6 +1,7 @@
 /** Inline `[blank]` placeholder detection, decoration, and model-assisted filling. */
 import { announce } from '@openartifactsai/editor-kit';
 import { isComposingKey } from '@openartifactsai/ui/keys';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { closeHistory } from 'prosemirror-history';
 import type { Node as PMNode } from 'prosemirror-model';
 import { Plugin, PluginKey, TextSelection } from 'prosemirror-state';
@@ -100,7 +101,7 @@ export function fillBlankWith(view: EditorView, blank: BlankMatch, value: string
   tr.setSelection(TextSelection.create(tr.doc, blank.from + value.length));
   view.dispatch(tr);
   closeBlankCard();
-  announce(`Filled blank with ${value}`);
+  announce(uiFormat`Filled blank with ${value}`);
   view.focus();
   return true;
 }
@@ -110,7 +111,7 @@ export function keepBlankAsText(view: EditorView, blank: BlankMatch): void {
   closeBlankCard();
   const nextPos = Math.min(view.state.doc.content.size, blank.to);
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, nextPos)));
-  announce('Kept as text');
+  announce(uiText('Kept as text'));
   view.focus();
 }
 
@@ -118,13 +119,13 @@ export async function lookupBlank(view: EditorView, blank: BlankMatch, rect: { l
   const sample = maybeSession()?.sample;
   if (!sample) {
     useBlanks.setState({
-      active: { blank, rect, loading: false, values: [], error: 'Agent isn\u2019t available right now.' },
+      active: { blank, rect, loading: false, values: [], error: uiText('Agent isn\u2019t available right now.') },
     });
     return;
   }
   useBlanks.setState({ active: { blank, rect, loading: true, values: [], error: '' } });
   const request = useBlanks.getState().active;
-  announce('Looking it up\u2026');
+  announce(uiText('Looking it up\u2026'));
   const fullText = view.state.doc.textBetween(0, view.state.doc.content.size, '\n', ' ').slice(0, 8000);
   const before = view.state.doc.textBetween(Math.max(0, blank.from - 240), blank.from, '\n', ' ');
   const after = view.state.doc.textBetween(blank.to, Math.min(view.state.doc.content.size, blank.to + 240), '\n', ' ');
@@ -145,15 +146,17 @@ export async function lookupBlank(view: EditorView, blank: BlankMatch, rect: { l
         rect,
         loading: false,
         values,
-        error: values.length ? '' : 'Nothing in this Doc fills this blank.',
+        error: values.length ? '' : uiText('Nothing in this Doc fills this blank.'),
       },
     });
-    announce(values.length ? `Agent suggested ${values.length} ${values.length === 1 ? 'value' : 'values'}` : 'Nothing in this Doc fills this blank.');
+    announce(
+      !values.length ? uiText('Nothing in this Doc fills this blank.') : values.length === 1 ? uiText('Agent suggested 1 value') : uiFormat`Agent suggested ${values.length} values`,
+    );
   } catch {
     const current = useBlanks.getState().active;
     if (current !== request || view.isDestroyed || !view.editable || suggestingNow()) return;
     useBlanks.setState({
-      active: { blank, rect, loading: false, values: [], error: 'Couldn\u2019t look up values right now.' },
+      active: { blank, rect, loading: false, values: [], error: uiText('Couldn\u2019t look up values right now.') },
     });
   }
 }
@@ -163,12 +166,12 @@ export async function fillAllBlanks(view: EditorView): Promise<void> {
   if (!sample || !view.editable || suggestingNow()) return;
   const blanks = findBlanks(view.state.doc);
   if (!blanks.length) {
-    announce('No blanks in this tab');
+    announce(uiText('No blanks in this tab'));
     return;
   }
   useBlanks.setState({ fillingAll: true });
   const request = useBlanks.getState().active;
-  announce('Looking it up\u2026');
+  announce(uiText('Looking it up\u2026'));
   const fullText = view.state.doc.textBetween(0, view.state.doc.content.size, '\n', ' ').slice(0, 12000);
   const prompt = [
     'Fill each numbered blank using ONLY facts already present in this document. Leave a slot empty string "" if nothing in the document fills it.',
@@ -199,14 +202,14 @@ export async function fillAllBlanks(view: EditorView): Promise<void> {
       filled++;
     }
     if (!filled) {
-      announce('Nothing in this Doc fills these.');
+      announce(uiText('Nothing in this Doc fills these.'));
     } else {
       view.dispatch(tr);
       closeBlankCard();
-      announce(`${filled} of ${blanks.length} blanks filled`);
+      announce(uiFormat`${filled} of ${blanks.length} blanks filled`);
     }
   } catch {
-    announce('Couldn\u2019t fill blanks right now.');
+    announce(uiText('Couldn\u2019t fill blanks right now.'));
   } finally {
     useBlanks.setState({ fillingAll: false });
   }
@@ -223,7 +226,7 @@ function decorateBlanks(doc: PMNode): DecorationSet {
       Decoration.inline(blank.from, blank.to, {
         class: 'doc-blank-pill',
         'data-blank-id': blank.id,
-        title: 'Press Tab to fill this blank',
+        title: uiText('Press Tab to fill this blank'),
       }),
     ),
   );

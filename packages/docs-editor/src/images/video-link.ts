@@ -4,6 +4,7 @@
  */
 import { hostedVideoAttrs, hostedVideoOf, youtubeLinkOf } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
+import { uiText } from '@openartifactsai/ui/language';
 import { closeHistory } from 'prosemirror-history';
 import { NodeSelection, Plugin, PluginKey, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -21,10 +22,10 @@ const { nodes } = schema;
 
 /** What the dialog says of a link it didn't take. */
 export const LINK_WORDS = {
-  add: 'No video added. Try again with the share link of a single video on YouTube.',
-  change: 'The link wasn’t changed. Try again with the share link of a single video on YouTube.',
-  private: 'This video is private, or its owner doesn’t let it play on other sites. Try another one.',
-  gone: 'The link wasn’t changed. The video was changed or deleted.',
+  add: uiText('No video added. Try again with the share link of a single video on YouTube.'),
+  change: uiText('The link wasn’t changed. Try again with the share link of a single video on YouTube.'),
+  private: uiText('This video is private, or its owner doesn’t let it play on other sites. Try another one.'),
+  gone: uiText('The link wasn’t changed. The video was changed or deleted.'),
 } as const;
 
 /** Opens the dialog: for the video `target`, or for a new one at the caret. */
@@ -60,7 +61,7 @@ export function addVideoLink(tab: string, url: string, title: string): boolean {
   view.focus();
   view.dispatch(tr.scrollIntoView());
   if (view.state.doc.eq(before)) return false;
-  announce('Video added');
+  announce(uiText('Video added'));
   return true;
 }
 
@@ -75,7 +76,7 @@ export function changeVideoLink(target: ImageTarget, url: string, title: string)
   const before = view.state.doc;
   view.dispatch(tr);
   view.focus();
-  if (!view.state.doc.eq(before)) announce('Video link changed');
+  if (!view.state.doc.eq(before)) announce(uiText('Video link changed'));
   return true;
 }
 
@@ -154,5 +155,5 @@ function showPasted(view: EditorView, id: number, text: string, url: string, loo
   closeHistory(done).replaceWith(from, $pos.end(), nodes.media!.create(attrs));
   if (caretHere) done.setSelection(TextSelection.create(done.doc, from + 1)).scrollIntoView();
   view.dispatch(done);
-  announce('Video added');
+  announce(uiText('Video added'));
 }

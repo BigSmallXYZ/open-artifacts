@@ -14,6 +14,7 @@ import { baseNodeViews, clipboardWords } from './node-views.ts';
 import { type EditorActions, docPlugins } from './plugins.ts';
 import { isSuggestionMark } from './schema.ts';
 import { scriptAttributes } from './script.ts';
+import { uiFormat } from '@openartifactsai/ui/language';
 
 /** Once a tab's saving has stopped, what is typed would be lost: the text is no longer editable. */
 const savingGoes = (tab: string) => useDocs.getState().saving[tab] !== 'stopped' && !useDocs.getState().outdated;
@@ -151,6 +152,6 @@ export function DocEditor({ tabId, actions }: { tabId: string; actions: EditorAc
     };
   }, [tabId, writable]);
 
-  if (failed) return <div className="doc-failed">This tab could not be opened: {failed}</div>;
+  if (failed) return <div className="doc-failed">{uiFormat`This tab could not be opened: ${failed}`}</div>;
   return <div ref={host} className="doc-editor" />;
 }

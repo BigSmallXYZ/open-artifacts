@@ -12,6 +12,7 @@ import { getDocs, useDocs } from '../app/store.ts';
 import { type ExportScope, askExportScope, hasSeveralTabs } from './export-scope.ts';
 import { getTopBar, setTopBar } from './store.ts';
 import { allTabsFailure, COULDNT_PRINT, couldntTitle, defaultPaper, EXPORT_THIS_TAB, type ExportNoteLike, exportedTitle, exportFailure, fileTypeText, notesText, otherNotes, PRINT_CANT, PRINT_LOADING, PRINTING, printToPdfWords } from './words.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 export interface ExportChoice {
   format: DocExportFormat;
@@ -115,7 +116,7 @@ export async function exportDoc(choice: ExportChoice): Promise<boolean> {
   try {
     const { doc, downloads } = session();
     if (!await readyToExport(tab)) {
-      toast.add({ title: couldntTitle(choice.format), description: 'Save your pending changes before exporting.' });
+      toast.add({ title: couldntTitle(choice.format), description: uiText('Save your pending changes before exporting.') });
       return false;
     }
     await assertMayExport(downloads);
@@ -129,9 +130,10 @@ export async function exportDoc(choice: ExportChoice): Promise<boolean> {
     const file = await doc.exportFile({ format: choice.format, ...(tab ? { tab } : {}), ...(choice.paper ? { paper: choice.paper } : {}) });
     const bytes = new Uint8Array(file.bytes);
     const saved = await saveFile(downloads, file.name, new Blob([bytes], { type: file.mime }));
-    const where = saved.to === 'host' && saved.savedTo ? `Saved to ${saved.savedTo}.` : undefined;
+    const where = saved.to === 'host' && saved.savedTo ? uiFormat`Saved to ${saved.savedTo}.` : undefined;
     const notes = file.notes as readonly ExportNoteLike[];
-    toast.add({ title: exportedTitle(choice.format, notes), description: [fileTypeText(notes), notesText(otherNotes(notes)), where].filter(Boolean).join(' ') || undefined });
+    const said = [fileTypeText(notes), notesText(otherNotes(notes)), where].filter(Boolean);
+    toast.add({ title: exportedTitle(choice.format, notes), description: said.length ? said.reduce((all, sentence) => uiFormat`${all} ${sentence}`) : undefined });
     return true;
   } catch (error) {
     const code = codeOf(error);
@@ -177,7 +179,7 @@ export async function printDoc(): Promise<boolean> {
   setTopBar({ exporting: PRINTING });
   try {
     if (!await readyToExport(tab)) {
-      toast.add({ title: COULDNT_PRINT, description: 'Save your pending changes before printing.' });
+      toast.add({ title: COULDNT_PRINT, description: uiText('Save your pending changes before printing.') });
       return false;
     }
     // The owner's export switch holds for the print page too, as for the PDF export it is.

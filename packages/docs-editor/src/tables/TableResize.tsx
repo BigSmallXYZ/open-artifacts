@@ -1,5 +1,6 @@
 /** A vertical handle midway along the visible right edge scales all columns together. */
 import { Tip } from '@openartifactsai/editor-kit/react';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { TableMap } from 'prosemirror-tables';
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { AUTO_COLUMN, scaleColumns, snapWidth, widthAtEdge } from './fit.ts';
@@ -81,16 +82,16 @@ export function TableResize({ view, target, frame, hold }: TableControlProps): R
   };
 
   return (
-    <Tip label="Resize table" side="bottom" disabled={dragging}>
+    <Tip label={uiText('Resize table')} side="bottom" disabled={dragging}>
       <div
         role="slider"
         tabIndex={-1}
-        aria-label="Resize table"
+        aria-label={uiText('Resize table')}
         aria-orientation="horizontal"
         aria-valuenow={width}
         aria-valuemin={count * AUTO_COLUMN}
         aria-valuemax={widest}
-        aria-valuetext={`${width} pixels wide`}
+        aria-valuetext={uiFormat`${width} pixels wide`}
         data-table-resize=""
         data-dragging={dragging ? '' : undefined}
         className="table-resize absolute z-20"

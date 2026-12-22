@@ -1,5 +1,6 @@
 import { ChromeButton } from '@openartifactsai/editor-kit/react';
 import { cn } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { createTab } from './actions.ts';
@@ -20,7 +21,7 @@ export function NewTabButton({ compact = false }: { compact?: boolean }): ReactN
       onClick={() => void createTab()}
     >
       {!compact && <Plus className="absolute left-[7px] size-4" strokeWidth={1.75} />}
-      New tab…
+      {uiText('New tab…')}
     </ChromeButton>
   );
 }

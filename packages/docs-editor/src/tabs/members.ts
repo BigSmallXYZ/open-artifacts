@@ -1,6 +1,7 @@
 /** The calls the tab list makes on the doc, as members of one call each. */
 import { type DiskDoc, committed, docFromDisk, docToJson } from '@openartifactsai/docs-core';
 import type { DocFile, DocJsonObject, DocMember } from '@openartifactsai/runtime/doc-api';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { type DeletePlan, type PlacementPatch, type TabPlacement, cleanTabName, copyPlacement, displayNames, newTabName, newTabPlacement, placementPatch, tabTree } from './tree.ts';
 
 /** The alias the new tab goes by inside its own call. */
@@ -35,8 +36,8 @@ export function newTabMembers(files: readonly DocFile[], parent?: string): NewTa
 export function duplicateMembers(files: readonly DocFile[], id: string, source: DiskDoc): NewTab | null {
   const placement = copyPlacement(files, id);
   if (!placement) return null;
-  const shown = displayNames(tabTree(files)).get(id) ?? 'Untitled';
-  const name = cleanTabName(`${shown} (copy)`, 'Untitled (copy)');
+  const shown = displayNames(tabTree(files)).get(id) ?? uiText('Untitled');
+  const name = cleanTabName(uiFormat`${shown} (copy)`, uiText('Untitled (copy)'));
   const doc = docToJson(committed(docFromDisk(source))) as DocJsonObject;
   return {
     name,

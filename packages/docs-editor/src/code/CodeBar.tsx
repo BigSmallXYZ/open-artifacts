@@ -2,6 +2,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, Tip } from '@openartifactsai/editor-kit/react';
 import { toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Check, Copy, Ellipsis, Trash2 } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -35,14 +36,14 @@ function setLanguage(view: EditorView, getPos: () => number | undefined, languag
   const node = view.state.doc.nodeAt(pos);
   if (!node || node.type.name !== 'codeBlock') return;
   if ((node.attrs.language ?? null) !== language) view.dispatch(view.state.tr.setNodeAttribute(pos, 'language', language));
-  announce(`Language set to ${language ? (findLanguage(language)?.label ?? language) : 'auto'}`);
+  announce(uiFormat`Language set to ${language ? (findLanguage(language)?.label ?? language) : uiText('auto')}`);
 }
 
 /** What a code block's menu deletes it as, and what is said once it is gone: a diagram, a drawn block, or code. */
 const DELETE_WORDS: Record<'diagram' | 'live' | 'code', { row: string; done: string }> = {
-  diagram: { row: 'Delete diagram', done: 'Diagram deleted' },
-  live: { row: 'Delete block', done: 'Block deleted' },
-  code: { row: 'Delete code block', done: 'Code block deleted' },
+  diagram: { row: uiText('Delete diagram'), done: uiText('Diagram deleted') },
+  live: { row: uiText('Delete block'), done: uiText('Block deleted') },
+  code: { row: uiText('Delete code block'), done: uiText('Code block deleted') },
 };
 
 function deleteBlock(view: EditorView, getPos: () => number | undefined, done: string): void {
@@ -74,12 +75,12 @@ export function CodeBar({ view, getPos, language, detected, live, sourceShown, s
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text());
-      announce('Code copied');
+      announce(uiText('Code copied'));
       setCopied(true);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
-      const title = live && !sourceShown ? 'Couldn’t copy — open Source, then select the text and press ⌘C (Ctrl+C)' : 'Couldn’t copy — select the code and press ⌘C (Ctrl+C)';
+      const title = live && !sourceShown ? uiText('Couldn’t copy — open Source, then select the text and press ⌘C (Ctrl+C)') : uiText('Couldn’t copy — select the code and press ⌘C (Ctrl+C)');
       toast.add({ title, type: 'error' });
     }
   };
@@ -98,11 +99,11 @@ export function CodeBar({ view, getPos, language, detected, live, sourceShown, s
       <span ref={spot} className="flex-1" />
       {live ? (
         <ChromeButton className="h-6 px-1.5 text-[12px] text-chrome-muted" aria-pressed={sourceShown} disabled={sourceLocked} onClick={onToggleSource}>
-          {sourceShown ? 'Hide source' : 'Show source'}
+          {sourceShown ? uiText('Hide source') : uiText('Show source')}
         </ChromeButton>
       ) : null}
-      <Tip label={copied ? 'Code copied' : 'Copy code'} side="top">
-        <ChromeButton square aria-label="Copy code" className="size-6 text-chrome-muted" onClick={() => void copy()}>
+      <Tip label={copied ? uiText('Code copied') : uiText('Copy code')} side="top">
+        <ChromeButton square aria-label={uiText('Copy code')} className="size-6 text-chrome-muted" onClick={() => void copy()}>
           {copied ? <Check className="size-3.5" strokeWidth={2.25} /> : <Copy className="size-3.5" strokeWidth={1.75} />}
         </ChromeButton>
       </Tip>
@@ -111,9 +112,9 @@ export function CodeBar({ view, getPos, language, detected, live, sourceShown, s
           align="end"
           open={moreOpen}
           onOpenChange={setMoreOpen}
-          tip={{ label: 'More actions' }}
+          tip={{ label: uiText('More actions') }}
           trigger={
-            <ChromeButton square aria-label="More actions" className="size-6 text-chrome-muted">
+            <ChromeButton square aria-label={uiText('More actions')} className="size-6 text-chrome-muted">
               <Ellipsis className="size-3.5" strokeWidth={1.75} />
             </ChromeButton>
           }

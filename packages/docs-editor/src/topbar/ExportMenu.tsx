@@ -8,23 +8,24 @@ import { useDocs } from '../app/store.ts';
 import { exportAsking, exportKey, mayExportDoc } from './export.ts';
 import { FORMAT_NAMES, defaultPaper } from './words.ts';
 import { useTopBar } from './store.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 const DESCRIBED: Record<DocExportFormat, string> = {
-  docx: 'as a Word document',
-  pdf: 'as a PDF to read or print',
-  markdown: 'as a plain-text Markdown file',
-  html: 'as a web page',
-  text: 'as a plain .txt file',
+  docx: uiText('The document as a Word document'),
+  pdf: uiText('The document as a PDF to read or print'),
+  markdown: uiText('The document as a plain-text Markdown file'),
+  html: uiText('The document as a web page'),
+  text: uiText('The document as a plain .txt file'),
 };
 
-const FILE_LABEL: Record<DocExportFormat, string> = { docx: 'Word (.docx)', pdf: 'PDF (.pdf)', markdown: 'Markdown (.md)', html: 'HTML (.html)', text: 'Text (.txt)' };
+const FILE_LABEL: Record<DocExportFormat, string> = { docx: 'Word (.docx)', pdf: 'PDF (.pdf)', markdown: 'Markdown (.md)', html: 'HTML (.html)', text: uiText('Text (.txt)') };
 
 function Item({ format, paper, label, description }: { format: DocExportFormat; paper?: DocPaper; label: string; description?: string }): ReactNode {
   const exporting = useTopBar(state => state.exporting);
   const busy = exporting === exportKey({ format, ...(paper ? { paper } : {}) });
   return (
     <ChromeMenuItem disabled={exporting !== null} description={description} onSelect={() => void exportAsking(format, paper)}>
-      {busy ? `Exporting to ${FORMAT_NAMES[format]}…` : label}
+      {busy ? uiFormat`Exporting to ${FORMAT_NAMES[format]}…` : label}
     </ChromeMenuItem>
   );
 }
@@ -36,21 +37,21 @@ export function ExportMenu(): ReactNode {
   return (
     <ChromeMenu
       align="end"
-      tip={{ label: 'Export' }}
+      tip={{ label: uiText('Export') }}
       trigger={
-        <ChromeButton square aria-label="Export">
+        <ChromeButton square aria-label={uiText('Export')}>
           <Download className="size-4" strokeWidth={1.5} />
         </ChromeButton>
       }
     >
-      <Item format="docx" label={FILE_LABEL.docx} description={`The document ${DESCRIBED.docx}`} />
+      <Item format="docx" label={FILE_LABEL.docx} description={DESCRIBED.docx} />
       <ChromeSubmenu label={FILE_LABEL.pdf}>
-        <Item format="pdf" paper="letter" label={paper === 'letter' ? 'Letter (default)' : 'Letter'} description="8.5 × 11 in" />
-        <Item format="pdf" paper="a4" label={paper === 'a4' ? 'A4 (default)' : 'A4'} description="210 × 297 mm" />
+        <Item format="pdf" paper="letter" label={paper === 'letter' ? uiText('Letter (default)') : 'Letter'} description={uiText('8.5 × 11 in')} />
+        <Item format="pdf" paper="a4" label={paper === 'a4' ? uiText('A4 (default)') : 'A4'} description={uiText('210 × 297 mm')} />
       </ChromeSubmenu>
-      <Item format="markdown" label={FILE_LABEL.markdown} description={`The document ${DESCRIBED.markdown}`} />
-      <Item format="html" label={FILE_LABEL.html} description={`The document ${DESCRIBED.html}`} />
-      <Item format="text" label={FILE_LABEL.text} description={`The document ${DESCRIBED.text}`} />
+      <Item format="markdown" label={FILE_LABEL.markdown} description={DESCRIBED.markdown} />
+      <Item format="html" label={FILE_LABEL.html} description={DESCRIBED.html} />
+      <Item format="text" label={FILE_LABEL.text} description={DESCRIBED.text} />
     </ChromeMenu>
   );
 }

@@ -5,9 +5,10 @@
 import { focusAnnotateToolbar } from '@openartifactsai/editor-kit';
 import type { EditorView } from 'prosemirror-view';
 import { isComposingKey } from '@openartifactsai/ui/keys';
+import { uiText } from '@openartifactsai/ui/language';
 
 /** The page's bars: the toolbar at its foot (or a phone's bar), else the cards at its top. */
-const PAGE_BARS = ['[role="toolbar"][aria-label="Page"]', '[data-doc-page-card]'];
+const PAGE_BARS = [`[role="toolbar"][aria-label="${uiText('Page')}"]`, '[data-doc-page-card]'];
 /** Bars over the text that keep Escape for themselves. */
 const COVERING_BARS = ['[data-selbar]', '[data-image-bar]', '[data-visual-bar]', '[role="toolbar"][aria-label="Cell actions"]'];
 /** A block's own bar sits beside it (a selected table of contents' dots): F6 reaches it, Escape still goes to the page's bar. */

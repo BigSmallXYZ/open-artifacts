@@ -4,6 +4,7 @@
  * beside the text.
  */
 import { cn } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { ChevronRight } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDocs } from '../app/store.ts';
@@ -38,7 +39,17 @@ export interface TabListProps {
 /** What the toggle on a row folds: its subtabs, the open tab's headings, or both. */
 type FoldKind = 'subtabs' | 'headings' | 'both';
 
-const FOLD_WORDS: Record<FoldKind, string> = { subtabs: 'subtabs', headings: 'headings', both: 'headings and subtabs' };
+/** What the toggle says it does, a whole sentence for each thing it folds. */
+function foldSaid(kind: FoldKind, opened: boolean, name: string): string {
+  switch (kind) {
+    case 'subtabs':
+      return opened ? uiFormat`Hide subtabs in ${name}` : uiFormat`Show subtabs in ${name}`;
+    case 'headings':
+      return opened ? uiFormat`Hide headings in ${name}` : uiFormat`Show headings in ${name}`;
+    case 'both':
+      return opened ? uiFormat`Hide headings and subtabs in ${name}` : uiFormat`Show headings and subtabs in ${name}`;
+  }
+}
 
 function zoneAt(event: DragEvent<HTMLElement>): DropZone {
   const box = event.currentTarget.getBoundingClientRect();
@@ -243,7 +254,7 @@ export function TabList({ variant, onOpened, className }: TabListProps): ReactNo
     <div ref={box} data-tabs-list={variant} data-tabs-scroller=""
       className={cn('flex min-h-0 flex-col gap-px overflow-y-auto overscroll-contain', !compact && 'p-0.5 pb-2', className)}
       onKeyDown={onKeyDown}>
-      <div role="tree" aria-label="Document tabs" className={cn('flex flex-col', !compact && 'gap-px')}>
+      <div role="tree" aria-label={uiText('Document tabs')} className={cn('flex flex-col', !compact && 'gap-px')}>
         {rows.map(({ node, depth }) => {
           const id = node.id;
           const name = names.get(id) ?? node.file.name;
@@ -283,7 +294,7 @@ export function TabList({ variant, onOpened, className }: TabListProps): ReactNo
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={`${fold.opened ? 'Hide' : 'Show'} ${FOLD_WORDS[fold.kind]} in ${name}`}
+                    aria-label={foldSaid(fold.kind, fold.opened, name)}
                     data-tab-toggle=""
                     className={cn('absolute inset-y-0 z-10 flex items-center justify-center text-chrome-muted hover:text-chrome-fg', compact ? 'w-6' : 'w-[29px]')}
                     onClick={() => toggle(node, !fold.opened)}
@@ -375,7 +386,7 @@ interface HeadingRowsProps {
 
 function HeadingRows({ headings, top, depth, tabName, current, compact, onJump }: HeadingRowsProps): ReactNode {
   return (
-    <div role="group" aria-label={`Headings in ${tabName}`}
+    <div role="group" aria-label={uiFormat`Headings in ${tabName}`}
       className={cn('flex flex-col', !compact && 'mt-1 gap-px border-l border-chrome-line')}
       style={{ marginLeft: `calc(${depth * INDENT_REM}rem + ${compact ? 26 : 27}px)` }}>
       {headings.map(heading => (

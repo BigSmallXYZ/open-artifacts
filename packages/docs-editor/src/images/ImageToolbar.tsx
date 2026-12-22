@@ -5,6 +5,7 @@
 import { hostedVideoOf } from '@openartifactsai/docs-core';
 import { useExportAllowed, Card, ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, TipButton } from '@openartifactsai/editor-kit/react';
 import { announce, assertMayExport, saveFile } from '@openartifactsai/editor-kit';
+import { uiText } from '@openartifactsai/ui/language';
 import { AlignCenter, AlignLeft, AlignRight, Captions, ChevronDown, Copy, Crop, Download, Ellipsis, Expand, ExternalLink, ImageUp, Link, Link2, Maximize2, Sparkles, Trash2, Type } from 'lucide-react';
 import { type FocusEvent, type MouseEvent, type ReactNode, useEffect, useState } from 'react';
 import { editorActions } from '../app/actions.ts';
@@ -101,23 +102,23 @@ export function ImageToolbar({ target, box, writable, onMenu }: { target: ImageT
 
   return (
     <>
-      <Card className="doc-image-bar absolute z-30 p-1" style={style} role="toolbar" aria-label="Image actions" onMouseDown={keepSelection} onFocus={() => {
+      <Card className="doc-image-bar absolute z-30 p-1" style={style} role="toolbar" aria-label={uiText('Image actions')} onMouseDown={keepSelection} onFocus={() => {
           setFocusWithin(true);
           onMenu(true);
         }} onBlur={leave} data-image-bar="">
         {writable ? (
           <>
             {hosted ? (
-              <TipButton tip="Change video link" aria-label="Change video link" square onClick={() => openVideoLink(target)}>
+              <TipButton tip={uiText('Change video link')} aria-label={uiText('Change video link')} square onClick={() => openVideoLink(target)}>
                 <Link2 className="size-4" strokeWidth={1.75} />
               </TipButton>
             ) : canAddImages() ? (
-              <TipButton tip={video ? 'Replace video' : 'Replace image'} aria-label={video ? 'Replace video' : 'Replace image'} square onClick={() => void replaceImage(found?.pos ?? target.pos)}>
+              <TipButton tip={video ? uiText('Replace video') : uiText('Replace image')} aria-label={video ? uiText('Replace video') : uiText('Replace image')} square onClick={() => void replaceImage(found?.pos ?? target.pos)}>
                 <ImageUp className="size-4" strokeWidth={1.75} />
               </TipButton>
             ) : null}
             {video ? null : (
-              <TipButton tip="Crop" aria-label="Crop image" square onClick={() => startCrop(target)}>
+              <TipButton tip={uiText('Crop')} aria-label={uiText('Crop image')} square onClick={() => startCrop(target)}>
                 <Crop className="size-4" strokeWidth={1.75} />
               </TipButton>
             )}
@@ -125,9 +126,9 @@ export function ImageToolbar({ target, box, writable, onMenu }: { target: ImageT
               open={alignOpen}
               onOpenChange={setAlignOpen}
               mark="data-image-bar"
-              tip={{ label: 'Align' }}
+              tip={{ label: uiText('Align') }}
               trigger={
-                <ChromeButton aria-label="Align" className="gap-0 pl-1.5 pr-0.5" pressed={alignOpen} data-testid="image-align">
+                <ChromeButton aria-label={uiText('Align')} className="gap-0 pl-1.5 pr-0.5" pressed={alignOpen} data-testid="image-align">
                   <AlignIcon className="size-4" strokeWidth={1.75} />
                   <ChevronDown className="size-3" strokeWidth={1.75} />
                 </ChromeButton>
@@ -177,7 +178,7 @@ export function ImageToolbar({ target, box, writable, onMenu }: { target: ImageT
           align="end"
           mark="data-image-bar"
           trigger={
-            <TipButton tip="More actions" aria-label="More actions" square pressed={menuOpen}>
+            <TipButton tip={uiText('More actions')} aria-label={uiText('More actions')} square pressed={menuOpen}>
               <Ellipsis className="size-4" strokeWidth={1.75} />
             </TipButton>
           }
@@ -222,47 +223,47 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
     <>
       {canViewLarger(node) ? (
         <ChromeMenuItem icon={<Expand className="size-4" />} onSelect={() => viewLarger(target)}>
-          View larger
+          {uiText('View larger')}
         </ChromeMenuItem>
       ) : null}
       {hosted ? (
         <ChromeMenuItem icon={<ExternalLink className="size-4" />} onSelect={() => window.open(hosted.url, '_blank', 'noopener,noreferrer')}>
-          Open on YouTube
+          {uiText('Open on YouTube')}
         </ChromeMenuItem>
       ) : null}
       {video ? null : (
         <ChromeMenuItem icon={<Copy className="size-4" />} onSelect={() => copyImage(target)}>
-          Copy image
+          {uiText('Copy image')}
         </ChromeMenuItem>
       )}
       {allowed && mayExportDoc() && !video ? (
         <ChromeMenuItem icon={<Download className="size-4" />} onSelect={() => downloadSelected(target)}>
-          Download image
+          {uiText('Download image')}
         </ChromeMenuItem>
       ) : null}
       <ChromeMenuItem icon={<Link className="size-4" />} shortcut={formatChord('Mod-Alt-l')} onSelect={() => editorActions.copyPlaceLink()}>
-        Copy link to selection
+        {uiText('Copy link to selection')}
       </ChromeMenuItem>
       {writable ? (
         <>
           {hosted ? (
             <ChromeMenuItem icon={<Link2 className="size-4" />} onSelect={() => openVideoLink(target)}>
-              Change video link
+              {uiText('Change video link')}
             </ChromeMenuItem>
           ) : null}
           {video ? null : (
             <ChromeMenuItem icon={<Type className="size-4" />} onSelect={() => openAltText(target)}>
-              Edit alt text
+              {uiText('Edit alt text')}
             </ChromeMenuItem>
           )}
           {regenerate ? (
             <ChromeMenuItem icon={<Sparkles className="size-4" />} onSelect={() => openRegenerate(target, regenerate)}>
-              Regenerate image…
+              {uiText('Regenerate image…')}
             </ChromeMenuItem>
           ) : null}
           {hasHiddenCrop ? (
             <ChromeMenuItem icon={<Crop className="size-4" />} onSelect={() => void removeHiddenCropPart(target)}>
-              Remove hidden part
+              {uiText('Remove hidden part')}
             </ChromeMenuItem>
           ) : null}
           {caption === 'edit' ? (
@@ -270,7 +271,7 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
               {CAPTION_WORDS.remove}
             </ChromeMenuItem>
           ) : null}
-          <ChromeSubmenu label={video ? 'Set video size' : 'Set image size'} icon={<Maximize2 className="size-4" />} mark="data-image-bar">
+          <ChromeSubmenu label={video ? uiText('Set video size') : uiText('Set image size')} icon={<Maximize2 className="size-4" />} mark="data-image-bar">
             {IMAGE_SIZES.map(item => (
               <ChromeMenuItem key={item.width} checked={size === item.width} onSelect={() => setImageSize(target, item.width)}>
                 {item.label}
@@ -279,7 +280,7 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
           </ChromeSubmenu>
           <ChromeMenuSeparator />
           <ChromeMenuItem danger icon={<Trash2 className="size-4" />} onSelect={() => deleteImage(target)}>
-            {video ? 'Remove video' : 'Remove image'}
+            {video ? uiText('Remove video') : uiText('Remove image')}
           </ChromeMenuItem>
         </>
       ) : null}

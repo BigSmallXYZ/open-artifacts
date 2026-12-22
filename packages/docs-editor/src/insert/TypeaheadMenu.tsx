@@ -1,5 +1,6 @@
 /** The menu under a `/`, `@` or `:` being typed: its rows follow the query, the keys stay in the text. */
 import { cn } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import type { EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react';
@@ -10,9 +11,9 @@ import { PLACED, usePlaceAt } from './placement.ts';
 import { type MenuOption, type Trigger, activeTrigger, canWrite, insertState, optionsFor, pickOption, setMenuIndex } from './plugin.ts';
 import { FEATURED_COUNT } from './slash-items.ts';
 
-const LABELS: Record<Trigger['kind'], string> = { slash: 'Insert block', mention: 'Mention', emoji: 'Emoji' };
+const LABELS: Record<Trigger['kind'], string> = { slash: uiText('Insert block'), mention: uiText('Mention'), emoji: uiText('Emoji') };
 
-const EMPTY: Record<Trigger['kind'], string | null> = { slash: 'No matches', mention: 'No matches — insert blocks with /', emoji: null };
+const EMPTY: Record<Trigger['kind'], string | null> = { slash: uiText('No matches'), mention: uiText('No matches — insert blocks with /'), emoji: null };
 
 export function TypeaheadMenu(): ReactNode {
   const view = useEditor(state => state.view);

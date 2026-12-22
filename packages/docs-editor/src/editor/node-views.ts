@@ -10,6 +10,9 @@ import { isVideoType, storedDims } from '../images/geometry.ts';
 import { type HostedPlayer, hostedPlayer, type PlayFailure } from '../images/hosted-player.ts';
 import { playerTakes, type VideoPlayer, videoPlayer } from '../images/video-player.ts';
 import { schema } from './schema.ts';
+import { uiText } from '@openartifactsai/ui/language';
+import { dateLocale } from '../i18n/dates.ts';
+import { uiSense } from '../i18n/sense.ts';
 
 /** The URL a picture's bytes are at. */
 export function mediaSrc(attrs: Record<string, unknown>): string {
@@ -20,7 +23,7 @@ export function mediaSrc(attrs: Record<string, unknown>): string {
 }
 
 export function formatDate(ts: unknown): string {
-  return shownDate(ts) || 'Date';
+  return shownDate(ts, { locale: dateLocale() }) || uiText('Date');
 }
 
 /** A dropdown chip's option: its name and color, or null when the list or option is gone. */
@@ -83,7 +86,7 @@ class CheckItemView implements NodeView {
     this.dom.className = 'doc-check-item';
     this.box.setAttribute('role', 'checkbox');
     this.box.setAttribute('aria-checked', String(checked));
-    this.box.setAttribute('aria-label', checked ? 'Done' : 'Not done');
+    this.box.setAttribute('aria-label', checked ? uiSense('Done', 'state') : uiText('Not done'));
   }
 
   update(node: PMNode): boolean {
@@ -128,13 +131,13 @@ export function cropOf(value: unknown): Crop | null {
 
 /** What is said when a YouTube video did not play. */
 const PLAY_FAILED: Record<PlayFailure, string> = {
-  refused: 'This video can’t play here. Open it on YouTube.',
-  silent: 'This video isn’t loading. Try again, or open it on YouTube.',
-  offline: 'You’re offline. Play this video once you’re back online.',
+  refused: uiText('This video can’t play here. Open it on YouTube.'),
+  silent: uiText('This video isn’t loading. Try again, or open it on YouTube.'),
+  offline: uiText('You’re offline. Play this video once you’re back online.'),
 };
 
 function sayPlayFailed(why: PlayFailure, url: string): void {
-  const open = why === 'offline' ? {} : { actionProps: { children: 'Open on YouTube', onClick: () => window.open(url, '_blank', 'noopener,noreferrer') } };
+  const open = why === 'offline' ? {} : { actionProps: { children: uiText('Open on YouTube'), onClick: () => window.open(url, '_blank', 'noopener,noreferrer') } };
   toast.add({ title: PLAY_FAILED[why], type: 'error', ...open });
 }
 
@@ -323,13 +326,13 @@ const drawDate = (node: PMNode) => chip('doc-date', formatDate(node.attrs.ts), {
 const drawMention = (node: PMNode) => {
   const { ref, principal } = node.attrs as Record<string, string | null>;
   const isTab = tabOfRef(ref) !== null;
-  const text = chipText('mention', node.attrs, pageChips) ?? (isTab ? (ref ?? '') : '@someone');
+  const text = chipText('mention', node.attrs, pageChips) ?? (isTab ? (ref ?? '') : uiText('@someone'));
   return chip(isTab ? 'doc-mention doc-mention-tab' : 'doc-mention', text, { 'data-mention': principal ?? ref ?? '' });
 };
 
 const drawDropdown = (node: PMNode) => {
   const option = dropdownOption(node.attrs.enum, node.attrs.index);
-  const dom = chip('doc-dropdown', option?.name ?? 'Select', { 'data-color': option?.color ?? 'gray' });
+  const dom = chip('doc-dropdown', option?.name ?? uiText('Select'), { 'data-color': option?.color ?? 'gray' });
   if (!option) dom.classList.add('doc-dropdown-unset');
   return dom;
 };
@@ -338,7 +341,7 @@ const drawPending = (node: PMNode) => {
   const dom = document.createElement('div');
   dom.className = 'doc-pending';
   dom.dir = 'auto';
-  dom.textContent = (node.attrs.intent as string) || 'Writing…';
+  dom.textContent = (node.attrs.intent as string) || uiText('Writing…');
   if (node.attrs.bid) dom.dataset.bid = node.attrs.bid;
   return dom;
 };
@@ -347,7 +350,7 @@ const drawEmbed = (node: PMNode) => {
   const dom = document.createElement('div');
   dom.className = 'doc-embed';
   const data = (node.attrs.data ?? {}) as Record<string, unknown>;
-  dom.textContent = typeof data.title === 'string' ? data.title : 'Embedded content';
+  dom.textContent = typeof data.title === 'string' ? data.title : uiText('Embedded content');
   if (node.attrs.bid) dom.dataset.bid = node.attrs.bid;
   return dom;
 };

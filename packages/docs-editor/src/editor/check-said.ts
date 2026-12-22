@@ -1,8 +1,9 @@
 /** Moving the caret into another check item says whether it is ticked, for a reader that only hears the text. */
 import { announce } from '@openartifactsai/editor-kit';
 import { Plugin, type EditorState } from 'prosemirror-state';
+import { uiText } from '@openartifactsai/ui/language';
 
-export const CHECK_WORDS = { on: 'Checked', off: 'Not checked' } as const;
+export const CHECK_WORDS = { on: uiText('Checked'), off: uiText('Not checked') } as const;
 
 /** The position of the check item the caret sits in, or null. */
 export function checkItemAt(state: EditorState): number | null {

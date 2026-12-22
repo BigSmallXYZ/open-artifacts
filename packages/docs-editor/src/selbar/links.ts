@@ -1,6 +1,7 @@
 /** The link box's state, and what opening, following, copying, setting and removing a link does. */
 import { toast } from '@openartifactsai/ui';
 import type { Node as PMNode } from 'prosemirror-model';
+import { uiText } from '@openartifactsai/ui/language';
 import type { EditorView } from 'prosemirror-view';
 import { create } from 'zustand';
 import { cellSelected, linkAt, removeLink, selectedMedia, setLink } from '../editor/commands.ts';
@@ -123,12 +124,12 @@ export function shareableHref(href: string): string | null {
   return webLinkParts(clean)?.open ?? (/^(mailto|tel):/i.test(clean) ? clean : null);
 }
 
-export async function copyText(text: string, done = 'Link copied'): Promise<void> {
+export async function copyText(text: string, done = uiText('Link copied')): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     toast.add({ title: done, type: 'success' });
   } catch {
-    toast.add({ title: "Couldn't copy to the clipboard" });
+    toast.add({ title: uiText("Couldn't copy to the clipboard") });
   }
 }
 

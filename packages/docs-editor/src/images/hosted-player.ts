@@ -3,9 +3,13 @@
  * is played. Nothing but the picture is loaded until then. The picture comes back when the video ends, and when a paused
  * one is left for the text.
  */
-import { type HostedVideo, UNTITLED_VIDEO, videoStills } from '@openartifactsai/docs-core';
+import { type HostedVideo, videoStills } from '@openartifactsai/docs-core';
 import { videoEmbedUrl } from '@openartifactsai/protocol/video-links';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { playIcon } from './video-player.ts';
+
+/** What a video with no title is called on screen. */
+const untitled = (): string => uiText('YouTube video');
 
 /** Where YouTube's player is, and the only place its messages are taken from. */
 const PLAYER_ORIGIN = 'https://www.youtube-nocookie.com';
@@ -123,7 +127,7 @@ export function hostedPlayer(doc: Document, options: HostedPlayerOptions): Hoste
 
     const frame = doc.createElement('iframe');
     frame.className = 'doc-hosted-frame';
-    frame.title = `${video.title || UNTITLED_VIDEO} (YouTube player)`;
+    frame.title = uiFormat`${video.title || untitled()} (YouTube player)`;
     frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     // YouTube refuses to play without the page's origin; the path, which holds the page's token, stays here.
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -190,9 +194,9 @@ export function hostedPlayer(doc: Document, options: HostedPlayerOptions): Hoste
         nextStill();
       }
       shown = video;
-      const name = video.title || UNTITLED_VIDEO;
+      const name = video.title || untitled();
       words.textContent = name;
-      start.setAttribute('aria-label', `Play video: ${name}`);
+      start.setAttribute('aria-label', uiFormat`Play video: ${name}`);
     },
     destroy: rest,
   };

@@ -4,6 +4,7 @@
  * column or the whole table: `{tab, table, cells: [ids]}`), or a block with no words yet (an empty paragraph).
  */
 import type { JsonRecord } from '@openartifactsai/runtime';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { type VisualPart, visualPart } from '../visuals/model.ts';
 
 /** Another place of a thread's words: a copy pasted elsewhere in the same tab. */
@@ -207,6 +208,53 @@ export function cellsLabel(shape: CellsShape): string {
       return shape.header ? `Table · ${shape.header} row` : 'Table · row';
     case 'cells':
       return `Table · ${shape.n} ${shape.n === 1 ? 'cell' : 'cells'}`;
+  }
+}
+
+/** The labels of a block with no words of its own. */
+const BLOCK_LABELS: Record<string, () => string> = {
+  'Empty paragraph': () => uiText('Empty paragraph'),
+  Table: () => uiText('Table'),
+  Picture: () => uiText('Picture'),
+  Chart: () => uiText('Chart'),
+  Divider: () => uiText('Divider'),
+  Code: () => uiText('Code'),
+  Block: () => uiText('Block'),
+  Widget: () => uiText('Widget'),
+  Comment: () => uiText('Comment'),
+};
+
+/** A label made by {@link cellsLabel}, in the viewer's words; a row's or column's header stays as written. */
+function shownCellsLabel(label: string): string {
+  if (label === 'Table') return uiText('Table');
+  if (label === 'Table · column') return uiText('Table · column');
+  if (label === 'Table · row') return uiText('Table · row');
+  if (label === 'Table · 1 cell') return uiText('Table · 1 cell');
+  const counted = /^Table · (\d+) cells$/.exec(label);
+  if (counted) return uiFormat`Table · ${counted[1]} cells`;
+  const named = /^Table · (.*) (column|row)$/.exec(label);
+  if (!named) return label === 'Comment' ? uiText('Comment') : label;
+  return named[2] === 'column' ? uiFormat`Table · ${named[1]} column` : uiFormat`Table · ${named[1]} row`;
+}
+
+/**
+ * A thread's label as the viewer reads it. What is stored stays English (the agent reads it, and each viewer has their
+ * own language): only the fixed words are said in the viewer's, never words quoted from the doc.
+ */
+export function shownLabel(anchor: DocAnchor, label: string): string {
+  switch (anchor.kind) {
+    case 'words':
+      return label;
+    case 'cell':
+      return label === 'Table cell' ? uiText('Table cell') : label;
+    case 'cells':
+      return shownCellsLabel(label);
+    case 'block':
+      // A drawing's label is the document's own word, apart from the one given to a drawing with none.
+      if (anchor.visual && label !== 'Widget') return label;
+      return Object.hasOwn(BLOCK_LABELS, label) ? BLOCK_LABELS[label]!() : label;
+    case 'doc':
+      return label === 'Whole document' ? uiText('Whole document') : label;
   }
 }
 

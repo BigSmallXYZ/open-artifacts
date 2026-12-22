@@ -1,6 +1,7 @@
 /** A widget (a chart, a diagram) as a PNG: copied to the clipboard or offered as a file. */
 import { announce, assertMayExport, saveFile } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { session } from '../app/session.ts';
 import { offerImageDownload } from '../images/actions.ts';
 import { type WidgetNoun, widgetPictureName } from './noun.ts';
@@ -22,7 +23,7 @@ async function pngOf(picture: DrawnPicture): Promise<Blob> {
   return rasterize(picture.svg, picture.width, picture.height, { background: '#ffffff' });
 }
 
-const cantBeImage = (noun: WidgetNoun) => `This ${noun} can’t be turned into an image.`;
+const cantBeImage = (noun: WidgetNoun) => (noun === 'chart' ? uiText('This chart can’t be turned into an image.') : uiText('This widget can’t be turned into an image.'));
 
 export function copyWidgetPicture(picture: DrawnPicture | null, noun: WidgetNoun): void {
   if (!picture) {
@@ -36,9 +37,9 @@ export function copyWidgetPicture(picture: DrawnPicture | null, noun: WidgetNoun
 export async function copyPng(png: Promise<Blob>): Promise<void> {
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-    announce('Image copied');
+    announce(uiText('Image copied'));
   } catch {
-    toast.add({ title: 'Couldn\u2019t copy the image. Try again.', type: 'error' });
+    toast.add({ title: uiText('Couldn’t copy the image. Try again.'), type: 'error' });
   }
 }
 

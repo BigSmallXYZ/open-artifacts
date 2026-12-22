@@ -3,12 +3,13 @@
  * to just below the merged block, still suggestions, and the rows around them merge.
  */
 
+import { uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode } from 'prosemirror-model';
 import { EditorState, type Transaction } from 'prosemirror-state';
 import { CellSelection, TableMap, mergeCells } from 'prosemirror-tables';
 
-export const ROW_MOVED_BELOW = 'A suggested row was moved below the merged cell; it is still a suggestion.';
-export const ROWS_MOVED_BELOW = 'Suggested rows were moved below the merged cell; they are still suggestions.';
+export const ROW_MOVED_BELOW = uiText('A suggested row was moved below the merged cell; it is still a suggestion.');
+export const ROWS_MOVED_BELOW = uiText('Suggested rows were moved below the merged cell; they are still suggestions.');
 
 const suggestedRow = (row: PMNode) => row.attrs.suggestOp === 'ins' && typeof row.attrs.suggestId === 'string' && !!row.attrs.suggestId;
 

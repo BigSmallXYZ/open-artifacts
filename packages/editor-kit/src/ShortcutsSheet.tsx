@@ -24,22 +24,31 @@ export interface SheetGroup {
   rows: readonly SheetRow[];
 }
 
+interface Joiners {
+  or: string;
+  to: string;
+}
+
+const ENGLISH_JOINERS: Joiners = { or: 'or', to: 'to' };
+
 export interface ShortcutsSheetProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   groups: readonly SheetGroup[];
   title?: string;
   footer?: ReactNode;
+  /** The words between two keys of a row, in the page's language. */
+  joiners?: Joiners;
   /** What gets the focus as the sheet closes; by default what had it before. */
   finalFocus?: DialogProps['finalFocus'];
 }
 
-function SheetKeys({ row }: { row: SheetRow }): ReactNode {
+function SheetKeys({ row, joiners }: { row: SheetRow; joiners: Joiners }): ReactNode {
   return (
     <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
       {row.keys.map((key, index) => (
         <Fragment key={key}>
-          {index > 0 ? <span className="text-[11px] text-fg-muted">{row.range ? 'to' : 'or'}</span> : null}
+          {index > 0 ? <span className="text-[11px] text-fg-muted">{row.range ? joiners.to : joiners.or}</span> : null}
           <kbd className={`rounded-[4px] bg-hover px-1.5 py-0.5 text-[12px] leading-4 ${row.typed ? 'font-mono whitespace-pre' : 'font-sans'}`}>{key}</kbd>
         </Fragment>
       ))}
@@ -47,7 +56,7 @@ function SheetKeys({ row }: { row: SheetRow }): ReactNode {
   );
 }
 
-export function ShortcutsSheet({ open, onOpenChange, groups, title = 'Keyboard shortcuts', footer, finalFocus }: ShortcutsSheetProps): ReactNode {
+export function ShortcutsSheet({ open, onOpenChange, groups, title = 'Keyboard shortcuts', footer, finalFocus, joiners = ENGLISH_JOINERS }: ShortcutsSheetProps): ReactNode {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={title} className="w-[min(48rem,calc(100vw-2rem))]" finalFocus={finalFocus}>
       <div className="max-h-[min(70vh,40rem)] overflow-y-auto pr-1" data-shortcuts-sheet="">
@@ -63,7 +72,7 @@ export function ShortcutsSheet({ open, onOpenChange, groups, title = 'Keyboard s
                       {row.where ? <span className="text-fg-muted"> · {row.where}</span> : null}
                     </dt>
                     <dd>
-                      <SheetKeys row={row} />
+                      <SheetKeys row={row} joiners={joiners} />
                     </dd>
                   </div>
                 ))}

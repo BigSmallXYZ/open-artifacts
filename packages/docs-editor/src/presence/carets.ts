@@ -16,6 +16,7 @@ import { commentsKey, rangesOf } from '../comments/plugin.ts';
 import { docComments, useCommentUi } from '../comments/store.ts';
 import { agentCaretOf, blockRange, type DocsPresence, rangeOf, workingThread } from './places.ts';
 import { usePresence } from './presence.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 /** How long a caret's name shows after it moved, ms. */
 export const LABEL_SHOWN_MS = 4000;
@@ -60,8 +61,10 @@ function caretDom(caret: Caret): HTMLElement {
   label.className = 'doc-peer-label';
   label.dataset.name = caret.name;
   const shown = Date.now() - caret.movedAt;
-  if (caret.working) label.classList.add('is-working');
-  else if (shown >= LABEL_SHOWN_MS) label.classList.add('is-quiet');
+  if (caret.working) {
+    label.classList.add('is-working');
+    label.dataset.working = uiText('working');
+  } else if (shown >= LABEL_SHOWN_MS) label.classList.add('is-quiet');
   else label.style.animationDelay = `${-shown}ms`;
   return bar;
 }

@@ -1,5 +1,6 @@
 /** Reading, validating and editing inline chart data. */
 import { type Publication, record } from './model.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 export type CellKind = 'string' | 'number' | 'date' | 'boolean';
 export type CellValue = string | number | boolean | null;
@@ -15,13 +16,13 @@ export interface InlineDataSource {
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/;
 
 export const DATA_EDIT_WORDS = {
-  invalidNumber: 'Enter a number without commas or units, like 1250.5.',
-  invalidDate: 'Enter a date like 2026-10-31.',
-  invalidBoolean: 'Enter true or false.',
-  hint: 'Press Enter to edit.',
-  stale: 'The chart just changed, so your edit wasn\u2019t saved. Close and open Edit data again to see the latest values.',
-  busy: 'An earlier change to this chart isn\u2019t finished. Try again once it\u2019s done.',
-  saved: 'Chart data updated',
+  invalidNumber: uiText('Enter a number without commas or units, like 1250.5.'),
+  invalidDate: uiText('Enter a date like 2026-10-31.'),
+  invalidBoolean: uiText('Enter true or false.'),
+  hint: uiText('Press Enter to edit.'),
+  stale: uiText('The chart just changed, so your edit wasn\u2019t saved. Close and open Edit data again to see the latest values.'),
+  busy: uiText('An earlier change to this chart isn\u2019t finished. Try again once it\u2019s done.'),
+  saved: uiText('Chart data updated'),
 } as const;
 
 export function inferColumnKind(values: readonly unknown[]): CellKind {

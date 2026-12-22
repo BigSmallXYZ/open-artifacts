@@ -1,5 +1,6 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { BookOpenCheck, Sparkles } from 'lucide-react';
 import { TextSelection } from 'prosemirror-state';
 import { type ReactNode } from 'react';
@@ -25,10 +26,10 @@ function EndingsMenuItem(): ReactNode {
       onSelect={() => {
         const next = !enabled;
         setEndingsEnabled(next);
-        announce(next ? 'Sentence endings on' : 'Sentence endings off');
+        announce(next ? uiText('Sentence endings on') : uiText('Sentence endings off'));
       }}
     >
-      Suggest sentence endings
+      {uiText('Suggest sentence endings')}
     </ChromeMenuItem>
   );
 }
@@ -65,7 +66,7 @@ export function PhoneWritingMenu({ hold }: { hold: MenuHold }): ReactNode {
   const phone = useMedia(PHONE_QUERY);
   const suggesting = useProposedEdits();
   if (!phone || !maybeSession()?.sample || suggesting) return null;
-  const label = 'Ask Agent about the selection';
+  const label = uiText('Ask Agent about the selection');
   return (
     <ChromeMenu
       side={hold.side}
@@ -87,7 +88,7 @@ export function OverviewMenuItem(): ReactNode {
   if (!ready) return null;
   return (
     <ChromeMenuItem icon={<Sparkles className="size-4" strokeWidth={1.5} />} onSelect={() => openWork('overview')}>
-      Overview
+      {uiText('Overview')}
     </ChromeMenuItem>
   );
 }
@@ -108,20 +109,20 @@ export function ReviewSubmenu(): ReactNode {
     !selection.$to.parent.type.spec.code;
   const blankCount = state ? findBlanks(state.doc).length : 0;
   const draftReason = suggesting
-    ? 'Switch to Editing to draft with Agent'
+    ? uiText('Switch to Editing to draft with Agent')
     : writable && selection?.empty
       ? undefined
-      : 'Put the cursor in an editable paragraph';
+      : uiText('Put the cursor in an editable paragraph');
   return (
-    <ChromeSubmenu label="Review" icon={<BookOpenCheck className="size-4" strokeWidth={1.5} />}>
+    <ChromeSubmenu label={uiText('Review')} icon={<BookOpenCheck className="size-4" strokeWidth={1.5} />}>
       {passage && (
         <>
-          <ChromeMenuLabel>Selection</ChromeMenuLabel>
+          <ChromeMenuLabel>{uiText('Selection')}</ChromeMenuLabel>
           <SelectionItems />
           <ChromeMenuSeparator />
         </>
       )}
-      <ChromeMenuLabel>This tab</ChromeMenuLabel>
+      <ChromeMenuLabel>{uiText('This tab')}</ChromeMenuLabel>
       {item('review')}
       {item('facts')}
       {item('second')}
@@ -131,7 +132,7 @@ export function ReviewSubmenu(): ReactNode {
       {item('catchUp')}
       {item('turn')}
       <ChromeMenuSeparator />
-      {item('continue', suggesting ? 'Switch to Editing to continue writing' : writable && selection?.empty ? undefined : 'Put the cursor in an editable paragraph')}
+      {item('continue', suggesting ? uiText('Switch to Editing to continue writing') : writable && selection?.empty ? undefined : uiText('Put the cursor in an editable paragraph'))}
       {item('plan', draftReason)}
       {item('brainstorm', draftReason)}
       {writable && !suggesting && blankCount > 0 ? (
@@ -141,7 +142,7 @@ export function ReviewSubmenu(): ReactNode {
             if (view) void fillAllBlanks(view);
           }}
         >
-          Fill all blanks ({blankCount})
+          {uiFormat`Fill all blanks (${blankCount})`}
         </ChromeMenuItem>
       ) : null}
       <ChromeMenuSeparator />

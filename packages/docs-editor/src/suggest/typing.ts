@@ -10,6 +10,7 @@
  * Every plan is worked out before anything is written, so a refusal changes nothing. What the model can't hold as a
  * suggestion yet (a list item split in two, tables, new pictures) is refused with a line to show.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { type Block, type DocState, type Inline, type Proposal, findBlock, isText, suggestionAsOf, walk } from '@openartifactsai/docs-core';
 import type { Node as PMNode, ResolvedPos, Slice } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
@@ -20,26 +21,26 @@ import { isSuggestionMark, schema } from '../editor/schema.ts';
 type Json = Record<string, unknown>;
 
 export const REFUSALS = {
-  notYet: 'That change can’t be made as a suggestion yet.',
-  uploads: 'Images and files couldn’t be added. To suggest them, upload them.',
-  uploadsLeftOut: 'Images and files were left out. To suggest them, upload them.',
-  typedInDeletion: 'This is already suggested for deletion and has text added to it. To bring it back, you can remove that text and try again, or undo your changes.',
-  itemBreak: 'A list item can’t be split in two as a suggestion yet.',
-  flattened: 'The line breaks in that paste can’t be kept in a suggestion, so the pasted text stays in this line, joined together.',
-  peer: 'That’s someone else’s suggestion: to remove it, reject it from its card or ask an editor.',
-  changed: 'Someone else just changed that spot, so your change wasn’t made and the page now shows theirs. Check that line before you go on.',
-  itemLead: 'A suggestion can\u2019t yet add a new first line or block to a list item that has more below it (someone with edit access can).',
+  notYet: uiText('That change can’t be made as a suggestion yet.'),
+  uploads: uiText('Images and files couldn’t be added. To suggest them, upload them.'),
+  uploadsLeftOut: uiText('Images and files were left out. To suggest them, upload them.'),
+  typedInDeletion: uiText('This is already suggested for deletion and has text added to it. To bring it back, you can remove that text and try again, or undo your changes.'),
+  itemBreak: uiText('A list item can’t be split in two as a suggestion yet.'),
+  flattened: uiText('The line breaks in that paste can’t be kept in a suggestion, so the pasted text stays in this line, joined together.'),
+  peer: uiText('That’s someone else’s suggestion: to remove it, reject it from its card or ask an editor.'),
+  changed: uiText('Someone else just changed that spot, so your change wasn’t made and the page now shows theirs. Check that line before you go on.'),
+  itemLead: uiText('A suggestion can\u2019t yet add a new first line or block to a list item that has more below it (someone with edit access can).'),
   splitHome:
-    'A pending suggestion splits this line in two, so neither half can be deleted, indented or wrapped as another suggestion yet. Accept or reject the split on its card first.',
+    uiText('A pending suggestion splits this line in two, so neither half can be deleted, indented or wrapped as another suggestion yet. Accept or reject the split on its card first.'),
   settingRides:
-    'That empty item may have a setting someone else changed, such as a ticked box, so it stays for now. Untick the box, or someone with edit access can remove it.',
+    uiText('That empty item may have a setting someone else changed, such as a ticked box, so it stays for now. Untick the box, or someone with edit access can remove it.'),
 } as const;
 
 /** What Backspace or Delete beside a drawn code block says: it goes from its menu. */
 export const useMenu = (live: string): string =>
   live === 'mermaid'
-    ? 'To suggest deleting this diagram, open its More actions menu (\u22ef) and choose Delete diagram.'
-    : 'To suggest deleting this block, open its More actions menu (\u22ef) and choose Delete block.';
+    ? uiText('To suggest deleting this diagram, open its More actions menu (\u22ef) and choose Delete diagram.')
+    : uiText('To suggest deleting this block, open its More actions menu (\u22ef) and choose Delete block.');
 
 /** Whether a text block is one half of a line an open suggestion splits in two: the new half, or the one before it. */
 export function splitHalf(doc: DocState, id: string): boolean {

@@ -7,16 +7,18 @@ import { copyText } from '../selbar/links.ts';
 import { docLinkUrl } from '../selbar/navigate.ts';
 import { ChromeMenu, ChromeMenuItem, TipButton, TipGroup, timeAgo } from '@openartifactsai/editor-kit/react';
 import { ConfirmDialog, cn } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Bot, Check, ChevronDown, ChevronUp, Link2, MessageSquareReply, MoreHorizontal, Trash2, Undo2, User, X } from 'lucide-react';
 import { type CSSProperties, forwardRef, type KeyboardEvent, type MouseEvent, type ReactNode, useState } from 'react';
 import { useDocs } from '../app/store.ts';
+import { dateLocale } from '../i18n/dates.ts';
 import { currentView } from '../editor/format.ts';
 import { decide, decideAll, revealSuggestion, stepSuggestion } from './decide.ts';
 import type { SuggestionCard as CardModel } from './model.ts';
 import { FOCUSED_CARD_WORDS, useChangedCard } from './focused-card.ts';
 import { useSuggestionReply } from './reply.ts';
 import { setSuggest, useSuggest, type Verdict } from './store.ts';
-import { decisionLabel, sentenceText, type Sentence } from './summary.ts';
+import { decisionLabel, gapBetween, sentenceText, type Sentence } from './summary.ts';
 import { nameOfPerson } from '../app/people.ts';
 
 const ICON = { className: 'size-4', strokeWidth: 1.75 } as const;
@@ -33,7 +35,7 @@ export function SentenceView({ sentence }: { sentence: Sentence }): ReactNode {
   return (
     <p className="text-[13px] leading-5 [overflow-wrap:anywhere]">
       {sentence.map((part, index) => {
-        const gap = index > 0 && !part.text.startsWith(',') ? ' ' : '';
+        const gap = index > 0 && !part.text.startsWith(',') ? gapBetween(sentence[index - 1]!, part) : '';
         return part.quote ? (
           <span key={index}>
             {gap}
@@ -51,9 +53,9 @@ export function SentenceView({ sentence }: { sentence: Sentence }): ReactNode {
 }
 
 function author(card: CardModel, me: { id: string; name: string } | null): string {
-  if (card.agent) return 'Agent';
-  if (me && card.by === me.id) return me.name || 'You';
-  return nameOfPerson(card.by) ?? 'Suggestion';
+  if (card.agent) return uiText('Agent');
+  if (me && card.by === me.id) return me.name || uiText('You');
+  return nameOfPerson(card.by) ?? uiText('Suggestion');
 }
 
 /** Who made a suggestion, with their avatar, and when. */
@@ -62,8 +64,8 @@ export function CardByline({ card }: { card: CardModel }): ReactNode {
   return (
     <span className="flex min-w-0 flex-1 flex-col leading-4">
       <span className="truncate text-[13px] font-medium">{author(card, me)}</span>
-      <span className="truncate text-[12px] text-chrome-muted" title={card.at ? new Date(card.at).toLocaleString() : undefined}>
-        {[card.agent && card.mine ? 'for you' : '', card.at ? timeAgo(card.at) : ''].filter(Boolean).join(' · ')}
+      <span className="truncate text-[12px] text-chrome-muted" title={card.at ? new Date(card.at).toLocaleString(dateLocale()) : undefined}>
+        {[card.agent && card.mine ? uiText('for you') : '', card.at ? timeAgo(card.at) : ''].filter(Boolean).join(' · ')}
       </span>
     </span>
   );
@@ -158,7 +160,7 @@ export const SuggestionCardView = forwardRef<HTMLDivElement, SuggestionCardProps
       data-suggest-card={card.id}
       tabIndex={0}
       role="group"
-      aria-label={`Suggestion ${index + 1} of ${total}: ${text}`}
+      aria-label={uiFormat`Suggestion ${index + 1} of ${total}: ${text}`}
       aria-current={selected ? 'true' : undefined}
       onKeyDown={onKeyDown}
       onClick={onClick}
@@ -179,19 +181,19 @@ export const SuggestionCardView = forwardRef<HTMLDivElement, SuggestionCardProps
           <TipGroup>
             <div
               role="toolbar"
-              aria-label="Suggestion actions"
+              aria-label={uiText('Suggestion actions')}
               onKeyDown={moveInActions}
               className={cn('flex items-center gap-0.5 transition-opacity', !shown && 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')}
             >
-              <TipButton square tip="Accept suggestion" aria-label={decisionLabel('Accept', card.sentence)} disabled={busy} onClick={run('accept')}>
+              <TipButton square tip={uiText('Accept suggestion')} aria-label={decisionLabel('Accept', card.sentence)} disabled={busy} onClick={run('accept')}>
                 <Check {...ICON} />
               </TipButton>
               {withdraws ? (
-                <TipButton square tip="Withdraw suggestion" aria-label="Withdraw suggestion" disabled={busy} onClick={run('withdraw')}>
+                <TipButton square tip={uiText('Withdraw suggestion')} aria-label={uiText('Withdraw suggestion')} disabled={busy} onClick={run('withdraw')}>
                   <Undo2 {...ICON} />
                 </TipButton>
               ) : (
-                <TipButton square tip="Reject suggestion" aria-label={decisionLabel('Reject', card.sentence)} disabled={busy} onClick={run('reject')}>
+                <TipButton square tip={uiText('Reject suggestion')} aria-label={decisionLabel('Reject', card.sentence)} disabled={busy} onClick={run('reject')}>
                   <X {...ICON} />
                 </TipButton>
               )}
@@ -200,7 +202,7 @@ export const SuggestionCardView = forwardRef<HTMLDivElement, SuggestionCardProps
           </TipGroup>
         ) : null}
         {floating && onClose ? (
-          <TipButton square tip="Close suggestion" aria-label="Close suggestion" onClick={onClose}>
+          <TipButton square tip={uiText('Close suggestion')} aria-label={uiText('Close suggestion')} onClick={onClose}>
             <X {...ICON} />
           </TipButton>
         ) : null}
@@ -215,20 +217,20 @@ export const SuggestionCardView = forwardRef<HTMLDivElement, SuggestionCardProps
         <div className="-mb-1 -ml-1 flex items-center gap-0.5">
           {total > 1 ? (
             <>
-              <TipButton square tip="Previous suggestion" aria-label="Previous suggestion" onClick={step(-1)}>
+              <TipButton square tip={uiText('Previous suggestion')} aria-label={uiText('Previous suggestion')} onClick={step(-1)}>
                 <ChevronUp {...ICON} />
               </TipButton>
-              <TipButton square tip="Next suggestion" aria-label="Next suggestion" onClick={step(1)}>
+              <TipButton square tip={uiText('Next suggestion')} aria-label={uiText('Next suggestion')} onClick={step(1)}>
                 <ChevronDown {...ICON} />
               </TipButton>
               <span className="px-1 text-[12px] tabular-nums text-chrome-muted">
-                {index + 1} of {total}
+                {uiFormat`${index + 1} of ${total}`}
               </span>
             </>
           ) : null}
           {reply && commentable ? (
             <TipButton
-              tip={writable ? 'Reply' : 'Comment without editing'}
+              tip={writable ? uiText('Reply') : uiText('Comment without editing')}
               className="ml-auto text-[13px]"
               onClick={event => {
                 event.stopPropagation();
@@ -236,7 +238,7 @@ export const SuggestionCardView = forwardRef<HTMLDivElement, SuggestionCardProps
               }}
             >
               <MessageSquareReply {...ICON} />
-              Reply
+              {uiText('Reply')}
             </TipButton>
           ) : null}
         </div>
@@ -251,11 +253,11 @@ function AllMenu({ total, tab, id, own }: { total: number; tab: string; id: stri
     <>
       <ChromeMenu
         align="end"
-        tip={{ label: 'More' }}
+        tip={{ label: uiText('More') }}
         trigger={
           <button
             type="button"
-            aria-label="More suggestion actions"
+            aria-label={uiText('More suggestion actions')}
             className="inline-flex size-7 items-center justify-center rounded-[8px] text-chrome-fg outline-none hover:bg-chrome-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-chrome-focus"
             onClick={event => event.stopPropagation()}
           >
@@ -264,20 +266,20 @@ function AllMenu({ total, tab, id, own }: { total: number; tab: string; id: stri
         }
       >
         <ChromeMenuItem icon={<Link2 {...ICON} />} onSelect={() => void copyText(docLinkUrl(`#${tab}.suggestion~${id}`))}>
-          Copy link
+          {uiText('Copy link')}
         </ChromeMenuItem>
         {own ? (
           <ChromeMenuItem danger icon={<Trash2 {...ICON} />} onSelect={() => setConfirmDelete(true)}>
-            Delete suggestion
+            {uiText('Delete suggestion')}
           </ChromeMenuItem>
         ) : null}
         {total > 1 ? (
           <>
             <ChromeMenuItem icon={<Check {...ICON} />} onSelect={() => void decideAll('accept')}>
-              Accept all {total}
+              {uiFormat`Accept all ${total}`}
             </ChromeMenuItem>
             <ChromeMenuItem icon={<X {...ICON} />} onSelect={() => void decideAll('reject')}>
-              Reject all {total}
+              {uiFormat`Reject all ${total}`}
             </ChromeMenuItem>
           </>
         ) : null}
@@ -286,9 +288,9 @@ function AllMenu({ total, tab, id, own }: { total: number; tab: string; id: stri
         <ConfirmDialog
           open
           onOpenChange={setConfirmDelete}
-          title="Delete this suggestion?"
-          description="Your proposed change will be withdrawn from this document."
-          confirmLabel="Delete suggestion"
+          title={uiText('Delete this suggestion?')}
+          description={uiText('Your proposed change will be withdrawn from this document.')}
+          confirmLabel={uiText('Delete suggestion')}
           danger
           onConfirm={() => void decide(tab, [id], 'withdraw')}
         />

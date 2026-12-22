@@ -4,7 +4,7 @@ import { QUICK_FOCUS_RETURN_MS } from '../app/press-tracker.ts';
 import { Calendar } from '../kit/calendar.tsx';
 import { DateInput } from '../kit/date-input.tsx';
 import { ChatComposer } from '../kit/chat-composer.tsx';
-import { usesBaseMessageLocale, withBaseMessageLocale } from '../i18n/messages.ts';
+import { translationWithId } from '../i18n/messages.ts';
 import { POPUP_EDGE_GAP } from '../ui/popup-placement.ts';
 /** Reads the time and runs a callback later; a test can stand in its own. */
 export interface InsetClock {
@@ -183,23 +183,13 @@ export function usePopupRoomAtFoot(
   };
 }
 
-/** What is drawn of a function's words, and the parts that only show once the cells are up. */
+/** The parts that only show once the cells are up: they ask for them then. */
 export interface FunctionWords {
-  /** Each function's description, read in the page's language; read in English it names the one to show. */
-  DESCRIPTIONS: readonly (() => string)[];
-  /** Each name of a function's argument, the same way. */
-  ARGUMENT_NAMES: readonly (() => string)[];
   Calendar: typeof Calendar;
   DateInput: typeof DateInput;
   PlainChatComposer: typeof ChatComposer;
 }
-/**
- * The page has no function words of its own in other languages, so descriptions and argument names show as the
- * catalog writes them.
- */
 const FUNCTION_WORDS: FunctionWords = {
-  DESCRIPTIONS: [],
-  ARGUMENT_NAMES: [],
   Calendar,
   DateInput,
   PlainChatComposer: ChatComposer,
@@ -224,18 +214,12 @@ export function useFunctionWords(isWanted: boolean = true): FunctionWords | null
   }, [isWanted]);
   return React.useSyncExternalStore(listenToFunctionWords, functionWordsNow, functionWordsNow);
 }
-/** Reads words of one kind in the page's language, given them as the catalog writes them in English. */
-export function functionWordsInLocale(kind: 'DESCRIPTIONS' | 'ARGUMENT_NAMES'): (inEnglish: string) => string {
-  let inLocaleByEnglish: Map<string, () => string> | null = null;
-  return (inEnglish) => {
-    let words = functionWordsNow()?.[kind];
-    if (usesBaseMessageLocale() || words === undefined) return inEnglish;
-    inLocaleByEnglish ??= new Map(words.map((read) => [withBaseMessageLocale(read), read]));
-    return inLocaleByEnglish.get(inEnglish)?.() ?? inEnglish;
-  };
-}
-export const functionDescriptionOf = functionWordsInLocale('DESCRIPTIONS');
-export const functionArgumentNamesOf = functionWordsInLocale('ARGUMENT_NAMES');
+/**
+ * A function's description or an argument's name in the page's language, given it as the catalog writes it in English.
+ * The language pack holds these by their English words.
+ */
+export const functionDescriptionOf = (inEnglish: string): string => translationWithId(inEnglish) ?? inEnglish;
+export const functionArgumentNamesOf = (inEnglish: string): string => translationWithId(inEnglish) ?? inEnglish;
 keyboardInset = 0;
 bottomSafeAreaInset = 0;
 isBottomSafeAreaTold = false;

@@ -3,9 +3,11 @@ import type { CommentThread } from '@openartifactsai/runtime';
 import { agentSessionLine, draftedText, queuedNote } from '@openartifactsai/editor-kit';
 import { Tip } from '@openartifactsai/editor-kit/react';
 import { ConfirmDialog, cn } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { CircleCheck, CircleDashed, UserRound } from 'lucide-react';
 import { Fragment, type ReactNode, type Ref, type RefCallback, useCallback, useEffect, useState } from 'react';
 import { assignableIn, mentionsAgent, pressReactionThread, reply, replyGoesToAgent } from './actions.ts';
+import { shownLabel } from './anchor.ts';
 import { type AssignStep, assignNoteText, assignSteps, assignedLabel } from './assign.ts';
 import { Composer, EDITORS_ONLY_SEND_BOX, Initial, type SendBoxSpec, useAssignBox } from './Composer.tsx';
 import { Message } from './Message.tsx';
@@ -18,6 +20,9 @@ import { isOwn, reactionCount, resolvedWords } from './threads.ts';
 import { unreadIsReply } from './unread.ts';
 import { workingThreadOf } from '../presence/places.ts';
 import { useClosedTalkLine } from '../suggest/talks.ts';
+
+/** The words the kit's lines about the agent are said in. */
+const KIT_WORDS = { uiText, uiFormat };
 
 export interface ThreadCardProps {
   thread: CommentThread;
@@ -40,15 +45,17 @@ const onCells = (thread: CommentThread): boolean => {
   return kind === 'cell' || kind === 'cells';
 };
 
+const threadLabel = (thread: CommentThread): string => shownLabel(docComments.anchorOf(thread), thread.label);
+
 function Quote({ thread, hold }: { thread: CommentThread; hold: Hold | undefined }): ReactNode {
   if (!thread.label) return null;
   if (hold === 'detached')
     return (
-      <div className="mb-2 truncate text-[12px] text-chrome-muted" title={onCells(thread) ? 'The cells this was on were deleted' : 'The words this was on were deleted'}>
-        <span className="font-medium">was on:</span> <span className="line-through">{thread.label}</span>
+      <div className="mb-2 truncate text-[12px] text-chrome-muted" title={onCells(thread) ? uiText('The cells this was on were deleted') : uiText('The words this was on were deleted')}>
+        <span className="font-medium">{uiText('was on:')}</span> <span className="line-through">{threadLabel(thread)}</span>
       </div>
     );
-  return <div className="mb-2 line-clamp-2 border-l-2 border-chrome-muted/50 pl-2 text-[12px] text-chrome-muted">{thread.label}</div>;
+  return <div className="mb-2 line-clamp-2 border-l-2 border-chrome-muted/50 pl-2 text-[12px] text-chrome-muted">{threadLabel(thread)}</div>;
 }
 
 /** Where the agent is with the thread, under its messages, and the session it works in (its title, model and effort). */
@@ -59,12 +66,12 @@ function AgentProgress({ thread }: { thread: CommentThread }): ReactNode {
   const status = thread.status === 'open' ? thread.agent?.status : undefined;
   if (status !== 'pending' && status !== 'delivered') return null;
   const name = agentName();
-  const session = agentSessionLine(agent?.session);
+  const session = agentSessionLine(agent?.session, KIT_WORDS);
   return (
     <div className="flex items-start gap-1.5 text-[12px] text-chrome-muted" role="status">
       <Initial name={name} agent size="md" />
       <div className="min-w-0 flex-1">
-        <span className="block truncate">{status === 'pending' && !taken ? (agent?.busy ? `Queued while ${name} is busy` : queuedNote({ name, ...(agent?.wakesIdle !== undefined ? { wakesIdle: agent.wakesIdle } : {}), ...(agent?.unowned ? { unowned: true } : {}) })) : thread.agent?.drafted ? draftedText(name).label : 'Working…'}</span>
+        <span className="block truncate">{status === 'pending' && !taken ? (agent?.busy ? uiFormat`Queued while ${name} is busy` : queuedNote({ name, ...(agent?.wakesIdle !== undefined ? { wakesIdle: agent.wakesIdle } : {}), ...(agent?.unowned ? { unowned: true } : {}) }, KIT_WORDS)) : thread.agent?.drafted ? draftedText(name).label : uiText('Working…')}</span>
         {session ? (
           <span data-agent-session="" title={session.tip} className="block truncate text-[11px] opacity-80">
             {session.text}
@@ -96,9 +103,9 @@ function ReplyBox({ thread }: { thread: CommentThread }): ReactNode {
     <div className="mt-3" onClick={event => event.stopPropagation()}>
       <Composer
         compact
-        label="Reply"
-        placeholder={thread.status === 'resolved' ? 'Reply to reopen…' : 'Reply'}
-        submitLabel="Reply"
+        label={uiText('Reply')}
+        placeholder={thread.status === 'resolved' ? uiText('Reply to reopen…') : uiText('Reply')}
+        submitLabel={uiText('Reply')}
         value={draft}
         onChange={setDraft}
         busy={busy}
@@ -115,9 +122,9 @@ function ReplyBox({ thread }: { thread: CommentThread }): ReactNode {
       <ConfirmDialog
         open={discard}
         onOpenChange={setDiscard}
-        title="Discard reply?"
-        description="Your unsent reply will be lost."
-        confirmLabel="Discard"
+        title={uiText('Discard reply?')}
+        description={uiText('Your unsent reply will be lost.')}
+        confirmLabel={uiText('Discard')}
         danger
         onConfirm={() => {
           setDraft('');
@@ -134,15 +141,16 @@ export function ReactionChip({ thread, open, cardRef, onOpen }: Pick<ThreadCardP
   const me = myName();
   const emoji = root.text.trim();
   const joined = root.reactions?.find(reaction => reaction.emoji === emoji)?.authors ?? [];
-  const names = [root.author, ...joined.filter(author => author.name !== root.author.name || author.kind !== root.author.kind)].map(author => (isOwn(author, me) ? 'You' : author.name));
+  const names = [root.author, ...joined.filter(author => author.name !== root.author.name || author.kind !== root.author.kind)].map(author => (isOwn(author, me) ? uiText('You') : author.name));
+  const said = names.reduce((list, each) => uiFormat`${list}, ${each}`);
   const mine = isOwn(root.author, me) || joined.some(author => isOwn(author, me));
   return (
     <div ref={cardRef} className="flex" data-comment-card={thread.id}>
-      <Tip label={`${names.join(', ')} reacted`} side="left">
+      <Tip label={uiFormat`${said} reacted`} side="left">
         <button
           type="button"
           aria-pressed={mine}
-          aria-label={`${emoji} ${reactionCount(thread)}: ${names.join(', ')}`}
+          aria-label={uiFormat`${emoji} ${reactionCount(thread)}: ${said}`}
           disabled={!canComment()}
           onFocus={onOpen}
           onClick={() => {
@@ -240,13 +248,18 @@ export function ThreadCard({ thread, hold, open, inList = false, elsewhere = fal
   const replies = steps.filter(step => !step.note).length;
   const assignee = (steps.at(-1) ?? rootStep).after;
   const assigned = assignee === null ? null : assignedLabel(assignee, me);
-  const unread = news ? (unreadIsReply(thread) ? '. Has an unread reply.' : '. Unread.') : '';
+  let called = typeof thread.n === 'number' ? uiFormat`Comment ${thread.n} by ${root.author.name}` : uiFormat`Comment by ${root.author.name}`;
+  if (thread.label) called = uiFormat`${called} on “${threadLabel(thread)}”`;
+  if (resolved) called = uiFormat`${called}. Resolved.`;
+  if (assigned) called = uiFormat`${called}. ${assigned}.`;
+  if (unsaved) called = uiFormat`${called}. Unsaved edit.`;
+  if (news) called = unreadIsReply(thread) ? uiFormat`${called}. Has an unread reply.` : uiFormat`${called}. Unread.`;
   return (
     <div
       ref={ref}
       role="article"
-      aria-label={`${typeof thread.n === 'number' ? `Comment ${thread.n} by` : 'Comment by'} ${root.author.name}${thread.label ? ` on “${thread.label}”` : ''}${resolved ? '. Resolved.' : ''}${assigned ? `. ${assigned}.` : ''}${unsaved ? '. Unsaved edit.' : ''}${unread}`}
-      aria-description={elsewhere && !open ? 'Enter opens this comment in its tab. The Up and Down arrows move between comments.' : undefined}
+      aria-label={called}
+      aria-description={elsewhere && !open ? uiText('Enter opens this comment in its tab. The Up and Down arrows move between comments.') : undefined}
       data-comment-card={thread.id}
       data-unread={news ? '' : undefined}
       data-open={open ? '' : undefined}
@@ -325,12 +338,12 @@ export function ThreadCard({ thread, hold, open, inList = false, elsewhere = fal
       ) : null}
       {!open && replies ? (
         <div className="mt-2 pl-[30px] text-[12px] font-medium text-chrome-muted">
-          {replies === 1 ? '1 reply' : `${replies} replies`}
+          {replies === 1 ? uiText('1 reply') : uiFormat`${replies} replies`}
         </div>
       ) : null}
       {!open && unsaved ? (
         <div className="mt-2 pl-[30px] text-[12px] text-chrome-muted" data-unsaved-edit="">
-          Unsaved edit
+          {uiText('Unsaved edit')}
         </div>
       ) : null}
       {open ? (

@@ -7,6 +7,7 @@
  */
 import type { CommentThread } from '@openartifactsai/runtime';
 import { cn } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import type { EditorView } from 'prosemirror-view';
 import { ListChecks, MessageSquare } from 'lucide-react';
 import { type ReactNode, type WheelEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -305,7 +306,7 @@ function Margin({ tab, room }: { tab: string; room: boolean }): ReactNode {
         'pointer-events-none absolute bottom-0 top-[var(--doc-bar-height,0px)] right-0 w-80 max-w-full overflow-hidden [&_[data-margin-item]]:pointer-events-auto',
         room ? 'z-10' : 'z-30',
       )}
-      aria-label="Comments"
+      aria-label={uiText('Comments')}
       role="complementary"
       data-margin=""
       onWheel={onWheel}
@@ -353,19 +354,21 @@ function Marker({ row, items, open, onChoose }: { row: MarkerRow; items: Readonl
     const item = items.get(id);
     return item?.thread ? sum : sum + (item?.card?.count ?? 1);
   }, 0);
-  const label = [comments ? `${comments} ${comments === 1 ? 'comment' : 'comments'}` : '', others ? `${others} ${others === 1 ? 'suggestion' : 'suggestions'}` : '']
-    .filter(Boolean)
-    .join(', ');
+  const commentsSaid = comments === 0 ? '' : comments === 1 ? uiText('1 comment') : uiFormat`${comments} comments`;
+  const othersSaid = others === 0 ? '' : others === 1 ? uiText('1 suggestion') : uiFormat`${others} suggestions`;
+  const label = commentsSaid && othersSaid ? uiFormat`${commentsSaid}, ${othersSaid}` : commentsSaid || othersSaid;
   const Icon = comments ? MessageSquare : ListChecks;
   // A card that names itself (a folded section's suggestions) says so when nothing else shares its line.
   const own = ids.length === 1 ? items.get(ids[0]!)?.card?.label?.() : undefined;
   const news = useAnyUnread(ids);
   const unsaved = useCommentUi(state => !!state.editing && ids.includes(state.editing.thread));
-  const lineSaid = comments === 0 ? markerSaid(others) : `${label} on this line`;
+  const lineSaid = comments === 0 ? markerSaid(others) : uiFormat`${label} on this line`;
   // Its thread open with marks drawn where the marker sits (a narrow window): the marker steps aside, its card is open.
   const box = useRef<HTMLDivElement>(null);
   const overMarks = useOverOpenMarks(box, open && ids.includes(open) ? open : null);
-  const name = `${own ?? lineSaid}${news ? ', new activity' : ''}${unsaved ? ', unsaved edit' : ''}`;
+  let name = own ?? lineSaid;
+  if (news) name = uiFormat`${name}, new activity`;
+  if (unsaved) name = uiFormat`${name}, unsaved edit`;
   return (
     <div
       ref={box}
@@ -419,7 +422,7 @@ function CommentSheet({ tab }: { tab: string }): ReactNode {
       <div className="fixed inset-0 z-40 bg-black/30" aria-hidden="true" onClick={close} />
       <div
         role="dialog"
-        aria-label={writing ? 'New comment' : 'Comment'}
+        aria-label={writing ? uiText('New comment') : uiText('Comment')}
         className="fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto rounded-t-2xl bg-chrome p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-chrome-popup"
       >
         {reading && thread ? <MarginCard thread={thread} hold={holds?.[thread.id]} open place={activePlace} /> : <NewThreadCard />}

@@ -2,6 +2,7 @@
  * A code block drawn with its bar (language, source toggle, copy) and, for a live language, its rendering above the
  * source. The source shows while the block is being edited, while it is empty, or when its toggle is on.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode } from 'prosemirror-model';
 import { TextSelection } from 'prosemirror-state';
 import type { Decoration, EditorView, NodeView, ViewMutationRecord } from 'prosemirror-view';
@@ -53,7 +54,7 @@ export class CodeBlockView implements NodeView {
     this.bar.className = 'code-block-bar';
     this.bar.contentEditable = 'false';
     this.bar.setAttribute('role', 'toolbar');
-    this.bar.setAttribute('aria-label', 'Code block actions');
+    this.bar.setAttribute('aria-label', uiText('Code block actions'));
     this.pane = document.createElement('div');
     this.pane.className = 'code-block-render';
     this.pane.contentEditable = 'false';

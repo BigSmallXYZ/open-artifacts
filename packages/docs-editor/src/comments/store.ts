@@ -6,6 +6,7 @@
 import type { AgentStatus, CommentThread, JsonRecord } from '@openartifactsai/runtime';
 import { announce, canSendComment, createComments, type CommentsController, type MessageOptions } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { create } from 'zustand';
 import { maybeSession } from '../app/session.ts';
 import { getDocs } from '../app/store.ts';
@@ -167,7 +168,8 @@ export const docComments: CommentsController<DocAnchor> = createComments<DocAnch
   agentWakesIdle: () => useCommentUi.getState().agent?.wakesIdle,
   agentUnowned: () => useCommentUi.getState().agent?.unowned,
   viewerName: () => myName() ?? 'You',
-  noun: 'doc',
+  noun: uiText('doc'),
+  labels: { uiText, uiFormat },
   annotate: docAnnotate,
   place: anchor => docPlace(anchor),
   create: (anchor, text, options) => (marksPoster ? marksPoster(anchor, text, options) : Promise.resolve(false)),
@@ -194,7 +196,7 @@ export function setComposerAside(quiet = false): void {
   if (!composer?.text.trim()) return;
   asidesMade += 1;
   setCommentUi({ composer: null, asides: [...asides, { key: `${Date.now().toString(36)}-${asidesMade}`, composer }] });
-  if (!quiet) announce('Unsent comment kept. Reopen it from the comments.');
+  if (!quiet) announce(uiText('Unsent comment kept. Reopen it from the comments.'));
 }
 
 /** Opens a thread's card (`place`: which of its places was clicked). A comment being written is set aside. */
@@ -216,7 +218,7 @@ export function reopenAside(key: string): void {
 /** Throws an unsent comment away. */
 export function discardAside(key: string): void {
   setCommentUi(state => ({ asides: state.asides.filter(each => each.key !== key) }));
-  announce('Unsent comment discarded.');
+  announce(uiText('Unsent comment discarded.'));
 }
 
 /** Who a comment can @mention: the agent (for those who may ask it), then the people who took part or are here. */

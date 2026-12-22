@@ -3,6 +3,7 @@
  * said by name ("Image removed"), several at once as "3 items removed". Synced writes, undo and redo say nothing.
  */
 import { announce } from '@openartifactsai/editor-kit';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode } from 'prosemirror-model';
 import { Plugin, PluginKey, type Transaction } from 'prosemirror-state';
 import { showsVideo } from './geometry.ts';
@@ -14,11 +15,11 @@ export const REMOVAL_SAID = 'removalSaid';
 
 /** What a removed node is called once it is gone; null: not an object that is said. */
 export function removedWords(node: PMNode): string | null {
-  if (node.type.name === 'embed') return 'Widget deleted';
+  if (node.type.name === 'embed') return uiText('Widget deleted');
   if (node.type.name !== 'media') return null;
-  if (showsVideo(node.attrs)) return 'Video removed';
+  if (showsVideo(node.attrs)) return uiText('Video removed');
   const mime = typeof node.attrs.mime === 'string' ? node.attrs.mime : '';
-  return !mime || mime.startsWith('image/') ? 'Image removed' : 'File removed';
+  return !mime || mime.startsWith('image/') ? uiText('Image removed') : uiText('File removed');
 }
 
 const identity = (node: PMNode) => String(node.attrs.id ?? node.attrs.blob ?? node.attrs.src ?? '');
@@ -61,7 +62,7 @@ export function removedBy(tr: Transaction): string[] {
 }
 
 /** "Image removed", or "n items removed". */
-export const removedSentence = (said: readonly string[]): string | null => (said.length === 0 ? null : said.length === 1 ? said[0]! : `${said.length} items removed`);
+export const removedSentence = (said: readonly string[]): string | null => (said.length === 0 ? null : said.length === 1 ? said[0]! : uiFormat`${said.length} items removed`);
 
 export function removedSaidPlugin(): Plugin<string[]> {
   return new Plugin<string[]>({

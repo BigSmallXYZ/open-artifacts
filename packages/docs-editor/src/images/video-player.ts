@@ -3,20 +3,21 @@
  * Pause, the position, the time and Mute that fades while the video plays. The controls are reached with Enter on the
  * selected video and keep the keyboard among themselves; the rest of the frame selects the video like a picture.
  */
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 
 /** Seconds an arrow key moves the position. */
 export const SEEK_STEP = 5;
 
 /** What the controls are called, with the video's file name when it has one. */
 const WORDS = {
-  video: (name: string) => (name ? `Video: ${name}` : 'Video'),
-  start: (name: string) => (name ? `Play video: ${name}` : 'Play video'),
-  bar: (name: string) => (name ? `Video controls: ${name}` : 'Video controls'),
-  play: 'Play',
-  pause: 'Pause',
-  position: 'Video position',
-  mute: 'Mute',
-  unmute: 'Unmute',
+  video: (name: string) => (name ? uiFormat`Video: ${name}` : uiText('Video')),
+  start: (name: string) => (name ? uiFormat`Play video: ${name}` : uiText('Play video')),
+  bar: (name: string) => (name ? uiFormat`Video controls: ${name}` : uiText('Video controls')),
+  play: uiText('Play'),
+  pause: uiText('Pause'),
+  position: uiText('Video position'),
+  mute: uiText('Mute'),
+  unmute: uiText('Unmute'),
 };
 
 /** The controls' selector: events inside them belong to the player, not the editor. */
@@ -33,22 +34,24 @@ export function clockTime(seconds: number): string {
   return hours > 0 ? `${hours}:${rest}` : rest.replace(/^0(?=\d)/, '');
 }
 
-const counted = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+const hours = (n: number) => (n === 1 ? uiText('1 hour') : uiFormat`${n} hours`);
+const minutes = (n: number) => (n === 1 ? uiText('1 minute') : uiFormat`${n} minutes`);
+const secondsSaid = (n: number) => (n === 1 ? uiText('1 second') : uiFormat`${n} seconds`);
 
 /** A length read aloud: "1 minute 5 seconds", leaving out the parts that are zero ("0 seconds" when all are). */
 export function spokenTime(seconds: number): string {
   const all = wholeSeconds(seconds);
-  const parts: [number, string][] = [
-    [Math.floor(all / 3600), 'hour'],
-    [Math.floor((all % 3600) / 60), 'minute'],
-    [all % 60, 'second'],
+  const parts: [number, (n: number) => string][] = [
+    [Math.floor(all / 3600), hours],
+    [Math.floor((all % 3600) / 60), minutes],
+    [all % 60, secondsSaid],
   ];
-  const said = parts.filter(([n]) => n > 0).map(([n, unit]) => counted(n, unit));
-  return said.length ? said.join(' ') : counted(0, 'second');
+  const said = parts.filter(([n]) => n > 0).map(([n, words]) => words(n));
+  return said.length ? said.join(' ') : secondsSaid(0);
 }
 
 /** What the position slider says: where the video is, and of how long once that is known. */
-export const positionText = (at: number, length: number): string => (Number.isFinite(length) && length > 0 ? `${spokenTime(at)} of ${spokenTime(length)}` : spokenTime(at));
+export const positionText = (at: number, length: number): string => (Number.isFinite(length) && length > 0 ? uiFormat`${spokenTime(at)} of ${spokenTime(length)}` : spokenTime(at));
 
 /** The keys the position slider moves by, in seconds; a tenth of the video for the page keys. */
 export function seekBy(key: string, length: number): number | undefined {

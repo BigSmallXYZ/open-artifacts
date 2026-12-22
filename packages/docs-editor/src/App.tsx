@@ -19,15 +19,16 @@ import { useDocumentWebFonts } from './page/web-fonts.ts';
 import { useDarkMode } from './theme/store.ts';
 import { TabsFrame } from './tabs/TabsFrame.tsx';
 import { ExportScopeDialog } from './topbar/ExportScopeDialog.tsx';
+import { uiText } from '@openartifactsai/ui/language';
 
 export function App(): ReactNode {
   const phase = useDocs(state => state.phase);
-  if (phase.kind === 'opening') return <div className="grid h-full place-items-center text-sm text-chrome-muted">Opening…</div>;
+  if (phase.kind === 'opening') return <div className="grid h-full place-items-center text-sm text-chrome-muted">{uiText('Opening…')}</div>;
   if (phase.kind === 'failed')
     return (
       <div className="grid h-full place-items-center p-6 text-center">
         <div className="max-w-sm">
-          <div className="mb-1 text-sm font-medium">This doc could not be opened</div>
+          <div className="mb-1 text-sm font-medium">{uiText('This doc could not be opened')}</div>
           <div className="text-sm text-chrome-muted">{phase.message}</div>
         </div>
       </div>

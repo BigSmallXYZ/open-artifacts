@@ -1,6 +1,6 @@
 // End-to-end test of the language the editors come up in, in Chrome: a real daemon (in this process, from source, in a
-// temporary home) with a design and a whiteboard. The Shell speaks the browser's language; the editors in its frame
-// have words of their own (35 languages), and the Shell says which to use. A language chosen in Settings → Language goes
+// temporary home) with a design, a whiteboard, a doc and a Sheet. The Shell speaks the browser's language; the editors
+// in its frame have words of their own, and the Shell says which to use. A language chosen in Settings → Language goes
 // over the browser's, on the home page too.
 //
 import assert from 'node:assert/strict';
@@ -9,7 +9,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
-import { browserOff, fixtures, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
+import { cli } from './lib/cli.mjs';
+import { browserOff, fixtures, removeTmp, repoRoot, tmpDir, typePath } from './lib/target.mjs';
 
 const T = { timeout: 90000 };
 const IGNORE = [/favicon\.ico/];
@@ -30,6 +31,9 @@ function freePort() {
     });
   });
 }
+
+/** An editor's own Chinese for some English words, so the checks follow the pack's wording. */
+const chinese = (editor, key) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'packages', `${editor}-editor`, 'public', 'locales', 'zh-Hans.json'), 'utf8'))[key];
 
 /** True in the editor's frame once it has its words: its path, the language it took, and one of its buttons. */
 const EDITOR = (type, lang, label) => `location.pathname.startsWith('/${type}/') && document.documentElement.lang === '${lang}'
@@ -58,6 +62,18 @@ describe('the editors’ language', { skip: skip() }, () => {
     fs.mkdirSync(path.join(board, 'db', 'board'), { recursive: true });
     fs.writeFileSync(path.join(board, 'db', 'board', 'meta.json'), JSON.stringify({ title: 'Board' }));
     ctx.board = ctx.daemon.store.create({ root: board, type: 'whiteboard', title: 'Board' }).id;
+
+    // A doc and a Sheet as an agent makes them.
+    const env = { OPEN_ARTIFACTS_TYPE_SERVER_HOME: path.join(tmp, 'commands'), HOME: tmp, OPEN_ARTIFACTS_USER: 'E2E' };
+    const source = path.join(tmp, 'plan.md');
+    fs.writeFileSync(source, '# Plan\n\nA short plan.\n');
+    const doc = path.join(tmp, 'doc');
+    await cli(typePath('docs'), env).json(['create', doc, '--markdown', source, '--name', 'Plan']);
+    const sheet = path.join(tmp, 'sheet');
+    fs.mkdirSync(sheet);
+    await cli(typePath('sheets'), env).json(['update', sheet, JSON.stringify({ kind: 'applyEdits', base: 1, edits: [{ kind: 'writeCells', sheet: 'Sheet1', topLeft: 'A1', rows: [['Item']] }] })]);
+    ctx.docs = ctx.daemon.store.create({ root: doc, type: 'docs', title: 'Plan' }).id;
+    ctx.sheets = ctx.daemon.store.create({ root: sheet, type: 'sheets', title: 'Plan' }).id;
   });
 
   after(async () => {
@@ -88,6 +104,24 @@ describe('the editors’ language', { skip: skip() }, () => {
     const board = await open(ctx.board);
     assert.ok(await board.waitFor(EDITOR('whiteboard', 'zh-Hans', '白板工具'), 20000), 'the whiteboard editor is in Chinese');
     assert.deepEqual(board.problems, []);
+  }));
+
+  it('opens a doc and a Sheet in Chinese in a Chinese browser', T, () => inBrowser('zh-CN', async open => {
+    const doc = await open(ctx.docs);
+    assert.ok(await doc.waitFor(EDITOR('docs', 'zh-Hans', chinese('docs', 'Insert')), 20000), 'the doc editor is in Chinese');
+    assert.deepEqual(doc.problems, []);
+
+    const sheet = await open(ctx.sheets);
+    assert.ok(await sheet.waitFor(EDITOR('sheets', 'zh-Hans', chinese('sheets', 'U+IiKziORG')), 20000), 'the sheet editor is in Chinese');
+    assert.deepEqual(sheet.problems, []);
+  }));
+
+  it('leaves a doc and a Sheet in English where they have no words for the browser’s language', T, () => inBrowser('ja-JP', async open => {
+    const doc = await open(ctx.docs);
+    assert.ok(await doc.waitFor(EDITOR('docs', 'en', 'Insert'), 20000), 'the doc editor is in English');
+    const sheet = await open(ctx.sheets);
+    assert.ok(await sheet.waitFor(EDITOR('sheets', 'en', 'Formula bar'), 20000), 'the sheet editor is in English');
+    assert.deepEqual([...doc.problems, ...sheet.problems], []);
   }));
 
   it('takes the language the Shell’s address names over the browser’s', T, () => inBrowser('zh-CN', async open => {
@@ -125,4 +159,29 @@ describe('the editors’ language', { skip: skip() }, () => {
     assert.ok(await again.waitFor(EDITOR('whiteboard', 'en', 'Board tools'), 20000), 'the whiteboard editor is in English again');
     assert.equal(await address(again), null);
   }));
+
+  it('gives a doc and a Sheet the language chosen in Settings, whichever the browser’s is', T, async () => {
+    // Chinese chosen in an English browser.
+    await inBrowser('en-US', async (open, home) => {
+      await choose(await home(), 'zh-CN', 'zh-CN');
+      const doc = await open(ctx.docs);
+      assert.ok(await doc.waitFor(EDITOR('docs', 'zh-Hans', chinese('docs', 'Insert')), 20000), 'the doc editor is in Chinese');
+      assert.equal(await address(doc), 'zh-CN');
+      const sheet = await open(ctx.sheets);
+      assert.ok(await sheet.waitFor(EDITOR('sheets', 'zh-Hans', chinese('sheets', 'U+IiKziORG')), 20000), 'the sheet editor is in Chinese');
+      assert.equal(await address(sheet), 'zh-CN');
+      assert.deepEqual([...doc.problems, ...sheet.problems], []);
+    });
+    // English chosen in a Chinese browser, then left to the browser again.
+    await inBrowser('zh-CN', async (open, home) => {
+      const settings = await home();
+      await choose(settings, 'en', 'en');
+      const doc = await open(ctx.docs);
+      assert.ok(await doc.waitFor(EDITOR('docs', 'en', 'Insert'), 20000), 'the doc editor is in English');
+      const sheet = await open(ctx.sheets);
+      assert.ok(await sheet.waitFor(EDITOR('sheets', 'en', 'Formula bar'), 20000), 'the sheet editor is in English');
+      assert.deepEqual([...doc.problems, ...sheet.problems], []);
+      await choose(settings, '', 'zh-CN');
+    });
+  });
 });

@@ -2,6 +2,7 @@
 import { LEGACY_SHELL_PARAMS } from '@openartifactsai/runtime';
 import { toast } from '@openartifactsai/ui';
 import { TextSelection } from 'prosemirror-state';
+import { uiText } from '@openartifactsai/ui/language';
 import type { EditorView } from 'prosemirror-view';
 import { docClient } from '../app/doc-client.ts';
 import { maybeSession } from '../app/session.ts';
@@ -35,7 +36,7 @@ function editorOf(tab: string): Promise<EditorView | null> {
 
 function openCard(view: EditorView, id: string): void {
   if (firstPosOf(view.state.doc, id) === null) {
-    toast.add({ title: 'This suggestion is no longer pending' });
+    toast.add({ title: uiText('This suggestion is no longer pending') });
     return;
   }
   requestAnimationFrame(() => {
@@ -78,7 +79,7 @@ async function goTo(place: DocPlace): Promise<void> {
   const tab = place.tab ?? active;
   if (!tab) return;
   if (place.tab && !tabExists(place.tab)) {
-    toast.add({ title: "That tab or section can't be opened from here" });
+    toast.add({ title: uiText("That tab or section can't be opened from here") });
     return;
   }
   if (tab !== active) showTab(tab);
@@ -92,7 +93,7 @@ async function goTo(place: DocPlace): Promise<void> {
   if (place.suggestion) return openCard(view, place.suggestion);
   const pos = findPlace(view.state.doc, place);
   if (pos === null) {
-    toast.add({ title: 'That section no longer exists in this document' });
+    toast.add({ title: uiText('That section no longer exists in this document') });
     return;
   }
   requestAnimationFrame(() => {

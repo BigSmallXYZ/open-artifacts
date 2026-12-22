@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useRenameField } from '@openartifactsai/ui';
 import { isComposingKey } from '@openartifactsai/ui/keys';
+import { uiText } from '@openartifactsai/ui/language';
 import { renameTab } from './actions.ts';
 import { getTabsUi, setTabsUi, useTabsUi } from './state.ts';
 
@@ -31,7 +32,7 @@ export function TabRenameInput({ id, name }: { id: string; name: string }): Reac
       type="text"
       autoComplete="off"
       spellCheck={false}
-      aria-label="Tab name"
+      aria-label={uiText('Tab name')}
       value={draft}
       maxLength={255}
       className="-my-0.5 h-6 min-w-0 flex-1 rounded-[6px] bg-chrome-field px-1.5 text-[14px] text-chrome-fg outline-none ring-1 ring-chrome-accent"

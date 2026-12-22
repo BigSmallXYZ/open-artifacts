@@ -4,6 +4,7 @@
  * colour or column width. They go up as a setting
  * suggestion on the block (`set` with `suggest`); the block keeps its own look until the suggestion is accepted.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { type Block, findBlock, walk } from '@openartifactsai/docs-core';
 import type { Node as PMNode } from 'prosemirror-model';
 import type { Transaction } from 'prosemirror-state';
@@ -12,7 +13,7 @@ import { REFUSALS, type Plan, type PlanContext } from './typing.ts';
 
 type Json = Record<string, unknown>;
 
-export const PENDING_TYPE = 'This is part of a pending suggestion, so it can\u2019t be turned into or out of a code block until the suggestion is accepted or rejected.';
+export const PENDING_TYPE = uiText('This is part of a pending suggestion, so it can\u2019t be turned into or out of a code block until the suggestion is accepted or rejected.');
 
 /** The settings a block of each kind may have proposed, as the page names them. */
 const WATCHED: Readonly<Record<string, readonly string[]>> = {

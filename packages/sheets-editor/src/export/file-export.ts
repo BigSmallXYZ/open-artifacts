@@ -2,6 +2,7 @@ import type { DownloadsCapability } from '@openartifactsai/runtime';
 import { assertMayExport, saveFile } from '@openartifactsai/editor-kit';
 import type { ExportFormat, FrameChrome } from '../shell/frame-chrome.ts';
 import { isNonNullObject } from '../utils/objects.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 export interface MadeFile {
   filename: string;
@@ -48,7 +49,7 @@ export function createFileExport(format: ExportFormat, { shell, downloads, repor
         shell.declineExport(request);
       } else {
         if (!isErrorWithCode(error)) report(error);
-        shell.exportFailed(request, error instanceof Error ? error.message : 'The file could not be saved.');
+        shell.exportFailed(request, error instanceof Error ? error.message : uiText('The file could not be saved.'));
       }
     } finally {
       filesOnTheirWay -= 1;

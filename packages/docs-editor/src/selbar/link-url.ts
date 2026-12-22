@@ -1,4 +1,5 @@
 /** What a typed link becomes, and how a link is shown. */
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 
 // Control, zero-width and bidi characters, which never belong in a link.
 const INVISIBLE = /[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁦-⁩]/g;
@@ -126,10 +127,10 @@ export function checkHref(input: string, suggesting = false): HrefCheck {
 
 /** Why the address can't be saved, in words. */
 export function hrefProblem(checked: Exclude<HrefCheck, { href: string }>, suggesting: boolean): string {
-  if (checked.problem === 'not_link') return "That doesn't look like a link";
-  const bytes = `${checked.limit.toLocaleString('en-US')} bytes`;
-  if (checked.limit === WEB_MAX_BYTES) return `Web addresses can be at most ${bytes} long`;
-  return suggesting ? `Links in a suggestion can be at most ${bytes} long` : `Links other than web addresses can be at most ${bytes} long`;
+  if (checked.problem === 'not_link') return uiText("That doesn't look like a link");
+  const bytes = checked.limit.toLocaleString('en-US');
+  if (checked.limit === WEB_MAX_BYTES) return uiFormat`Web addresses can be at most ${bytes} bytes long`;
+  return suggesting ? uiFormat`Links in a suggestion can be at most ${bytes} bytes long` : uiFormat`Links other than web addresses can be at most ${bytes} bytes long`;
 }
 
 /** An http(s) link split for showing: what opens, its origin and the rest. Null for any other link. */

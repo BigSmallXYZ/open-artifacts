@@ -1,4 +1,5 @@
 /** Draws a live block's source: CSV and Markdown at once, formulas and diagrams through renderers loaded on first use. */
+import { uiText } from '@openartifactsai/ui/language';
 import type mermaidApi from 'mermaid/dist/mermaid.core.mjs';
 import type { LiveKind } from './languages.ts';
 import { csvToHtml, markdownToHtml } from './render-text.ts';
@@ -6,15 +7,15 @@ import { csvToHtml, markdownToHtml } from './render-text.ts';
 export type LiveResult = { ok: true; html: string } | { ok: false; message: string };
 
 export const EMPTY_TEXT: Record<LiveKind, string> = {
-  csv: 'Empty table',
-  latex: 'Empty formula',
-  markdown: 'Empty markdown',
-  mermaid: 'Empty diagram',
+  csv: uiText('Empty table'),
+  latex: uiText('Empty formula'),
+  markdown: uiText('Empty markdown'),
+  mermaid: uiText('Empty diagram'),
 };
 
 export const LOADING_TEXT: Partial<Record<LiveKind, string>> = {
-  latex: 'Loading formula renderer…',
-  mermaid: 'Rendering diagram…',
+  latex: uiText('Loading formula renderer…'),
+  mermaid: uiText('Rendering diagram…'),
 };
 
 /** Whether the kind draws without loading anything. */

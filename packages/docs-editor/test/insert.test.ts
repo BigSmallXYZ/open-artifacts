@@ -22,6 +22,7 @@ import {
   shownOptions,
   templateRowLabel,
   unusedTemplates,
+  enumOfTemplate,
   withOption,
 } from '../src/insert/dropdown-model.ts';
 import { searchEmoji } from '../src/insert/emoji.ts';
@@ -351,6 +352,11 @@ describe('dropdown lists', () => {
       unusedTemplates([status]).map(template => template.name),
       ['Priority', 'Yes / No', 'Approval', 'Health', 'Size'],
     );
+  });
+
+  it('finds a list made from a template under its English name, whatever the reader’s language', () => {
+    assert.equal(enumOfTemplate([status], { name: '状态', english: 'Status', options: [] }), status);
+    assert.equal(enumOfTemplate([], { name: '状态', english: 'Status', options: [] }), null);
   });
 
   it('a template row says when its list is being made, and when making it failed', () => {

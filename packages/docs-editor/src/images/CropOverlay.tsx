@@ -6,6 +6,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { Card, ChromeButton } from '@openartifactsai/editor-kit/react';
 import { isComposingKey } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef } from 'react';
 import { useEditor } from '../editor/format.ts';
 import { applyCrop, cancelCrop, findTarget, setCropRect } from './actions.ts';
@@ -22,21 +23,21 @@ import {
 import { type CropSession, getImages } from './store.ts';
 
 const CROP_HANDLES: ReadonlyArray<{ id: CropHandle; label: string }> = [
-  { id: 'n', label: 'Crop handle, top edge' },
-  { id: 'ne', label: 'Crop handle, top right' },
-  { id: 'e', label: 'Crop handle, right edge' },
-  { id: 'se', label: 'Crop handle, bottom right' },
-  { id: 's', label: 'Crop handle, bottom edge' },
-  { id: 'sw', label: 'Crop handle, bottom left' },
-  { id: 'w', label: 'Crop handle, left edge' },
-  { id: 'nw', label: 'Crop handle, top left' },
+  { id: 'n', label: uiText('Crop handle, top edge') },
+  { id: 'ne', label: uiText('Crop handle, top right') },
+  { id: 'e', label: uiText('Crop handle, right edge') },
+  { id: 'se', label: uiText('Crop handle, bottom right') },
+  { id: 's', label: uiText('Crop handle, bottom edge') },
+  { id: 'sw', label: uiText('Crop handle, bottom left') },
+  { id: 'w', label: uiText('Crop handle, left edge') },
+  { id: 'nw', label: uiText('Crop handle, top left') },
 ];
 
 const ZOOM_HANDLES: ReadonlyArray<{ id: CropCorner; label: string }> = [
-  { id: 'nw', label: 'Zoom handle, top left' },
-  { id: 'ne', label: 'Zoom handle, top right' },
-  { id: 'se', label: 'Zoom handle, bottom right' },
-  { id: 'sw', label: 'Zoom handle, bottom left' },
+  { id: 'nw', label: uiText('Zoom handle, top left') },
+  { id: 'ne', label: uiText('Zoom handle, top right') },
+  { id: 'se', label: uiText('Zoom handle, bottom right') },
+  { id: 'sw', label: uiText('Zoom handle, bottom left') },
 ];
 
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph', 'Fn']);
@@ -123,9 +124,9 @@ export function CropOverlay({ session }: { session: CropSession }): ReactNode {
     if (!crop) return;
     const result = zoomCropRect(crop.rect, factor);
     setCropRect(result.rect);
-    if (result.limit === 'in') announce(`Zoom ${result.percent}%. It can\u2019t zoom in further.`);
-    else if (result.limit === 'out') announce(`Zoom ${result.percent}%. It can\u2019t zoom out further.`);
-    else announce(`Zoom ${result.percent}%.`);
+    if (result.limit === 'in') announce(uiFormat`Zoom ${result.percent}%. It can\u2019t zoom in further.`);
+    else if (result.limit === 'out') announce(uiFormat`Zoom ${result.percent}%. It can\u2019t zoom out further.`);
+    else announce(uiFormat`Zoom ${result.percent}%.`);
   };
 
   const handleKey = (event: KeyboardEvent<HTMLElement>, activeHandle?: CropHandle) => {
@@ -177,8 +178,8 @@ export function CropOverlay({ session }: { session: CropSession }): ReactNode {
         style={{ left, top, width, height }}
         tabIndex={0}
         role="group"
-        aria-label="Crop image"
-        aria-description="Drag to crop. Press Tab to pick a handle, arrows to adjust, plus or minus to zoom, Enter or Escape to apply, Undo to cancel."
+        aria-label={uiText('Crop image')}
+        aria-description={uiText('Drag to crop. Press Tab to pick a handle, arrows to adjust, plus or minus to zoom, Enter or Escape to apply, Undo to cancel.')}
         onKeyDown={event => handleKey(event)}
       >
         <img className="doc-crop-image" src={session.src} alt="" draggable={false} />
@@ -189,7 +190,7 @@ export function CropOverlay({ session }: { session: CropSession }): ReactNode {
               role="slider"
               tabIndex={0}
               aria-label={handle.label}
-              aria-description="Drag to crop."
+              aria-description={uiText('Drag to crop.')}
               data-crop-handle={handle.id}
               className={`doc-crop-handle doc-crop-handle-${handle.id}`}
               onPointerDown={down('crop', handle.id)}
@@ -205,7 +206,7 @@ export function CropOverlay({ session }: { session: CropSession }): ReactNode {
               role="slider"
               tabIndex={0}
               aria-label={handle.label}
-              aria-description="Drag to zoom."
+              aria-description={uiText('Drag to zoom.')}
               data-zoom-handle={handle.id}
               className={`doc-crop-zoom-handle doc-crop-zoom-${handle.id}`}
               onPointerDown={down('zoom', handle.id)}
@@ -224,10 +225,10 @@ export function CropOverlay({ session }: { session: CropSession }): ReactNode {
         onMouseDown={event => event.preventDefault()}
       >
         <ChromeButton disabled={whole} onClick={() => setCropRect({ ...FULL_CROP })}>
-          Reset
+          {uiText('Reset')}
         </ChromeButton>
         <ChromeButton onClick={() => applyCrop()} className="font-medium text-chrome-accent">
-          Done
+          {uiText('Done')}
         </ChromeButton>
       </Card>
     </>

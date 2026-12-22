@@ -2,6 +2,7 @@
 import type { CommentMessage, CommentThread } from '@openartifactsai/runtime';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, Tip } from '@openartifactsai/editor-kit/react';
 import { ConfirmDialog, cn } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Check, Ellipsis, RotateCcw } from 'lucide-react';
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { assignThread, copyLink, editMessage, remove, removePlace, reply, resolve } from './actions.ts';
@@ -56,14 +57,14 @@ export function MessageText({ text, lines = 6 }: { text: string; lines?: number 
             setOpen(!open);
           }}
         >
-          {open ? 'Show less' : 'Show more'}
+          {open ? uiText('Show less') : uiText('Show more')}
         </button>
       ) : null}
     </div>
   );
 }
 
-export const JOINED_NOTE = 'joined without being asked';
+export const JOINED_NOTE = uiText('joined without being asked');
 
 /** "Assign to": the people the thread can be given to, the one who has it checked, and "Unassign" while someone does. */
 function AssignMenu({ thread, me }: { thread: CommentThread; me: string }): ReactNode {
@@ -73,16 +74,16 @@ function AssignMenu({ thread, me }: { thread: CommentThread; me: string }): Reac
   const current = assigneeOf(thread);
   const names = assignCandidates({ me, thread, listed, current });
   return (
-    <ChromeSubmenu label="Assign to">
+    <ChromeSubmenu label={uiText('Assign to')}>
       {names.map(name => (
         <ChromeMenuItem key={name} checked={name === current} onSelect={() => name !== current && void assignThread(thread, name)}>
-          {name === me ? `${name} (you)` : name}
+          {name === me ? uiFormat`${name} (you)` : name}
         </ChromeMenuItem>
       ))}
       {current !== null ? (
         <>
           <ChromeMenuSeparator />
-          <ChromeMenuItem onSelect={() => void assignThread(thread, null)}>Unassign</ChromeMenuItem>
+          <ChromeMenuItem onSelect={() => void assignThread(thread, null)}>{uiText('Unassign')}</ChromeMenuItem>
         </>
       ) : null}
     </ChromeSubmenu>
@@ -111,7 +112,9 @@ export function Message({ thread, message, root, open, removablePlace }: Message
   const editable = canEditMessage(message, me, commenting);
   const deletable = docComments.canRemove(thread);
   const agent = message.author.kind === 'agent';
-  const name = message.author.kind === 'person' && message.author.name === me && me !== 'You' ? `${message.author.name} (you)` : message.author.name;
+  const own = message.author.kind === 'person' && message.author.name === me;
+  // 'You' is the name a viewer has when they have none: it is said, not repeated.
+  const name = !own ? message.author.name : me === 'You' ? uiText('You') : uiFormat`${message.author.name} (you)`;
 
   const stopEditing = () => setCommentUi({ editing: null });
   const startEditing = () => {
@@ -131,14 +134,14 @@ export function Message({ thread, message, root, open, removablePlace }: Message
             </span>
           ) : null}
           {agent && message.joined ? (
-            <Tip label="No one @mentioned it: it answered a reply in a thread it was part of" side="top">
+            <Tip label={uiText('No one @mentioned it: it answered a reply in a thread it was part of')} side="top">
               <span className="shrink-0 text-[12px] text-chrome-muted">{JOINED_NOTE}</span>
             </Tip>
           ) : null}
           <Tip label={commentDate(message.editedAt ?? message.at)} side="top">
             <span className="shrink-0 text-[12px] text-chrome-muted">
               {commentTime(message.at)}
-              {message.editedAt ? ' (edited)' : ''}
+              {message.editedAt ? uiText(' (edited)') : ''}
             </span>
           </Tip>
         </div>
@@ -146,35 +149,35 @@ export function Message({ thread, message, root, open, removablePlace }: Message
           {commenting && !editing ? <ReactionButton thread={thread.id} message={message.id} /> : null}
           <ChromeMenu
             align="end"
-            tip={{ label: 'More options', side: 'top' }}
+            tip={{ label: uiText('More options'), side: 'top' }}
             trigger={
-              <ChromeButton square aria-label="More options" className="size-6 text-chrome-muted" onClick={event => event.stopPropagation()}>
+              <ChromeButton square aria-label={uiText('More options')} className="size-6 text-chrome-muted" onClick={event => event.stopPropagation()}>
                 <Ellipsis className="size-3.5" />
               </ChromeButton>
             }
           >
-            <ChromeMenuItem onSelect={() => void copyLink(thread)}>Copy link</ChromeMenuItem>
-            {editable ? <ChromeMenuItem onSelect={startEditing}>Edit</ChromeMenuItem> : null}
+            <ChromeMenuItem onSelect={() => void copyLink(thread)}>{uiText('Copy link')}</ChromeMenuItem>
+            {editable ? <ChromeMenuItem onSelect={startEditing}>{uiText('Edit')}</ChromeMenuItem> : null}
             {root && removablePlace !== undefined && commenting && !resolved ? (
-              <ChromeMenuItem onSelect={() => void removePlace(thread, removablePlace)}>Remove from these words</ChromeMenuItem>
+              <ChromeMenuItem onSelect={() => void removePlace(thread, removablePlace)}>{uiText('Remove from these words')}</ChromeMenuItem>
             ) : null}
-            {root && resolved && commenting ? <ChromeMenuItem onSelect={() => void resolve(thread.id, false)}>Reopen</ChromeMenuItem> : null}
+            {root && resolved && commenting ? <ChromeMenuItem onSelect={() => void resolve(thread.id, false)}>{uiText('Reopen')}</ChromeMenuItem> : null}
             {root && commenting && !resolved && me && !isReactionThread(thread) ? <AssignMenu thread={thread} me={me} /> : null}
             {deletable ? (
               <>
                 <ChromeMenuSeparator />
                 <ChromeMenuItem danger onSelect={() => setConfirm('delete')}>
-                  {root && thread.messages.length > 1 ? 'Delete thread' : 'Delete comment'}
+                  {root && thread.messages.length > 1 ? uiText('Delete thread') : uiText('Delete comment')}
                 </ChromeMenuItem>
               </>
             ) : null}
           </ChromeMenu>
           {root && commenting ? (
             resolved ? (
-              <Tip label="Reopen" side="top">
+              <Tip label={uiText('Reopen')} side="top">
                 <ChromeButton
                   square
-                  aria-label="Reopen"
+                  aria-label={uiText('Reopen')}
                   className="size-6 text-chrome-accent"
                   onClick={event => {
                     event.stopPropagation();
@@ -193,9 +196,9 @@ export function Message({ thread, message, root, open, removablePlace }: Message
       <div className="mt-1 pl-[30px]" onClick={editing ? event => event.stopPropagation() : undefined}>
         {editing ? (
           <Composer
-            label="Edit comment"
-            placeholder="Edit comment"
-            submitLabel="Save"
+            label={uiText('Edit comment')}
+            placeholder={uiText('Edit comment')}
+            submitLabel={uiText('Save')}
             value={draft}
             onChange={setDraft}
             busy={busy}
@@ -214,18 +217,18 @@ export function Message({ thread, message, root, open, removablePlace }: Message
       <ConfirmDialog
         open={confirm === 'delete'}
         onOpenChange={next => !next && setConfirm(null)}
-        title={root && thread.messages.length > 1 ? 'Delete this thread?' : 'Delete this comment?'}
-        description={root && thread.messages.length > 1 ? 'The comment and its replies will be deleted for everyone.' : 'It will be deleted for everyone.'}
-        confirmLabel="Delete"
+        title={root && thread.messages.length > 1 ? uiText('Delete this thread?') : uiText('Delete this comment?')}
+        description={root && thread.messages.length > 1 ? uiText('The comment and its replies will be deleted for everyone.') : uiText('It will be deleted for everyone.')}
+        confirmLabel={uiText('Delete')}
         danger
         onConfirm={() => void remove(thread.id, root ? undefined : message.id)}
       />
       <ConfirmDialog
         open={confirm === 'discard'}
         onOpenChange={next => !next && setConfirm(null)}
-        title="Discard changes?"
-        description="What you have typed in this comment will be lost."
-        confirmLabel="Discard"
+        title={uiText('Discard changes?')}
+        description={uiText('What you have typed in this comment will be lost.')}
+        confirmLabel={uiText('Discard')}
         danger
         onConfirm={stopEditing}
       />
@@ -243,7 +246,7 @@ function ResolveButton({ thread }: { thread: CommentThread }): ReactNode {
   const button = (
     <ChromeButton
       square
-      aria-label="Resolve"
+      aria-label={uiText('Resolve')}
       className="size-6 text-chrome-muted hover:text-chrome-accent"
       onClick={event => {
         event.stopPropagation();
@@ -255,20 +258,20 @@ function ResolveButton({ thread }: { thread: CommentThread }): ReactNode {
   );
   if (!pending?.text.trim()) {
     return (
-      <Tip label="Resolve" side="top">
+      <Tip label={uiText('Resolve')} side="top">
         {button}
       </Tip>
     );
   }
   const { text, send } = pending;
   return (
-    <ChromeMenu open={open} onOpenChange={setOpen} trigger={button} side="top" align="end" tip={{ label: 'Resolve' }}>
+    <ChromeMenu open={open} onOpenChange={setOpen} trigger={button} side="top" align="end" tip={{ label: uiText('Resolve') }}>
       {send ? (
-        <ChromeMenuItem onSelect={() => void reply(thread.id, text, true)}>Send and keep open</ChromeMenuItem>
+        <ChromeMenuItem onSelect={() => void reply(thread.id, text, true)}>{uiText('Send and keep open')}</ChromeMenuItem>
       ) : (
-        <ChromeMenuItem onSelect={() => void reply(thread.id, text, false).then(sent => (sent ? resolve(thread.id, true) : undefined))}>Send and resolve</ChromeMenuItem>
+        <ChromeMenuItem onSelect={() => void reply(thread.id, text, false).then(sent => (sent ? resolve(thread.id, true) : undefined))}>{uiText('Send and resolve')}</ChromeMenuItem>
       )}
-      <ChromeMenuItem onSelect={() => void resolve(thread.id, true)}>Resolve without sending</ChromeMenuItem>
+      <ChromeMenuItem onSelect={() => void resolve(thread.id, true)}>{uiText('Resolve without sending')}</ChromeMenuItem>
     </ChromeMenu>
   );
 }

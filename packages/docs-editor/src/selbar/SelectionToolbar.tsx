@@ -5,6 +5,7 @@
  */
 import { Card, ChromeDivider, ChromePopover, ToolButton } from '@openartifactsai/editor-kit/react';
 import { ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react';
+import { uiText } from '@openartifactsai/ui/language';
 import type { EditorState } from 'prosemirror-state';
 import { TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -173,7 +174,7 @@ function SelectionBar({ view, state, offered, formatting, menuOpen, onMenu, onFo
         key="format-panel"
         size="md"
         tipSide={side}
-        label="Format"
+        label={uiText('Format')}
         pressed={formatPanelOpen}
         data-testid="selbar-format"
         icon={<span className="text-[12px] font-semibold leading-none tracking-tight">Aa</span>}
@@ -228,7 +229,7 @@ function SelectionBar({ view, state, offered, formatting, menuOpen, onMenu, onFo
     <Card
       ref={bar}
       role="toolbar"
-      aria-label="Formatting"
+      aria-label={uiText('Formatting')}
       data-selbar=""
       className="absolute z-30 w-max !gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]"
       style={{ left: placement?.left ?? 0, top: placement?.top ?? 0, maxWidth: placement?.maxWidth, visibility: placement ? 'visible' : 'hidden' }}
@@ -240,19 +241,19 @@ function SelectionBar({ view, state, offered, formatting, menuOpen, onMenu, onFo
       }}
     >
       {touch && scrollState.left ? (
-        <ToolButton size="md" tipSide={side} label="Scroll toolbar left" icon={<ChevronLeft className="size-4" />} onClick={() => scrollBy(-160)} />
+        <ToolButton size="md" tipSide={side} label={uiText('Scroll toolbar left')} icon={<ChevronLeft className="size-4" />} onClick={() => scrollBy(-160)} />
       ) : null}
       {formatting && <PhoneWritingMenu hold={hold} />}
       {row(controls.slice(0, limit))}
       {touch && scrollState.right ? (
-        <ToolButton size="md" tipSide={side} label="Scroll toolbar right" icon={<ChevronRight className="size-4" />} onClick={() => scrollBy(160)} />
+        <ToolButton size="md" tipSide={side} label={uiText('Scroll toolbar right')} icon={<ChevronRight className="size-4" />} onClick={() => scrollBy(160)} />
       ) : null}
       {limit < controls.length && (
         <ChromePopover
-          trigger={<ToolButton size="md" label="More formatting" icon={<Ellipsis />} tipSide={side} />}
+          trigger={<ToolButton size="md" label={uiText('More formatting')} icon={<Ellipsis />} tipSide={side} />}
           side={side}
           align="end"
-          label="More formatting"
+          label={uiText('More formatting')}
           mark="data-selbar-more"
           onOpenChange={open => onMenu('more', open)}
           popupBase="flex max-w-[calc(100vw-16px)] items-center gap-0.5 overflow-x-auto rounded-[12px] bg-chrome p-1 text-chrome-fg outline-none [scrollbar-width:none]"

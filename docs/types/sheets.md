@@ -42,6 +42,7 @@ Or start with no agent: on the home page, click the **Sheets** tile under **Make
 - **Audit changes**: Inspect version history or cell-level history to see how a number changed.
 - **Bring a Claude spreadsheet over**: A spreadsheet on claude.ai (Sheets) cannot be copied from its link: its cells stay on claude.ai, and its link shares only Claude's editor. Export it from its Export menu as Excel (`.xlsx`) or CSV. Here, **Import CSV** in the add-sheet menu (the list button at the bottom left), or a CSV dropped on the sheet, makes each CSV a sheet, its formulas coming over as their values; **Import from Excel** in the same menu takes the `.xlsx` and asks an agent to bring it in.
 - **Export**: Open **Share → Export** to download an Excel (`.xlsx`) workbook or a worksheet as CSV.
+- **Interface language** follows the browser's language: English and Simplified Chinese. [Settings → Language](../settings.md#settings-on-the-home-page), or `?lang=zh-CN` or `?lang=en` on the sheet's address, chooses one. Cells, sheet names, function names and formulas stay as they are.
 
 ## How to use (for agents)
 

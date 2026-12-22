@@ -17,26 +17,27 @@ import { offerKeptText } from '../saving/kept-offer.ts';
 import { onTakenText } from '../app/doc-client.ts';
 import { DocTitle } from '../topbar/DocTitle.tsx';
 import { Slot } from './Slot.tsx';
+import { uiText } from '@openartifactsai/ui/language';
 
 type SaveChip = SyncStatus | 'opening' | 'readOnly';
 
 /** What the chip says on screen; the states left out are not shown. */
 const SHOWN: Partial<Record<SaveChip, string>> = {
-  unsaved: 'Unsaved changes',
-  reconnecting: 'Reconnecting…',
-  stopped: 'Changes can’t be saved',
+  unsaved: uiText('Unsaved changes'),
+  reconnecting: uiText('Reconnecting…'),
+  stopped: uiText('Changes can’t be saved'),
 };
 
 /** What screen readers are told. */
 const SPOKEN: Record<SaveChip, string> = {
-  opening: 'Opening…',
-  saving: 'Saving…',
-  syncing: 'Syncing…',
-  saved: 'All changes saved',
-  unsaved: 'Unsaved changes',
-  reconnecting: 'Reconnecting…',
-  stopped: 'Changes can’t be saved',
-  readOnly: 'Read only',
+  opening: uiText('Opening…'),
+  saving: uiText('Saving…'),
+  syncing: uiText('Syncing…'),
+  saved: uiText('All changes saved'),
+  unsaved: uiText('Unsaved changes'),
+  reconnecting: uiText('Reconnecting…'),
+  stopped: uiText('Changes can’t be saved'),
+  readOnly: uiText('Read only'),
 };
 
 /** How long a quiet state has to last before it is read out, so typing doesn't set off "Saving…, saved" each time. */

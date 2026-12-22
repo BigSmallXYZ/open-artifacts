@@ -1,6 +1,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { Card, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, TipButton, useExportAllowed } from '@openartifactsai/editor-kit/react';
 import { Button, Dialog, isComposingKey, toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { AlignCenter, AlignLeft, AlignRight, Copy, Download, Maximize2, MessageSquare, MoreHorizontal, Pencil, Sparkles, Table2, Trash2 } from 'lucide-react';
 import { NodeSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -52,20 +53,20 @@ function EditLabel({ label, close, refresh, writable }: { label: Label; close: (
         },
       });
       refresh();
-      announce('Label updated');
+      announce(uiText('Label updated'));
       close();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Couldn’t update the label.');
+      setError(reason instanceof Error ? reason.message : uiText('Couldn’t update the label.'));
       setBusy(false);
     }
   };
   return (
-    <Dialog open title="Edit text" description="Change this label wherever the chart or diagram appears." onOpenChange={open => { if (!open) close(); }}
+    <Dialog open title={uiText('Edit text')} description={uiText('Change this label wherever the chart or diagram appears.')} onOpenChange={open => { if (!open) close(); }}
       footer={<>
-        <Button onClick={close}>Cancel</Button>
-        <Button variant="primary" disabled={!allowed} onClick={() => void save()}>Save</Button>
+        <Button onClick={close}>{uiText('Cancel')}</Button>
+        <Button variant="primary" disabled={!allowed} onClick={() => void save()}>{uiText('Save')}</Button>
       </>}>
-      <input autoFocus aria-label="Label text" value={value} disabled={busy} maxLength={1024}
+      <input autoFocus aria-label={uiText('Label text')} value={value} disabled={busy} maxLength={1024}
         className="block w-full rounded-control border border-line bg-surface-2 px-2 py-1.5 text-sm text-fg outline-none focus:border-accent"
         onFocus={event => event.currentTarget.select()}
         onChange={event => setValue(event.target.value)}
@@ -108,7 +109,7 @@ function EmbedResizeHandles({ box, drawing, data, onResize }: {
     const limit = (value: number) => horizontal
       ? Math.min(MAX_EMBED_WIDTH, Math.max(MIN_EMBED_WIDTH, Math.round(value)))
       : Math.min(MAX_EMBED_HEIGHT, Math.max(MIN_EMBED_HEIGHT, Math.round(value)));
-    const commit = (value: number) => onResize(axis, value, `Embed ${axis} ${value} pixels`);
+    const commit = (value: number) => onResize(axis, value, horizontal ? uiFormat`Embed width ${value} pixels` : uiFormat`Embed height ${value} pixels`);
     const finish = (event: HandleEvent) => {
       const start = drag.current;
       if (start?.pointer !== event.pointerId) return;
@@ -122,7 +123,7 @@ function EmbedResizeHandles({ box, drawing, data, onResize }: {
     return (
       <button
         type="button"
-        aria-label={`Resize embed ${axis}`}
+        aria-label={horizontal ? uiText('Resize embed width') : uiText('Resize embed height')}
         data-testid={`resize-embed-${axis}`}
         className={`doc-embed-resize doc-embed-resize-${axis}`}
         style={horizontal
@@ -195,31 +196,31 @@ function WidgetMenuItems({ drawing, noun, anchor, editData, size, remove }: Widg
       return [<ChromeMenuItem key={key} icon={<Icon className="size-4" />} onSelect={() => action.run(anchor())}>{action.label}</ChromeMenuItem>];
     }),
     [
-      editData && <ChromeMenuItem key="data" icon={<Table2 className="size-4" />} onSelect={editData}>Edit data</ChromeMenuItem>,
+      editData && <ChromeMenuItem key="data" icon={<Table2 className="size-4" />} onSelect={editData}>{uiText('Edit data')}</ChromeMenuItem>,
       canCopyImages() && (
         <ChromeMenuItem key="copy" icon={<Copy className="size-4" />} disabled={!drawn} onSelect={() => copyWidgetPicture(drawing.picture(), noun)}>
-          Copy as image
+          {uiText('Copy as image')}
         </ChromeMenuItem>
       ),
       allowed && mayExportDoc() && (
         <ChromeMenuItem key="download" icon={<Download className="size-4" />} disabled={!drawn} onSelect={() => downloadWidgetPicture(drawing.picture(), noun, tabName())}>
-          Download as PNG
+          {uiText('Download as PNG')}
         </ChromeMenuItem>
       ),
     ].filter(Boolean),
     size
       ? [
-          <ChromeSubmenu key="size" label={`Set ${noun} size`} icon={<Maximize2 className="size-4" />} mark="data-visual-bar">
+          <ChromeSubmenu key="size" label={noun === 'chart' ? uiText('Set chart size') : uiText('Set widget size')} icon={<Maximize2 className="size-4" />} mark="data-visual-bar">
             {IMAGE_SIZES.map(row => (
               <ChromeMenuItem key={row.width} checked={size.at === row.width} onSelect={() => size.set(row.width)}>
                 {row.label}
               </ChromeMenuItem>
             ))}
           </ChromeSubmenu>,
-          <ChromeMenuItem key="wide" checked={size.wide} onSelect={size.toggleWide}>Full page width</ChromeMenuItem>,
+          <ChromeMenuItem key="wide" checked={size.wide} onSelect={size.toggleWide}>{uiText('Full page width')}</ChromeMenuItem>,
         ]
       : [],
-    remove ? [<ChromeMenuItem key="delete" danger icon={<Trash2 className="size-4" />} onSelect={remove}>Delete {noun}</ChromeMenuItem>] : [],
+    remove ? [<ChromeMenuItem key="delete" danger icon={<Trash2 className="size-4" />} onSelect={remove}>{noun === 'chart' ? uiText('Delete chart') : uiText('Delete widget')}</ChromeMenuItem>] : [],
   ];
   return groups.filter(group => group.length).map((group, index) => (
     <Fragment key={index}>
@@ -247,11 +248,11 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
   const size = wide ? null : (sizeOf(data.width) ?? 'full');
   const sourceLabel = part && 'row' in part ? label : null;
   const hasInlineData = useMemo(() => item && publicationData(item).length > 0, [item]);
-  const toggleWide = () => (wide ? update('width', 'full', 'Full page width removed') : update('width', WIDE_WIDGET, 'Widget set to full page width'));
+  const toggleWide = () => (wide ? update('width', 'full', uiText('Full page width removed')) : update('width', WIDE_WIDGET, uiText('Widget set to full page width')));
   const update = (key: 'width' | 'height' | 'align', value: string | number, words: string) => {
     const { selection, tr } = view.state;
     if (!editing || !(selection instanceof NodeSelection) || selection.node !== selected.node)
-      return void toast.add({ title: 'The widget changed or was deleted.' });
+      return void toast.add({ title: uiText('The widget changed or was deleted.') });
     const pos = selection.from;
     if (data[key] !== value) {
       tr.setNodeAttribute(pos, 'data', { ...data, [key]: value });
@@ -268,7 +269,7 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
     else tr.deleteSelection();
     view.dispatch(tr.setMeta(FROM_BLOCK_MENU, true).scrollIntoView());
     view.focus();
-    announce(noun === 'chart' ? 'Chart deleted' : 'Widget deleted');
+    announce(noun === 'chart' ? uiText('Chart deleted') : uiText('Widget deleted'));
   };
   const menu = (anchor: () => HTMLElement) => (
     <WidgetMenuItems
@@ -276,13 +277,13 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
       noun={noun}
       anchor={anchor}
       editData={ownsSource && item != null && hasInlineData ? () => setEditData(item) : null}
-      size={editing ? { at: size, wide, set: width => update('width', width, `Size set to ${IMAGE_SIZES.find(row => row.width === width)!.label}`), toggleWide } : null}
+      size={editing ? { at: size, wide, set: width => update('width', width, uiFormat`Size set to ${IMAGE_SIZES.find(row => row.width === width)!.label}`), toggleWide } : null}
       remove={writable ? remove : null}
     />
   );
   return (
     <>
-      <Card ref={bar} role="toolbar" aria-label="Widget actions" data-visual-bar=""
+      <Card ref={bar} role="toolbar" aria-label={uiText('Widget actions')} data-visual-bar=""
         className="absolute z-30 flex max-w-[calc(100%-12px)] flex-col items-center gap-1 p-1"
         style={{ left: `clamp(min(50%, 136px), ${box.left + box.width / 2}px, max(50%, 100% - 136px))`, top: box.top - 8, transform: 'translate(-50%, -100%)' }}
         onMouseDown={event => event.preventDefault()}
@@ -290,12 +291,12 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
         {sourceLabel && <div className="max-w-60 truncate px-1 text-xs" title={sourceLabel}>{sourceLabel}</div>}
         <div className="flex items-center">
           {editing && item?.visual != null && part && 'text' in part && (
-            <TipButton square tip="Edit text" aria-label="Edit text" onClick={() => setEdit({ id: part.text, text: label ?? '', item })}>
+            <TipButton square tip={uiText('Edit text')} aria-label={uiText('Edit text')} onClick={() => setEdit({ id: part.text, text: label ?? '', item })}>
               <Pencil className="size-4" />
             </TipButton>
           )}
           {ownsSource && item != null && hasInlineData && (
-            <TipButton square tip="Edit data" aria-label="Edit data" data-testid="visual-edit-data" onClick={() => setEditData(item)}>
+            <TipButton square tip={uiText('Edit data')} aria-label={uiText('Edit data')} data-testid="visual-edit-data" onClick={() => setEditData(item)}>
               <Table2 className="size-4" />
             </TipButton>
           )}
@@ -305,18 +306,18 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
             </TipButton>
           )}
           {editing && (
-            <ChromeMenu mark="data-visual-bar" tip={{ label: 'Align' }} trigger={<ChromeButton square aria-label="Align"><Align className="size-4" /></ChromeButton>}>
+            <ChromeMenu mark="data-visual-bar" tip={{ label: uiText('Align') }} trigger={<ChromeButton square aria-label={uiText('Align')}><Align className="size-4" /></ChromeButton>}>
               {IMAGE_ALIGNS.map(row => <ChromeMenuItem key={row.value} checked={(data.align ?? 'left') === row.value} onSelect={() => update('align', row.value, row.label)}>{row.label}</ChromeMenuItem>)}
             </ChromeMenu>
           )}
-          {canComment() && <TipButton square tip="Comment" aria-label="Comment" onClick={() => void commentOnSelection()}><MessageSquare className="size-4" /></TipButton>}
-          <ChromeMenu mark="data-visual-bar" align="end" tip={{ label: 'More actions' }} trigger={<ChromeButton square aria-label="More actions"><MoreHorizontal className="size-4" /></ChromeButton>}>
+          {canComment() && <TipButton square tip={uiText('Comment')} aria-label={uiText('Comment')} onClick={() => void commentOnSelection()}><MessageSquare className="size-4" /></TipButton>}
+          <ChromeMenu mark="data-visual-bar" align="end" tip={{ label: uiText('More actions') }} trigger={<ChromeButton square aria-label={uiText('More actions')}><MoreHorizontal className="size-4" /></ChromeButton>}>
             {menu(() => bar.current ?? drawing.dom)}
           </ChromeMenu>
         </div>
       </Card>
       {menuAt && (
-        <AnchoredMenu left={menuAt.left} top={menuAt.top} open mark="data-visual-bar" label="More actions"
+        <AnchoredMenu left={menuAt.left} top={menuAt.top} open mark="data-visual-bar" label={uiText('More actions')}
           onClose={() => {
             drawing.store.setState({ menuAt: undefined });
             focusTextIfLost(view);

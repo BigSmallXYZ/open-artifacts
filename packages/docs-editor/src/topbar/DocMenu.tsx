@@ -17,6 +17,7 @@ import { LOCK_MENU_WORDS } from '../saving/words.ts';
 import { toggleShortcuts } from './ShortcutsDialog.tsx';
 import { setTopBar } from './store.ts';
 import { countEditor, countLines } from './word-count.ts';
+import { uiText, uiFormat } from '@openartifactsai/ui/language';
 
 const ICON = 'size-4 text-chrome-muted';
 
@@ -33,7 +34,7 @@ export function WordCount(): ReactNode {
     return view?.editable ? countLines(countEditor(view.state, chipWordsOnPage)) : null;
   });
   useEffect(() => {
-    if (lines) announce(`${lines[0]}, ${lines[1]}`);
+    if (lines) announce(uiFormat`${lines[0]}, ${lines[1]}`);
   }, [lines]);
   if (!lines) return null;
   return (
@@ -62,7 +63,7 @@ export function DocMenu({ trigger }: { trigger: ReactElement<Record<string, unkn
           icon={toggleIcon(comments === 'all', <MessagesSquare className={ICON} strokeWidth={1.5} />)}
           onSelect={toggleCommentList}
         >
-          Show all comments
+          {uiText('Show all comments')}
         </ChromeMenuItem>
       ) : null}
       {hasComments ? (
@@ -71,16 +72,16 @@ export function DocMenu({ trigger }: { trigger: ReactElement<Record<string, unkn
           shortcut={`${ALT}⇧C`}
           onSelect={() => setDocs({ comments: comments === 'hidden' ? 'margin' : 'hidden' })}
         >
-          {comments === 'hidden' ? 'Show comments' : 'Hide comments'}
+          {comments === 'hidden' ? uiText('Show comments') : uiText('Hide comments')}
         </ChromeMenuItem>
       ) : null}
       <ChromeMenuItem icon={toggleIcon(history, <History className={ICON} strokeWidth={1.5} />)} onSelect={() => setDocs({ history: !history })}>
-        Version history
+        {uiText('Version history')}
       </ChromeMenuItem>
       {writable || lockable ? <ChromeMenuSeparator /> : null}
       {writable ? (
         <ChromeMenuItem icon={<Pencil className={ICON} strokeWidth={1.5} />} onSelect={() => setTopBar({ renaming: true })}>
-          Rename
+          {uiText('Rename')}
         </ChromeMenuItem>
       ) : null}
       {lockable ? (
@@ -93,7 +94,7 @@ export function DocMenu({ trigger }: { trigger: ReactElement<Record<string, unkn
       ) : null}
       <ChromeMenuSeparator />
       <ChromeMenuItem icon={<Keyboard className={ICON} strokeWidth={1.5} />} shortcut={`${MOD}/`} onSelect={() => toggleShortcuts()}>
-        Keyboard shortcuts
+        {uiText('Keyboard shortcuts')}
       </ChromeMenuItem>
     </ChromeMenu>
   );

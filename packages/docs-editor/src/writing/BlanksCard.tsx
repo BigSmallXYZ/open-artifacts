@@ -1,6 +1,7 @@
 /** Floating popover for filling an active `[blank]` placeholder. */
 import { Card } from '@openartifactsai/editor-kit/react';
 import { isComposingKey } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { currentView } from '../editor/format.ts';
@@ -40,7 +41,7 @@ export function BlanksCard(): ReactNode {
   return (
     <Card
       role="dialog"
-      aria-label="Values for this blank"
+      aria-label={uiText('Values for this blank')}
       data-testid="blanks-card"
       className="fixed z-40 flex min-w-56 max-w-72 flex-col gap-1.5 p-2.5 text-[13px] shadow-chrome-popup"
       style={{
@@ -51,9 +52,9 @@ export function BlanksCard(): ReactNode {
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-medium text-chrome-muted">
           <Sparkles className="size-3.5 text-chrome-accent" />
-          Values for this blank
+          {uiText('Values for this blank')}
         </span>
-        <button type="button" aria-label="Close" className="rounded p-0.5 text-chrome-muted hover:text-chrome-fg" onClick={closeBlankCard}>
+        <button type="button" aria-label={uiText('Close')} className="rounded p-0.5 text-chrome-muted hover:text-chrome-fg" onClick={closeBlankCard}>
           <X className="size-3.5" />
         </button>
       </div>
@@ -61,7 +62,7 @@ export function BlanksCard(): ReactNode {
       {active.loading ? (
         <div className="flex items-center gap-2 py-2 text-xs text-chrome-muted" role="status">
           <LoaderCircle className="size-3.5 animate-spin" />
-          Looking it up\u2026
+          {uiText('Looking it up\u2026')}
         </div>
       ) : active.values.length ? (
         <div className="flex flex-col gap-1">
@@ -78,7 +79,7 @@ export function BlanksCard(): ReactNode {
           ))}
         </div>
       ) : (
-        <p className="py-1 text-xs text-chrome-muted">{active.error || 'Nothing in this Doc fills these.'}</p>
+        <p className="py-1 text-xs text-chrome-muted">{active.error || uiText('Nothing in this Doc fills these.')}</p>
       )}
 
       <div className="my-0.5 h-px bg-chrome-line" />
@@ -88,7 +89,7 @@ export function BlanksCard(): ReactNode {
           className="rounded px-1.5 py-1 text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
           onClick={() => keepBlankAsText(view, active.blank)}
         >
-          Keep as text
+          {uiText('Keep as text')}
         </button>
         {totalBlanks > 1 ? (
           <button
@@ -97,7 +98,7 @@ export function BlanksCard(): ReactNode {
             className="rounded px-1.5 py-1 text-chrome-accent hover:bg-chrome-hover disabled:opacity-50"
             onClick={() => void fillAllBlanks(view)}
           >
-            Fill all blanks ({totalBlanks})
+            {uiFormat`Fill all blanks (${totalBlanks})`}
           </button>
         ) : null}
       </div>

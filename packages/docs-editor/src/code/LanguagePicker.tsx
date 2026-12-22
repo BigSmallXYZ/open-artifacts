@@ -1,6 +1,7 @@
 /** The code block's language button and its filterable list: auto-detect, plain text and each language. */
 import { ChromePopover } from '@openartifactsai/editor-kit/react';
 import { cn } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Check, ChevronDown } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react';
 import { filterLanguages, findLanguage } from './languages.ts';
@@ -31,8 +32,9 @@ export function LanguagePicker({ shown, language, disabled, onPick, onClose }: L
   const current = findLanguage(language)?.key ?? (language ? language : null);
   const choices = useMemo<Choice[]>(() => {
     const languages = filterLanguages(query).map(item => ({ key: item.key, label: item.label }));
-    const auto = !query.trim() || 'auto'.startsWith(query.trim().toLowerCase());
-    return auto ? [{ key: null, label: 'auto' }, ...languages] : languages;
+    const wanted = query.trim().toLowerCase();
+    const auto = !wanted || 'auto'.startsWith(wanted) || uiText('auto').startsWith(wanted);
+    return auto ? [{ key: null, label: uiText('auto') }, ...languages] : languages;
   }, [query]);
 
   const change = (next: boolean) => {
@@ -62,8 +64,8 @@ export function LanguagePicker({ shown, language, disabled, onPick, onClose }: L
     <button
       type="button"
       disabled={disabled}
-      aria-label={`${shown}, language`}
-      title={disabled ? undefined : 'Set language'}
+      aria-label={uiFormat`${shown}, language`}
+      title={disabled ? undefined : uiText('Set language')}
       className="inline-flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-chrome-muted outline-none hover:bg-chrome-hover hover:text-chrome-fg focus-visible:outline-2 focus-visible:outline-chrome-focus disabled:pointer-events-none data-[popup-open]:bg-chrome-hover"
     >
       <span>{shown}</span>
@@ -72,16 +74,16 @@ export function LanguagePicker({ shown, language, disabled, onPick, onClose }: L
   );
   if (disabled) return button;
   return (
-    <ChromePopover trigger={button} side="bottom" align="start" gap={4} open={open} onOpenChange={change} label="Set language" className="w-56 p-1.5">
+    <ChromePopover trigger={button} side="bottom" align="start" gap={4} open={open} onOpenChange={change} label={uiText('Set language')} className="w-56 p-1.5">
       <input
         autoFocus
         value={query}
         role="combobox"
-        aria-label="Language"
+        aria-label={uiText('Language')}
         aria-controls={listId}
         aria-expanded="true"
         aria-activedescendant={choices[active] ? `${listId}-${active}` : undefined}
-        placeholder="Language"
+        placeholder={uiText('Language')}
         onChange={event => {
           setQuery(event.target.value);
           setActive(0);
@@ -89,7 +91,7 @@ export function LanguagePicker({ shown, language, disabled, onPick, onClose }: L
         onKeyDown={keyDown}
         className="mb-1 h-7 w-full rounded-[8px] bg-chrome-hover px-2 text-[13px] text-chrome-fg outline-none placeholder:text-chrome-muted"
       />
-      <div id={listId} role="listbox" aria-label="Language" className="overflow-y-auto" style={{ maxHeight: LIST_MAX_HEIGHT }}>
+      <div id={listId} role="listbox" aria-label={uiText('Language')} className="overflow-y-auto" style={{ maxHeight: LIST_MAX_HEIGHT }}>
         {choices.map((choice, index) => (
           <div
             key={choice.key ?? 'auto'}
@@ -105,7 +107,7 @@ export function LanguagePicker({ shown, language, disabled, onPick, onClose }: L
             {choice.label}
           </div>
         ))}
-        {choices.length === 0 ? <div className="px-2 py-1.5 text-[13px] text-chrome-muted">No languages match</div> : null}
+        {choices.length === 0 ? <div className="px-2 py-1.5 text-[13px] text-chrome-muted">{uiText('No languages match')}</div> : null}
       </div>
     </ChromePopover>
   );

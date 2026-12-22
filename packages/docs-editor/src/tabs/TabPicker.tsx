@@ -1,6 +1,7 @@
 /** The page's tab readout and compact tab picker. A pinned list leaves just its placement switch in the menu. */
 import { ChromeButton, ChromePopover, PanelEdge, usePanelWidth } from '@openartifactsai/editor-kit/react';
 import { cn, SwitchInput } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { PHONE_QUERY, useMedia } from '../app/media.ts';
@@ -31,9 +32,9 @@ export function TabPicker(): ReactNode {
 
   const trigger = (
     <ChromeButton
-      aria-label={name ? `Tabs, ${name}` : 'Tabs'}
+      aria-label={name ? uiFormat`Tabs, ${name}` : uiText('Tabs')}
       aria-description={changed ? (name ? TAB_CHANGED_WORDS.elsewhere(name) : TAB_CHANGED_WORDS.some) : undefined}
-      title="Document tabs"
+      title={uiText('Document tabs')}
       data-testid="tab-rail-trigger"
       className="min-w-0 max-w-64 shrink gap-1.5 px-2 data-[popup-open]:bg-[color-mix(in_srgb,var(--doc-fg)_10%,transparent)]"
     >
@@ -48,7 +49,7 @@ export function TabPicker(): ReactNode {
           {names.size}
         </span>
       )}
-      <span data-readout-name="" dir="auto" className="min-w-0 max-w-40 truncate">{name ?? 'Tabs'}</span>
+      <span data-readout-name="" dir="auto" className="min-w-0 max-w-40 truncate">{name ?? uiText('Tabs')}</span>
       <ChevronDown className="size-3.5 shrink-0 text-chrome-muted" strokeWidth={2} />
     </ChromeButton>
   );
@@ -59,7 +60,7 @@ export function TabPicker(): ReactNode {
       side="bottom"
       align="start"
       gap={3}
-      label="Tabs panel"
+      label={uiText('Tabs panel')}
       open={open}
       onOpenChange={next => setTabsUi(next ? { pickerOpen: true, error: null } : { pickerOpen: false, renaming: null })}
       initialFocus={by => by === 'keyboard' ? document.querySelector<HTMLElement>('[data-tabs-list="menu"] [aria-current="page"]') : false}
@@ -75,7 +76,7 @@ export function TabPicker(): ReactNode {
         </>
       )}
       {writable && !phone && <ShowOnPageRow />}
-      <PanelEdge label="Resize tabs panel" side="right" width={panel.width} min={PANEL_MIN} max={PANEL_MAX} onResize={panel.resize} onReset={panel.reset} />
+      <PanelEdge label={uiText('Resize tabs panel')} side="right" width={panel.width} min={PANEL_MIN} max={PANEL_MAX} onResize={panel.resize} onReset={panel.reset} />
     </ChromePopover>
   );
 }
@@ -86,12 +87,12 @@ function ShowOnPageRow(): ReactNode {
   return (
     <div data-testid="tabs-place-row" className="shrink-0">
       <label className="flex h-7 cursor-pointer items-center justify-between gap-3 rounded-[8px] px-2.5 hover:bg-chrome-hover pointer-coarse:h-10">
-        Show on page
-        <SwitchInput aria-label="Show on page" checked={on} onChange={next => void writeDisplay('tabsLocation', next ? 'left' : 'menu')} />
+        {uiText('Show on page')}
+        <SwitchInput aria-label={uiText('Show on page')} checked={on} onChange={next => void writeDisplay('tabsLocation', next ? 'left' : 'menu')} />
       </label>
       {on && !fits && (
         <p role="status" className="px-2.5 pb-1 text-[12px] leading-4 text-chrome-muted">
-          Tabs show beside the text once this Doc has two tabs or two headings.
+          {uiText('Tabs show beside the text once this Doc has two tabs or two headings.')}
         </p>
       )}
     </div>

@@ -1,18 +1,20 @@
 /** The line at the foot of the page after a decision ("Suggestion accepted"), with Undo while it can be taken back. */
 import { ChromeButton } from '@openartifactsai/editor-kit/react';
 import { announce } from '@openartifactsai/editor-kit';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useEditor } from '../editor/format.ts';
 import { formatChord } from '../selbar/chords.ts';
 import { undoLastDecision } from './decide.ts';
 import { editSerialOf } from './plugin.ts';
-import { setSuggest, useSuggest } from './store.ts';
+import { setSuggest, useSuggest, type Verdict } from './store.ts';
 
 const SHOWN_MS = 8000;
 
-const PAST = { accept: 'accepted', reject: 'rejected', withdraw: 'rejected' } as const;
-export const undoGoneSaid = (verdict: keyof typeof PAST): string => `Undo button gone for the ${PAST[verdict]} suggestions.`;
-export const undoOfferedSaid = (verdict: keyof typeof PAST): string => `Undo button available for the ${PAST[verdict]} suggestions.`;
+export const undoGoneSaid = (verdict: Verdict): string =>
+  verdict === 'accept' ? uiText('Undo button gone for the accepted suggestions.') : uiText('Undo button gone for the rejected suggestions.');
+export const undoOfferedSaid = (verdict: Verdict): string =>
+  verdict === 'accept' ? uiText('Undo button available for the accepted suggestions.') : uiText('Undo button available for the rejected suggestions.');
 
 export function DecisionNotice(): ReactNode {
   const notice = useSuggest(state => state.notice);
@@ -50,8 +52,8 @@ export function DecisionNotice(): ReactNode {
       >
         <span className="min-w-0 truncate">{notice.text}</span>
         {notice.undo && canUndo ? (
-          <ChromeButton className="text-tip-fg hover:bg-white/15" title={`Undo (${formatChord('Mod-z')})`} onClick={() => void undoLastDecision()}>
-            Undo
+          <ChromeButton className="text-tip-fg hover:bg-white/15" title={uiFormat`Undo (${formatChord('Mod-z')})`} onClick={() => void undoLastDecision()}>
+            {uiText('Undo')}
           </ChromeButton>
         ) : (
           <span className="w-1.5" />

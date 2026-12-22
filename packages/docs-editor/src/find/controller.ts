@@ -20,9 +20,10 @@ import { chipNamesKey } from './other-tabs.ts';
 import { type FindMeta, findKey, findState } from './plugin.ts';
 import { type ChipWords, type ReplaceOutcome, planReplace, writeReplacements } from './search.ts';
 import { getFindBar, setFindBar } from './store.ts';
+import { dateLocale } from '../i18n/dates.ts';
 
 /** A chip's words as the editor shows them now. */
-export const chipWordsOnPage: ChipWords = node => (isChipKind(node.type.name) ? chipText(node.type.name, node.attrs, pageChips) : null);
+export const chipWordsOnPage: ChipWords = node => (isChipKind(node.type.name) ? chipText(node.type.name, node.attrs, pageChips, { locale: dateLocale() }) : null);
 
 const send = (view: EditorView, meta: FindMeta) => view.dispatch(view.state.tr.setMeta(findKey, meta).setMeta('addToHistory', false));
 

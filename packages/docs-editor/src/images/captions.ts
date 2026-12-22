@@ -4,6 +4,7 @@
  * paragraphs. Pictures beside words, in headings or in cells have none.
  */
 import { announce } from '@openartifactsai/editor-kit';
+import { uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode } from 'prosemirror-model';
 import { type Command, type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
@@ -14,11 +15,11 @@ import { suggesting } from '../editor/style-keys.ts';
 const nodes = schema.nodes;
 
 export const CAPTION_WORDS = {
-  add: 'Add caption',
-  edit: 'Edit caption',
-  remove: 'Remove caption',
-  placeholder: 'Write a caption',
-  removed: 'Caption removed',
+  add: uiText('Add caption'),
+  edit: uiText('Edit caption'),
+  remove: uiText('Remove caption'),
+  placeholder: uiText('Write a caption'),
+  removed: uiText('Caption removed'),
 } as const;
 
 /** Where a picture's caption stands: the figure it heads, the line it sits on. */

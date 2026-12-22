@@ -3,6 +3,7 @@ import { blobRef, hostedVideoOf } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
 import { closeHistory, redoDepth } from 'prosemirror-history';
 import { toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import type { Attrs, Node as PMNode } from 'prosemirror-model';
 import { type Command, NodeSelection, Selection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -64,11 +65,11 @@ function update(view: EditorView, pos: number, attrs: Attrs): void {
 export function setImageSize(target: ImageTarget, size: ImageSize): void {
   const found = findTarget(target);
   if (!found) {
-    toast.add({ title: 'Couldn’t set the size. The image or video was changed or deleted.' });
+    toast.add({ title: uiText('Couldn’t set the size. The image or video was changed or deleted.') });
     return;
   }
   if (found.node.attrs.width !== size) update(found.view, found.pos, { width: size });
-  announce(`Size set to ${sizeLabel(size)}`);
+  announce(uiFormat`Size set to ${sizeLabel(size)}`);
   found.view.focus();
 }
 
@@ -76,9 +77,9 @@ export function setImageSize(target: ImageTarget, size: ImageSize): void {
 export type ImageAlign = 'left' | 'center' | 'right';
 
 export const IMAGE_ALIGNS: ReadonlyArray<{ value: ImageAlign; label: string }> = [
-  { value: 'left', label: 'Align left' },
-  { value: 'center', label: 'Align center' },
-  { value: 'right', label: 'Align right' },
+  { value: 'left', label: uiText('Align left') },
+  { value: 'center', label: uiText('Align center') },
+  { value: 'right', label: uiText('Align right') },
 ];
 
 export function imageAlignOf(node: PMNode | null | undefined): ImageAlign {
@@ -121,7 +122,7 @@ export function deleteImage(target: ImageTarget): void {
   tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos, tr.doc.content.size))));
   view.dispatch(tr.scrollIntoView().setMeta(REMOVAL_SAID, true));
   view.focus();
-  announce(showsVideo(node.attrs) ? 'Video removed' : 'Image removed');
+  announce(showsVideo(node.attrs) ? uiText('Video removed') : uiText('Image removed'));
 }
 
 export function openAltText(target: ImageTarget): void {
@@ -136,12 +137,12 @@ export function saveAltText(target: ImageTarget, text: string): boolean {
   if (!alt) return false;
   const found = findTarget(target);
   if (!found) {
-    toast.add({ title: 'Couldn’t save alt text. The image was removed.' });
+    toast.add({ title: uiText('Couldn’t save alt text. The image was removed.') });
     return true;
   }
   if (found.node.attrs.alt !== alt) update(found.view, found.pos, { alt: alt.slice(0, ALT_MAX) });
   found.view.focus();
-  announce('Alt text saved');
+  announce(uiText('Alt text saved'));
   return true;
 }
 
@@ -159,13 +160,13 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** Said when a crop stays a frame over the whole picture, whose cut-out part can still be fetched. */
-export const CROP_KEPT_WHOLE = 'People who can\u2019t edit this document might not see this image until you remove the part the crop hides.';
+export const CROP_KEPT_WHOLE = uiText('People who can\u2019t edit this document might not see this image until you remove the part the crop hides.');
 
 /** Said once the hidden part of a cropped image has been stripped into a new file. */
-export const HIDDEN_PART_REMOVED = 'Hidden part removed. Editors can still see it in Crop.';
+export const HIDDEN_PART_REMOVED = uiText('Hidden part removed. Editors can still see it in Crop.');
 
 /** Said when the cut file came back for a picture that had changed meanwhile. */
-export const CROP_NOT_APPLIED = 'Your crop wasn’t applied. Try again.';
+export const CROP_NOT_APPLIED = uiText('Your crop wasn’t applied. Try again.');
 
 /** Pictures a crop cut, by the file they were cut to: the whole picture's file, its size and the crop, so cropping again starts from all of it. */
 const cutFrom = new Map<string, { blob: string; natural: { w: number; h: number }; crop: CropRect; mime: string | null }>();
@@ -244,7 +245,7 @@ async function cropAgain(target: ImageTarget, whole: WholePicture, crop: CropRec
     return;
   }
   update(found.view, found.pos, { blob: cut.ref, mime: cut.mime, crop: null, width, dims: pixelDims(whole.natural.w * crop.w, whole.natural.h * crop.h) });
-  announce('Image cropped');
+  announce(uiText('Image cropped'));
 }
 
 /** The picture's cropped part as bytes of `type`. */
@@ -268,14 +269,14 @@ export function copyImage(target: ImageTarget): void {
   if (!found) return;
   const src = mediaSrc(found.node.attrs);
   if (!src || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
-    toast.add({ title: 'Couldn’t copy the image' });
+    toast.add({ title: uiText('Couldn’t copy the image') });
     return;
   }
   // The bytes are handed over as a promise, so the write still counts as part of the click.
   const item = new ClipboardItem({ 'image/png': pngOf(src, cropOf(found.node.attrs.crop)) });
   navigator.clipboard.write([item]).then(
-    () => announce('Image copied'),
-    () => toast.add({ title: 'Couldn’t copy the image' }),
+    () => announce(uiText('Image copied')),
+    () => toast.add({ title: uiText('Couldn’t copy the image') }),
   );
 }
 
@@ -305,7 +306,7 @@ export function openPictureMenu(view: EditorView, target: ImageTarget, at: { lef
 
 /* -------------------------------- view larger -------------------------------- */
 
-const VIEW_FAILED = 'Couldn’t open the image. Try again.';
+const VIEW_FAILED = uiText('Couldn’t open the image. Try again.');
 
 /** Whether the picture can be shown larger: it has an address to show. */
 export function canViewLarger(node: PMNode | null | undefined): boolean {
@@ -348,7 +349,7 @@ export function closePictureView(failed = false): void {
 
 /* -------------------------------- download -------------------------------- */
 
-const DOWNLOAD_FAILED = 'Couldn’t download the image. Try again.';
+const DOWNLOAD_FAILED = uiText('Couldn’t download the image. Try again.');
 /** How long a picture may take before the page says it is working on it. */
 const PREPARING_AFTER_MS = 600;
 let preparing = false;
@@ -401,7 +402,7 @@ export async function offerImageDownload(make: () => Promise<{ name: string; blo
     return;
   }
   preparing = true;
-  const waiting = setTimeout(() => showDownloadToast({ title: 'Preparing your image…', timeout: 0 }), PREPARING_AFTER_MS);
+  const waiting = setTimeout(() => showDownloadToast({ title: uiText('Preparing your image…'), timeout: 0 }), PREPARING_AFTER_MS);
   try {
     const file = await make();
     clearTimeout(waiting);
@@ -412,11 +413,11 @@ export async function offerImageDownload(make: () => Promise<{ name: string; blo
       taken = true;
       if (shown) toast.close(shown);
       save(name, file.blob).then(
-        () => showDownloadToast({ title: 'Image downloaded', type: 'success' }),
+        () => showDownloadToast({ title: uiText('Image downloaded'), type: 'success' }),
         () => showDownloadToast({ title: DOWNLOAD_FAILED, type: 'error' }),
       );
     };
-    showDownloadToast({ title: 'Image ready', description: name, actionProps: { children: 'Download', onClick: take } });
+    showDownloadToast({ title: uiText('Image ready'), description: name, actionProps: { children: uiText('Download'), onClick: take } });
   } catch {
     clearTimeout(waiting);
     showDownloadToast({ title: DOWNLOAD_FAILED, type: 'error' });
@@ -440,7 +441,7 @@ export function startCrop(target: ImageTarget): boolean {
   const natural = whole?.natural ?? naturalOf(node, img);
   const src = whole ? mediaSrc({ blob: whole.blob }) : mediaSrc(node.attrs);
   if (!dom || !page || !natural || !src) {
-    toast.add({ title: 'Can’t crop the image yet. Try again in a moment.' });
+    toast.add({ title: uiText('Can’t crop the image yet. Try again in a moment.') });
     return false;
   }
   const box = dom.getBoundingClientRect();
@@ -461,7 +462,7 @@ export function startCrop(target: ImageTarget): boolean {
       ...(whole ? { from: whole.blob } : {}),
     },
   });
-  announce('Crop mode. Arrows move the image, plus and minus zoom, Tab picks an edge. Enter or Escape saves. Undo cancels.');
+  announce(uiText('Crop mode. Arrows move the image, plus and minus zoom, Tab picks an edge. Enter or Escape saves. Undo cancels.'));
   return true;
 }
 
@@ -507,7 +508,7 @@ export async function removeHiddenCropPart(target: ImageTarget): Promise<boolean
 export function cancelCrop(): void {
   if (!getImages().crop) return;
   endCrop();
-  announce('Cropping cancelled.');
+  announce(uiText('Cropping cancelled.'));
 }
 
 /** Keeps the crop set in crop mode. */
@@ -519,7 +520,7 @@ export function applyCrop(): void {
   const before = storedCrop(session.entry);
   if (!found) {
     endCrop();
-    toast.add({ title: 'Couldn’t apply the crop' });
+    toast.add({ title: uiText('Couldn’t apply the crop') });
     return;
   }
   const { node } = found;
@@ -527,7 +528,7 @@ export function applyCrop(): void {
   const own: WholePicture | null = typeof node.attrs.blob === 'string' ? { blob: node.attrs.blob, natural: session.natural, mime: typeof node.attrs.mime === 'string' ? node.attrs.mime : null, name } : null;
   if (sameCrop(crop, before)) {
     endCrop();
-    announce('Crop unchanged');
+    announce(uiText('Crop unchanged'));
     // A crop that was only a frame (an older one, the agent's, or one whose cut failed) is cut on the way out.
     const shown = cropOf(node.attrs.crop);
     if (shown && own && !session.from && !uncut.has(own.blob) && !suggestingNow()) void cutToCrop(session.tab, own, shown, true);
@@ -545,7 +546,7 @@ export function applyCrop(): void {
   update(found.view, found.pos, { crop, dims, width, ...(whole ? { blob: whole.blob, mime: whole.mime } : {}) });
   endCrop();
   const smaller = !!crop && crop.w < session.entry.w;
-  announce(crop ? (smaller ? 'Image cropped, now smaller on the page' : 'Image cropped') : 'Crop removed');
+  announce(crop ? (smaller ? uiText('Image cropped, now smaller on the page') : uiText('Image cropped')) : uiText('Crop removed'));
   // In Suggesting mode the crop is refused, so there is nothing to cut.
   const kept = found.view.state.doc.nodeAt(found.pos);
   if (crop && own && kept?.attrs.blob === own.blob && sameCrop(cropOf(kept.attrs.crop), crop)) void cutToCrop(session.tab, own, crop, false);

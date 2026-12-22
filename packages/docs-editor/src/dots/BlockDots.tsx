@@ -26,6 +26,7 @@ import { schema } from '../editor/schema.ts';
 import { FROM_BLOCK_MENU } from '../suggest/whole-blocks.ts';
 import { views } from '../visuals/view.ts';
 import { pictureHasDots, widgetDotsFrom } from './places.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 /** The dots' side, and the room kept between them and the block (more for a finger). */
 const DOTS = 26;
@@ -147,7 +148,7 @@ function deletePanel(view: EditorView, pos: number): void {
   const before = view.state.doc;
   view.dispatch(tr.setMeta(FROM_BLOCK_MENU, true));
   view.focus();
-  if (!view.state.doc.eq(before)) announce('Panel deleted');
+  if (!view.state.doc.eq(before)) announce(uiText('Panel deleted'));
 }
 
 /** The actions of a panel or a table of contents, opened from its dots: Comment and React, then Delete. */
@@ -162,7 +163,7 @@ function BlockMenu({ view, pos, at, onClose }: { view: EditorView; pos: number; 
     return action && (!contents || action.available()) ? [{ key, action }] : [];
   });
   return (
-    <AnchoredMenu left={at.left} top={at.top} open side="bottom" align="start" label={contents ? CONTENTS_ACTIONS : 'Panel actions'} onClose={onClose}>
+    <AnchoredMenu left={at.left} top={at.top} open side="bottom" align="start" label={contents ? CONTENTS_ACTIONS : uiText('Panel actions')} onClose={onClose}>
       {offered.map(({ key, action }) => {
         const Icon = action.icon;
         return (
@@ -185,7 +186,7 @@ function BlockMenu({ view, pos, at, onClose }: { view: EditorView; pos: number; 
         </ChromeMenuItem>
       ) : (
         <ChromeMenuItem danger onSelect={() => deletePanel(view, pos)}>
-          Delete
+          {uiText('Delete')}
         </ChromeMenuItem>
       )}
     </AnchoredMenu>
@@ -304,12 +305,12 @@ export function BlockDots(): ReactNode {
         data-block-dots=""
         {...(contentsBar ? { role: 'toolbar', 'aria-label': CONTENTS_ACTIONS, 'data-contents-bar': '' } : {})}
       >
-        <Tip label="More actions" side="left" disabled={held || menu !== null}>
+        <Tip label={uiText('More actions')} side="left" disabled={held || menu !== null}>
           <button
             type="button"
             tabIndex={-1}
             draggable
-            aria-label="More actions"
+            aria-label={uiText('More actions')}
             aria-haspopup="menu"
             data-testid="block-dots"
             data-kind={spot.kind}

@@ -1,6 +1,7 @@
 /** The entries of a cell's menu, drawn from the menu model. */
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
+import { uiText } from '@openartifactsai/ui/language';
 import { ArrowUpDown, Palette, UnfoldHorizontal } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
 import type { ReactNode } from 'react';
@@ -41,7 +42,7 @@ export function ColorItems({ current, onPick, onCustom }: { current: string | nu
       ))}
       {onCustom ? (
         <ChromeMenuItem checked={own} icon={own ? <span className="block size-3.5 rounded-full ring-1 ring-inset ring-chrome-line" style={{ background: current ?? undefined }} /> : <Palette className="size-4" strokeWidth={1.75} />} onSelect={onCustom}>
-          Custom
+          {uiText('Custom')}
         </ChromeMenuItem>
       ) : null}
     </>
@@ -58,10 +59,10 @@ export function CellMenuItems({ view, cell }: { view: EditorView; cell: CellRef 
   return (
     <>
       {model.insert.map(item)}
-      <ChromeSubmenu label="Move row or column" icon={<ArrowUpDown className="size-4" strokeWidth={1.75} />}>
+      <ChromeSubmenu label={uiText('Move row or column')} icon={<ArrowUpDown className="size-4" strokeWidth={1.75} />}>
         {model.move.map(item)}
       </ChromeSubmenu>
-      <ChromeSubmenu label="Set column width" icon={<UnfoldHorizontal className="size-4" strokeWidth={1.75} />}>
+      <ChromeSubmenu label={uiText('Set column width')} icon={<UnfoldHorizontal className="size-4" strokeWidth={1.75} />}>
         {model.widths.map(width => (
           <ChromeMenuItem key={width.key} checked={width.checked} onSelect={() => width.run(view)}>
             {width.label}
@@ -73,7 +74,7 @@ export function CellMenuItems({ view, cell }: { view: EditorView; cell: CellRef 
       <ChromeMenuSeparator />
       {model.sort.map(item)}
       {model.align.map(item)}
-      <ChromeSubmenu label="Cell color" icon={<Palette className="size-4" strokeWidth={1.75} />}>
+      <ChromeSubmenu label={uiText('Cell color')} icon={<Palette className="size-4" strokeWidth={1.75} />}>
         <ColorItems
           current={model.color.current}
           onPick={value => model.color.pick(view, value)}

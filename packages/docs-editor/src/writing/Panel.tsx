@@ -2,6 +2,7 @@ import { committed } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeButton } from '@openartifactsai/editor-kit/react';
 import { Button, isComposingKey } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import { closeHistory } from 'prosemirror-history';
 import { TextSelection } from 'prosemirror-state';
@@ -22,11 +23,13 @@ import {
   requestFailure,
   type Answer,
   CATEGORIES,
+  CATEGORY_LABELS,
   isEditTask,
   isStructuralTask,
   LABELS,
   type Material,
   PROGRESS_LABELS,
+  READER_LABELS,
   READERS,
   REVIEW_PRESETS,
   type Task,
@@ -34,7 +37,7 @@ import {
 } from './requests.ts';
 import { closeWork, type Work, useWork } from './store.ts';
 
-const CHANGED = 'These words have changed since you asked. Select them again.';
+const CHANGED = uiText('These words have changed since you asked. Select them again.');
 const FIELD = 'w-full rounded-lg border border-chrome-line bg-chrome px-2.5 py-2 focus-visible:outline-chrome-focus';
 
 export function WritingPanel(): ReactNode {
@@ -71,7 +74,7 @@ function Panel({ work }: { work: Work }): ReactNode {
       <div className="flex min-h-12 flex-none items-center gap-2 border-b border-chrome-line px-4">
         <Sparkles className="size-4 shrink-0 text-chrome-accent" />
         <h2 className="flex-1 font-semibold">{LABELS[tool]}</h2>
-        <ChromeButton square aria-label="Close" onClick={() => closeWork()}>
+        <ChromeButton square aria-label={uiText('Close')} onClick={() => closeWork()}>
           <X className="size-4" />
         </ChromeButton>
       </div>
@@ -110,8 +113,8 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
     return () => call.current?.abort();
   }, [changed, blocked]);
   if (changed) return <p role="alert">{CHANGED}</p>;
-  if (blocked) return <p role="alert">{suggesting ? 'Switch to Editing to change the text.' : 'You can\u2019t edit this document right now.'}</p>;
-  if (edit && !passage) return <p role="alert">Choose plain text without chips, mixed formatting or open suggestions.</p>;
+  if (blocked) return <p role="alert">{suggesting ? uiText('Switch to Editing to change the text.') : uiText('You can\u2019t edit this document right now.')}</p>;
+  if (edit && !passage) return <p role="alert">{uiText('Choose plain text without chips, mixed formatting or open suggestions.')}</p>;
 
   const run = async () => {
     const sample = maybeSession()?.sample;
@@ -123,7 +126,7 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
       const page = pmDocOf(committed(sync.shadow));
       source = { tab: page.textBetween(0, page.content.size, '\n', ' ') };
     }
-    if (source.tab !== undefined && !source.tab.trim()) return setError('Write something first');
+    if (source.tab !== undefined && !source.tab.trim()) return setError(uiText('Write something first'));
     if (task === 'review') Object.assign(source, { reader, categories });
     if (request.trim() || asked) {
       source.request = request.trim() || asked;
@@ -140,7 +143,7 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
       setSelectedVariant(0);
       setAsked(source.request ?? '');
       setRequest('');
-      announce('Agent finished');
+      announce(uiText('Agent finished'));
     } catch (failure) {
       if (!controller.signal.aborted) setError(requestFailure(failure));
     } finally {
@@ -161,7 +164,7 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
     if (!view.state.doc.eq(tr.doc)) return setError(UNFINISHED);
     view.dispatch(closeHistory(view.state.tr));
     closeWork();
-    announce('Agent edited the selection');
+    announce(uiText('Agent edited the selection'));
   };
 
   const pointTo = async (from: number, to: number, note?: string) => {
@@ -177,22 +180,22 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
   const writing = task === 'continue' || task === 'plan' || task === 'brainstorm';
   const prompt =
     task === 'versions' && answer
-      ? 'Change the variants'
+      ? uiText('Change the variants')
       : writing
-        ? 'Describe what to write'
+        ? uiText('Describe what to write')
         : edit
-          ? 'Ask Agent to change this'
-          : 'What should Agent look for? (optional)';
+          ? uiText('Ask Agent to change this')
+          : uiText('What should Agent look for? (optional)');
   const action = answer
     ? request.trim()
       ? task === 'versions'
-        ? 'Change the variants'
-        : 'Ask for changes'
+        ? uiText('Change the variants')
+        : uiText('Ask for changes')
       : task === 'review'
-        ? 'Review again'
-        : 'Try again'
+        ? uiText('Review again')
+        : uiText('Try again')
     : task === 'change'
-      ? 'Ask Agent'
+      ? uiText('Ask Agent')
       : LABELS[task];
 
   const multipleVersions = answer && !busy && 'versions' in answer && answer.versions.length > 1 ? answer.versions : null;
@@ -206,7 +209,7 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
       )}
       {task === 'review' && (
         <>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Review presets">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={uiText('Review presets')}>
             {REVIEW_PRESETS.map(item => (
               <button
                 key={item.id}
@@ -229,7 +232,7 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
             ))}
           </div>
           <label className="flex flex-col gap-1.5">
-            Read as
+            {uiText('Read as')}
             <select
               className={FIELD}
               disabled={busy}
@@ -240,12 +243,14 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
               }}
             >
               {READERS.map(name => (
-                <option key={name}>{name}</option>
+                <option key={name} value={name}>
+                  {READER_LABELS[name] ?? name}
+                </option>
               ))}
             </select>
           </label>
           <fieldset disabled={busy}>
-            <legend className="mb-1 font-medium">Check for</legend>
+            <legend className="mb-1 font-medium">{uiText('Check for')}</legend>
             {CATEGORIES.map(label => (
               <label key={label} className="flex items-center gap-2 py-1">
                 <input
@@ -256,19 +261,19 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
                     setPreset('custom');
                   }}
                 />
-                {label}
+                {CATEGORY_LABELS[label] ?? label}
               </label>
             ))}
           </fieldset>
         </>
       )}
-      {task === 'facts' && <p>Checks claims against the text of this tab. Open external sources yourself to verify them.</p>}
-      {asked && <p className="text-chrome-muted">You asked for \u201c{asked}\u201d</p>}
+      {task === 'facts' && <p>{uiText('Checks claims against the text of this tab. Open external sources yourself to verify them.')}</p>}
+      {asked && <p className="text-chrome-muted">{uiFormat`You asked for \u201c${asked}\u201d`}</p>}
       {answer && !busy && 'versions' in answer && (
         <div
           className="space-y-3 outline-none"
           tabIndex={multipleVersions ? 0 : undefined}
-          aria-label={multipleVersions ? 'Press Up or Down to hear the versions, then Enter to use one' : undefined}
+          aria-label={multipleVersions ? uiText('Press Up or Down to hear the versions, then Enter to use one') : undefined}
           onKeyDown={event => {
             if (!multipleVersions || isComposingKey(event.nativeEvent)) return;
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -277,7 +282,8 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
               const next = (selectedVariant + delta + multipleVersions.length) % multipleVersions.length;
               setSelectedVariant(next);
               const chosen = multipleVersions[next]!;
-              announce(`${chosen.title ? `${chosen.title}: ` : ''}${chosen.lines.join(' ')}`);
+              const said = chosen.lines.join(' ');
+              announce(chosen.title ? uiFormat`${chosen.title}: ${said}` : said);
             } else if (event.key === 'Enter' && event.target === event.currentTarget) {
               event.preventDefault();
               const chosen = multipleVersions[selectedVariant];
@@ -286,7 +292,7 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
           }}
         >
           {multipleVersions ? (
-            <p className="text-xs text-chrome-muted">Press Up or Down to hear the versions, then Enter to use one.</p>
+            <p className="text-xs text-chrome-muted">{uiText('Press Up or Down to hear the versions, then Enter to use one.')}</p>
           ) : null}
           {answer.versions.map(({ title, lines }, index) => {
             const same = !isStructuralTask(task) && passage?.lines.every((line, i) => line.text.trim() === lines[i]);
@@ -304,14 +310,14 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
                   </p>
                 ))}
                 {same ? (
-                  <p className="text-chrome-muted">{task === 'spell' ? 'That\u2019s spelled right.' : 'No change'}</p>
+                  <p className="text-chrome-muted">{task === 'spell' ? uiText('That\u2019s spelled right.') : uiText('No change')}</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     <Button variant="primary" onClick={() => apply(lines)}>
-                      {writing ? 'Keep as text' : isStructuralTask(task) ? 'Insert' : 'Use this wording'}
+                      {writing ? uiText('Keep as text') : isStructuralTask(task) ? uiText('Insert') : uiText('Use this wording')}
                     </Button>
                     {task === 'steel' && passage && canComment() && (
-                      <Button onClick={() => void pointTo(passage.lines[0]!.from, passage.lines.at(-1)!.to, lines.join('\n'))}>Keep as a comment</Button>
+                      <Button onClick={() => void pointTo(passage.lines[0]!.from, passage.lines.at(-1)!.to, lines.join('\n'))}>{uiText('Keep as a comment')}</Button>
                     )}
                   </div>
                 )}
@@ -323,19 +329,19 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
       {answer && !busy && 'notes' in answer && (
         <>
           {!answer.notes.length ? (
-            <p>No issues found.</p>
+            <p>{uiText('No issues found.')}</p>
           ) : (
             <div className="flex items-center justify-between text-xs text-chrome-muted">
-              <span>{answer.notes.length} {answer.notes.length === 1 ? 'note' : 'notes'}</span>
+              <span>{answer.notes.length === 1 ? uiText('1 note') : uiFormat`${answer.notes.length} notes`}</span>
               <button
                 type="button"
                 className="rounded px-1.5 py-0.5 text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
                 onClick={() => {
                   setAnswer(null);
-                  announce('Review notes cleared');
+                  announce(uiText('Review notes cleared'));
                 }}
               >
-                Remove all
+                {uiText('Remove all')}
               </button>
             </div>
           )}
@@ -353,7 +359,7 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
                   </button>
                 )}
                 <p dir="auto">{note.text}</p>
-                {range && canComment() && <Button onClick={() => void pointTo(range.from, range.to, note.text)}>Keep as a comment</Button>}
+                {range && canComment() && <Button onClick={() => void pointTo(range.from, range.to, note.text)}>{uiText('Keep as a comment')}</Button>}
               </section>
             );
           })}
@@ -370,7 +376,7 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
               setError(UNFINISHED);
             }}
           >
-            Stop
+            {uiText('Stop')}
           </Button>
         </div>
       ) : (
@@ -391,15 +397,16 @@ function Request({ work, task }: { work: Work; task: Task }): ReactNode {
             className={FIELD}
           />
           <p className="text-xs text-chrome-muted">
-            {edit ? 'Your model receives the selected text and nearby words.' : 'Your model receives the text of this tab.'} Other readers only see changes you
-            keep.
+            {edit
+              ? uiText('Your model receives the selected text and nearby words. Other readers only see changes you keep.')
+              : uiText('Your model receives the text of this tab. Other readers only see changes you keep.')}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" type="submit" disabled={(!categories.length && task === 'review') || (task === 'change' && !request.trim() && !answer)}>
               {action}
             </Button>
             <Button variant="ghost" onClick={() => closeWork()}>
-              Discard
+              {uiText('Discard')}
             </Button>
           </div>
         </form>

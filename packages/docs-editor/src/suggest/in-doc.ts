@@ -9,6 +9,7 @@
  * An input method composes in the text as usual; once it is done, what it wrote is taken back and written as a
  * suggestion. Undo takes back the person's last suggestion still open (it is withdrawn); Redo brings it back.
  */
+import { uiText } from '@openartifactsai/ui/language';
 import { planBlockSettings } from './block-settings.ts';
 import { planTableShape } from './table-shape.ts';
 import { FROM_BLOCK_MENU, planBlockDelete } from './whole-blocks.ts';
@@ -84,7 +85,7 @@ const recent = new Map<string, Undoable[]>();
 let withdrawn: { tab: string; id: string } | null = null;
 let undoing = false;
 
-export const FORMAT_REJECTED_OTHERS = 'Your formatting change rejected other people\u2019s suggestions in the selection. Undo brings them back one at a time.';
+export const FORMAT_REJECTED_OTHERS = uiText('Your formatting change rejected other people\u2019s suggestions in the selection. Undo brings them back one at a time.');
 
 function noteRecent(tab: string, id: string, rejected: readonly string[] = []): void {
   const list = (recent.get(tab) ?? []).filter(each => each !== id);
@@ -95,10 +96,10 @@ function noteRecent(tab: string, id: string, rejected: readonly string[] = []): 
 }
 
 /** Said when Undo in Suggesting finds the person's suggestion already decided or removed. */
-export const CLOSED = 'That suggestion was already decided or removed, so there was nothing here to undo.';
-export const CLOSED_PASSED = 'That suggestion was already decided or removed, so undo passed over it.';
+export const CLOSED = uiText('That suggestion was already decided or removed, so there was nothing here to undo.');
+export const CLOSED_PASSED = uiText('That suggestion was already decided or removed, so undo passed over it.');
 
-export const UNDO_SHARED = 'Undo can\u2019t take back that suggestion now: someone else has added to it. Accept or reject it on its card.';
+export const UNDO_SHARED = uiText('Undo can\u2019t take back that suggestion now: someone else has added to it. Accept or reject it on its card.');
 
 /** Whether suggestion `id` adds anything this page did not write: someone else added to it. */
 function addedFromElsewhere(doc: DocState, id: string, sess: string): boolean {

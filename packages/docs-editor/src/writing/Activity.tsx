@@ -1,5 +1,6 @@
 import { committed } from '@openartifactsai/docs-core';
 import type { CommentThread } from '@openartifactsai/runtime';
+import { uiText } from '@openartifactsai/ui/language';
 import { type ReactNode, useEffect, useState } from 'react';
 import { docClient } from '../app/doc-client.ts';
 import { maybeSession } from '../app/session.ts';
@@ -9,6 +10,7 @@ import { docComments, myName, useThreads } from '../comments/store.ts';
 import { compareVersions } from '../history/compare.ts';
 import { loadVersion } from '../history/data.ts';
 import { getHistory, versionKey } from '../history/store.ts';
+import { dateLocale } from '../i18n/dates.ts';
 import { revealSuggestion } from '../suggest/decide.ts';
 import { useOpenSuggestions } from '../suggest/model.ts';
 import { sentenceText } from '../suggest/summary.ts';
@@ -84,7 +86,7 @@ export function Activity({ tab, catchUp }: { tab: string; catchUp: boolean }): R
     const choices = cards.filter(card => (card.mine && !card.agent) === (turn === 'others'));
     return (
       <section>
-        <h3 className="font-semibold">{turn === 'you' ? 'Waiting for you' : 'Waiting on others'}</h3>
+        <h3 className="font-semibold">{turn === 'you' ? uiText('Waiting for you') : uiText('Waiting on others')}</h3>
         {messages.map(threadRow)}
         {choices.map(card => (
           <button
@@ -95,10 +97,10 @@ export function Activity({ tab, catchUp }: { tab: string; catchUp: boolean }): R
               revealSuggestion(card.id, true);
             }}
           >
-            {card.agent ? 'Agent' : 'Suggestion'} · {sentenceText(card.sentence)}
+            {card.agent ? uiText('Agent') : uiText('Suggestion')} · {sentenceText(card.sentence)}
           </button>
         ))}
-        {!choices.length && !messages.length && <p className="py-2 text-chrome-muted">Nothing pending</p>}
+        {!choices.length && !messages.length && <p className="py-2 text-chrome-muted">{uiText('Nothing pending')}</p>}
       </section>
     );
   };
@@ -121,21 +123,21 @@ function Changes({ tab, threads }: { tab: string; threads: CommentThread[] }): R
         if (!gone) setChanges(items);
       },
       () => {
-        if (!gone) setChanges(['Couldn’t load what changed.']);
+        if (!gone) setChanges([uiText('Couldn’t load what changed.')]);
       },
     );
     return () => {
       gone = true;
     };
   }, [since, tab]);
-  if (!since) return <>First visit, so no changes to show.</>;
-  if (!changes) return <>Looking for changes</>;
+  if (!since) return <>{uiText('First visit, so no changes to show.')}</>;
+  if (!changes) return <>{uiText('Looking for changes')}</>;
   const updates = threads.filter(thread => thread.messages.some(message => Date.parse(message.editedAt ?? message.at) > since.at));
   return (
     <>
-      <h3 className="font-semibold">Changes since your last visit</h3>
-      <p className="text-xs text-chrome-muted">{new Date(since.at).toLocaleString()}</p>
-      {!changes.length && !updates.length && <p>No new text or comments.</p>}
+      <h3 className="font-semibold">{uiText('Changes since your last visit')}</h3>
+      <p className="text-xs text-chrome-muted">{new Date(since.at).toLocaleString(dateLocale())}</p>
+      {!changes.length && !updates.length && <p>{uiText('No new text or comments.')}</p>}
       {changes.map((text, index) => (
         <p key={index}>{text}</p>
       ))}

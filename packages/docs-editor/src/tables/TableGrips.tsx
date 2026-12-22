@@ -4,6 +4,7 @@
  */
 import { announce } from '@openartifactsai/editor-kit';
 import { Tip } from '@openartifactsai/editor-kit/react';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { CellSelection, TableMap, selectedRect } from 'prosemirror-tables';
 import type { EditorView } from 'prosemirror-view';
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -20,8 +21,8 @@ import { type MoveKind, ROWS_REFUSED, type RowSpan, landingIndex, moveRefusalTex
 const DRAG_SLOP = 5;
 
 const TIPS: Record<MoveKind, string> = {
-  col: 'Click for column options · drag to move',
-  row: 'Click for row options · drag to move',
+  col: uiText('Click for column options · drag to move'),
+  row: uiText('Click for row options · drag to move'),
 };
 
 interface Drag {
@@ -113,10 +114,10 @@ export function TableGrips({ view, target, frame, hold }: TableControlProps): Re
         const selected = rows ? null : selectLine(view.state, kind, now.cellPos);
         if (selected) {
           view.dispatch(selected);
-          announce(kind === 'row' ? '1 row selected' : '1 column selected');
+          announce(kind === 'row' ? uiText('1 row selected') : uiText('1 column selected'));
         } else if (rows) {
           const count = rows[1] - rows[0];
-          announce(count === 1 ? '1 row selected' : `${count} rows selected`);
+          announce(count === 1 ? uiText('1 row selected') : uiFormat`${count} rows selected`);
         }
         view.focus();
         hold('grip');
@@ -150,7 +151,7 @@ export function TableGrips({ view, target, frame, hold }: TableControlProps): Re
         <button
           type="button"
           tabIndex={-1}
-          aria-label={wide ? 'Column options' : 'Row options'}
+          aria-label={wide ? uiText('Column options') : uiText('Row options')}
           aria-haspopup="menu"
           aria-expanded={menu?.kind === kind}
           data-table-grip=""

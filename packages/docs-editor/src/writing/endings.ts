@@ -1,6 +1,7 @@
 /** Inline ghost-text sentence endings powered by `sample` (opt-in, Tab to accept, Escape to dismiss). */
 import { announce } from '@openartifactsai/editor-kit';
 import { isComposingKey } from '@openartifactsai/ui/keys';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { closeHistory } from 'prosemirror-history';
 import { Plugin, PluginKey, TextSelection } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
@@ -56,7 +57,7 @@ function buildGhostElement(text: string, onTurnOff: () => void): HTMLElement {
   const wrap = document.createElement('span');
   wrap.className = 'doc-ending-ghost';
   wrap.setAttribute('data-ending-ghost', '');
-  wrap.setAttribute('aria-label', `Suggested ending: ${text}. Press Tab to accept or Escape to dismiss.`);
+  wrap.setAttribute('aria-label', uiFormat`Suggested ending: ${text}. Press Tab to accept or Escape to dismiss.`);
   const words = document.createElement('span');
   words.textContent = text;
   const hint = document.createElement('span');
@@ -65,8 +66,8 @@ function buildGhostElement(text: string, onTurnOff: () => void): HTMLElement {
   const off = document.createElement('button');
   off.type = 'button';
   off.className = 'doc-ending-off';
-  off.textContent = 'Turn off endings';
-  off.setAttribute('aria-label', 'Turn off endings');
+  off.textContent = uiText('Turn off endings');
+  off.setAttribute('aria-label', uiText('Turn off endings'));
   off.addEventListener('mousedown', event => {
     event.preventDefault();
     event.stopPropagation();
@@ -176,7 +177,7 @@ export function endingsPlugin(): Plugin<GhostSuggestion | null> {
                 if (!view.isDestroyed) {
                   view.dispatch(view.state.tr.setMeta(SET_GHOST, null).setMeta('addToHistory', false));
                 }
-                announce('Sentence endings off');
+                announce(uiText('Sentence endings off'));
                 view.focus();
               }),
             { side: 1 },
@@ -190,13 +191,13 @@ export function endingsPlugin(): Plugin<GhostSuggestion | null> {
           event.preventDefault();
           const tr = closeHistory(view.state.tr).insertText(ghost.text, ghost.pos, ghost.pos).setMeta(SET_GHOST, null);
           view.dispatch(tr);
-          announce('Ending accepted');
+          announce(uiText('Ending accepted'));
           return true;
         }
         if (event.key === 'Escape') {
           event.preventDefault();
           view.dispatch(view.state.tr.setMeta(SET_GHOST, null).setMeta('addToHistory', false));
-          announce('Ending dismissed');
+          announce(uiText('Ending dismissed'));
           return true;
         }
         return false;

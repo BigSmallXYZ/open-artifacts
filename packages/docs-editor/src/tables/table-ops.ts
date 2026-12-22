@@ -3,6 +3,7 @@
  * column, column widths and cell colours. Rows and cells are moved as the nodes they are, so their ids go with them.
  */
 import { CELL_FILLS } from '@openartifactsai/docs-core';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Fragment, type Node as PMNode } from 'prosemirror-model';
 import type { Transaction } from 'prosemirror-state';
 import { TableMap } from 'prosemirror-tables';
@@ -20,28 +21,29 @@ export type SortDir = 'asc' | 'desc';
 export const MOVE_DIRS: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
 
 export const MOVE_LABELS: Record<MoveDir, string> = {
-  up: 'Move row up',
-  down: 'Move row down',
-  left: 'Move column left',
-  right: 'Move column right',
+  up: uiText('Move row up'),
+  down: uiText('Move row down'),
+  left: uiText('Move column left'),
+  right: uiText('Move column right'),
 };
 
 export function moveRefusalText(plan: Extract<MovePlan, { ok: false }>): string {
   switch (plan.reason) {
     case 'edge':
-      if (plan.dir === 'up') return 'This row is already at the top.';
-      if (plan.dir === 'down') return 'This row is already at the bottom.';
-      return plan.dir === 'left' ? 'This column is already at the far left.' : 'This column is already at the far right.';
+      if (plan.dir === 'up') return uiText('This row is already at the top.');
+      if (plan.dir === 'down') return uiText('This row is already at the bottom.');
+      return plan.dir === 'left' ? uiText('This column is already at the far left.') : uiText('This column is already at the far right.');
     case 'header':
-      return 'Header rows stay at the top.';
+      return uiText('Header rows stay at the top.');
     case 'spans':
-      return plan.kind === 'row' ? 'Rows with cells merged across rows can’t move.' : 'Columns with merged cells can’t move.';
+      return plan.kind === 'row' ? uiText('Rows with cells merged across rows can’t move.') : uiText('Columns with merged cells can’t move.');
   }
 }
 
 export function moveDoneText(dir: MoveDir, place: number, count: number): string {
-  const what = dir === 'up' || dir === 'down' ? 'Row' : 'Column';
-  return `${what} moved ${dir}, ${place} of ${count}`;
+  if (dir === 'up') return uiFormat`Row moved up, ${place} of ${count}`;
+  if (dir === 'down') return uiFormat`Row moved down, ${place} of ${count}`;
+  return dir === 'left' ? uiFormat`Column moved left, ${place} of ${count}` : uiFormat`Column moved right, ${place} of ${count}`;
 }
 
 /** A column width the menu offers, in pixels. */
@@ -54,10 +56,10 @@ export interface ColumnWidthPreset {
 export const FULL_WIDTH = 672;
 
 export const COLUMN_WIDTHS: readonly ColumnWidthPreset[] = [
-  { key: 'narrow', label: 'Narrow', px: Math.floor(FULL_WIDTH / 6) },
-  { key: 'medium', label: 'Medium', px: Math.floor(FULL_WIDTH / 3) },
-  { key: 'wide', label: 'Wide', px: Math.floor(FULL_WIDTH / 2) },
-  { key: 'extraWide', label: 'Extra wide', px: FULL_WIDTH },
+  { key: 'narrow', label: uiText('Narrow'), px: Math.floor(FULL_WIDTH / 6) },
+  { key: 'medium', label: uiText('Medium'), px: Math.floor(FULL_WIDTH / 3) },
+  { key: 'wide', label: uiText('Wide'), px: Math.floor(FULL_WIDTH / 2) },
+  { key: 'extraWide', label: uiText('Extra wide'), px: FULL_WIDTH },
 ];
 
 const MIN_WIDTH = 48;
@@ -69,7 +71,23 @@ export interface CellColor {
   value: string | null;
 }
 
-export const CELL_COLORS: readonly CellColor[] = [{ label: 'None', value: null }, ...CELL_FILLS.map(fill => ({ label: fill.name, value: fill.value }))];
+/** What each fill is called on screen. */
+const FILL_NAMES: Readonly<Record<string, () => string>> = {
+  Gray: () => uiText('Gray'),
+  Red: () => uiText('Red'),
+  Orange: () => uiText('Orange'),
+  Yellow: () => uiText('Yellow'),
+  Green: () => uiText('Green'),
+  Teal: () => uiText('Teal'),
+  Blue: () => uiText('Blue'),
+  Purple: () => uiText('Purple'),
+  Pink: () => uiText('Pink'),
+};
+
+export const CELL_COLORS: readonly CellColor[] = [
+  { label: uiText('None'), value: null },
+  ...CELL_FILLS.map(fill => ({ label: FILL_NAMES[fill.name]?.() ?? fill.name, value: fill.value })),
+];
 
 /** Fills the page draws in the theme's own tint: the menu's, and the ones it offered before it had nine. */
 export const THEMED_CELL_FILLS: ReadonlySet<string> = new Set([
@@ -370,11 +388,11 @@ export const ROWS_AT_ONCE = 30;
 export type RowsRefusal = 'tooMany' | 'merged' | 'pastMerged' | 'pending' | 'table';
 
 export const ROWS_REFUSED: Record<RowsRefusal, string> = {
-  tooMany: `Only ${ROWS_AT_ONCE} rows can move at once, so nothing was moved. Select fewer rows, then drag again.`,
-  merged: 'Some cells in these rows are merged across rows, so the rows can\u2019t move together. Split those cells, select the rows again, then drag.',
-  pastMerged: 'These rows can\u2019t move together past cells merged across rows, so nothing was moved. Click in one row, then drag that row by itself.',
-  pending: 'A suggestion that covers these rows is still waiting for an answer, so they can\u2019t move together. Accept or reject it, then try again.',
-  table: 'That change can\u2019t be made to the table as it is now, so nothing was done. Check the table, then try again if you still want to.',
+  tooMany: uiFormat`Only ${ROWS_AT_ONCE} rows can move at once, so nothing was moved. Select fewer rows, then drag again.`,
+  merged: uiText('Some cells in these rows are merged across rows, so the rows can\u2019t move together. Split those cells, select the rows again, then drag.'),
+  pastMerged: uiText('These rows can\u2019t move together past cells merged across rows, so nothing was moved. Click in one row, then drag that row by itself.'),
+  pending: uiText('A suggestion that covers these rows is still waiting for an answer, so they can\u2019t move together. Accept or reject it, then try again.'),
+  table: uiText('That change can\u2019t be made to the table as it is now, so nothing was done. Check the table, then try again if you still want to.'),
 };
 
 /** Rows `[top, bottom)` of a table, as a drag takes them. */

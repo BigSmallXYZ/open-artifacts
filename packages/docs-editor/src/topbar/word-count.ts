@@ -9,6 +9,7 @@
  */
 import type { Node as PMNode } from 'prosemirror-model';
 import type { EditorState } from 'prosemirror-state';
+import { uiFormat, uiLocale } from '@openartifactsai/ui/language';
 import { liveKind } from '../code/languages.ts';
 import { isBreakNode, schema } from '../editor/schema.ts';
 
@@ -149,13 +150,23 @@ export function countEditor(state: EditorState, chipText: ChipText): TabCount {
   return countDoc(state.doc, spans, chipText);
 }
 
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
-
 /** The menu's two lines: words, then characters, numbers grouped ("1,204"). */
-export function countLines({ tab, selected }: TabCount, locale = 'en-US'): [string, string] {
+export function countLines({ tab, selected }: TabCount, locale = uiLocale()): [string, string] {
   const show = (n: number) => n.toLocaleString(locale);
-  const words = plural(tab.words, 'word', 'words');
-  const characters = plural(tab.characters, 'character', 'characters');
-  if (!selected) return [`${show(tab.words)} ${words} in this tab`, `${show(tab.characters)} ${characters}`];
-  return [`${show(selected.words)} of ${show(tab.words)} ${words} selected`, `${show(selected.characters)} of ${show(tab.characters)} ${characters}`];
+  const oneWord = tab.words === 1;
+  const oneCharacter = tab.characters === 1;
+  const words = show(tab.words);
+  const characters = show(tab.characters);
+  if (!selected) {
+    return [
+      oneWord ? uiFormat`${words} word in this tab` : uiFormat`${words} words in this tab`,
+      oneCharacter ? uiFormat`${characters} character` : uiFormat`${characters} characters`,
+    ];
+  }
+  const pickedWords = show(selected.words);
+  const pickedCharacters = show(selected.characters);
+  return [
+    oneWord ? uiFormat`${pickedWords} of ${words} word selected` : uiFormat`${pickedWords} of ${words} words selected`,
+    oneCharacter ? uiFormat`${pickedCharacters} of ${characters} character` : uiFormat`${pickedCharacters} of ${characters} characters`,
+  ];
 }

@@ -10,6 +10,7 @@
 import { annotateWord, drawMarks } from '@openartifactsai/editor-kit';
 import { AnnotateLayer, AnnotateToolbar, MarksCanvas } from '@openartifactsai/editor-kit/react';
 import type { AnnotationMark } from '@openartifactsai/runtime';
+import { uiText } from '@openartifactsai/ui/language';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { setMarksLayer } from './doc-annotate.ts';
 import { annotate } from './marks.ts';
@@ -218,7 +219,7 @@ export function MarksLayer(): ReactNode {
       // With a drawing tool in hand it is a surface of its own: a Tab stop whose keys (Enter, the arrows) draw and move marks.
       role={drawingTool ? 'application' : undefined}
       aria-roledescription={drawingTool ? annotateWord('layer') : undefined}
-      aria-label={drawingTool ? 'Comment marks' : undefined}
+      aria-label={drawingTool ? uiText('Comment marks') : undefined}
       tabIndex={drawingTool ? 0 : -1}
       aria-hidden={takes ? undefined : true}
       className="outline-none"

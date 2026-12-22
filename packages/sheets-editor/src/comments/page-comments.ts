@@ -8,6 +8,7 @@ import { markingView, readMarksWith, readyPictureFonts, sheetAnnotate, sheetPlac
 import { COMMENT_CARD_WIDTH } from './card-places.ts';
 import { COMMENT_MODE_ATTRIBUTE } from './comment-mode.ts';
 import { AWAITS_KEYBOARD_ATTRIBUTE } from '../ui/keyboard-handoff.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 export const COMMENTS_LAYER_MARK = 'data-comments-layer';
 export const COMMENT_CARD_SELECTOR = '[data-comment-card]';
@@ -154,7 +155,7 @@ export const pageComments = createComments<CommentAnchor>({
   notify,
   parse: (text) => ({ anchor: text, label: '' }),
   serialize: (anchor) => anchor.anchor,
-  label: (anchor) => anchor.label || 'Comment',
+  label: (anchor) => anchor.label || uiText('Comment'),
   detail: (anchor) => anchor.detail,
   location: (anchor): Record<string, boolean> => (anchor.area ? { area: true } : {}),
   canComment: () => abilities?.canComment ?? false,
@@ -166,7 +167,7 @@ export const pageComments = createComments<CommentAnchor>({
   noun: 'sheet',
   opensCreated: (sent) => sent,
   // The whole artifact: the page draws nothing for it; it is written and read in the "All comments" panel.
-  wholeArtifact: () => ({ anchor: '', label: 'Whole artifact' }),
+  wholeArtifact: () => ({ anchor: '', label: uiText('Whole artifact') }),
   // A comment set aside is marked on its cells like a comment, and pressing the mark takes it up again.
   parksDrafts: true,
   // Every comment on the cells says where it is: their address on the sheet, what they show, the sheet's space.
@@ -297,13 +298,13 @@ function takeUpParked(at: PagePoint | null, win: Window): void {
 
 function openComposer(patch: ComposerPatch, at: PagePoint | null, win: Window): void {
   if (!pageComments.canComment()) {
-    notify({ title: 'You can read the comments here', description: 'Adding comments needs a commenter or editor link from the owner.' });
+    notify({ title: uiText('You can read the comments here'), description: uiText('Adding comments needs a commenter or editor link from the owner.') });
     return;
   }
   const state = useComments.getState();
   state.setDraft({
     anchor: patch.anchor,
-    label: typeof patch.label === 'string' && patch.label ? patch.label : 'Comment',
+    label: typeof patch.label === 'string' && patch.label ? patch.label : uiText('Comment'),
     ...(typeof patch.detail === 'string' && patch.detail ? { detail: patch.detail } : {}),
     ...(patch.area === true ? { area: true } : {}),
   });

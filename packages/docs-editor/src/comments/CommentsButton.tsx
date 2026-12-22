@@ -1,6 +1,7 @@
 /** The top bar's comments button: how many threads are open, and the list of every thread. */
 import { openCount } from '@openartifactsai/editor-kit';
 import { ChromeButton, Tip } from '@openartifactsai/editor-kit/react';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useDocs } from '../app/store.ts';
@@ -9,7 +10,7 @@ import { toggleCommentList } from './list-view.ts';
 import { useTabNews } from './reads.ts';
 import { docComments, useThreads } from './store.ts';
 
-export const CANT_COMMENT_EARLIER = 'You can’t comment on an earlier version';
+export const CANT_COMMENT_EARLIER = uiText('You can’t comment on an earlier version');
 
 export function CommentsButton(): ReactNode {
   const available = docComments.store(state => state.available);
@@ -21,16 +22,16 @@ export function CommentsButton(): ReactNode {
   // Nothing is commented on in an earlier version.
   const earlier = useVersionHistory(state => !!state.preview);
   if (!available) return null;
-  const label = count ? `Comments, ${count} open` : 'Comments';
+  const label = count ? uiFormat`Comments, ${count} open` : uiText('Comments');
   return (
-    <Tip label={earlier ? CANT_COMMENT_EARLIER : news ? `${label}, new activity` : 'Comments'} side="bottom">
+    <Tip label={earlier ? CANT_COMMENT_EARLIER : news ? uiFormat`${label}, new activity` : uiText('Comments')} side="bottom">
       <ChromeButton
         size="lg"
         disabled={earlier}
         pressed={listing}
         aria-label={label}
         aria-pressed={listing}
-        aria-description={earlier ? CANT_COMMENT_EARLIER : news ? 'Has unread comments' : undefined}
+        aria-description={earlier ? CANT_COMMENT_EARLIER : news ? uiText('Has unread comments') : undefined}
         data-testid="comments-toggle"
         onClick={toggleCommentList}
         className="gap-1.5 [&_svg]:size-[18px] [&_svg]:shrink-0"

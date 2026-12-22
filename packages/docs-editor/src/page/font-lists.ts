@@ -10,6 +10,7 @@ import {
   type WebFontCategory,
   webFontBySlug,
 } from '@openartifactsai/docs-core';
+import { uiText } from '@openartifactsai/ui/language';
 
 export interface FontChoice {
   font: DocFont;
@@ -25,23 +26,23 @@ export interface FontChoice {
 /** A list longer than this gets a search field. */
 export const MAX_UNSEARCHABLE_FONTS = 5;
 
-const KIND_NAMES: Record<FontFamilyKind, string> = { sans: 'Sans', serif: 'Serif', mono: 'Mono' };
+const KIND_NAMES: Record<FontFamilyKind, string> = { sans: uiText('Sans'), serif: uiText('Serif'), mono: uiText('Mono') };
 
 export const CATEGORY_LABELS: Record<WebFontCategory, string> = {
-  serif: 'Serif',
-  sans: 'Sans',
-  display: 'Display',
-  handwriting: 'Handwriting',
-  mono: 'Mono',
+  serif: uiText('Serif'),
+  sans: uiText('Sans'),
+  display: uiText('Display'),
+  handwriting: uiText('Handwriting'),
+  mono: uiText('Mono'),
 };
 
 export const CATEGORY_SEARCH_PLACEHOLDER: Record<WebFontCategory | 'all', string> = {
-  all: 'Search fonts',
-  serif: 'Search serif',
-  sans: 'Search sans',
-  display: 'Search display',
-  handwriting: 'Search handwriting',
-  mono: 'Search mono',
+  all: uiText('Search fonts'),
+  serif: uiText('Search serif'),
+  sans: uiText('Search sans'),
+  display: uiText('Search display'),
+  handwriting: uiText('Search handwriting'),
+  mono: uiText('Search mono'),
 };
 
 /** The names the menu gives the fonts installed on most computers. */

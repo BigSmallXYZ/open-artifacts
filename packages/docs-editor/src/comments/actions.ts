@@ -6,6 +6,7 @@
 import type { CommentAnnotationInput, CommentReplyOptions, CommentThread, JsonRecord } from '@openartifactsai/runtime';
 import { COMMENT_TEXT_BYTES, COMMENT_TOO_LONG, announce, commentTextBytes } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { type EditorState, NodeSelection } from 'prosemirror-state';
 import { leafLabel } from '../editor/node-views.ts';
 import { views as visuals } from '../visuals/view.ts';
@@ -206,14 +207,14 @@ function cellComposer(tab: string, selection: CellSelection): Composer | null {
 }
 
 /** Why a selection that takes in table cells and text around them (or two tables) gets no comment. */
-const CELLS_AND_TEXT = 'Comments attach to text or to table cells; select some text, or cells inside one table, and comment again.';
+const CELLS_AND_TEXT = uiText('Comments attach to text or to table cells; select some text, or cells inside one table, and comment again.');
 
 /** What a selection gets: a composer, a refusal saying why not (a string), nothing to comment on (`null`). */
 type Picked = Composer | string | null;
 
 function openComposer(composer: Picked): boolean {
   if (!composer || typeof composer === 'string') {
-    toast.add({ title: 'Couldn’t comment on this', description: composer || 'Select some words, table cells or a paragraph with text.' });
+    toast.add({ title: uiText('Couldn’t comment on this'), description: composer || uiText('Select some words, table cells or a paragraph with text.') });
     return false;
   }
   showMargin();
@@ -405,7 +406,9 @@ const outboxHandlers = {
   scope: outboxScope,
   send: sendKept,
   refused: (entry: OutboxEntry, error: unknown) => {
-    showRefused(`A ${entry.kind === 'create' ? 'comment' : 'reply'} that waited to be sent could not be saved`, outboxText(entry), entry.kind === 'create' ? 'comment' : 'reply', error);
+    const made = entry.kind === 'create';
+    const title = made ? uiText('A comment that waited to be sent could not be saved') : uiText('A reply that waited to be sent could not be saved');
+    showRefused(title, outboxText(entry), made ? 'comment' : 'reply', error);
   },
 };
 
@@ -425,7 +428,10 @@ async function keepForLater(error: unknown, item: OutboxItem): Promise<boolean> 
   if (!isNetworkError(error) || !startOutbox()) return false;
   const kept = await outbox.keep(item).catch(() => null);
   if (!kept) return false;
-  toast.add({ title: 'Couldn’t reach the server', description: `Your ${item.kind === 'create' ? 'comment' : 'reply'} is kept and will be sent when the connection is back.` });
+  toast.add({
+    title: uiText('Couldn’t reach the server'),
+    description: item.kind === 'create' ? uiText('Your comment is kept and will be sent when the connection is back.') : uiText('Your reply is kept and will be sent when the connection is back.'),
+  });
   return true;
 }
 
@@ -457,7 +463,7 @@ export async function createThread(text: string, composer: Composer | null = use
   // The words stay in the box: the person can copy them, and comment on other text.
   const gone = await goneOnPosting(composer.anchor);
   if (gone) {
-    toast.add({ title: 'Couldn’t post comment', description: gone });
+    toast.add({ title: uiText('Couldn’t post comment'), description: gone });
     return false;
   }
   const to = addressees(body);
@@ -489,9 +495,9 @@ export async function createThread(text: string, composer: Composer | null = use
       if (useCommentUi.getState().composer === composer) setCommentUi({ composer: null });
       return true;
     }
-    if (isNetworkError(error)) failed('The comment could not be saved')(error);
+    if (isNetworkError(error)) failed(uiText('The comment could not be saved'))(error);
     else if (composer.suggestion && refusalReason(error) === 'other') refusedSuggestionReply({ ...composer, suggestion: composer.suggestion }, text.trim(), error);
-    else showRefused('The comment could not be saved', text.trim(), 'comment', error);
+    else showRefused(uiText('The comment could not be saved'), text.trim(), 'comment', error);
     return false;
   }
 }
@@ -503,7 +509,7 @@ function refusedSuggestionReply(composer: Composer & { suggestion: string }, tex
   // Its box opened again meanwhile, still empty: the words go back in.
   if (place === 'box' && open && !open.text.trim()) setCommentUi({ composer: { ...open, text } });
   if (place === 'card' && composer.anchor.tab) keepReplyDraft(composer.anchor.tab, composer.suggestion, text);
-  showRefused('The reply could not be saved', text, 'reply', error, suggestionReplyAdvice(place));
+  showRefused(uiText('The reply could not be saved'), text, 'reply', error, suggestionReplyAdvice(place));
 }
 
 /** Asks the agent about the selection (a picture, words): a thread on it, sent to the agent. False when it could not go. */
@@ -557,8 +563,8 @@ export async function reply(threadId: string, text: string, send?: boolean, assi
       });
       return true;
     }
-    if (isNetworkError(error)) failed('The reply could not be saved')(error);
-    else showRefused('The reply could not be saved', text.trim(), 'reply', error);
+    if (isNetworkError(error)) failed(uiText('The reply could not be saved'))(error);
+    else showRefused(uiText('The reply could not be saved'), text.trim(), 'reply', error);
     return false;
   }
 }
@@ -579,10 +585,10 @@ export async function assignThread(thread: CommentThread, name: string | null): 
   if (!comments || name === current) return false;
   try {
     putThread(await comments.reply(thread.id, assignText(name, current), name === null ? { assignee: null } : { to: [name], assignee: name }));
-    announce(name === null ? 'Comment unassigned' : assignedLabel(name, myName()));
+    announce(name === null ? uiText('Comment unassigned') : assignedLabel(name, myName()));
     return true;
   } catch (error) {
-    failed('Couldn’t change who this comment is assigned to. Reload the page and try again.')(error);
+    failed(uiText('Couldn’t change who this comment is assigned to. Reload the page and try again.'))(error);
     return false;
   }
 }
@@ -599,7 +605,7 @@ export async function editMessage(threadId: string, messageId: string, text: str
     if (thread.messages.at(-1)?.id === messageId) await handOver(thread, to, true);
     return true;
   } catch (error) {
-    failed('The comment could not be changed')(error);
+    failed(uiText('The comment could not be changed'))(error);
     return false;
   }
 }
@@ -613,7 +619,7 @@ export async function toggleReaction(threadId: string, messageId: string, emoji:
   try {
     putThread(await comments.react(threadId, messageId, emoji, !mine));
   } catch (error) {
-    failed('The reaction could not be saved')(error);
+    failed(uiText('The reaction could not be saved'))(error);
   }
 }
 
@@ -631,7 +637,7 @@ export async function remove(threadId: string, messageId?: string): Promise<void
       if (thread) putThread({ ...thread, messages: thread.messages.filter(message => message.id !== messageId) });
     }
   } catch (error) {
-    failed('The comment could not be deleted')(error);
+    failed(uiText('The comment could not be deleted'))(error);
   }
 }
 
@@ -650,7 +656,7 @@ export async function pressReactionThread(thread: CommentThread): Promise<void> 
   if (!isOwn(root.author, myName())) return toggleReaction(thread.id, root.id, emoji);
   const others = root.reactions?.find(reaction => reaction.emoji === emoji)?.authors.some(author => !isOwn(author, myName())) ?? false;
   if (others) {
-    toast.add({ title: 'Others reacted too, so this stays. Resolve the thread to clear it.' });
+    toast.add({ title: uiText('Others reacted too, so this stays. Resolve the thread to clear it.') });
     return;
   }
   if (docComments.canRemove(thread)) await remove(thread.id);
@@ -661,9 +667,9 @@ export async function copyLink(thread: CommentThread): Promise<void> {
   const tab = docComments.anchorOf(thread).tab;
   try {
     await navigator.clipboard.writeText(commentLink(docLinkBase().href, thread.id, tab));
-    toast.add({ title: 'Link copied', type: 'success' });
+    toast.add({ title: uiText('Link copied'), type: 'success' });
   } catch {
-    toast.add({ title: 'Couldn’t copy the link' });
+    toast.add({ title: uiText('Couldn’t copy the link') });
   }
 }
 
@@ -673,11 +679,11 @@ export async function removePlace(thread: CommentThread, place: string | null): 
   const next = withoutPlace(anchor, place);
   if (next === anchor) return;
   if (!(await docComments.move(thread.id, next, { failed: () => {} }))) {
-    toast.add({ title: 'Couldn’t remove the comment from these words. Try again.', type: 'error' });
+    toast.add({ title: uiText('Couldn’t remove the comment from these words. Try again.'), type: 'error' });
     return;
   }
   setCommentUi({ activePlace: null });
-  toast.add({ title: 'Comment removed from these words' });
+  toast.add({ title: uiText('Comment removed from these words') });
 }
 
 const NOT_COPIED = 'comment-not-copied';
@@ -687,15 +693,15 @@ const NOT_MOVED = 'comment-did-not-move';
 export function sayCommentKeptOff(id: string, cut: boolean): void {
   if (!cut) {
     toast.close(NOT_COPIED);
-    toast.add({ id: NOT_COPIED, title: 'A comment wasn’t copied with the text' });
+    toast.add({ id: NOT_COPIED, title: uiText('A comment wasn’t copied with the text') });
     return;
   }
   toast.close(NOT_MOVED);
   toast.add({
     id: NOT_MOVED,
-    title: 'A comment didn’t move with the text',
+    title: uiText('A comment didn’t move with the text'),
     actionProps: {
-      children: 'Open comment',
+      children: uiText('Open comment'),
       onClick: () => {
         const thread = threadById(id);
         if (!thread) return;

@@ -5,34 +5,35 @@
  */
 import { announce } from '@openartifactsai/editor-kit';
 import type { DocState } from '@openartifactsai/docs-core';
+import { uiText } from '@openartifactsai/ui/language';
 import { create } from 'zustand';
 import { getDocs, useDocs } from '../app/store.ts';
 
 export const MODE_WORDS = {
-  editing: 'Editing',
-  editingHint: 'Change the text directly',
-  commenting: 'Commenting',
-  commentingHint: 'Comment without changing the text',
-  suggesting: 'Suggesting',
-  suggestingHint: 'Your edits become suggestions',
-  viewing: 'Viewing',
-  viewingHint: 'Hide suggestions and comments',
-  viewingOn: 'Viewing on',
-  viewingOff: 'Viewing off',
-  viewingFailed: 'Can\u2019t show Viewing right now.',
-  previewFinalText: 'Preview final text',
-  previewFinalTextTip: 'Shows the text with changes applied.',
-  previewFinalTextHint: 'Preview with changes applied. Your edits become suggestions.',
-  finalTextOn: 'Final text on. Your edits become suggestions.',
-  finalTextOffEditing: 'Final text off. Showing suggestions, in Editing mode.',
-  finalTextOffSuggesting: 'Final text off. Showing suggestions, in Suggesting mode.',
-  finalTextTriggerOn: 'Preview final text is on',
-  finalTextDeletedNotice: 'That text is already marked for deletion. Turn off Preview final text to edit here.',
-  finalTextPeerNotice: 'That change crosses someone else\u2019s suggestion. Turn off Preview final text to edit here.',
+  editing: uiText('Editing'),
+  editingHint: uiText('Change the text directly'),
+  commenting: uiText('Commenting'),
+  commentingHint: uiText('Comment without changing the text'),
+  suggesting: uiText('Suggesting'),
+  suggestingHint: uiText('Your edits become suggestions'),
+  viewing: uiText('Viewing'),
+  viewingHint: uiText('Hide suggestions and comments'),
+  viewingOn: uiText('Viewing on'),
+  viewingOff: uiText('Viewing off'),
+  viewingFailed: uiText('Can\u2019t show Viewing right now.'),
+  previewFinalText: uiText('Preview final text'),
+  previewFinalTextTip: uiText('Shows the text with changes applied.'),
+  previewFinalTextHint: uiText('Preview with changes applied. Your edits become suggestions.'),
+  finalTextOn: uiText('Final text on. Your edits become suggestions.'),
+  finalTextOffEditing: uiText('Final text off. Showing suggestions, in Editing mode.'),
+  finalTextOffSuggesting: uiText('Final text off. Showing suggestions, in Suggesting mode.'),
+  finalTextTriggerOn: uiText('Preview final text is on'),
+  finalTextDeletedNotice: uiText('That text is already marked for deletion. Turn off Preview final text to edit here.'),
+  finalTextPeerNotice: uiText('That change crosses someone else\u2019s suggestion. Turn off Preview final text to edit here.'),
   what: 'mode',
-  tip: 'Mode',
-  saidOn: 'Suggesting on',
-  saidOff: 'Suggesting off',
+  tip: uiText('Mode'),
+  saidOn: uiText('Suggesting on'),
+  saidOff: uiText('Suggesting off'),
 } as const;
 
 interface ModeState {

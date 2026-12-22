@@ -11,6 +11,7 @@ import { namesOfStoodSettings } from './settings-aside.tsx';
 import { namesListedWithMore, ImportCannotShow } from './destination.tsx';
 import { isImportWithoutRoom } from '../chips/calendar-under-cell.tsx';
 import type { ImportOnGrid } from './import-on-grid.tsx';
+import { joinSentences } from '../i18n/sentences.ts';
 /** What is typed in the box for a wish to the agent, and the plan it was typed for. */
 export interface WishDraft {
   wish: string;
@@ -143,4 +144,4 @@ export const isFirstPlanLeftUndone = ({ agent }: Pick<ImportOfAFile, 'agent'>) =
 export const importStageWords = (importOfAFile: ImportOfAFile): string =>
   importPlanSoFar(importOfAFile).isTableFound ? IMPORT_STAGE_WORDS.columnsBeingRead() : IMPORT_STAGE_WORDS.tableSought();
 export const noRoomForImportWords = (importOfAFile: ImportOfAFile): string | null =>
-  isImportWithoutRoom(importOfAFile) ? [csvFileMessages.noRoom(), csvFileMessages.smallerFile()].join(' ') : null;
+  isImportWithoutRoom(importOfAFile) ? joinSentences(csvFileMessages.noRoom(), csvFileMessages.smallerFile()) : null;

@@ -1,15 +1,16 @@
 /** Undo in Editing leaves new rows, columns and split cells in place when someone else may have written in them. */
 
+import { uiText } from '@openartifactsai/ui/language';
 import type { Node as PMNode } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
 import { Mapping } from 'prosemirror-transform';
 
 export const UNDO_KEPT = {
-  column: 'Your undo left the new table column in place, because it may hold someone else’s text. If it doesn’t, you can delete it.',
-  columns: 'Your undo left the new table columns in place, because they may hold someone else’s text. You can delete any that don’t.',
-  split: 'Your undo left the cell split, because the new cell may hold someone else’s text. If it doesn’t, you can merge the cells again.',
-  splits: 'Your undo left the cells split, because the new cells may hold someone else’s text. You can merge any that don’t.',
-  rows: 'Your undo left the new table cells in place, because they may hold someone else’s text. You can delete any new row or column that doesn’t.',
+  column: uiText('Your undo left the new table column in place, because it may hold someone else’s text. If it doesn’t, you can delete it.'),
+  columns: uiText('Your undo left the new table columns in place, because they may hold someone else’s text. You can delete any that don’t.'),
+  split: uiText('Your undo left the cell split, because the new cell may hold someone else’s text. If it doesn’t, you can merge the cells again.'),
+  splits: uiText('Your undo left the cells split, because the new cells may hold someone else’s text. You can merge any that don’t.'),
+  rows: uiText('Your undo left the new table cells in place, because they may hold someone else’s text. You can delete any new row or column that doesn’t.'),
 } as const;
 
 const SPANS = ['colspan', 'rowspan', 'colwidth'] as const;

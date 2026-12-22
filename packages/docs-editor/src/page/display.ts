@@ -6,14 +6,15 @@ import { toast } from '@openartifactsai/ui';
 import { docClient } from '../app/doc-client.ts';
 import { type DocDisplay, displayOf, getDocs, setDocs } from '../app/store.ts';
 import { displayJson, displayMember } from './display-member.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 /** What a failed write of each key says. */
 const FAILED: Record<keyof DocDisplay, string> = {
-  headingFont: 'Couldn\u2019t save the font choice. The document is back to its saved fonts.',
-  textFont: 'Couldn\u2019t save the font choice. The document is back to its saved fonts.',
-  pageWidth: 'Couldn\u2019t save the page width. The page is back to its saved width.',
-  tabsLocation: 'Couldn\u2019t save where tabs show. Tabs are back to the saved setting.',
-  theme: 'Couldn\u2019t save the theme. The document is back to its saved theme.',
+  headingFont: uiText('Couldn\u2019t save the font choice. The document is back to its saved fonts.'),
+  textFont: uiText('Couldn\u2019t save the font choice. The document is back to its saved fonts.'),
+  pageWidth: uiText('Couldn\u2019t save the page width. The page is back to its saved width.'),
+  tabsLocation: uiText('Couldn\u2019t save where tabs show. Tabs are back to the saved setting.'),
+  theme: uiText('Couldn\u2019t save the theme. The document is back to its saved theme.'),
 };
 
 /** Each key's newest choice still on its way, so an older answer does not undo a newer one. */

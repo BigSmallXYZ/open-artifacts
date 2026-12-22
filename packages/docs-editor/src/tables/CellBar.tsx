@@ -4,6 +4,7 @@
  */
 import { announce } from '@openartifactsai/editor-kit';
 import { Card, ChromeButton, ChromeDivider, ChromeMenu, ToolButton } from '@openartifactsai/editor-kit/react';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Ellipsis, Palette } from 'lucide-react';
 import type { EditorState } from 'prosemirror-state';
 import { CellSelection } from 'prosemirror-tables';
@@ -74,7 +75,7 @@ function Bar({ view, state, selection, onMenu }: { view: EditorView; state: Edit
     <Card
       ref={bar}
       role="toolbar"
-      aria-label={`Cell actions, row ${model.target.row + 1}, column ${model.target.col + 1}`}
+      aria-label={uiFormat`Cell actions, row ${model.target.row + 1}, column ${model.target.col + 1}`}
       className="absolute z-30 h-10 gap-0.5 px-1"
       style={{ left, top }}
       onMouseDown={keepSelection}
@@ -102,7 +103,7 @@ function Bar({ view, state, selection, onMenu }: { view: EditorView; state: Edit
       <ChromeMenu
         side={side === 'top' ? 'bottom' : 'top'}
         onOpenChange={menuOpen}
-        trigger={<ToolButton size="md" tipSide={side} label="Cell color" icon={<Palette className="size-4" strokeWidth={1.75} />} />}
+        trigger={<ToolButton size="md" tipSide={side} label={uiText('Cell color')} icon={<Palette className="size-4" strokeWidth={1.75} />} />}
       >
         <ColorItems current={model.color.current} onPick={value => model.color.pick(view, value)} />
       </ChromeMenu>
@@ -117,7 +118,7 @@ function Bar({ view, state, selection, onMenu }: { view: EditorView; state: Edit
         side={side === 'top' ? 'bottom' : 'top'}
         align="end"
         onOpenChange={menuOpen}
-        trigger={<ToolButton size="md" tipSide={side} label="More cell actions" icon={<Ellipsis className="size-4" strokeWidth={1.75} />} />}
+        trigger={<ToolButton size="md" tipSide={side} label={uiText('More cell actions')} icon={<Ellipsis className="size-4" strokeWidth={1.75} />} />}
       >
         <CellMenuItems view={view} cell={refOf(model.target)} />
       </ChromeMenu>

@@ -5,6 +5,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { type Block, breaksKeptApart, leadsHeld, proposalIds, proposalParts, readSettingChanges, suggestionAsOf, walk } from '@openartifactsai/docs-core';
 import { toast } from '@openartifactsai/ui';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Selection } from 'prosemirror-state';
 import { docClient } from '../app/doc-client.ts';
 import { getDocs, setDocs } from '../app/store.ts';
@@ -15,18 +16,45 @@ import { markDecidedHere } from './focused-card.ts';
 import { firstPosOf } from './positions.ts';
 import { editSerialOf } from './plugin.ts';
 import { getSuggest, setSuggest, showNotice, type Verdict } from './store.ts';
+import { joinSentences } from './summary.ts';
 import { reviewVisuals } from '../visuals/review.ts';
 import { closeTalks, reopenTalks } from './talks.ts';
 
 type Json = Record<string, unknown>;
 
-const PAST: Record<Verdict, string> = { accept: 'accepted', reject: 'rejected', withdraw: 'withdrawn' };
-const RUNNING: Record<Verdict, string> = { accept: 'Accepting…', reject: 'Rejecting…', withdraw: 'Withdrawing…' };
+/** What is said of each verdict: of one card, of several, and of the ones an undo leaves decided. */
+const SAID: Record<Verdict, { one: string; none: string; count: (n: number) => string; stays: (n: number) => string; couldNot: string; couldNotBecause: (why: string) => string }> = {
+  accept: {
+    one: uiText('Suggestion accepted'),
+    none: uiText('Nothing accepted'),
+    count: n => (n === 1 ? uiText('1 suggestion accepted') : uiFormat`${n} suggestions accepted`),
+    stays: n => (n === 1 ? uiText('1 stays accepted') : uiFormat`${n} stay accepted`),
+    couldNot: uiText('Couldn’t accept'),
+    couldNotBecause: why => uiFormat`Couldn’t accept: ${why}`,
+  },
+  reject: {
+    one: uiText('Suggestion rejected'),
+    none: uiText('Nothing rejected'),
+    count: n => (n === 1 ? uiText('1 suggestion rejected') : uiFormat`${n} suggestions rejected`),
+    stays: n => (n === 1 ? uiText('1 stays rejected') : uiFormat`${n} stay rejected`),
+    couldNot: uiText('Couldn’t reject'),
+    couldNotBecause: why => uiFormat`Couldn’t reject: ${why}`,
+  },
+  withdraw: {
+    one: uiText('Suggestion withdrawn'),
+    none: uiText('Nothing withdrawn'),
+    count: n => (n === 1 ? uiText('1 suggestion withdrawn') : uiFormat`${n} suggestions withdrawn`),
+    stays: n => (n === 1 ? uiText('1 stays withdrawn') : uiFormat`${n} stay withdrawn`),
+    couldNot: uiText('Couldn’t withdraw'),
+    couldNotBecause: why => uiFormat`Couldn’t withdraw: ${why}`,
+  },
+};
+const RUNNING: Record<Verdict, string> = { accept: uiText('Accepting…'), reject: uiText('Rejecting…'), withdraw: uiText('Withdrawing…') };
 
 const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Accepting a crop keeps the whole picture in the doc; only the view is cut. */
-export const CROP_ACCEPTED = 'People who can view this document can still get the part that was cropped out. To remove that part, open Crop on the image while editing, then click outside the image.';
+export const CROP_ACCEPTED = uiText('People who can view this document can still get the part that was cropped out. To remove that part, open Crop on the image while editing, then click outside the image.');
 
 const cropsIn = (parts: ReturnType<typeof proposalParts>): boolean =>
   parts.some(part => {
@@ -35,17 +63,17 @@ const cropsIn = (parts: ReturnType<typeof proposalParts>): boolean =>
   });
 
 /** Accepting a struck first line of a list item that holds more is refused. */
-export const ITEM_LEAD_HELD =
-  'This would remove the list item\u2019s first line while the item still has other content or another open suggestion. Move that content first, or try again once that suggestion is accepted, rejected or withdrawn.';
+export const ITEM_LEAD_HELD = uiText(
+  'This would remove the list item\u2019s first line while the item still has other content or another open suggestion. Move that content first, or try again once that suggestion is accepted, rejected or withdrawn.',
+);
 /** An accepted join leaves a line break when another suggestion strikes one of the two lines. */
-export const KEPT_APART =
-  'The line break stays because another suggestion would delete one of the lines. If that deletion is rejected or withdrawn, you can join them yourself.';
+export const KEPT_APART = uiText('The line break stays because another suggestion would delete one of the lines. If that deletion is rejected or withdrawn, you can join them yourself.');
 
 /** Accepting a deletion keeps struck blocks someone wrote in since. */
 export const KEPT_WRITTEN = {
-  content: 'Someone changed some crossed-out content, so it wasn\u2019t removed. Compare it with what replaced it before you delete any.',
-  row: 'Someone changed a crossed-out row, so it wasn\u2019t removed. Compare it with what replaced it before you delete either.',
-  rows: 'Someone changed some crossed-out rows, so they weren\u2019t removed. Compare them with what replaced them before you delete any.',
+  content: uiText('Someone changed some crossed-out content, so it wasn\u2019t removed. Compare it with what replaced it before you delete any.'),
+  row: uiText('Someone changed a crossed-out row, so it wasn\u2019t removed. Compare it with what replaced it before you delete either.'),
+  rows: uiText('Someone changed some crossed-out rows, so they weren\u2019t removed. Compare them with what replaced them before you delete any.'),
 } as const;
 
 /** What accepting `ids` keeps of their struck blocks because someone wrote in them, as a sentence; null for none. */
@@ -58,15 +86,13 @@ function keptWritten(blocks: Block[], ids: readonly string[]): string | null {
 
 /** One card's decision says what happened to it; several say how many. */
 function decidedLine(verdict: Verdict, count: number, many: boolean): string {
-  if (!many) return `Suggestion ${PAST[verdict]}`;
-  if (count === 0) return `Nothing ${PAST[verdict]}`;
-  return `${count} ${count === 1 ? 'suggestion' : 'suggestions'} ${PAST[verdict]}`;
+  if (!many) return SAID[verdict].one;
+  return count === 0 ? SAID[verdict].none : SAID[verdict].count(count);
 }
 
-const needsLook = (count: number): string => `${count} ${count === 1 ? 'needs' : 'need'} a look`;
-/** Parts of an outcome, each a sentence. */
-const sentences = (parts: readonly string[]): string => (parts.length === 1 ? parts[0]! : parts.map(part => `${part}.`).join(' '));
-const stays = (count: number, past: string): string => `${count} ${count === 1 ? 'stays' : 'stay'} ${past}`;
+const needsLook = (count: number): string => (count === 1 ? uiText('1 needs a look') : uiFormat`${count} need a look`);
+/** Two parts of an outcome, each a sentence. */
+const bothSentences = (first: string, second: string): string => uiFormat`${first}. ${second}.`;
 
 /** The suggestion after `id` in the shown tab (or before it, when it is the last), once `id` is decided. */
 function neighbourOf(ids: readonly string[]): string | null {
@@ -89,7 +115,7 @@ function nothingOpenIn(answer: Json): string[] {
   return found;
 }
 
-export const NOTHING_OPEN = 'Nothing changed \u2014 that suggestion had already been accepted, rejected, withdrawn or removed. The page is refreshing it.';
+export const NOTHING_OPEN = uiText('Nothing changed \u2014 that suggestion had already been accepted, rejected, withdrawn or removed. The page is refreshing it.');
 
 /** Accepts, rejects or withdraws suggestions of a tab; one write, so one Undo takes them all back. */
 export async function decide(tab: string, ids: readonly string[], verdict: Verdict): Promise<void> {
@@ -120,7 +146,7 @@ export async function decide(tab: string, ids: readonly string[], verdict: Verdi
       if (approved !== true) {
         if (!await approved) return;
         if (!getDocs().writable || open.sync.shadow !== shadow || tab !== getDocs().activeTab) {
-          sayKeys('This suggestion changed. Have another look.');
+          sayKeys(uiText('This suggestion changed. Have another look.'));
           return;
         }
       }
@@ -143,8 +169,9 @@ export async function decide(tab: string, ids: readonly string[], verdict: Verdi
     setDocs({ focusedSuggestion: next });
     refreshOpenSuggestions();
     const line = decidedLine(verdict, taken.length, many);
-    const said = held.size ? ITEM_LEAD_HELD : [apart ? KEPT_APART : null, written].filter(Boolean).join(' ') || null;
-    const told = said ? `${line}. ${said}` : line;
+    const notes = [apart ? KEPT_APART : null, written].filter(note => note !== null);
+    const said = held.size ? ITEM_LEAD_HELD : notes.length ? notes.reduce(joinSentences) : null;
+    const told = said ? uiFormat`${line}. ${said}` : line;
     showNotice(told, !said);
     announce(told);
     await open.sync.settled().finally(off);
@@ -164,10 +191,10 @@ export async function decide(tab: string, ids: readonly string[], verdict: Verdi
     if (!stillOpen) return;
     if (!done.length) {
       if (getSuggest().last?.ids === taken) setSuggest({ last: null });
-      showNotice(many ? sentences([decidedLine(verdict, 0, true), needsLook(stillOpen)]) : 'This suggestion changed. Have another look.');
-    } else showNotice(sentences([decidedLine(verdict, done.length, many), needsLook(stillOpen)]), true);
+      showNotice(many ? bothSentences(decidedLine(verdict, 0, true), needsLook(stillOpen)) : uiText('This suggestion changed. Have another look.'));
+    } else showNotice(bothSentences(decidedLine(verdict, done.length, many), needsLook(stillOpen)), true);
   } catch (error) {
-    showNotice(error instanceof Error ? `Couldn’t ${verdict}: ${error.message}` : `Couldn’t ${verdict}`);
+    showNotice(error instanceof Error ? SAID[verdict].couldNotBecause(error.message) : SAID[verdict].couldNot);
   } finally {
     if (many) setSuggest({ busy: false });
   }
@@ -217,7 +244,7 @@ export async function undoLastDecision(byKeys = false): Promise<void> {
     return;
   }
   setSuggest({ busy: true, restoring: true, last: null });
-  showNotice('Undoing…');
+  showNotice(uiText('Undoing…'));
   const ids = new Set(last.ids);
   const outcomes: Undone[] = [];
   const off = docClient().onAnswer((tab, answer) => {
@@ -237,14 +264,16 @@ export async function undoLastDecision(byKeys = false): Promise<void> {
     const reopened = proposalIds(open.sync.shadow.blocks).filter(id => ids.has(id));
     void reopenTalks(reopened);
     const count = last.ids.length;
-    const past = PAST[last.verdict];
+    const { stays } = SAID[last.verdict];
     let line: string;
     const back = reopened.length;
-    const backLine = `${back} ${back === 1 ? 'suggestion is' : 'suggestions are'} back`;
+    const backLine = back === 1 ? uiText('1 suggestion is back') : uiFormat`${back} suggestions are back`;
     const stopped = outcomes.some(item => item.why === 'all_written_since');
     if (back === count) line = backLine;
-    else if (back) line = `${stopped ? 'Undo stopped, to keep your other changes. ' : ''}${backLine}. ${stays(count - back, past)}.`;
-    else line = `${stopped ? 'Undo stopped, to keep your other changes' : 'Couldn’t undo'}. ${stays(count, past)}.`;
+    else if (back) {
+      const rest = bothSentences(backLine, stays(count - back));
+      line = stopped ? joinSentences(uiText('Undo stopped, to keep your other changes.'), rest) : rest;
+    } else line = bothSentences(stopped ? uiText('Undo stopped, to keep your other changes') : uiText('Couldn’t undo'), stays(count));
     if (byKeys) {
       line = keysLine(back, outcomes) ?? line;
       if (back) keepForRedo(last.tab, reopened, last.verdict);
@@ -254,7 +283,7 @@ export async function undoLastDecision(byKeys = false): Promise<void> {
     if (reopened[0] && useEditor.getState().tab === last.tab) setDocs({ focusedSuggestion: reopened[0] });
   } catch (error) {
     if (byKeys) sayKeys(DECISION_NOT_UNDONE);
-    else showNotice(error instanceof Error ? `Couldn’t undo: ${error.message}` : 'Couldn’t undo');
+    else showNotice(error instanceof Error ? uiFormat`Couldn’t undo: ${error.message}` : uiText('Couldn’t undo'));
   } finally {
     off();
     setSuggest({ busy: false, restoring: false });
@@ -304,13 +333,13 @@ export function stepSuggestion(step: 1 | -1, focusText = false): string | null {
 
 /** Said when the undo keys could not take a decision back, by what stopped it. */
 export const NOT_MADE = {
-  any: 'That undo couldn’t be made, so the page shows what’s saved.',
-  rights: 'That undo couldn’t be made because you can no longer edit this document, so the page shows what’s saved.',
-  since: 'That undo couldn’t be made because that part has changed, so the page shows what’s saved.',
+  any: uiText('That undo couldn’t be made, so the page shows what’s saved.'),
+  rights: uiText('That undo couldn’t be made because you can no longer edit this document, so the page shows what’s saved.'),
+  since: uiText('That undo couldn’t be made because that part has changed, so the page shows what’s saved.'),
 } as const;
-export const DECISION_NOT_UNDONE = 'That decision can’t be undone here, so this undo didn’t change anything.';
-export const REOPENED_IN_PART = 'Only part of that decision was undone because some of its text has changed since; its card now covers just the undone part.';
-export const REDO_NOT_MADE = 'That redo couldn’t be made, so the page shows what’s saved.';
+export const DECISION_NOT_UNDONE = uiText('That decision can’t be undone here, so this undo didn’t change anything.');
+export const REOPENED_IN_PART = uiText('Only part of that decision was undone because some of its text has changed since; its card now covers just the undone part.');
+export const REDO_NOT_MADE = uiText('That redo couldn’t be made, so the page shows what’s saved.');
 
 function sayKeys(line: string): void {
   showNotice(line);

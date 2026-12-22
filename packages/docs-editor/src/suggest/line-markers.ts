@@ -1,4 +1,5 @@
 /** The narrow layout's marks beside lines with suggestions: which suggestions share a line, and what a mark says. */
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 
 /** Suggestions whose words start within this many pixels of each other share a line. */
 const SAME_LINE = 6;
@@ -19,7 +20,7 @@ export function linesOf(anchors: ReadonlyMap<string, number>): MarkedLine[] {
   return lines;
 }
 
-export const markerSaid = (count: number): string => (count === 1 ? '1 suggestion on this line' : `${count} suggestions here`);
+export const markerSaid = (count: number): string => (count === 1 ? uiText('1 suggestion on this line') : uiFormat`${count} suggestions here`);
 
 /** The suggestion a press on a line's mark opens: the one after the looked-at one, else the first. */
 export function nextOnLine(ids: readonly string[], current: string | null): string | null {

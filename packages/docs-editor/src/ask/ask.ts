@@ -4,10 +4,11 @@ import type { Node as PMNode } from 'prosemirror-model';
 import { type EditorState, TextSelection, type Transaction } from 'prosemirror-state';
 import { type DocAnchor, anchorLocation, quoteDetail, quoteLabel } from '../comments/anchor.ts';
 import { schema } from '../editor/schema.ts';
+import { uiText } from '@openartifactsai/ui/language';
 
 const { nodes } = schema;
 
-export const ASK_PLACEHOLDER = 'Ask Agent to write or edit here';
+export const ASK_PLACEHOLDER = uiText('Ask Agent to write or edit here');
 
 export type AskEntry = 'caret' | 'empty';
 
@@ -27,9 +28,9 @@ export interface AskStarter {
 }
 
 export const ASK_STARTERS: readonly AskStarter[] = [
-  { label: 'Write a first draft', text: 'Write a first draft of a doc about ' },
-  { label: 'Outline the sections', text: 'Outline the sections a doc about this should have: ' },
-  { label: 'Follow a doc I know', text: 'Set this doc up the way this kind of doc usually goes: ' },
+  { label: uiText('Write a first draft'), text: uiText('Write a first draft of a doc about ') },
+  { label: uiText('Outline the sections'), text: uiText('Outline the sections a doc about this should have: ') },
+  { label: uiText('Follow a doc I know'), text: uiText('Set this doc up the way this kind of doc usually goes: ') },
 ];
 
 export const agentChip = (name: string): PMNode => nodes.mention!.create({ principal: 'agent', name });

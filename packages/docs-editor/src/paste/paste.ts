@@ -3,6 +3,7 @@
  * and nothing over 1 MB is pasted at all, with a word saying why.
  */
 import { type Block, parseMarkdown } from '@openartifactsai/docs-core';
+import { uiFormat, uiText } from '@openartifactsai/ui/language';
 import { Fragment, type ResolvedPos, Slice } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -88,7 +89,7 @@ export function pastePlugin(tooLarge: (textFits: boolean) => void): Plugin {
 
 /** The word for a paste that was too large. */
 export function tooLargeWords(textFits: boolean): string {
-  if (!textFits) return 'What you pasted is larger than a document can take in one go (over 1 MB), so nothing was pasted; paste it in parts.';
+  if (!textFits) return uiText('What you pasted is larger than a document can take in one go (over 1 MB), so nothing was pasted; paste it in parts.');
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-  return `What you copied is too large to paste (over 1 MB), so nothing was pasted. You can paste just its text (${mac ? '⇧⌘V' : 'Ctrl+Shift+V'}) or paste it in parts.`;
+  return uiFormat`What you copied is too large to paste (over 1 MB), so nothing was pasted. You can paste just its text (${mac ? '⇧⌘V' : 'Ctrl+Shift+V'}) or paste it in parts.`;
 }

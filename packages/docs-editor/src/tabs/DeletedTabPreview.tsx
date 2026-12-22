@@ -7,7 +7,7 @@ import { Button, Dialog } from '@openartifactsai/ui';
 import { Component, type ErrorInfo, type ReactNode, useEffect, useRef, useState } from 'react';
 import { docClient } from '../app/doc-client.ts';
 import { VersionText } from '../history/VersionText.tsx';
-import { DELETED_TABS_WORDS, type DeletedTab, hasEmbeds, previewDescription } from './deleted.ts';
+import { DELETED_TABS_WORDS, type DeletedTab, hasEmbeds, previewDescription, previewName } from './deleted.ts';
 
 /** Reads a deleted tab's content as it was deleted. */
 export async function readDeletedTab(id: string): Promise<DocState> {
@@ -75,7 +75,7 @@ export function DeletedTabPreview({ tab, nested, asNew = false, restoring, onRes
         ref={frame}
         tabIndex={-1}
         role="region"
-        aria-label={`${tab.name} ${DELETED_TABS_WORDS.previewLabel}`}
+        aria-label={previewName(tab.name)}
         className="relative min-h-48 flex-1 overflow-hidden rounded border border-line focus-visible:outline-none"
         data-testid="deleted-tab-preview"
       >

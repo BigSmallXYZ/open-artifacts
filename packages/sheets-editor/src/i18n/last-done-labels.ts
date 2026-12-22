@@ -52,6 +52,7 @@ import { agentFixLabel } from './formula-fix-labels.ts';
 import { timeZoneSetText } from '../ui/locale-time-zone-pick.ts';
 import { localeSetWords } from '../messages/locale.ts';
 import { recordColumnSpanWords, agentNamedColumnLabel } from '../tables/connected-table-messages.ts';
+import { joinSentences, withFullStop } from './sentences.ts';
 /** A column cells were sorted by after the first one, and which way. */
 export type ThenSortedBy = Pick<CellsSortedDone, 'column' | 'direction'>;
 /** What the page did last, with the fields some kinds carry that `LastDone` does not list yet. */
@@ -597,7 +598,7 @@ export function describeLastDone(givenDone: LastDoneTold, isPolishOn = !1): stri
       if (lastDone.offer.kind === 'sortChangedResults' && description !== void 0) return description;
       if (lastDone.headerRow !== void 0) {
         let headerRowText = describeLastDone(lastDone.headerRow);
-        return description === void 0 ? headerRowText : `${headerRowText} ${description}`;
+        return description === void 0 ? headerRowText : joinSentences(headerRowText, description);
       }
       let isTitleAlone =
         lastDone.offer.kind === 'dropdownOptionDeleted'
@@ -605,7 +606,7 @@ export function describeLastDone(givenDone: LastDoneTold, isPolishOn = !1): stri
           : (lastDone.offer.kind === 'sheetDeleted' || lastDone.offer.kind === 'sheetHidden' || lastDone.offer.kind === 'namedRangeDeleted') && !lastDone.offer.isSaved;
       return description === void 0 || isTitleAlone
         ? title
-        : `${title}${title.endsWith('…') ? '' : '.'} ${description}`;
+        : joinSentences(withFullStop(title), description);
     }
     case 'dropdownOptionsSet':
       return translateMessage(

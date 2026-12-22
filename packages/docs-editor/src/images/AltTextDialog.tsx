@@ -1,5 +1,6 @@
 /** The dialog that sets a picture's alt text. */
 import { Button, Dialog, cn, isComposingKey } from '@openartifactsai/ui';
+import { uiText } from '@openartifactsai/ui/language';
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from 'react';
 import { findTarget, saveAltText } from './actions.ts';
 import { ALT_MAX, cleanAlt } from './geometry.ts';
@@ -27,26 +28,26 @@ export function AltTextDialog(): ReactNode {
     event.preventDefault();
     save();
   };
-  const hint = tooLong ? 'Alt text can be up to 2,048 characters.' : empty ? 'Add alt text to save.' : null;
+  const hint = tooLong ? uiText('Alt text can be up to 2,048 characters.') : empty ? uiText('Add alt text to save.') : null;
 
   return (
     <Dialog
       open={!!open}
       onOpenChange={next => (next ? undefined : close())}
-      title="Alt text"
-      description="Describe the image for people who can’t see it."
+      title={uiText('Alt text')}
+      description={uiText('Describe the image for people who can’t see it.')}
       footer={
         <>
-          <Button onClick={close}>Cancel</Button>
+          <Button onClick={close}>{uiText('Cancel')}</Button>
           <Button variant="primary" disabled={tooLong || empty} onClick={save}>
-            Save
+            {uiText('Save')}
           </Button>
         </>
       }
     >
       <textarea
         autoFocus
-        aria-label="Alt text"
+        aria-label={uiText('Alt text')}
         aria-invalid={tooLong}
         aria-describedby="doc-alt-hint"
         className={cn(
@@ -54,7 +55,7 @@ export function AltTextDialog(): ReactNode {
           tooLong && 'border-danger focus:border-danger',
         )}
         value={text}
-        placeholder="A short description of the image"
+        placeholder={uiText('A short description of the image')}
         onChange={event => setText(event.target.value)}
         onKeyDown={key}
       />
