@@ -83,6 +83,14 @@ test('grok-bot skill: SKILL.md says where to run, with what to do when that fail
   assert.match(text, /## Grok Bot's rules/);
   assert.match(text, /Run every Open Artifacts command on the person's computer/);
   assert.match(text, /come back here and say: check the comments/);
+  // Seen in Grok Bot 1.10.0: each command and each copy is a question of its own, a second one can fail unasked until the
+  // person writes again, and the copy tools reached the home folder but not one outside it.
+  assert.match(text, /approves every call on their computer, copies included, so make few, one at a time/);
+  assert.match(text, /Join with `&&`, in one command/);
+  assert.match(text, /the first time, `open open-artifacts:\/\/artifact\/<id> --browser` \(its `url`, not its `view_url`; no page opens by itself here/);
+  assert.match(text, /do not retry it, say which one it was, ask them to answer "continue"/);
+  assert.match(text, /reach only the person's home folder/);
+  assert.match(text, /Delete each copy in their home folder in the command that uses it/);
   assert.ok(!/Artifact tool \(MCP\)|mcp__/.test(text), 'the command-line form only');
   assert.ok(text.indexOf('## When a command does not run') > 0);
   assert.ok(text.indexOf('## When a command does not run') < text.indexOf('## Installed types'));

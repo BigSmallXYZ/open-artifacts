@@ -41,6 +41,8 @@ const COMPUTER_SECTION = `## When a command does not run
 - **Commands on the person's computer are off, declined, or the computer is offline.** Say so in one line and stop: they
   allow them in Settings → Computer → Your computer → Execution on this computer, with Grok Bot open there. Do not run
   Open Artifacts on your own computer instead.
+- **A command or a copy came back as interrupted or not approved, and they saw no question.** Grok Bot does not ask about
+  it again in the same turn. Ask them to answer "continue", then run it again.
 - **\`npx\` or \`node\` is not found, or Node.js is older than 22.18** (\`node --version\` on their computer): ask the person to
   install the current Node.js from https://nodejs.org. Do not install it yourself.
 - **The first command** downloads Open Artifacts through npm (about 40 MB, once per version) and starts it: let it finish.

@@ -23,7 +23,7 @@ Which one applies, when nothing is set:
 | ChatGPT on the web (`open-artifacts chatgpt`) | `workspace` | The connector tells its artifacts apart by their path. |
 | The Gemini app (`mcp --harness gemini`) | `home` | It starts its MCP server in the temporary folder, so there is no project; new artifacts go to `~/OpenArtifacts/artifacts/<slug>`. |
 | Pi, OMP, Hermes Agent, the `open-artifacts` command line, any app without a profile | `home` | Nothing stops the write. |
-| Grok Bot | `home` | Its commands start in your home folder, which is no project; new artifacts go to `~/OpenArtifacts/artifacts/<slug>`. |
+| Grok Bot | `home` | Its commands start in your home folder, so new artifacts go to a folder with that one's name: `~/OpenArtifacts/<your home folder's name>/<slug>`. |
 | OpenCode | `home` | Its profile sets no default, and OpenCode 2's default policy lets its agent write outside the project without asking. If your own `permissions` ask for `external_directory`, add `{ "action": "external_directory", "resource": "~/OpenArtifacts/*", "effect": "allow" }` after them ([OpenCode](../plugins/opencode/README.md#where-artifacts-go)). |
 | An app that starts the daemon with `OPEN_ARTIFACTS_WORKSPACE_FOLDERS_ONLY=1` | `workspace`, always | A confined daemon keeps every folder in the workspace; no setting or call changes that. |
 

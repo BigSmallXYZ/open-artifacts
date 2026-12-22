@@ -22,7 +22,7 @@ agent 的调用没有指定文件夹时，Open Artifacts 自己选一个，并�
 | 网页版 ChatGPT（`open-artifacts chatgpt`） | `workspace` | 这个连接器按路径区分自己的作品。 |
 | Gemini 应用（`mcp --harness gemini`） | `home` | 它在临时文件夹里启动 MCP 服务器，没有项目，新作品放在 `~/OpenArtifacts/artifacts/<slug>`。 |
 | Pi、OMP、Hermes Agent、`open-artifacts` 命令行、没有 profile 的应用 | `home` | 没有东西拦着写。 |
-| Grok Bot | `home` | 它的命令从你的主目录启动，那里不是项目，新作品放在 `~/OpenArtifacts/artifacts/<slug>`。 |
+| Grok Bot | `home` | 它的命令从你的主目录启动，所以新作品放在与主目录同名的文件夹里：`~/OpenArtifacts/<主目录名>/<slug>`。 |
 | OpenCode | `home` | 它的 profile 没有设默认值；OpenCode 2 的默认策略让 agent 往项目外写文件时不询问。如果你自己的 `permissions` 让 `external_directory` 询问，在它们之后加上 `{ "action": "external_directory", "resource": "~/OpenArtifacts/*", "effect": "allow" }`（[OpenCode](../plugins/opencode/README.zh-CN.md#作品放在哪里)）。 |
 | 用 `OPEN_ARTIFACTS_WORKSPACE_FOLDERS_ONLY=1` 启动 daemon 的应用 | 始终 `workspace` | 受限的 daemon 把所有文件夹都留在工作区里，任何设置和调用都改不了。 |
 

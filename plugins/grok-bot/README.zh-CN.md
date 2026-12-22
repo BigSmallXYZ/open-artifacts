@@ -10,7 +10,7 @@
 文件夹里，页面在你的浏览器里打开。`open-artifacts-grok-bot.zip`（约 35 KB）里就是这个 skill；运行时在 Bot 第一次使用时从 npm
 下载（约 40 MB）。
 
-目前还没有在 Grok Bot 里实际试过，见[测过什么](#测过什么)。
+已在 macOS 版 Grok Bot 1.10.0 里实际试过，见[测过什么](#测过什么)。
 
 ## 需要什么
 
@@ -30,8 +30,8 @@ Grok Bot 没有上传 skill 的页面，所以要把 ZIP 交给一个 Bot，由�
 3. 附上 `open-artifacts agents guide grok-bot` 打印的那段话一起发送（Desktop：**复制提示词**）。它请 Bot 把
    `skills/open-artifacts` 文件夹一字不差地存成名为 `open-artifacts` 的私有 skill，再读回来核对，并告诉你版本。
 4. 允许 Bot 在你的电脑上运行命令：在它询问时允许，或者到 **Settings → Computer → Your computer → Execution on this
-   computer** 里设置。选 **Ask every time**，每条命令都要你批准；选 **Always allow**，你的 Bot 就能在这台电脑上运行任何命令，
-   不只是 Open Artifacts 的。
+   computer** 里设置。选 **Ask every time**，每条命令、每次复制文件都要你批准，做一件作品要批准好几次；选 **Always
+   allow**，你的 Bot 就能在这台电脑上运行任何命令，不只是 Open Artifacts 的。
 
 如果某个 Bot 不认识这个 skill，就为它打开：**Connect apps** → 标题旁的已连接数量 → **Private skills**。
 
@@ -42,6 +42,8 @@ Bot 有没有这个 skill、是哪个版本。`agents install` 和 `agents updat
 
 让任意一个 Bot 来做：「用 Open Artifacts 做一份 6 页的路演幻灯片」。Bot 在它自己的电脑上写好文件，复制到你的电脑，检查作品，
 再把链接给你。链接（`http://127.0.0.1:…`）只能在你的电脑上打开，手机上打不开。
+
+如果 Bot 说某条命令被中断或未获批准，而你并没有看到授权框，回一句「继续」就行：同一条命令，Grok Bot 在一轮里不会问第二次。
 
 在页面上评论并点发送之后，回到对话里说「看评论」。页面上的任何操作都没法让 Bot 开始新的一轮，所以你发的内容会一直等到那时，或者等到
 Bot 在这个对话里下一次运行 Open Artifacts 命令。
@@ -79,7 +81,7 @@ npx -y @openartifactsai/cli@<version> --harness grok-bot --session-env CURSOR_CO
 
 ## 作品放在哪里
 
-Grok Bot 在你的主目录里启动命令，那里不是项目，所以新作品放在你的 Open Artifacts 文件夹：`~/OpenArtifacts/artifacts/<slug>`。
+Grok Bot 在你的主目录里启动命令，所以新作品放在 Open Artifacts 文件夹里与主目录同名的文件夹：`~/OpenArtifacts/<主目录名>/<slug>`。
 让 Bot 在某个项目文件夹里工作，作品就放在 `~/OpenArtifacts/<project>/<slug>`。见[设置](../../docs/settings.zh-CN.md)。
 
 ## 不用自己的电脑
@@ -96,13 +98,19 @@ Bot 也可以不用你的电脑，直接用你托管的站点：把 `https://<�
 
 ## 测过什么
 
-在这里测过的，都没有运行 Grok Bot：ZIP 和对它的检查、skill 的文本和 profile
-（`packages/daemon/test/grok-bot-package.test.ts`），写在命令前面的选项（`packages/daemon/test/leading-harness.test.ts`）；以及端到端
-套件 `grok-bot`：由 shell 在主目录里运行 skill 自己写的命令行，用真实的 npx 和一个假的 npm 注册表，检查下载、命令结束后仍在运行的
-daemon、作品的文件夹和归属，以及被拒绝的操作。
+在 macOS 版 Grok Bot 1.10.0 里实际试过：新建了一个专用的 Bot，命令设为每次询问。当时还没有哪个版本带这些选项，所以命令行运行的是本仓库
+的构建，从本机的 npm 注册表安装。
 
-来自 Grok Bot 的文档和对它 macOS 版 1.10.0 应用代码的阅读，没有运行验证：Bot 怎样访问你的电脑和复制文件、批准设置，以及它的 shell
-里有哪些变量。
+- **保存 skill。** 用附件里的 ZIP 试过，也用 Bot 按路径从这台电脑复制过去的 ZIP 试过。Grok Bot 自己的保存会改动文件开头的
+  front matter；Bot 读回核对时发现了，用原文件覆盖回去，再核对时和 ZIP 里的一致。
+- **做一份幻灯片。** 命令在主目录里启动，`PATH` 里有 `node`；`CURSOR_CONVERSATION_ID` 和 `SAND_LOCAL_EXEC_GENERATION` 都能传到
+  命令里；同一个对话里先后两条消息的 ID 相同；启动 daemon 的命令结束后，daemon 继续运行；页面在浏览器里打开。
+- **从页面发请求。** 用 **Ask Grok Bot** 发出，说「看评论」之后 Bot 读到并改好，打开着的页面不用刷新就显示了改动。
+- **复制文件。** Bot 的复制工具能访问主目录，访问不了 `/private/tmp` 下的文件夹。
+- **批准。** 有两次，一个任务的第二条命令返回「未获批准」，而没有看到授权框。回「继续」之后重新询问，就能接着做。原因不明。
 
-没有测：Bot 会不会一字不差地保存 skill、那些变量是否真的传到命令里、Bot 的命令结束后 daemon 是否继续运行；以及 Windows，它的 shell
-会去掉 skill 的 JSON 里的引号。
+不运行 Grok Bot 时测过的：ZIP 和对它的检查、skill 的文本和 profile（`packages/daemon/test/grok-bot-package.test.ts`），写在命令前面
+的选项（`packages/daemon/test/leading-harness.test.ts`）；以及端到端套件 `grok-bot`：由 shell 在主目录里运行 skill 自己写的命令行，用真实
+的 npx 和一个假的 npm 注册表，检查下载、命令结束后仍在运行的 daemon、作品的文件夹和归属，以及被拒绝的操作。
+
+没有测：用已发布的版本运行这个 skill、把站点添加为连接器；以及 Windows，它的 shell 会去掉 skill 的 JSON 里的引号。

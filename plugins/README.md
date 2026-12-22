@@ -673,7 +673,7 @@ A call that names no folder leaves the choice to the daemon. With nothing set, i
 | Doubao Work | `<task folder>/artifacts/<slug>`, the task folder being `~/DoubaoWork/chats/<date>/<slug>` | not measured |
 | ChatGPT on the web | `<workspace>/artifacts/<slug>` | keep the workspace: the connector knows its artifacts by that path |
 | The Gemini app (`mcp --harness gemini`) | `~/OpenArtifacts/artifacts/<slug>`: Gemini starts the server in the temporary folder, which is no project | nothing to set |
-| Grok Bot | `~/OpenArtifacts/artifacts/<slug>`: its commands start in the home folder, which is no project; `~/OpenArtifacts/<project>/<slug>` when the Bot runs them in one | nothing to set |
+| Grok Bot | `~/OpenArtifacts/<home folder's name>/<slug>`: its commands start in the home folder; `~/OpenArtifacts/<project>/<slug>` when the Bot runs them in a project | nothing to set |
 | OpenCode | `~/OpenArtifacts/<project>/<slug>` | nothing to set: OpenCode 2 lets its agent write outside the project without asking; if your own `permissions` ask for `external_directory`, add `{ "action": "external_directory", "resource": "~/OpenArtifacts/*", "effect": "allow" }` |
 | Pi, OMP, Hermes Agent, the skill's command line, an app without a profile | `~/OpenArtifacts/<project>/<slug>` | nothing to set |
 

@@ -173,7 +173,12 @@ describe('Grok Bot plugin: the ZIP, and its command line through npx', { skip },
     fs.writeFileSync(file, JSON.stringify({ action: 'publish', type_url: 'open-artifacts://type/note', title: 'Bot note', open: 'never' }));
     const made = (await shell(`${COMMAND} artifact --file "$HOME/call.json"`)).json;
     assert.ok(made?.root.startsWith(ctx.workspace + path.sep), `in the Open Artifacts folder: ${JSON.stringify(made)}`);
+    assert.equal(path.dirname(path.relative(ctx.workspace, made.root)), 'user-home', 'in the folder named after the home folder');
     assert.deepEqual(fs.readdirSync(ctx.userHome).filter(name => !name.startsWith('.') && name !== 'Library'), ['call.json'], 'nothing else in the home folder');
+    // What the rules join at the end of the first write: the artifact's address, not its page's.
+    const shown = await shell(`${COMMAND} open ${made.url} --browser`);
+    assert.equal(shown.code, 0, shown.stderr);
+    assert.equal(shown.json.view_url, made.view_url);
     const mine = (await artifact({ action: 'list' })).artifacts.find(a => a.url === made.url);
     assert.deepEqual([mine?.owner, mine?.mine], ['grok-bot:chat-e2e-1', true]);
     const other = (await artifact({ action: 'list' }, { CURSOR_CONVERSATION_ID: 'chat-e2e-2' })).artifacts.find(a => a.url === made.url);

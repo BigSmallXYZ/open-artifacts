@@ -910,7 +910,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - (a) The ZIP has no problem by `grokBotZipProblems`, holds six files, and its SKILL.md gives one command line (npx, this version, `--harness grok-bot --session-env CURSOR_CONVERSATION_ID`) and no launcher path. `dist/plugins/open-artifacts-grok-bot.zip` is checked too when it is there.
 - (b) The first command, as SKILL.md writes it: npx downloads this version, the types answer, and the daemon it starts outlives the command; the second finds the same daemon and downloads nothing.
 - (c) `quickstart` gives the same command line in its steps, with Grok Bot's rules.
-- (d) An artifact made from the home folder (its JSON from `--file`) goes in the Open Artifacts folder with nothing else left in the home folder, owned by `grok-bot:<CURSOR_CONVERSATION_ID>`; another chat's `list` shows that owner and `mine: false`. With no chat id one is still made.
+- (d) An artifact made from the home folder (its JSON from `--file`) goes in the Open Artifacts folder, in the folder named after the home folder, with nothing else left in the home folder, owned by `grok-bot:<CURSOR_CONVERSATION_ID>`; `open <its url> --browser`, the command the rules join to the first write, answers with its page's address; another chat's `list` shows that owner and `mine: false`. With no chat id one is still made.
 - (e) `remote add` is refused as in an agent session, with Grok Bot's own variable and without it (`--harness` alone).
 - The profile, `cli`, the ZIP's checks and the plugin the build writes are unit tests in `packages/daemon/test/grok-bot-package.test.ts`; the options before the command in `packages/daemon/test/leading-harness.test.ts` and `launcher.test.ts`.
 

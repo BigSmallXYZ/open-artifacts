@@ -11,7 +11,7 @@ The plugin is one skill. It has the Bot run Open Artifacts **on your own compute
 artifacts stay in your folders and pages open in your browser. `open-artifacts-grok-bot.zip` (about 35 KB) holds the
 skill; the runtime comes from npm the first time a Bot uses it (about 40 MB).
 
-Not tried in Grok Bot itself yet: see [What was checked](#what-was-checked).
+Tried in Grok Bot 1.10.0 on macOS: see [What was checked](#what-was-checked).
 
 ## What you need
 
@@ -35,8 +35,8 @@ All your Bots share your private skills.
    Bot to save the `skills/open-artifacts` folder word for word as a private skill named `open-artifacts`, to read it
    back, and to tell you its version.
 4. Allow commands on your computer: when the Bot asks, or in **Settings → Computer → Your computer → Execution on this
-   computer**. With **Ask every time** you approve each command; **Always allow** lets your Bots run any command on this
-   computer, not only Open Artifacts'.
+   computer**. With **Ask every time** you approve each command and each file the Bot copies, several for one artifact;
+   **Always allow** lets your Bots run any command on this computer, not only Open Artifacts'.
 
 If a Bot does not know the skill, turn it on for that Bot: **Connect apps**, the connected count next to the title,
 **Private skills**.
@@ -50,6 +50,9 @@ in a file here, so it cannot show whether a Bot has the skill or at which versio
 Ask any of your Bots: "Make a 6-slide pitch deck with Open Artifacts." The Bot writes the files on its own computer,
 copies them to yours, checks the artifact and gives you the link. The link (`http://127.0.0.1:…`) opens on your computer
 only, not on your phone.
+
+If the Bot says a command was interrupted or not approved and you saw no question, answer "continue": Grok Bot does not ask
+about the same command twice in one turn.
 
 After you comment on a page and press Send, go back to the chat and say "check the comments". Nothing on the page can
 start a Bot's turn, so what you sent waits until then, or until the Bot's next Open Artifacts command in that chat.
@@ -88,9 +91,9 @@ npx -y @openartifactsai/cli@<version> --harness grok-bot --session-env CURSOR_CO
 
 ## Where artifacts go
 
-Grok Bot starts commands on your computer in your home folder, which is not a project, so new artifacts go to your Open
-Artifacts folder, `~/OpenArtifacts/artifacts/<slug>`. Ask the Bot to work in a project folder, and they go to
-`~/OpenArtifacts/<project>/<slug>`. See [Settings](../../docs/settings.md).
+Grok Bot starts commands on your computer in your home folder, so new artifacts go to a folder with that one's name in
+your Open Artifacts folder: `~/OpenArtifacts/<your home folder's name>/<slug>`. Ask the Bot to work in a project folder,
+and they go to `~/OpenArtifacts/<project>/<slug>`. See [Settings](../../docs/settings.md).
 
 ## With no computer of your own
 
@@ -109,14 +112,26 @@ copy files across, and to ask you to come back and say "check the comments".
 
 ## What was checked
 
-Tested here, with no Grok Bot running: the ZIP and its checks, the skill's text and the profile
+In Grok Bot 1.10.0 on macOS, with a Bot of its own and commands set to be asked each time. The command line ran this
+repository's build from a local npm registry, since no release had its options yet:
+
+- **Saving the skill.** From an attached ZIP, and from a ZIP the Bot copied from this computer by its path. Grok Bot's own
+  save changes the front matter; the Bot saw that when it read the skill back, wrote the original files over it, and found
+  them the same as the ZIP's.
+- **Making a deck.** Commands start in the home folder with `node` on the `PATH`, `CURSOR_CONVERSATION_ID` and
+  `SAND_LOCAL_EXEC_GENERATION` reach them, the chat keeps one id from one message to the next, the daemon goes on after
+  the command that started it, and the page opens in the browser.
+- **A request from the page.** Sent with **Ask Grok Bot** and read after "check the comments"; the open page showed the
+  change without a reload.
+- **Copying files.** The Bot's copy tools reached the home folder, and not a folder under `/private/tmp`.
+- **Approvals.** Twice, the second command of a task came back as not approved with no question seen. After "continue" the
+  Bot was asked again and went on. The cause is not known.
+
+Tested without Grok Bot: the ZIP and its checks, the skill's text and the profile
 (`packages/daemon/test/grok-bot-package.test.ts`), the options before the command
 (`packages/daemon/test/leading-harness.test.ts`), and, in the `grok-bot` end-to-end suite, the skill's own command line
 run by a shell in a home folder, through the real npx with a fake npm registry: the download, the daemon that stays
 after the command, the artifact's folder and owner, and the refusals.
 
-Taken from Grok Bot's documentation and from reading version 1.10.0 of its macOS app, not from a run: how a Bot reaches
-your computer and copies files, the approval settings, and the variables its shells have.
-
-Not checked: whether a Bot saves the skill word for word, whether those variables reach the command, whether the daemon
-keeps running after a Bot's command ends, and Windows, whose shells drop the quotes in the skill's JSON.
+Not checked: the skill with a published release, a site as a connector, and Windows, whose shells drop the quotes in the
+skill's JSON.
