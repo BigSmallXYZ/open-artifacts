@@ -2,6 +2,7 @@
  * The page's pure parts: the list's filters, the words, and how a type's thumbnail is taken.
  */
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { countByType, inRange, isFiltered, NO_FILTERS, NO_PROJECT, projectChoices, projectName, visibleArtifacts } from '../src/filters.ts';
 import { en, ptBR, translator, zh } from '../src/i18n.ts';
@@ -134,6 +135,15 @@ describe('words', () => {
     assert.ok(en['type.motion'] && zh['type.motion']);
     assert.ok(en['about.motion'] && zh['about.motion']);
     assert.match(captureRecipe('motion').find, /data-video-stage/);
+  });
+
+  it('names every built-in type and says what it makes, in every language of the library', () => {
+    for (const id of readdirSync(new URL('../../../artifact-types/', import.meta.url))) {
+      for (const words of [en, zh, ptBR] as Record<string, string | undefined>[]) {
+        assert.ok(words[`type.${id}`], `type.${id}`);
+        assert.ok(words[`about.${id}`], `about.${id}`);
+      }
+    }
   });
 
   it('takes a slide without the editor around it, and a type with no recipe whole', () => {
